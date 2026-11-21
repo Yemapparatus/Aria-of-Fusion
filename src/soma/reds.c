@@ -970,13 +970,19 @@ static void th_screen_pb(void)
  * blocks when it lands on them (compare to Aria behavior, there's a delay on the breakage ...)"). Aria, measured
  * (tools/spikes/soma-souls/curry_aria.py, the breakable floor of 04-04): the dish's 16 x 16 box meets the wall on the
  * frame it lands and again every 41 frames while it rests (its hit wait 40, 42.8); the wall has HP 3, so its fourth
- * meeting, 123 frames after the landing, breaks it, and the dish falls through. The station's blocks have no HP: the
- * dish that has rested CURRY_BREAK frames on a floor puts the cells its box covers (Aria's box: the floor's top row
- * under it, and a wall it rests against) through a missile's action once (missile_box, the red souls' rule), so the
- * blocks a missile breaks go and the dish falls where the floor went. CURRY: a byte per spear slot (k < 6), the frames
- * it has rested + 1 (1 on the landing frame), 0 while it is not resting; set 0 on the throw's frame. */
+ * meeting, 123 frames after the landing, breaks it, and the dish falls through. Then the lead (2026-11-21, "the
+ * playtest batch's questions answered"): "Curry: Make it break after 41 frames instead" -- one of Aria's spacings, not
+ * its three. The station's blocks have no HP: the dish that has rested CURRY_BREAK frames on a floor puts the cells its
+ * box covers (Aria's box: the floor's top row under it, and a wall it rests against) through a missile's action once
+ * (missile_box, the red souls' rule), so the blocks a missile breaks go and the dish falls where the floor went. CURRY:
+ * a byte per spear slot (k < 6), the frames it has rested + 1 (1 on the landing frame), 0 while it is not resting; set
+ * 0 on the throw's frame. */
 #define CURRY ((volatile u8 *)0x03006F41)               /* 0x03006F41-0x03006F46 (lane O's batch range, r6-ram.md) */
+#ifdef REDS_MUT_CURRY_ARIA      /* the soma-reds-thrower check's breakage: Aria's own delay, before the lead's 41 */
 #define CURRY_BREAK 123                                  /* Aria's: 3 x 41 frames, the landing to the fourth meeting */
+#else
+#define CURRY_BREAK 41                                   /* the lead's: one of Aria's meetings, 41 frames on */
+#endif
 static void th_curry(u32 k, volatile struct Spear *sp, s32 cx, s32 cy)
 {
     u32 c;

@@ -628,7 +628,7 @@ proposal). Aria (`red_soul.py` for each, VERIFIED; the variants read from 0x084F
   Fusion's clipdata (its solid bit) at Aria's probe points from the image's tables, with Aria's rules above; in Sector
   1 room 21 the boulder breaks on 45 and the grenade's first bounce is on 37 at -1.4375 px a frame, as in Aria (the
   floors agree there); its later bounces follow the rule by the station's floor; the dish lands and stays to 200 (since
-  42.10 it breaks the blocks it rests on 123 frames after landing, as Aria's breakable floor goes); the
+  42.10 it breaks the blocks it rests on 41 frames after landing, the lead's figure from Aria's meetings); the
   bomb's blast states are Aria's frame by frame; the skull's matrix equals Aria's measured on frames 1-5 (two 32 x 16
   halves of matrix 31 - slot, centred within 1 px). Their boxes are Aria's (mirrored by facing); the blast's box breaks
   missile blocks in it (the floor's too: the check puts them back between throws). **Not built:** the blast's
@@ -3619,10 +3619,13 @@ to be several multi-hits that aren't working)", "Nightmare was another soul that
 - **Built:** 42.1, 42.2, 42.5, 42.6, 42.8; 42.3 and 42.7 are Fusion's and Aria's own (nothing to change).
 - **Not built by lane O:** the curry's blocks (42.4), handed over (`lane-O-r6.md`); built since by lane O-c (42.10).
 
-### 42.10 The curry breaks the blocks it rests on, after Aria's delay (built, lane O-c)
+### 42.10 The curry breaks the blocks it rests on, 41 frames after it lands (built, lane O-c)
 
 The lead: "Curry should break breakable blocks when it lands on them (compare to Aria behavior, there's a delay on the
-breakage, as if the plate is so hot it breaks the blocks via heat.)" Lane O-c, on lane O's batch (16e2173).
+breakage, as if the plate is so hot it breaks the blocks via heat.)" Lane O-c, on lane O's batch (16e2173), built it
+first with Aria's whole delay, 123 frames (7483697). Then the lead, told the measurement (`00-lead-directives.md`, "the
+playtest batch's questions answered", defa4f9 on m1): "Curry: Make it break after 41 frames instead" — one of Aria's
+meeting spacings rather than its three; now built so (on lane I's 683ab2d).
 
 - **Aria, measured** (new spike `tools/spikes/soma-souls/curry_aria.py`, the soma-combat lab's image, Aria's own
   Soma; VERIFIED): room 04-04 (sector 4, room 4 by Aria's room request), whose floor at room (112, 976) is a breakable
@@ -3638,33 +3641,36 @@ breakage, as if the plate is so hot it breaks the blocks via heat.)" Lane O-c, o
   entity with no soul named (`m5-samus-walls.md` 1, read), so the dish breaks any of them; their HP 3 is measured on
   two (00-35 in `m5-samus-walls.md`, 04-04 here), the other 16 ASSUMED the same.
 - **On the station** (`reds.c` `th_curry`, from `th_step` for the variant that rests, flag 0x400): the station's
-  blocks have no HP, so Aria's HP and wait become one delay. While the dish rests (stopped, and the pixel below its
-  floor probe solid, the test its own move makes) it counts the frames since it landed (`CURRY`, a byte per spear
-  slot at IWRAM 0x03006F41 + k, k < 6: 1 on the landing frame, 0 on the throw's frame and on any frame it is not
-  resting); on the 123rd frame after the landing the cells its box covers (Aria's 16 x 16 box 0x1010F8F8, mirrored as
-  `aria_box` mirrors it: the floor's top row under it, and a wall it rests against) go once through a missile's action
-  (`missile_box`, the red souls' rule: Fusion's `ClipdataProcess` with CAA_MISSILE). Fusion's own rule
-  (`BlockCheckClipdataAction`, mf `block.c`, read) then breaks the shot blocks and missile blocks among them, reveals
-  a hidden block of another kind, opens a hatch a missile opens, and leaves the rest; the dish falls where the floor
-  went, as Aria's falls through. The mirror's dish counts nothing (an owner's souls break no block, 14.13).
+  blocks have no HP, so the break is one delay, the lead's 41 frames (`CURRY_BREAK`). While the dish rests (stopped,
+  and the pixel below its floor probe solid, the test its own move makes) it counts the frames since it landed
+  (`CURRY`, a byte per spear slot at IWRAM 0x03006F41 + k, k < 6: 1 on the landing frame, 0 on the throw's frame and
+  on any frame it is not resting); on the 41st frame after the landing the cells its box covers (Aria's 16 x 16 box
+  0x1010F8F8, mirrored as `aria_box` mirrors it: the floor's top row under it, and a wall it rests against) go once
+  through a missile's action (`missile_box`, the red souls' rule: Fusion's `ClipdataProcess` with CAA_MISSILE).
+  Fusion's own rule (`BlockCheckClipdataAction`, mf `block.c`, read) then breaks the shot blocks and missile blocks
+  among them, reveals a hidden block of another kind, opens a hatch a missile opens, and leaves the rest; the dish
+  falls where the floor went, as Aria's falls through. The mirror's dish counts nothing (an owner's souls break no
+  block, 14.13).
 - **VERIFIED** by `soma-reds-thrower` step 1c (both bases): a missile block (0x54) put as the floor cell under where
   the dish landed and another in the floor cell beside its box; thrown again it lands on the same frame (34), the
-  block stands to frame 156 and is broken on 157 (landing + 123), the dish's whole pixel stays to the break and is
-  lower from frame 160 (Aria's: the break on 162, its whole pixel lower from 165, the same 3 frames later), and the
-  block beside its box stands. Mutations `currynow` (`REDS_MUT_CURRY_NOW`: the blocks go on the landing frame; fails
-  the delay) and `currynone` (`REDS_MUT_CURRY_NONE`: the resting dish breaks nothing; two judgments fail), recorded
-  failing in `build/mut-o6-currynow/` and `build/mut-o6-currynone/`. The step puts his frame count and Fusion's 8-bit
-  counter back after its throw: its 214 frames had moved the Giant Skeleton step's MP read onto a frame where his MP
-  comes back (the cost read one short; `soma_souls_red.pin_phase`'s reason). `soma-sight` (the dish at rest, 41.1)
-  passes on both bases with it.
+  block stands to frame 74 and is broken on 75 (landing + 41), the dish's whole pixel stays to the break and is lower
+  from frame 76, and the block beside its box stands. Mutations, each recorded failing in `build/mut-o6-<name>/`:
+  `currynow` (`REDS_MUT_CURRY_NOW`: the blocks go on the landing frame), `curryaria` (`REDS_MUT_CURRY_ARIA`: on
+  landing + 123, Aria's whole delay, as first built: broken on 157) and `currynone` (`REDS_MUT_CURRY_NONE`: the
+  resting dish breaks nothing; two judgments fail). The step puts his frame count and Fusion's 8-bit counter back
+  after its throw: its 214 frames had moved the Giant Skeleton step's MP read onto a frame where his MP comes back (the
+  cost read one short; `soma_souls_red.pin_phase`'s reason). `soma-sight` (the dish at rest, 41.1) passes on both bases
+  with it.
 - **Readings** for the lead: (1) the delay is counted from the landing on any floor and only the cells its box
-  covers break: a dish resting on plain floor beside a block breaks nothing. (2) Aria's wall keeps the HP a dish took
-  when the dish goes (a second dish, or his swings, finish it sooner); the station's blocks have no HP, so each dish
-  needs its own 123 frames, and one that lands more than 77 frames after the throw (it rests to frame 200) breaks
-  nothing. (3) The blocks are a missile's, as for every red soul's touch: not bomb, Power Bomb, Speed Booster or Screw
-  Attack blocks. (4) Nothing shows the heat before the break: Aria throws debris and plays 0xD3 at each of the wall's
-  first three meetings (`m5-samus-walls.md` 1, read; its debris is an Aria entity); on the station nothing happens
-  before the break, and the break is a missile's (its picture and sound not looked at).
+  covers break: a dish resting on plain floor beside a block breaks nothing. (2) A dish that falls through and lands
+  again counts again from that landing, so it can break a stack of such blocks one every 41 frames or so while its 200
+  frames last (INFERRED from the code; not run). (3) Aria's wall keeps the HP a dish took when the dish goes; the
+  station's blocks have no HP, so each dish needs its own 41 frames, and one that lands more than 159 frames after the
+  throw (it rests to frame 200) breaks nothing. (4) The blocks are a missile's, as for every red soul's touch: not
+  bomb, Power Bomb, Speed Booster or Screw Attack blocks. (5) Nothing shows the heat before the break: Aria throws
+  debris and plays 0xD3 at each of the wall's first three meetings (`m5-samus-walls.md` 1, read; its debris is an Aria
+  entity); on the station nothing happens before the break, and the break is a missile's (its picture and sound not
+  looked at).
 
 ## 51. Round 6's playtest batch, lane O2 (2026-11-21)
 
