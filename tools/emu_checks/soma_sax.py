@@ -98,6 +98,7 @@ OAM_HW = 0x07000000
 PAL_OBJ = 0x05000200
 F_FRAME8 = 0x03000BE5                   # gFrameCounter8Bit
 MH, MIR = 0x03006C40, 0x02019C00        # mirror.c struct Mh, struct Mir
+MX = 0x03006FC0                         # mirror.c struct Mx (round 6's third batch, m12 16)
 CANARY, CANARY_N = 0x02019E00, 0x200
 SOMA_HP, SOMA_VY, S_ATTACK = 0x03006030, 0x03006010, 0x0300601A
 LIFE = 0x03006180                       # life.c struct Life: +2 lastRaw, +4 lastCost, +6 hits
@@ -458,6 +459,14 @@ def slime(t, want, r):
         if any(sp["on"] == SL_ON for sp in b["sp"]):
             seen["drawn"] = max(seen["drawn"], oam_count(t, (MS_TILE, MS_TILE + 1), MS_ROW))
     t.write(SOMA_HP, 16, 9999)
+    # (round 6's third batch, m12 16.1: a Slime's hit costs a new Soma 111 of his 320, more than a quarter, so since then
+    # it throws him back as Aria does; two in the buer step left him against the arena's left wall with the mirror's MP
+    # spent on Buer, where it only swung. So he is put 100 px before it on the open floor and its MP filled: test
+    # shortcuts, as the axe step's)
+    mx = mir(t)
+    t.write(B.F_X, 16, mx["x"] + 400 if mx["x"] < MIDDLE else mx["x"] - 400)
+    t.write(B.F_Y, 16, FLOOR[1])
+    t.write(MIR + 0x40, 16, mx["mpMax"])
     res = stand_until(t, want, r, "soulHits", 2000, keep_away=True, each=each)
     hit_ok(want, r, "slime", res, fig, m["def"])
     st = sorted(seen["steps"])
@@ -482,6 +491,9 @@ def axe(t, want, r):
     t.write(MIR + 0x18, 32, 0)
     t.write(CMB + 5, 8, AXE)
     t.write(MIR + 5, 8, AXE)
+    # (round 6's third batch, m12 16.2: his blue soul taken off, and the mirror's with it, since its set follows his: with
+    # his invincibility held at 0 Buer's wheels would hit him every frame, and the step's 1,500 frames outlast his HP)
+    t.write(GUARD + 1, 8, 0)
     for k in (4, 5):
         t.write(MIR + 0x100 + 0x18 * k, 8, 0)
     m = mir(t)
@@ -609,15 +621,22 @@ def kneel(t, want, r, out):
         h = mh(t)
         m = mir(t)
         rows.append({"pose": s["pose"] if s else None, "on": h["on"], "drawn": h["drawn"], "anim": m["anim"],
-                     "screen": t.read(SAX_DATA, 8)})
+                     "screen": t.read(SAX_DATA, 8), "sdpose": t.read(SAX_DATA + 1, 8)})
         if s and 0x52 <= s["pose"] and not shot and i > 30:
             t.shot(os.path.join(out, "kneel.png"))
             shot = True
     r["kneel_rows"] = rows[:6] + rows[-3:]
-    good = [x for x in rows if x["pose"] is not None and 0x51 <= x["pose"] <= 0x54 and x["on"] == 2
-            and x["drawn"] >= 8 and x["anim"] in (2, 9) and x["screen"] == 0]
-    want(len(good) >= 200, "kneel: the defeat path did not show the mirror kneeling (%d of 240 frames): %r",
-         len(good), r["kneel_rows"])
+    # (round 6's third batch, m12 16.6: the mirror kneels until Fusion's transformation begins, gSaXData.pose 12; from
+    # then on Fusion's own SA-X picture plays it and the mirror draws nothing)
+    pre = [x for x in rows if x["pose"] is not None and 0x51 <= x["pose"] <= 0x54 and x["sdpose"] != 12]
+    post = [x for x in rows if x["pose"] is not None and 0x51 <= x["pose"] <= 0x54 and x["sdpose"] == 12]
+    good = [x for x in pre if x["on"] == 2 and x["drawn"] >= 8 and x["anim"] in (2, 9) and x["screen"] == 0]
+    r["kneel_counts"] = {"pre": len(pre), "good": len(good), "post": len(post),
+                         "post_drawn": len([x for x in post if x["drawn"]])}
+    want(len(good) >= 100 and len(pre) - len(good) <= 3 and len(post) >= 1
+         and not any(x["drawn"] or x["on"] != 2 for x in post),
+         "kneel: the defeat path did not show the mirror kneeling until Fusion's transformation, then nothing of its "
+         "own: %r %r", r["kneel_counts"], r["kneel_rows"])
 
 
 def monster(t, want, r):
@@ -1155,7 +1174,8 @@ def alura(t, want, r):
     """m12 14.2: the mirror's blue soul poked to Alura Une (test shortcut), the SA-X's health set to 300 (its most 350),
     he held 120 px from it: it holds Alura Une and the SA-X's health rises by Aria's 10 HP on the bosses' scale (/ 2: 5)
     every 17 frames, its MP 1 a frame."""
-    t.write(MIR + 6, 8, ALURA_UNE)
+    t.write(GUARD + 1, 8, ALURA_UNE)                # (his blue soul too: since round 6's third batch the mirror's set follows
+    t.write(MIR + 6, 8, ALURA_UNE)                  # his, m12 16.2)
     t.write(MIR + 0x40, 16, mir(t)["mpMax"])
     s = sax(t)
     t.write(B.SPRITES + 0x38 * s["i"] + 0x14, 16, 300)
@@ -1186,7 +1206,8 @@ def persephone(t, want, r):
     """m12 14.2: the mirror's blue soul poked to Persephone, its MP filled, he held 24 px before it on the floor with his
     invincibility at 0: it calls the maid (drawn from OBJ 0x340 on, row 13), whose box hurts him by Aria's guardian touch
     (2 x figure - DEF) and gives the SA-X Aria's 5 HP on the bosses' scale (the remainder kept)."""
-    t.write(MIR + 6, 8, PERSEPHONE)
+    t.write(GUARD + 1, 8, PERSEPHONE)                # (his blue soul too: since round 6's third batch the mirror's set follows
+    t.write(MIR + 6, 8, PERSEPHONE)                  # his, m12 16.2)
     t.write(MIR + 0x40, 16, mir(t)["mpMax"])
     s = sax(t)
     t.write(B.SPRITES + 0x38 * s["i"] + 0x14, 16, 300)
@@ -1316,6 +1337,7 @@ def run(check, souls=False, kind=None):
                 res["canary_bad"] = [i for i, v in enumerate(cn) if v != (0xC0DE0000 | i)]
                 want(not res["canary_bad"], "canary: EWRAM after struct Mir was written: %r", res["canary_bad"][:8])
         res["problems_play"] = P + p.violations
+        res["mx"] = list(t.mem(MX, 0x20))             # (round 6's third batch: struct Mx at the end)
     finally:
         t.close()
     res["problems"] = problems

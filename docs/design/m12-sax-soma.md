@@ -3,11 +3,15 @@
 While Soma is the hero, the SA-X boss's first phase is a Soma (here "the mirror"): his own body's frames recoloured,
 the set he wears when the fight begins, moving as he moves. Defeated, it kneels and Fusion's own monster and Ice Beam
 Core-X follow, as before. Code: `src/soma/mirror.c`; checks `soma-sax`, `soma-sax-souls`, `soma-sax-slime`,
-`soma-sax-mandragora`, `soma-sax-monster`, `soma-sax-kick`, `soma-sax-blues`, `soma-sax-gomode`; spikes `tools/spikes/sax-soma/`. Section 12 is the second
+`soma-sax-mandragora`, `soma-sax-monster`, `soma-sax-kick`, `soma-sax-blues`, `soma-sax-gomode`, and round 6's third batch's
+`soma-sax-knock`, `soma-sax-swap`, `soma-sax-weapons`, `soma-sax-time`, `soma-sax-morph`, `soma-sax-omega`
+(`tools/emu_checks/soma_sax6c.py`); spikes `tools/spikes/sax-soma/`. Section 12 is the second
 night's work (its Slime and Mandragora, Buer and Flying Armor, its sounds); section 13 is round 6's (the monster hurt
 only by his charged strikes and the Core-X only by his red souls, the lead's rule; the mirror's dive kick; what is left
 for the mirror); section 14 the lead's answers for the mirror (its Catoblepas petrifies him, its Alura Une and
-Persephone heal the SA-X); section 15 go mode in the playtest images and a go-mode save.
+Persephone heal the SA-X); section 15 go mode in the playtest images and a go-mode save; section 16 the lead's notes
+from playing the second batch's image (its knockback, its set mid-fight, every weapon class, its Cockatrice and
+Chronomage, its passage to the monster, the SA-X's picture in the Omega's cutscene).
 
 Claims are tagged VERIFIED (measured or read here, how said), INFERRED or ASSUMED.
 
@@ -819,3 +823,189 @@ held (VERIFIED needed: a swing on the way stood him on the recharge room's pad w
 swing with RIGHT let go left the blade short of the hatch). VERIFIED on `make samus-mode` 6b11c12c (this worktree's build
 at 683ab2d, the same SHA-1 as lane I's batch image): all hold, the mirror 93 frames after the ledge; the full save's
 SHA-1 for that image is e3db6920f7171d82daee5a46198224b8ca8ee894.
+
+## 16. The notes from playing the second batch's image (round 6's third batch, 2026-11-21)
+
+The lead (`00-lead-directives.md`, "2026-11-21: the notes from playing the second batch's image; fix and merge"), on the
+mirror: "Mimic Soma's sword attacks don't seem to knock back correctly"; "Mimic Soma needs to be able to switch weapons
+and souls mid fight. If the player swaps weapons or Souls, Mimic Soma should as well"; "The Mimic's weapon didn't work
+when I used the handgun"; "The Mimic's Cockatrice should freeze Soma like petrify does in Aria"; "The Mimic's
+Chronomage didn't freeze me. A full freeze feels unfair so let's go with a slowdown instead"; "The transition from
+Mimic Soma to Monster second phase could be smoother"; "The SAX graphic is broken in the Omega cutscene". Code:
+`mirror.c` (lane S's), one marked block each in `soma.c` (two) and `soma_gfx.c` (two), one symbol; RAM `struct Mx`
+(16.8). Checks `soma-sax-knock`, `-swap`, `-weapons`, `-time`, `-morph`, `-omega` (`tools/emu_checks/soma_sax6c.py`).
+
+### 16.1 Its knockback: Aria's quarter rule and the hitting entity's side
+
+**Aria, read and measured first.** Read (cvaos `sub_08021654`, `code_080211F0.c`): a hit on Soma stores its kind (+6
+of the hit record; 0 for an enemy's touch) and the hitting entity's place (+8, +0xC: the entity's +0x40, +0x44; read
+in its callers, e.g. `code_080C0A1C.s` `sub_080C13DC`), and a kind-0 hit whose cost is more than **a quarter of his
+most HP** becomes kind 1. His hurt state (`code_08014548.s` 0x0801B4A0-0x0801B9C8, read) makes a kind-0 hit on the
+ground the flinch (state 12, animation 14 or 16) and a kind-1 hit, or any hit in mid-air, the knockback (state 13:
+x speed -1.5 px a frame when the hitting entity's x is greater than his, else +1.5, slowed 1/128 a frame; y speed -2,
+second acceleration -1/16; animation 17 or 16 by his facing; song 0x195). Measured
+(`tools/spikes/sax-soma/aria_bighit.py`: the castle corridor's zombies, his most HP set to 20, a zombie's 7 HP each;
+VERIFIED, `build/sax-soma/aria-bighit/bighits.json`): on the ground, state 13 from the frame after the hit, vx -1.4922
+then 1/128 less a frame, vy -1.7734 then +0.2266 a frame, 20 frames in the air in animation 17 (16 for the hit from
+behind, pushed forwards), then 19 for 28 frames (the speed falling 0.1875 a frame) and 10 for 6, 29.5 px back in all.
+The same hit with his 320 (m5-station.md) is the flinch: the rule is the cost against his most HP, not the enemy.
+
+**The station before:** every hit of the mirror's on the ground was the flinch (the station never had the quarter rule:
+`m5-station.md`), and `hurt_hero` turned him toward the middle of the hit's box, so a blade whose box reached past him
+pushed him toward the mirror in mid-air. With the lead's save (level 30, 668 HP; the mirror's Death's Sickle swing costs
+him about 316) Aria throws him on every such swing; the station only flinched him.
+
+**Now** (`mirror.c` `hurt_hero_at`, `mirror_knock`; one marked condition in `soma.c` `soma_set_pose`): the mirror's
+swing and kick turn him toward the mirror's own x (Aria's hitting entity; for its thrown souls, wheels, clouds and maid
+the box's middle, their own place), and while a hit of the mirror's is being made (`struct Mh` +4), one whose cost is
+more than a quarter of his most HP (life.c's cost of this hit, hero.c's maximum) takes `soma.c`'s mid-air knockback
+from the ground too: the same speeds, animations and landing, which `soma-knock` has shown equal to Aria's. Only the
+mirror's hits: whether every hit on the station should follow the rule is a question for the lead (16.9).
+
+VERIFIED (`soma-sax-knock`): `flinch`, the Broadsword's 49 of his 320 (under 80): on the ground 10 frames, KK_FLINCH,
+not counted big; `big`, his most HP set to 160 (a quarter 40): the next swing (49) throws him: the frame after, off the
+ground, kind KK_AIR_BACK, vx -1528 / 1024 (Aria's 1.4922) then 8 less a frame for six frames, vy -1816 / 1024 (Aria's
+-1.7734); away from the mirror (its x 1108, his 1100: pushed left, 125 sub-pixels by the window's end); animation 17
+for 19 frames in the air, then 19 for 28 and 10 for 6. Mutation `knock` (`SOMA_MUT_MIRROR_KNOCK_OLD`: the box's middle
+and no quarter rule) fails `big`.
+
+### 16.2 Its set follows his, mid-fight
+
+His menu's close and the Doppelganger's swap both end in `combat.c` `sc_resolve` (read: `amenu.c`, `doppel.c` take),
+which writes his weapon, red, blue and yellow soul bytes and his figures. `begin()` read them once. Now `take_set`
+(`mirror.c`, each frame of the fight before the AI) compares them, his abilities and his figures (`struct Bal`) with
+what the mirror wears, and on any difference takes the new set at once: its weapon (class, swing, reach; the sheet in OBJ
+0x280 copied again in the next V-blank with its colours), its red soul (its soul slots of the old one end, as lane O's
+step ends his of a soul he no longer wears), its blue soul (Buer, Flying Armor, Catoblepas's breath, Persephone and
+Alura Une of the old one end, the new one's picture copied in), its yellow soul, its abilities and its figures. A swing or
+throw in progress ends. Its MP stays its own.
+
+VERIFIED (`soma-sax-swap`): mid-fight, the Doppelganger's other set (Durandal, the Skeleton, Black Panther, owned in his
+record) and SELECT (`doppel.c`, as in play): within two frames the mirror wears 12, 3, 3 (class 0), its ATK 68 (his new
+swing's worth), DEF 11, STR 10, INT 11 his, its reach 199 sub-pixels (the Broadsword's 139); after the V-blank OBJ 0x280
+on holds Durandal's sheet (hashed against Aria's data in the image); its next swing hurts him by 68 (2 x 68 - 11 = 125);
+far from him it dashes with Black Panther; SELECT again and it wears 18, 1, 0. Mutation `fixed`
+(`SOMA_MUT_MIRROR_SET_FIXED`) fails `take` (and `dash`). Two older checks set the mirror's soul behind his back and
+now set his too (`soma-sax-blues` `alura`, `persephone`; `soma-sax-slime` `axe` takes his blue soul off: with his
+invincibility held at 0 Buer's wheels outlasted his HP once its axe was slower to come), and `soma-sax-slime`'s `slime`
+puts him 100 px before the mirror with its MP filled (a Slime's hit, 111 of his 320, now throws him, and two of them in
+the Buer step had left him against the arena's wall). Not tried: the menu's own close mid-fight (INFERRED the same: the
+same bytes, the same `sc_resolve`).
+
+### 16.3 Every weapon class
+
+`w_box` had no box for the gun (class 4) and the whip (class 5, Valmanway), so neither hurt him. Now as `weapons.c`
+`sw_box` has them for him (read): the gun's shot (cvaos `sub_08022A54`) a fixed box {-8, -4, 16, 8} live from row 2,
+8 px before it and 28 above its feet, moving 8 px a frame from row 3, stopped by a wall at its place or by him, gone at
+row total - 1; the whip by the frames' boxes as classes 0, 2 and 3 (and his). The AI's reach for the gun is its shot's
+(its last box less a frame's flight). The gun is drawn as his (its parts from the sheet), the whip not drawn (as his).
+
+VERIFIED (`soma-sax-weapons`): for Durandal (0), the Broadsword (1), a spear (40, class 2), a fist (50, class 3), the
+Handgun (55, class 4) and Valmanway (58, class 5), each taken by the Doppelganger's swap: his own swing (the mirror held
+by its freeze timer) and the mirror's give the same box, row by row, on every row both have (12, 17, 10, 8, 10 and 13
+rows; the gun's until its shot met him), and the mirror's attack of each class hurts him (the Handgun's shot at 90 px,
+row 11). Mutation `gun` (`SOMA_MUT_MIRROR_GUN_OLD`) fails `gun` and `whip`.
+
+### 16.4 Its Cockatrice petrifies him
+
+Its Cockatrice (`souls.c`'s beam on the mirror's slot) already hit him through `sc_stone_hits` and lane O's owner
+record with the stone bit (`worth` bit 31), which `mirror_red_hits` ignored. Now a stone hit petrifies him as its
+Catoblepas does (14.1: Aria's stone, set after the hit's cost). The AI throws it when he stands 0 to 40 px before it and
+level: the beam (from 8 px before it and 26 up, turned 56 to 45 degrees down: `souls.c`, Aria's) meets a body level with
+it only that near (INFERRED from its numbers; the check's rig at 28 px meets it).
+
+VERIFIED (`soma-sax-time` `cockatrice`): his red soul Cockatrice (22; the mirror's follows): a slot of lane O's kind 0x13,
+its hit Aria's figure for multiplier 134 (58; cost 105), and he is petrified (the count 15, `struct Mx` +0xF). Mutation
+`cock` (`SOMA_MUT_MIRROR_COCK_OLD`) fails it.
+
+### 16.5 Its Chronomage slows his time (Reading: half)
+
+Its Chronomage is lane O's `reds.c` kind 0x33 on the mirror's slot: the clock above the mirror, its 300 frames, its
+sounds; with the owner record set `reds.c` stops nothing (`chr_step`: `if (!OWN)`), so nothing happened to him. Aria's
+Chronomage stops the time of everything but its user for 300 frames (SkillChronomageUse's count: read). **Reading, for
+the lead to judge in play:** the mirror's slows **his** time to half for those 300 frames. `soma.c` `soma_update` (a
+marked block after the stone's) runs on one frame of two: on the other it returns at once (nothing of his moves: walk,
+jump and fall, swing and charge, his thrown souls, his knockback), and `soma_gfx.c` does not step his animation on
+those frames; a key newly pressed on a skipped frame is given to his next update, so no press is lost. Every move keeps
+its shape and reach and takes twice as long; what is not his (Fusion's invincibility timer, the mirror and its souls,
+the room's damage) runs at full speed. **Why half:** it is the one factor that keeps every move of his frame for frame
+(no fraction of a frame to carry, nothing rounded), and he can still do all he could, which the freeze did not allow;
+a third (1 frame in 3) would be harsher, two in three milder. `mirror.c` `MIRROR_SLOW_OF` is the factor (frames for
+each one his time runs). It ends with its count, the mirror's defeat, his death or his leaving the room. The AI
+throws it as its other red souls (out of its swing's reach), not again while its clock runs. Aria's own screen effect
+(the palettes' negative, the held music) is not shown for the mirror's (`sight.c`'s, lane O's: not touched).
+
+VERIFIED (`soma-sax-time` `chrono`): his red soul Chronomage (55; it costs 96 MP, so the mirror's MP is held at 150: a
+new Soma's most is 80, the lead's level-30 save's 300), he 120 px away: it throws (a slot of kind 0x33) and his time
+slows: 40 frames of a held direction move him on 19 (his first frame's speed is set, not moved, as always), his
+animation steps on none of the skipped frames; a tap of A on a skipped frame makes him leave the ground on the next
+(his jump, cut at once as a one-frame tap is); after its 300 frames (150 updates run, 150 skipped) his walk moves 39 of
+40 frames. Mutation `chrono` (`SOMA_MUT_MIRROR_CHRONO_OLD`) fails it.
+
+### 16.6 Its passage to the monster: Fusion's own transformation
+
+Measured first (`tools/spikes/sax-soma/transition.py`, both heroes, he held beside it; VERIFIED,
+`build/sax-soma/trans-*`): Fusion's SA-X kneels 120 frames (pose 0x52, work1), then its picture plays the
+transformation (gSaXData.pose 12, frames 0 to 33 over 150 frames: the SA-X rises, the monster grows out of it, its last
+frames in the monster's colours), and the monster is spawned on its last frame (frame 268 from the kneel with Samus and
+with the mirror alike), so the picture's last frame becomes the monster's first. The mirror stayed a crouched Soma,
+flashing white every 4 frames, for the 150 frames, and then the monster stood in its place from one frame to the next.
+
+Now (`mirror.c` `morph_frame`, `mirror_sax_frames`): over the kneel's last 12 frames its colours whiten (0 to 32 of 32);
+on the frame Fusion's transformation begins Fusion's own SA-X picture takes its place (gSaXData.screenFlag as Fusion
+sets it; its frames and colours copied as for Samus, 16.7), white at first and its own colours back over 16 frames, and
+from then on Fusion's transformation runs as for Samus: the mimic shows what it was and becomes the monster.
+
+VERIFIED (`soma-sax-morph`): the mirror kneels drawn through the kneel (119 frames); its white rises 2, 5, 8, ... 32 over
+the last 12; on the hand-over frame (gSaXData.pose 12) OBJ row 8 is white; for the 149 frames of the transformation
+Fusion's picture has entries in OBJ 0x200-0x23F with row 8 on every frame and none of the mirror's, its tiles the frames
+gSaXData names on 148 (the first frame's copy is the next V-blank's); its white 30, 28, ... 0 in 16 frames; no frame from
+the kneel to the monster without one of the two pictures; the monster at frame 268. Screenshots
+`build/test/soma-sax-morph/morph-*.png`, and the spike's every-2-frames run looked at: red crouched mirror, white,
+the white kneeling SA-X, its colours, it rises, the monster grows out of it. `soma-sax`'s `kneel` step now wants the
+mirror kneeling until the transformation and nothing of its own after. Mutation `morph` (`SOMA_MUT_MIRROR_MORPH_OLD`)
+fails it.
+
+### 16.7 The SA-X's picture in the Omega's cutscene
+
+Fusion's TransferSamusGraphics copies, after Samus's frame, the SA-X's (gSaXData.pTopGfx and pBottomGfx, their lengths,
+to OBJ 0x200 and 0x220) and, when it updates the palette, gSaXPalette (IWRAM 0x03004D90: its literal pool names it on
+vanilla and MARS, read) to OBJ row 8, whenever gSaXData.screenFlag is 2 (mf `in_game.c`, read). The Soma unit replaces
+the routine while he is the hero (`soma_gfx.c` `sa_hero_transfer`) and copied only his own, so every SA-X Fusion draws
+itself with Soma (the Omega's cutscene; on the vanilla base its appearances in the story) was drawn from whatever those
+tiles held. Not the mirror's rows, nor lane O's slot users or the companions (they take the slots a room's spriteset
+leaves free; the SA-X's frame tiles are written by TransferSamusGraphics whatever its slot). Measured
+(`tools/spikes/sax-soma/omega_sax.py`, `soma-boss-omega`'s start; VERIFIED): with Soma, OBJ 0x200 held none of the 512
+frames' pictures and the picture was scrambled (screenshots); with Samus 454 of 512 frames held the frame named that
+frame and the rest the frame before's (the V-blank copies what the main loop chose before it).
+
+Now `sa_hero_transfer` calls `mirror_sax_frames` when screenFlag is 2 (one byte tested in the shared file) and the
+mirror does not draw itself (`struct Mh` +1 0, or its transformation handed over, 16.6): the same copies. VERIFIED: the
+spike again, with Soma: 454 of 512 frames this frame's picture and the rest the frame before's, the same pointers frame
+for frame as Samus's run; `soma-sax-omega`: on all 512 frames the SA-X is on the screen OBJ 0x200 and 0x220 hold its
+frames (this frame's or one of the two before's) and row 8 its colours. `soma-boss-omega` and `soma-boss-omega-vanilla`
+pass. Mutation `omega` (`SOMA_MUT_SAX_OMEGA_OLD`) fails it.
+
+### 16.8 Resources (also in `m3-heroes.md` 6)
+
+| What | Where | When |
+|---|---|---|
+| IWRAM | 0x03006FC0-0x03006FDB `struct Mx` (lane S's share of the batch's pool, `r6-ram.md`: 0x03006FC0-0x03006FDF; Fusion's start-up clears it); 0x03006FDC-0x03006FDF and lane S's 0x03006D34-0x03006D3F unused | the slowdown from its Chronomage's throw; the rest from the mirror's coming (+0xC on cleared by `begin`) |
+| OBJ tiles, row | none new; the SA-X's own 0x200-0x23F and row 8 (Fusion's) copied for it while he is the hero | whenever the SA-X draws itself |
+| Symbol | `sa_gSaXPalette` 0x03004D90 (Fusion, every base) | |
+| Shared files | `soma.c` `soma_set_pose` (the hurt's condition: `mirror_knock` while `struct Mh` +4) and `soma_update` (one block after the stone's: `struct Mx` +0), `soma_gfx.c` `sa_hero_transfer` (one block: screenFlag 2) and `sa_hero_draw` (the animation's choice and step not on a skipped frame: `struct Mx` +1) | marked "Lane S, round 6's third batch" |
+
+No patch site, OAM matrix or palette row is new. Frame time: the follow test is a few loads a frame; the SA-X copy two
+DMAs in the V-blank while it shows itself (Fusion's own for Samus); the slowdown's tests one load each.
+
+### 16.9 Questions for the lead
+
+- **The slowdown's factor** (16.5): half for Aria's 300 frames, as built. Milder (two frames of three) or harsher (one
+  of three), or a shorter time?
+- **Aria's quarter rule for every hit** (16.1): built for the mirror's hits only. Aria throws Soma from the ground for
+  any hit that costs more than a quarter of his most HP; on the station the bosses' hits (Yakuza, Nightmare, the Omega's
+  regular slashes at 100 HP, the monster's touch) would then often throw him too. Should every station hit follow it?
+- **The mirror's Chronomage screen** (16.5): Aria's time stop turns the palettes negative; the mirror's shows only its
+  clock. Should the screen show the slowdown (lane O's `sight.c` effect)?
+- **Cockatrice's reach** (16.4): its beam points down and meets him only within about 40 px; the AI throws it there.
+  Keep Aria's beam, or should the mirror's reach him level at range?
