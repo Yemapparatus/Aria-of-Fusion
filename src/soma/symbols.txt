@@ -344,3 +344,5 @@ soma_a_sf_sprite               0x08236868  data   aria     # its sprite: frames 
 soma_a_au_sheet                0x081DE158  data   aria     # Alura Une's sheet after its header (SkillAluraUneUse 0x0802E960; 51.3)
 soma_a_au_palette              0x0820B578  data   aria     # its 16 colours after their header (measured: the entries' row)
 soma_a_au_sprite               0x082368A8  data   aria     # its sprite: frames +4 (0 the flower: two 64 x 32 parts), animations +12 (0)
+# ---- Lane B, round 6's batch (m8-soma-bosses.md 12.1): the ledge let go at a shake, as Samus's SamusHangingOnLedge ----
+soma_f_screen_shake_x          0x030000F4  data   fusion   # mf gScreenShakeX (linker.ld; struct ScreenShake, +0 timer); MARS's mf_u.sym the same

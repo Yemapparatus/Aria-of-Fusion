@@ -1202,3 +1202,241 @@ other lanes' checks, and the merge with lane E passes.
 **With lane E merged** (the scratch copy: this branch plus lane E's c5b3af3, as lane I will merge them), `make test
 JOBS=6` in one run, VERIFIED: 222 unit tests OK, all 289 emulator checks PASS (`soma-boss-charge`, `soma-x-red`,
 `soma-lag` and `soma-boss-nightmare-gravity` among them).
+
+## 12. Round 6's playtest batch: the lead's boss notes of 2026-11-21
+
+Lane B of the batch (`m8-orchestration.md` 15; the lead's notes in `00-lead-directives.md`, the two entries of
+2026-11-21). Branch from m1 at 90c1df1 with lane C's 3fe44d2 merged (the charged swing alone is charge damage; the
+coordinating session asked for it before B.O.X.'s overhead rule). Each boss measured first with Samus (`HERO=samus`),
+then with him, before and after, in the playtest image as `make samus-mode` builds it. Spike
+`tools/spikes/soma-bosses/r6.py` (scenarios `ledge`, `corex SOUL`, `box AREA`, `slam [AFTER MODE]`, `ridley MODE`;
+outputs in `build/soma-bosses/r6-<tag>/`, removed with the lane's images). Every figure below not tagged otherwise is
+VERIFIED by those runs or by the checks named.
+
+### 12.1 Arachnus's rumble knocks him off a ledge (as Samus)
+
+The lead: "When Arachnus rolls into the wall, the rumble should knock Soma off the ledge grab".
+
+- **Fusion (read).** `SamusHangingOnLedge` (mf `samus.c`) first asks the horizontal screen shake: with
+  `gScreenShakeX.timer` at 30 or more (half a second) she lets go (her mid-air request). Arachnus's bonk starts a shake
+  of 40 (`ArachnusRolling`: `ScreenShakeStartHorizontal(40, 0x81)`); so do a power bomb (120) and a super missile's
+  explosion (40). Arachnus rolls at a hero hanging on a ledge (`ArachnusDetermineAttack`:
+  `SpriteUtilCheckSamusHangingOnLedge`, which reads her pose 0x18) once its own count (work1, from 100) has run down:
+  stopped at the arena's left wall it counts once every 41 frames, about 4,100 frames in all.
+- **Samus (measured, Main Deck room 38).** Arachnus's arena has no ledge but the notch one block deep in each side
+  wall at row 24; she hangs in the left one (3102, 1739), pose 0x18. With Arachnus's count put to 1 (spike only) it
+  rolls, bonks 68 frames later (the shake's timer 39 that frame), and she lets go the frame after and lands 25 frames
+  later.
+- **Soma before.** His ledge grab (`soma.c` `ledge_grab`) held him in the same notch, but Fusion's pose read 0x04
+  (mid-air), so Arachnus never rolled at him (with its count at 0 it idled at the wall); and nothing of his read the
+  shake.
+- **Built** (`soma.c`): Fusion's pose reads 0x18 while he hangs on a ledge (struct Ladder kind 4), for the sprites that
+  ask it; and before his ledge frame (and before his attack on a ledge could keep him there) a shake of 30 or more
+  lets him go (`lad_let(8)`: struct Ladder +6 why 8; struct B6 +0 counts it). After: Arachnus rolls at him, bonks, he
+  lets go the frame after and lands 26 frames later (spike, its count put to 1).
+- **What the pose brings with it.** Fusion's `BgClipCheckGrabbingCrumbleBlock` (mf `bg_clip.c`, every frame of play,
+  outside `SamusUpdate`) asks a hero in pose 0x18 for the block at her hand (half a block toward her direction, 1.9375
+  blocks over her feet): a crumble block there breaks, and a crumble block or no solid block asks her mid-air pose, which
+  lets her go. His mid-air request now lets go of a ledge too (`soma.c` `soma_set_pose`, struct Ladder why 9). Measured
+  (spike `ledgecut`: the notch's ledge block made air while hanging): Samus and he both let go the frame after and fall.
+  No crumble-block ledge was tried (INFERRED the same path). His attack on a ledge (a Reading of round 4: Samus has
+  none) turns him from the wall, so while it runs Fusion's pose stays 0x04 as before: with 0x18 the hand test faced
+  the shaft and dropped him (measured: `soma-ledge`'s step `attack` failed so, and passes with the exception).
+- **Check `soma-boss-arachnus`** (new, `soma_boss.py` `arachnus`; the playtest image, MARS only, about 20 s): room 38
+  through door 88, put beside the notch with LEFT held: he hangs (Fusion's pose 0x18), Arachnus forms (390 frames
+  after), rolls at him by its own count (3,443 frames after), bonks (3,505; the shake's timer 39), he is off the ledge 1
+  frame after the bonk (why 8) and on the floor 27 frames after it. **Mutation `rumble`** (`SOMA_MUT_LEDGE_RUMBLE_OLD`:
+  the shake leaves him hanging): still on the ledge 90 frames after the bonk; FAIL.
+
+### 12.2 The Core-X takes his red souls only
+
+The lead: "Buer and Mandragora (as bomb analogs) should not be able to damage Core-X. Only red souls".
+
+- **Fusion (read, mf `sprite_data.c`).** Every Core-X's shell and eye with health is weak to missiles alone: the beam
+  Core-X's eyes (0x29, 0x55, 0x57, 0x59, 0x76), the ability Core-X's shells (0x5D-0x63) and Arachnus's (0x1B); the beam
+  Core-X's shells have no weakness. Samus's bombs and power bombs do nothing to one (`ProjectileBombHitSprite`,
+  `ProjectilePowerBombHitSprite`).
+- **Before (measured, the Charge Core-X, Sector 1 room 40, the core sitting on him).** Buer's wheels (a blue soul's
+  touch takes any of Samus's weapons' weaknesses, `combat.c` `blue_touch`'s `WEAK_ANY`) killed the eye: 33, 25, 16,
+  8, dead in 593 frames. Mandragora (thrown three times there) took nothing: its scream and blast carry the power
+  bomb's weakness alone (11 shell meetings counted, the eye's health kept). The Winged Skeleton's spear: 10 a throw.
+- **Built** (`boss.c` `boss_core_x_soul`, asked by `combat.c` `attack_box` for a sprite the attack would hurt): a
+  Core-X's shell or eye takes a hit only when it is a red soul's carrying the missiles' weakness and not Bomber Armor's
+  (equipped byte 47: a power bomb's analog, which lane O makes a second Mandragora in this batch). Every other attack
+  `attack_box` makes (blue souls, Mandragora's scream and blast, the dive kick) is refused there, counted (struct B6
+  +0xA, +0xC) and treated as a sprite it cannot hurt (a shell then sends out its X, as at Samus's bomb: mf
+  `ProjectileSetIsftForSolid`). His weapons were already refused by the eye's weakness, as her beam. **Reading:** "only
+  red souls" also takes the dive kick away from a Core-X (its hit counted as a weapon of Samus's, as the blue souls').
+- **Check `soma-boss-charge`, step `souls`** (before `xspawn`): with the core on him, Buer's wheels out 300 frames,
+  then Mandragora thrown three times (240 frames apart: its life and its blast): the eye's 33 kept, 6 refusals
+  counted; the spears then take 30 in three as before. **Mutation `souls`** (`SOMA_MUT_COREX_ANY_SOUL`): the wheels
+  took the eye to 16 in the 300 frames; FAIL.
+
+### 12.3 B.O.X. and X-B.O.X.: a wider opening from above, ten dive kicks, the overhead charged swing
+
+The lead: "The BOX and XBOX fights are super annoying right now as Soma doesn't have much native ability to attack
+straight downwards. Widen the opening for the hitbox from above, and make a special case for Dive-Kick. ... I need you
+to make it so 10 Divekicks kill them (don't make dive-kick way stronger in general, I only want the extra damage
+specifically on BOX and XBOX", and "BOX and XBOX should be hittable with a charged weapon swing (if it's an overhead
+swing weapon like Claymore, Broadsword, Joyuse, Claimh, Final Sword, Yatsutsuna, Kunitsuna, Katana etc)". The logic's
+part ("Dive-kick should be logically required") is lane P's.
+
+- **Fusion (read, mf `box.c`, `box_2.c`, `sprite_data.c`).** Each one's weak point is its centre part
+  (`SSPRITE_BOX_PART` 0x31 and `SSPRITE_BOX_2_PART` 0x6C, roomSlot 6): 300 and 500 health, weak to the charge beam and
+  missiles; its death ends the fight. The two front leg covers (roomSlot 0 and 2) are immune; the brain (the primary)
+  and the launcher (roomSlot 9) are immune too.
+- **Their boxes (measured at rest, Sector 3 room 23; X-B.O.X. in Sector 6 room 16 the same shape).** Covers 16 px across
+  and 36 px tall (left (1264-1328, 1156-1300), right (1424-1488)); the centre 16 px across between them, 4 px from each,
+  its top 3 px under the covers' (1344-1408, 1168-1280); the brain (1328-1424, 1176-1280) and the launcher (1312-1440,
+  1176-1240) over all of it but its top 2 px. Samus's downward shot meets the centre before the brain and launcher
+  (its draw order is lower); from the side the covers stop her shots.
+- **His attacks before.** From the side the covers hid the centre (`boss_shielded`, `m8-soma-mode.md` 58); from above
+  only the centre's own 16 px, and he has no attack that goes down but the dive kick and his souls' fall. The kick's hit
+  was its ordinary figure (Aria's attack kind 2: 2 a kick on X-B.O.X., measured under the mutation). Since lane C's
+  merge only his charged swing hurts the centre among his swings (the charged beam's weakness).
+- **Built** (`boss.c` `boss_box_open`, `boss_box_kick`, `boss_box_hit`; asked by `soma.c` `swing_hit` and `combat.c`
+  `attack_box` for a centre, by id and roomSlot, before their own box tests):
+  - **The opening** is the covers' outer edges across and from the covers' tops to the centre's bottom (56 px across
+    where the centre is 16). While his feet are over the centre's top, an attack of his whose box meets the opening
+    hits the centre and nothing in front hides it (his souls' fall, Buer's wheels under him).
+  - **The dive kick** meets it from anywhere (the special case: it only goes down) and takes a tenth of the centre's
+    spawn health (`sSecondarySpriteStats`: 30 and 50), whatever his figures: ten kill it. Nowhere else does the kick
+    change. It still rebounds and gives back the double jump (Aria's), so kicks chain.
+  - **The charged swing of an overhead weapon** (lane C's `soma_charged_overhead`: Aria's class 1, every weapon the lead
+    named; also Scimitar, Great Sword, Dainslef, Ascalon, Bamboo Sword, Osafune, Onikiri, Muramasa, the hammers,
+    Excalibur, Battle Axe, Death's Sickle, read from the user's ROM) meets it from anywhere: its arc comes down over the
+    covers. Its figure is the charged swing's own.
+  - From the side every other attack of his is hidden as before, as Samus's shots are.
+  - **Readings:** the opening's width and depth; "from above" as his feet over the centre's top; the kick and the
+    overhead charged swing through the opening wherever they meet it.
+- **Check `soma-boss-box`** (new, `soma_boss.py` `boxes`; the playtest image, MARS only, the Broadsword equipped in the
+  castle, the charged swing given; about 20 s), on B.O.X. (gEventCounter at its rumble, 39) and then X-B.O.X., each once
+  out:
+  - `charged`: put beside the left cover facing it, the Broadsword's charged swing hits the centre (B.O.X. 13, X-B.O.X.
+    45: B.O.X. is not on boss.c's list, so the common scale), counted as the overhead rule's (struct B6 +0xF); its plain
+    swing takes 0, the Knife's charged swing 0 (a sword: hidden by the cover).
+  - `above`: Buer's wheels with him held 8 px over the left cover and 14 px left of it (the wheels can meet the cover's
+    top, never the centre's own box): the centre takes them (B.O.X. 287 to 282, X-B.O.X. 455 to 430; three hits each
+    counted from above).
+  - `kick`: the centre's health set back to 300 or 500, kicks aimed at the left cover's top: every hit exactly 30 and
+    50, the tenth leaves it at 0 (B.O.X.: ten hits in 15 kicks, the others missed while it jumped; X-B.O.X.: ten in 10).
+  - **Mutation `box`** (`SOMA_MUT_BOX_OLD`: the centre's own box, hidden from the side, as before): the charged
+    Broadsword took 0 on both, the wheels 0 on X-B.O.X., and the kicks at its cover's top one hit of 2 in 40; FAIL.
+- **`soma-fixes-1119c` changed to match** (its step `box`, `m8-soma-mode.md` 58): its side swing (held beside B.O.X.,
+  the blade over the left cover into the centre) was the Broadsword's charged swing since lane C's merge, which now
+  hits through the cover by the lead's note; it is now Vjaya's (class 0, a sword) charged swing with Vjaya's own box
+  offsets: shielded 12 frames, 0 taken; above, the Broadsword's: 45. Its mutation `shield` (`SOMA_MUT_NO_SHIELD`) still
+  fails it (the side swing took 90).
+- **For the lead:** B.O.X. (0x62) is not on boss.c's list, X-B.O.X. (0x55) is: his hits on B.O.X.'s centre are on the
+  common scale (13 a charged Broadsword swing against X-B.O.X.'s 45), and its touches on him are not the boss rule's.
+  Not changed here (the bosses' scale is the lead's); one line in `boss_id` would put it there.
+
+### 12.4 Yakuza's slam: Fusion's damage, Samus's throw and control
+
+The lead: "The Yakuza slam didn't seem to do damage, also I kinda got stunlocked and instantly got grabbed again after
+being slammed. I don't know if the slam needs to throw Soma further or he needs more i-frames maybe? Compare to Fusion".
+
+Measured with both, held and left alone (Main Deck room 86), from the frame Yakuza let go:
+
+| | Samus | Soma before | Soma after |
+|---|---|---|---|
+| The slam's cost | 150 energy (mf `SpriteUtilTakeDamageFromYakuzaSlamming`: 5 x its 30); 63 drained before | 45 to 48 HP (the drain's rule on the area's scale, with the hold's drain); its legs' touch costs him 119, its body's 49 | 289 HP (the boss rule, 2 x 150 - DEF 11) |
+| Thrown | 27 px (her hurt pose), on the floor 35 frames after | 34 px (Aria's air knockback), on the floor 22 frames after | 25 px, on the floor 22 frames after |
+| Control back | 19 frames (her hurt pose's end: 0.2 s and falling) | 56 frames (the knockback 22, the landing 34) | 19 to 20 frames |
+| Invincibility | 48, held through the hurt pose: 47 at frame 19, 0 at 66 | 49 from the letting go, 0 at 56 | 47 at frame 19, 0 at 66 |
+| Left alone | grabbed again 317 frames after | grabbed again 83 frames after (still in his landing, invincible 30) | grabbed again 83 frames after |
+| Walking away once possible | RIGHT: not grabbed in 400 frames; LEFT: grabbed 318 after | (no control before 56) | RIGHT or LEFT: not grabbed in 400 frames |
+
+Yakuza is the same for both: letting go (0x2F, 0x30) by frame 6, down (9, 0xA) by 30, able to grab again (pose 1,
+samusCollision 0x1C) from 53, then its sweep (pose 0x18: 8 sub-pixels across and 3 up a frame). Invincibility does not
+stop its grab (mf `SSC_YAKUZA_CAN_GRAB`, read).
+
+- **Built** (`soma.c` `soma_set_pose`, `knock_bosses`; `boss.c` `boss_yakuza_slamming`; `life.c` `soma_damage_boss` made
+  public). The slam (the hurt request that ends Yakuza's hold while Yakuza is in its slamming pose 0x2E) costs him the
+  boss rule's figure for Fusion's own 5 x Yakuza's damage, as Yakuza's touch and fire do (`m8-soma-mode.md` 49);
+  **Reading:** it is Yakuza's hit, so the boss rule, not the drain's. Its knockback then ends as her hurt pose does:
+  after 19 frames, or when he lands if that is sooner (no landing lock), and Fusion's invincibility is then at least 48.
+  So the throw stays (his 25 px against her 27) and his control and invincibility are hers. A level-1 Soma (320 HP)
+  survives one slam (289) and the hold's drain only just: the boss scale is the lead's (`numbers.h` `BOSS_DMG_IN`).
+- **Not matched, for the lead:** left standing where the slam threw him, he is grabbed again 83 frames after (Samus 317).
+  Yakuza's sweep asks that its middle be over the hero's head (`SPRITE_COLLISION_FLAG_ON_BOTTOM`): it comes over his 28 px
+  body as it passes and never over her taller one (INFERRED from the boxes logged in the spike: its middle 2 px over his
+  head on the grab frame). Moving either way once his control is back, he is not grabbed (measured).
+- **Check `soma-boss-yakuza`, step `slam`** (after `grab`'s slam): the slam's raw 150, its cost 2 x 150 - DEF (289 at
+  DEF 11) and his HP's fall at least that; his control back by frame 21 (measured 20) with Fusion's invincibility 45 or
+  more (47); then RIGHT 60 frames away from Yakuza and no grab in 200 frames. **Mutation `slam`**
+  (`SOMA_MUT_YAKUZA_SLAM_OLD`): the slam cost 45, his control back at 57, and walking away he was grabbed again 26
+  frames on; FAIL.
+
+### 12.5 Ridley's claw no longer holds him for ever in a knockback
+
+The lead: "I had a softlock when Ridley grabbed Soma, he got like grabbed in a flinching animation and wasn't taking
+damage but also couldn't move and Ridley wouldn't let him go, I had to reset".
+
+- **Fusion (read, mf `ridley.c`, `sprite_util.c`).** The claw holds the hero while Ridley's samusCollision reads
+  `SSC_RIDLEY_CLAW_GRABBED` (0x1B), writing her place under it each frame; it hurts her when her invincibility is 0 and
+  sets it to 30. Ridley lets go when it screams (`RidleyScreamingInit`, a hurt request) after 500 damage since the last
+  scream (`gBossWork5`), or when it dies.
+- **Reproduced** (spike `ridley flinch`): his air knockback begun on the grab's first frame (as if hit the frame before).
+  Held 1,500 frames, his HP 9,999 untouched, SomaState +3 at 0xFE (in the air) throughout, Fusion's invincibility at 1
+  or 2. Cause: Aria's air knockback lasts until he lands, and the lead's rule of 2026-11-19 keeps his invincibility up
+  until then; under the claw he never lands, so it never ends: no control, no attack, no damage, and Ridley, unhurt,
+  never screams. Without the knockback (a plain grab) the claw hurts him 49 every 30 frames (her 30 on his scale).
+- **Samus** (her hurt pose set at the grab, 48 frames of invincibility): the pose ends 16 frames in (0.2 s and falling,
+  `SamusGettingHurtGfx`), her invincibility runs out, and the claw takes 30 every 30 frames until she died.
+- **Built** (`soma.c` `knock_bosses`, `boss.c` `boss_ridley_holds`): in Sector 1, while the claw holds him, his air
+  knockback ends after 16 frames, as her hurt pose. After: the knockback ends at 16, the claw hurts him 49 at frames 31,
+  61, 91; he can attack while held.
+- **Check `soma-boss-ridley`, step `flinch`** (before the fight): jumps until the claw takes him (498 frames), his air
+  knockback begun on that frame; the knockback over by frame 18 (16), held 100 of 120 frames or more (120) and hurt at
+  least twice (three times, 49 each); then, with Ridley's count since its last scream set to 499 (standing for the
+  damage his hits would add up), his charged swing while held hurts Ridley (4,500 to 4,445), it screams and drops him
+  (67 frames in). **Mutation `ridley`** (`SOMA_MUT_RIDLEY_FLINCH_HOLD`): held 120 frames, never hurt, never let go;
+  FAIL.
+
+### 12.6 RAM, patch sites, symbols, files
+
+- **RAM:** `struct B6`, IWRAM 0x03006F80-0x03006F95, from lane B's range of the batch 0x03006F80-0x03006F9F (the shared
+  notes' `r6-ram.md`); 0x03006F96-0x03006F9F unused. Lane B's round-5 leftover (0x03006D79, 0x03006D7D-0x03006D7F) not
+  taken. Row in `m3-heroes.md` 6. No OBJ tiles, palette rows or OAM matrices.
+- **Patch sites:** none new.
+- **Symbols:** one appended to `src/soma/symbols.txt`: `soma_f_screen_shake_x` (mf `gScreenShakeX`, 0x030000F4, the
+  same on MARS's `mf_u.sym`).
+- **Code:** `boss.c` (the end: struct B6, `boss_ridley_holds`, `boss_box_open`, `boss_box_kick`, `boss_box_hit`,
+  `boss_yakuza_slamming`, `boss_core_x_soul`); `soma.c` (`knock_bosses` before `soma_breath_ok`, its call before
+  PROF_MARK(1), the shake test before the ladder branch, the ledge pose at the frame's end, the slam in
+  `soma_set_pose`'s Yakuza branch, the mid-air request's let-go, `swing_hit`'s B.O.X. test); `combat.c` (`attack_box`'s
+  Core-X and B.O.X. tests, `sc_kick_box`'s B6 +0x12, `SOUL_BOMBER_ARMOR`); `life.c` (`soma_damage_boss` no longer
+  static). Lane C's `soma_charged_overhead` (merged, 3fe44d2) is called, not changed.
+- **Checks:** `tools/emu_checks/soma_boss.py`: two new checks (`soma-boss-arachnus`, `soma-boss-box`), new steps in
+  three (`souls`, `slam`, `flinch`), five mutation keys (`rumble`, `souls`, `slam`, `ridley`, `box`);
+  `soma_fixes_1119c.py`'s step `box` (12.3). Count lines (`tools/README.md`, `CLAUDE.md`) are lane I's: **+2 emulator
+  checks, no unit test**.
+- **Spike:** `tools/spikes/soma-bosses/r6.py` (new).
+
+### 12.7 What was run
+
+On this branch (m1 90c1df1, lane C's 3fe44d2 merged), at 465a31e, VERIFIED, each run here:
+
+- The touched checks, one run at `--jobs 10`, all 34 PASS: the 15 `soma-boss-*` (the two new among them),
+  `soma-fixes-1119c`, `soma-buer` (and `-mars-demo`), `soma-knock`, `soma-ledge`, `soma-ladder`, `soma-walk`,
+  `soma-walk-ledge`, the seven `soma-sax*`, `soma-shells` (and `-mars-demo`), `soma-souls-dk` (and `-mars-demo`).
+- Each new mutation FAILS at its own step, run on the same code: `rumble` (`soma-boss-arachnus`), `souls`
+  (`soma-boss-charge`), `slam` (`soma-boss-yakuza`), `ridley` (`soma-boss-ridley`), `box` (`soma-boss-box`); and
+  `soma-fixes-1119c`'s `shield` still fails its changed step (run before the ledge's last change, which it does not
+  touch).
+- `make samus-mode` at 465a31e: SHA-1 363c52cd3a686b3c1235fb5611ae941f911b0378. Nobody has played it.
+- Not run: the whole suite (lane I's, for the batch); `make guards` (no patch site changed).
+
+### 12.8 For the lead
+
+1. **Yakuza, left standing after its slam, grabs him again 83 frames on (Samus 317):** its sweep's middle passes over
+   his 28 px body and not over her taller one. Moving either way once his control is back (now as hers, 19 frames)
+   escapes it. Should its grab use Samus's height for him? Not built.
+2. **Reading, the slam's cost:** the boss rule's 2 x 150 - DEF (289 at DEF 11), as Yakuza's other hits: a level-1 Soma
+   (320 HP) survives one slam only just. The scale is `numbers.h` `BOSS_DMG_IN`.
+3. **Reading, "only red souls":** the dive kick, which hurt a Core-X as the blue souls did, does not any more.
+4. **B.O.X. is not on boss.c's list** (X-B.O.X. is): his hits on its centre are on the common scale (a charged
+   Broadsword swing 13 against X-B.O.X.'s 45) and its touches on him are not the boss rule's. One line would change it.
+5. **Readings, B.O.X.:** the opening's size (the covers' outer edges, from their tops down), "from above" as his feet over
+   the centre's top, the kick and the overhead charged swing through it wherever they meet it.

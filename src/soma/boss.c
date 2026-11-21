@@ -604,3 +604,191 @@ void boss_omega_swipe(u32 slot)
     }
     OM.hpAfter = SOMA_HP;
 }
+
+/* ---- Round 6's playtest batch, lane B (m8-soma-bosses.md 12; the lead's notes of 2026-11-21) ----
+ * State: struct B6 at IWRAM 0x03006F80-0x03006F95 (lane B's range of the batch, 0x03006F80-0x03006F9F, the shared
+ * notes' r6-ram.md, on the ASSUMED basis of m3-heroes.md 6's rows for 0x03006C00-0x03006FFF: Fusion's start-up clears
+ * it; in Aria the same addresses are the Samus unit's IWRAM code, so nothing may touch them there). */
+struct B6 {                 /* at 0x03006F80 */
+    u8 rumbleLets;          /* +00 ledges he was shaken off (12.1: Fusion's horizontal shake of half a second or more) */
+    u8 ridleyEnds;          /* +01 air knockbacks Ridley's claw ended (12.5) */
+    u8 ridleyT;             /* +02 frames of the present air knockback under the claw */
+    u8 slamT;               /* +03 frames since Yakuza's slam threw him, while its knockback runs (12.4); 0 none */
+    u8 slams;               /* +04 slams charged by the boss rule */
+    u8 slamCtl;             /* +05 slams after which his control came back as Samus's */
+    u16 slamCost;           /* +06 HP the last slam cost */
+    u16 slamRaw;            /* +08 Fusion energy the last slam took */
+    u16 coreRefused;        /* +0A hits of his a Core-X's shell or eye refused (12.2: not a red soul, or a bomb's) */
+    u8 lastCore;            /* +0C the slot of the last Core-X part that refused one */
+    u8 boxAbove;            /* +0D hits B.O.X.'s or X-B.O.X.'s centre took from above through the wider opening (12.3) */
+    u8 boxKicks;            /* +0E dive kicks that hit a centre (each a tenth of its health) */
+    u8 boxCharged;          /* +0F charged swings of an overhead weapon that hit a centre */
+    u16 lastKick;           /* +10 what the last dive kick took from a centre */
+    u8 attack;              /* +12 what attack_box or swing_hit is testing now (BX_KICK, BX_CHARGED, 0 another) */
+    u8 boxSeen;             /* +13 frames an attack met a centre's opening from above (hit or not) */
+    u16 boxShielded;        /* +14 frames a centre stayed hidden from an attack of his (the side, as for Samus) */
+};
+#define B6 (*(volatile struct B6 *)0x03006F80)
+
+/* 12.5, Ridley's claw (the lead: "I had a softlock when Ridley grabbed Soma, he got like grabbed in a flinching
+ * animation and wasn't taking damage but also couldn't move and Ridley wouldn't let him go"). Ridley's claw holds the
+ * hero while Ridley's own samusCollision reads SSC_RIDLEY_CLAW_GRABBED (mf ridley.c RidleySamusGrabbed: it writes her
+ * place under the claw every frame the claw touches her). soma.c asks this only while an air knockback of his runs
+ * in Sector 1 (Ridley's room is Sector 1 room 27). */
+#define PSPRITE_RIDLEY 0xCB
+#define SSC_RIDLEY_CLAW_GRABBED 0x1B
+u32 boss_ridley_holds(void)
+{
+    u32 i;
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = SPR(i);
+        if ((*(volatile u16 *)s & 1) && s[0x1D] == PSPRITE_RIDLEY && !(s[0x34] & SP_SECONDARY)
+            && s[0x25] == SSC_RIDLEY_CLAW_GRABBED)
+            return 1;
+    }
+    return 0;
+}
+
+/* 12.3, B.O.X. and X-B.O.X. (the lead: "The BOX and XBOX fights are super annoying right now as Soma doesn't have much
+ * native ability to attack straight downwards. Widen the opening for the hitbox from above, and make a special case for
+ * Dive-Kick", "make it so 10 Divekicks kill them (... only want the extra damage specifically on BOX and XBOX)", "BOX and
+ * XBOX should be hittable with a charged weapon swing (if it's an overhead swing weapon like Claymore, Broadsword,
+ * Joyuse, Claimh, Final Sword, Yatsutsuna, Kunitsuna, Katana etc)").
+ * Fusion (mf box.c, box_2.c, read; their boxes measured in Sector 3 room 23 and Sector 6 room 16): each one's weak point
+ * is its centre part (SSPRITE_BOX_PART 0x31, SSPRITE_BOX_2_PART 0x6C, roomSlot 6: 300 and 500 health, weak to the charge
+ * beam and missiles; its death ends the fight), 16 px across between the two front leg covers (roomSlot 0 and 2, 16 px
+ * across each, immune), whose tops stand 3 px over its own; the brain (the primary) and the launcher, both immune, lie
+ * over all of it but its top 2 px. Samus's shots reach it from above only: a downward shot meets the centre before the
+ * brain and launcher behind it (its draw order is lower), the covers stop the shots from the side. His attacks meet
+ * sprites by their boxes, and boss_shielded hides the centre from the side as her shots are hidden: from above he had
+ * the centre's own 16 px and no attack that goes down but the dive kick and the souls' fall.
+ * The opening (the covers' outer edges across, from the covers' tops down to the centre's bottom: 56 px across where
+ * the centre is 16) is where his attack meets the centre from above: while his feet are over the centre's top, an
+ * attack whose box meets the opening hits the centre, and nothing in front hides it (his thrown souls' fall, Buer's
+ * wheels under him). Two attacks meet it from anywhere: the dive kick (the special case: it only ever goes down) and the
+ * charged swing of an overhead weapon (lane C's soma_charged_overhead: Aria's class 1, the turned arc from behind his
+ * head to the ground in front, every weapon the lead named), which comes down over the covers. From the side his other
+ * attacks stay hidden by the covers as Samus's shots are. **Readings:** the opening's width and depth; "from above" as
+ * his feet over the centre's top; the kick and the overhead charged swing through it from wherever they meet it.
+ * soma.c swing_hit and combat.c attack_box ask boss_box_open for a sprite that is a centre (by id and roomSlot) before
+ * their own box tests; when it answers 1 the centre is met and not hidden. A dive kick that meets it takes a tenth of
+ * the centre's spawn health (boss_box_kick), whatever his figures, so ten kill it; nothing else of the kick changes. */
+#define SSPRITE_BOX_PART 0x31
+#define SSPRITE_BOX_2_PART 0x6C
+#define BOX_CENTRE 6
+#define BOX_COVER_L 0
+#define BOX_COVER_R 2
+#define BX_KICK 1
+#define BX_CHARGED 2
+
+static u32 box_centre(volatile u8 *s)
+{
+    return (s[0x34] & SP_SECONDARY) && s[0x1E] == BOX_CENTRE && (s[0x1D] == SSPRITE_BOX_PART || s[0x1D] == SSPRITE_BOX_2_PART);
+}
+
+u32 boss_box_open(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 kind)
+{
+    volatile u8 *s = SPR(slot < 24 ? slot : 0);
+    s32 sy, sx, ol, orr, ot, ob, j;
+    if (!box_centre(s))
+        return 0;
+#ifdef SOMA_MUT_BOX_OLD             /* soma-boss-box's breakage: the centre's own box, hidden from the side, as before */
+    return 0;
+#endif
+    sy = *(volatile u16 *)(s + 2);
+    sx = *(volatile u16 *)(s + 4);
+    ol = sx + *(volatile s16 *)(s + 0x0E);
+    orr = sx + *(volatile s16 *)(s + 0x10);
+    ot = sy + *(volatile s16 *)(s + 0x0A);
+    ob = sy + *(volatile s16 *)(s + 0x0C);
+    if (kind != BX_KICK && kind != BX_CHARGED && (s32)SAMUS_Y >= ot)
+        return 0;                   /* his feet not over the centre's top: from the side, as before (boss_shielded) */
+    for (j = 0; j < 24; j++) {      /* its two covers (the same part id, the same primary) */
+        volatile u8 *q = SPR(j);
+        s32 qy, qx;
+        if (!(*(volatile u16 *)q & 1) || q[0x1D] != s[0x1D] || !(q[0x34] & SP_SECONDARY) || q[0x23] != s[0x23]
+            || (q[0x1E] != BOX_COVER_L && q[0x1E] != BOX_COVER_R))
+            continue;
+        qy = *(volatile u16 *)(q + 2);
+        qx = *(volatile u16 *)(q + 4);
+        if (qx + *(volatile s16 *)(q + 0x0E) < ol)
+            ol = qx + *(volatile s16 *)(q + 0x0E);
+        if (qx + *(volatile s16 *)(q + 0x10) > orr)
+            orr = qx + *(volatile s16 *)(q + 0x10);
+        if (qy + *(volatile s16 *)(q + 0x0A) < ot)
+            ot = qy + *(volatile s16 *)(q + 0x0A);
+    }
+    if (r < ol || l > orr || b < ot || t > ob)
+        return 0;
+    B6.boxSeen++;
+    return 1;
+}
+
+/* A dive kick met a centre through boss_box_open: a tenth of its spawn health (mf sSecondarySpriteStats +0: 300 and
+ * 500, so 30 and 50), counted. */
+u32 boss_box_kick(u32 slot)
+{
+    volatile u8 *s = SPR(slot < 24 ? slot : 0);
+    u32 d = ((u32)soma_f_secondary_stats[s[0x1D] * 4] + 9) / 10;
+    B6.boxKicks++;
+    B6.lastKick = (u16)d;
+    return d;
+}
+
+/* swing_hit and attack_box: a hit through the opening landed (BX_CHARGED: the overhead charged swing; else from above). */
+void boss_box_hit(u32 kind)
+{
+    if (kind == BX_CHARGED)
+        B6.boxCharged++;
+    else if (kind != BX_KICK)
+        B6.boxAbove++;
+}
+
+/* 12.4, Yakuza's slam: Yakuza (the primary) is slamming the held hero down (mf yakuza.c, its pose 0x2E; the hurt request
+ * of SpriteUtilTakeDamageFromYakuzaSlamming comes in that pose, measured). */
+#define PSPRITE_YAKUZA 0x51
+#define YAKUZA_POSE_SLAMMING 0x2E
+u32 boss_yakuza_slamming(void)
+{
+    u32 i;
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = SPR(i);
+        if ((*(volatile u16 *)s & 1) && s[0x1D] == PSPRITE_YAKUZA && !(s[0x34] & SP_SECONDARY)
+            && s[0x24] == YAKUZA_POSE_SLAMMING)
+            return 1;
+    }
+    return 0;
+}
+
+/* 12.2, the Core-X (the lead: "Buer and Mandragora (as bomb analogs) should not be able to damage Core-X. Only red
+ * souls"). Every Core-X's shell and eye (the beam Core-X's and the ability Core-X's, the one before the Varia core's,
+ * Arachnus's and the SA-X's Ice Beam Core-X's: mf sprite_data.c gives each the missiles' weakness alone, VERIFIED read)
+ * takes his red souls' hits, as Samus's missiles; nothing else of his hurts one: not Buer's wheels, Mandragora's scream
+ * or blast, Bomber Armor's blast (the bombs' and power bombs' analogs: Samus's bombs and power bombs do nothing to a
+ * Core-X), any other blue soul, nor (Reading) the dive kick. His weapons already did nothing (the beam's weakness, as
+ * her beam). combat.c attack_box asks this for a sprite the attack would hurt: red is 1 for a red soul's hit that
+ * carries the missiles' weakness and is not a bomb's. Returns 0 when the part refuses the hit. */
+static u32 core_x_part(volatile u8 *s)
+{
+    u32 id = s[0x1D];
+    if (!(s[0x34] & SP_SECONDARY))
+        return 0;
+    return core_x_shell(id)
+        || id == 0x5D                   /* SSPRITE_CORE_X_SHELL_BEFORE_VARIA_CORE */
+        || id == 0x29                   /* SSPRITE_CHARGE_BEAM_CORE_X_EYE */
+        || id == 0x55 || id == 0x57 || id == 0x59   /* the Wide, Plasma and Wave Beam Core-X's eyes */
+        || id == 0x76;                  /* SSPRITE_ICE_BEAM_CORE_X_EYE */
+}
+
+u32 boss_core_x_soul(u32 slot, u32 red)
+{
+    volatile u8 *s = SPR(slot < 24 ? slot : 0);
+    if (!core_x_part(s) || red)
+        return 1;
+    B6.coreRefused++;
+    B6.lastCore = (u8)slot;
+#ifdef SOMA_MUT_COREX_ANY_SOUL      /* soma-boss-charge's breakage (step souls): every soul hurts a Core-X, as before */
+    return 1;
+#endif
+    return 0;
+}

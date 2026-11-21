@@ -122,8 +122,9 @@ u32 soma_damage_in(u32 raw)
     return a < 1 ? 1 : (u32)a;
 }
 
-/* m8 49: a boss's or its Core-X's hit, on its own scale (numbers.h BOSS_DMG_IN), by 2 x figure - DEF. */
-static u32 soma_damage_boss(u32 raw)
+/* m8 49: a boss's or its Core-X's hit, on its own scale (numbers.h BOSS_DMG_IN), by 2 x figure - DEF. (Lane B, round 6's
+ * batch: also soma.c's for Yakuza's slam, m8-soma-bosses.md 12.4.) */
+u32 soma_damage_boss(u32 raw)
 {
     s32 a;
     if (!raw)

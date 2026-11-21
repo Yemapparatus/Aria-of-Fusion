@@ -740,10 +740,13 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
     extern void boss_not_weak(u32 slot);
     extern u32 sc_gate_behind(volatile u8 *s);
     u32 wait = sa_aria_weapons[(u32)(W.weapon < 59 ? W.weapon : 0) * 28 + 0x17] + 1u;
+    extern u32 boss_box_open(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 kind);
+    extern void boss_box_hit(u32 kind);
+    extern u32 soma_charged_overhead(void);
     for (i = 0; i < 24; i++) {
         volatile u8 *sp = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
-        u32 dmg;
+        u32 dmg, open = 0, bxk = 0;
         u8 weak;
         if (W.hitMask & (1u << i))
             continue;
@@ -761,10 +764,18 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             continue;
         sy = *(volatile u16 *)(sp + 2);
         sx = *(volatile u16 *)(sp + 4);
-        if (sx + *(volatile s16 *)(sp + 0x0E) > r || sx + *(volatile s16 *)(sp + 0x10) < l)
-            continue;
-        if (sy + *(volatile s16 *)(sp + 0x0A) > b || sy + *(volatile s16 *)(sp + 0x0C) < t)
-            continue;
+        if ((sp[0x1D] == 0x31 || sp[0x1D] == 0x6C) && (sp[0x34] & 0x80)) {
+            /* Lane B, round 6's batch (boss.c boss_box_open, m8-soma-bosses.md 12.3): B.O.X.'s and X-B.O.X.'s centre met
+             * through the wider opening from above, or by the charged swing of an overhead weapon from wherever */
+            bxk = soma_charged_overhead() ? 2 : 0;
+            open = boss_box_open((u32)i, l, r, t, b, bxk);
+        }
+        if (!open) {
+            if (sx + *(volatile s16 *)(sp + 0x0E) > r || sx + *(volatile s16 *)(sp + 0x10) < l)
+                continue;
+            if (sy + *(volatile s16 *)(sp + 0x0A) > b || sy + *(volatile s16 *)(sp + 0x0C) < t)
+                continue;
+        }
         if (sp[0x1D] == 0x0F && sc_gate_behind(sp))
             continue;                       /* m8-soma-souls.md 7.4 (combat.c): no swing meets a gate's switch from
                                              * behind its gate (the lead's wave-gate rule) */
@@ -802,7 +813,7 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
          * demo base has almost no time to spare in his heaviest swings) */
         /* Lane R, round 5 (boss.c): any sprite the swing cannot act on hides it too, the way taken from him (what the
          * swing acts on: its beam weakness, Mega-X's any-weapon rule, Milican's freeze) */
-        if (!armour && ((weak & need) || any || fz || sp[0x1D] == 0x74)
+        if (!armour && !open && ((weak & need) || any || fz || sp[0x1D] == 0x74)
             && boss_shielded((u32)i, l, r, t, b, need | 0x100 | SH_SWING | ((el & EL_STONE) ? WEAK_FREEZE : 0)))
             continue;
         W.hitMask |= 1u << i;
@@ -833,6 +844,8 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         }
         if (any)
             boss_any_weapon_hit();
+        if (open)
+            boss_box_hit(bxk);              /* Lane B, round 6's batch: counted (boss.c struct B6) */
         landed++;
         k = boss_k((u32)i);                 /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = soma_el_worth((u32)i, el, W.atk);     /* Lane R: Aria's weak and resist, on Aria's figure */
@@ -1114,7 +1127,8 @@ struct Ladder {             /* at 0x030061E0 */
     u8 grabs;               /* +4 grabs (diagnostic) */
     u8 lets;                /* +5 times he left it */
     u8 why;                 /* +6 how he last left it: 1 jumped away, 2 A, 3 off its foot, 4 landed, 5 pulled up,
-                             * 6 DOWN (ceiling), 7 a hit or a hand-over */
+                             * 6 DOWN (ceiling), 7 a hit or a hand-over, 8 a shake, 9 Fusion's mid-air request (a
+                             * ledge: m8-soma-bosses.md 12.1) */
     u8 anim;                /* +7 moving frames drawn (soma_gfx.c alternates his two hanging frames by it) */
     u16 moved;              /* +8 pixels climbed or moved along (diagnostic) */
     u8 lastDir;             /* +A the direction held on the ceiling ladder last frame */
@@ -1638,6 +1652,7 @@ struct Yg {                 /* at 0x030066E8 */
 };
 #define YG (*(volatile struct Yg *)0x030066E8)
 #define SPOSE_GRABBED_BY_YAKUZA 0x40
+#define PSPRITE_YAKUZA 0x51
 #define YAK_FREE 128                /* mf SamusGrabbedByYakuza: CONVERT_SECONDS(2.f + 2.f / 15) */
 #define YAK_PRESS 11                /* CONVERT_SECONDS(1.f / 6 + 1.f / 60) a press */
 #define YAK_IFRAMES 48              /* TWO_THIRD_SECOND + CONVERT_SECONDS(2.f / 15) */
@@ -2273,6 +2288,68 @@ static u32 omega_frame(volatile struct SamusData *d, u32 nw)
     return 1;
 }
 
+/* ---- Lane B, round 6's batch (m8-soma-bosses.md 12; the lead's notes of 2026-11-21) ----
+ * Fusion's hurt pose (mf samus.c SamusSetHurtPose, SamusGettingHurtGfx, read; measured with Samus): a hurt throws her,
+ * sets her invincibility timer to 48 (which does not count while the pose lasts) and ends once the pose has lasted 0.2 s
+ * and she is falling: from then on she is in mid-air with her control. His knockback in mid-air (Aria's, since m5) lasts
+ * until he lands and then 28 + 6 frames on the ground. Two places where the difference matters (12.4, 12.5):
+ *  - Yakuza's slam. Measured: her control came back 19 frames after Yakuza let go (she landed later with no lock), her
+ *    invincibility 47 then; his 56 frames after (his knockback 22, the landing 34), and Yakuza, able to grab again 53
+ *    frames after letting go, grabbed him at 83 (Samus, left alone, at 317). Now the slam's knockback ends as her hurt
+ *    pose does: after YAK_SLAM_HURT frames, or when he lands if that is sooner (no landing lock), his invincibility then
+ *    at least her 48.
+ *  - Ridley's claw. A grab begun during his air knockback held him in the air: he never landed, so the knockback never
+ *    ended, the lead's rule that keeps his invincibility up until he lands (2026-11-19) kept it up for ever, and the
+ *    claw, which hurts only a hero whose timer is 0, never hurt him; no control, no swing, and Ridley lets go only when
+ *    hurt (its scream) or when the hero dies: the softlock (measured: held 1,500 frames, his HP untouched). Under the
+ *    claw her hurt pose ended 16 frames after the grab and the claw then hurt her every 30 frames as in a plain grab
+ *    (measured). Now his air knockback ends after RIDLEY_HURT frames while the claw holds him.
+ * State: struct B6 at 0x03006F80 (boss.c owns the full description). */
+struct B6 {                 /* at 0x03006F80 */
+    u8 rumbleLets, ridleyEnds, ridleyT, slamT, slams, slamCtl;
+    u16 slamCost, slamRaw;
+};
+#define B6 (*(volatile struct B6 *)0x03006F80)
+#define YAK_SLAM_HURT 19            /* measured: Samus's hurt pose after the slam, Yakuza's letting go to her mid-air pose */
+#define YAK_SLAM_IFRAMES 48         /* mf SamusSetHurtPose: CONVERT_SECONDS(.8f), not counted while the pose lasts */
+#define RIDLEY_HURT 16              /* measured: Samus's hurt pose begun at the claw's grab, to her mid-air pose */
+#define SPOSE_HANGING_ON_LEDGE 0x18 /* mf include/constants/samus.h */
+#define LEDGE_SHAKE 30              /* mf SamusHangingOnLedge: gScreenShakeX.timer >= CONVERT_SECONDS(.5f) lets go */
+extern volatile u8 soma_f_current_area;
+extern volatile u8 soma_f_screen_shake_x;      /* mf gScreenShakeX (struct ScreenShake: +0 timer) */
+
+static void knock_bosses(volatile struct SamusData *d)
+{
+    u32 air = S.knock == KNOCK_START || S.knock == KNOCK_AIR;
+#ifndef SOMA_MUT_YAKUZA_SLAM_OLD    /* soma-boss-yakuza's breakage (step slam): the slam's knockback as any air hit's */
+    if (B6.slamT) {
+        u32 landed = S.knock && S.kk == KK_LAND;
+        if (!air && !landed) {
+            B6.slamT = 0;           /* something else took him (a ladder, a hand-over): the slam's rule is over */
+        } else if (landed || ++B6.slamT > YAK_SLAM_HURT) {
+            B6.slamT = 0;
+            B6.slamCtl++;
+            S.knock = 0;
+            if (d->invincibilityTimer < YAK_SLAM_IFRAMES)
+                d->invincibilityTimer = YAK_SLAM_IFRAMES;
+        }
+        return;
+    }
+#endif
+#ifndef SOMA_MUT_RIDLEY_FLINCH_HOLD /* soma-boss-ridley's breakage (step flinch): the claw holds his knockback, as before */
+    if (air && soma_f_current_area == 1) {
+        extern u32 boss_ridley_holds(void);
+        if (!boss_ridley_holds()) {
+            B6.ridleyT = 0;
+        } else if (++B6.ridleyT >= RIDLEY_HURT) {
+            B6.ridleyT = 0;
+            B6.ridleyEnds++;
+            S.knock = 0;
+        }
+    }
+#endif
+}
+
 /* m8-soma-mode.md 61: Catoblepas (souls.c souls_cato_step) breathes while R is held and this holds: on the ground, not
  * hurt, frozen, carried, held by Zazabi, on a ladder, a bat, at a ceiling, in an attack state, a slide or a back-dash
  * (Aria's player flags 0x1001A2 must read 0x100000, read; measured: not in the air, not during a swing, from a stand, a
@@ -2540,6 +2617,10 @@ u32 soma_update(void)
         }
     }
 #endif
+    /* Lane B, round 6's batch (m8-soma-bosses.md 12.4, 12.5): Yakuza's slam and Ridley's claw end his air knockback
+     * where Samus's hurt pose would end (below, at struct B6's notes). */
+    if (S.knock)
+        knock_bosses(d);
 
     PROF_MARK(1);
     x = S.x;
@@ -2713,6 +2794,19 @@ u32 soma_update(void)
     }
 
 #ifndef SOMA_MUT_NO_LADDER        /* the soma-ladder check's deliberate breakage: no ladders */
+#ifndef SOMA_MUT_LEDGE_RUMBLE_OLD   /* soma-ledge-rumble's breakage: the shake leaves him hanging, as before */
+    /* Lane B, round 6's batch (m8-soma-bosses.md 12.1; the lead, 2026-11-21: "When Arachnus rolls into the wall, the
+     * rumble should knock Soma off the ledge grab"). Samus's SamusHangingOnLedge (mf samus.c, read) first asks Fusion's
+     * horizontal screen shake: half a second or more left (gScreenShakeX.timer >= 30) and she lets go (her mid-air
+     * request). Arachnus's bonk starts one of 40 (mf arachnus.c ArachnusRolling: ScreenShakeStartHorizontal(40, 0x81)),
+     * and so do a power bomb's (120) and a super missile's explosion (40). Measured with Samus in Arachnus's arena:
+     * hanging in the notch of its left wall, Arachnus rolls (it rolls at a hero hanging on a ledge) and bonks; she lets
+     * go the frame after and falls. His the same, before his attack on the ledge (lad_attack) could keep him there. */
+    if (LAD.kind == LAD_LEDGE && soma_f_screen_shake_x >= LEDGE_SHAKE) {
+        lad_let(8);
+        B6.rumbleLets++;
+    }
+#endif
     /* m8: on a ladder his frame is the ladder's (ladder_frame); the attack state and the thrown souls run on. */
     if (LAD.kind && !S.knock && !S.frozen) {
 #ifndef SOMA_MUT_LADDER_NO_ATTACK   /* the soma-ladder check's breakage (part B): B does nothing on a ladder, as before */
@@ -3375,6 +3469,13 @@ placed:
     d->xVelocity = (s16)(S.vx >> 5);
     d->yVelocity = (s16)(-(S.vy >> 5));
     d->pose = !S.grounded ? SPOSE_MID_AIR : (S.move == 1 || S.move == 2) ? SPOSE_CROUCHING : SPOSE_STANDING;
+    if (LAD.kind == LAD_LEDGE && !sc_busy())
+        d->pose = SPOSE_HANGING_ON_LEDGE;   /* Lane B, round 6's batch (m8-soma-bosses.md 12.1): as Samus's for the sprites
+                                             * that ask it (Arachnus rolls at a hero on a ledge: mf
+                                             * SpriteUtilCheckSamusHangingOnLedge, read; measured, it never rolled at him).
+                                             * Not while his attack on the ledge runs (a Reading: Samus has none there): he
+                                             * faces away from the wall then, and Fusion's hand test (mf
+                                             * BgClipCheckGrabbingCrumbleBlock, by her direction) would find no wall */
     if (S.frozen)
         d->pose = S.grounded ? SPOSE_FROZEN : SPOSE_FROZEN_AND_FALLING;   /* as Fusion's pose for readers */
     d->standingStatus = S.grounded ? STANDING_GROUND : STANDING_MID_AIR;
@@ -3472,6 +3573,37 @@ void soma_set_pose(u8 pose)
         YG.on = 0;                  /* the slam (or the drain's last HP): his hurt or his death goes on below */
         YG.slams++;
         sa_gSamusData.pose = SPOSE_MID_AIR;
+#ifndef SOMA_MUT_YAKUZA_SLAM_OLD    /* soma-boss-yakuza's breakage (step slam): the slam charged on the drain's rule */
+        {
+            /* Lane B, round 6's batch (m8-soma-bosses.md 12.4; the lead, 2026-11-21: "The Yakuza slam didn't seem to do
+             * damage"). Fusion's slam (mf SpriteUtilTakeDamageFromYakuzaSlamming: 5 x Yakuza's damage, 150, then a hurt
+             * request) went into life.c's drain sum on the area's scale with the hold's drain: 48 HP, where Yakuza's touch
+             * costs 49 by the boss rule and its legs' 119 (measured). It is Yakuza's hit, so it takes the boss rule as
+             * Yakuza's other hits (2 x 150 - DEF), the drain before it staying on the drain's rule; then his hurt (below,
+             * Aria's air knockback), whose end knock_bosses makes Samus's. */
+            extern u32 soma_damage_boss(u32 raw);
+            extern u32 boss_yakuza_slamming(void);
+            extern const u16 soma_f_primary_stats[];
+            volatile u16 *en = (volatile u16 *)&sa_gEquipment;
+            /* the slam's own figure, whatever her energy was (it may have been less) */
+            u16 raw = (u16)(soma_f_primary_stats[PSPRITE_YAKUZA * 7 + 1] * 5);
+            if (!S.dying && S.lastEnergy > *en && boss_yakuza_slamming()) {
+                u32 c = soma_damage_boss(raw);
+                B6.slams++;
+                B6.slamRaw = raw;
+                B6.slamCost = (u16)c;
+                if (S.hp > c) {
+                    S.hp -= (u16)c;
+                    *en = S.lastEnergy;     /* (her energy back: the measure below then finds nothing more) */
+                    B6.slamT = 1;
+                } else {
+                    S.hp = 0;
+                    *en = 0;                /* Fusion's rule: a hurt request with no energy is the death (below) */
+                }
+                BOX[2] = (u8)S.hp; BOX[3] = (u8)(S.hp >> 8);
+            }
+        }
+#endif
     }
 #endif
     /* soma-life: a request made by Fusion's damage routine while life.c measures the hit; it is made again after. */
@@ -3563,6 +3695,15 @@ void soma_set_pose(u8 pose)
     }
     if (pose == SPOSE_MID_AIR_REQUEST) {
         /* soma-fix: the sprite he stood on is gone or he walked off its edge (Fusion's standing check). */
+#ifndef SOMA_MUT_LEDGE_RUMBLE_OLD
+        if (LAD.kind == LAD_LEDGE) {
+            /* Lane B, round 6's batch (m8-soma-bosses.md 12.1): with Fusion's pose 0x18 while he hangs, Fusion's own
+             * BgClipCheckGrabbingCrumbleBlock (mf bg_clip.c, every frame outside SamusUpdate) breaks a crumble block he
+             * hangs from, or finds no solid block at the hand, and asks her mid-air pose: she lets go, and so does he */
+            lad_let(9);
+            B6.rumbleLets++;
+        }
+#endif
         S.grounded = 0;
         S.onSprite = 0;
         sa_gSamusData.standingStatus = STANDING_MID_AIR;
