@@ -674,3 +674,7 @@ the code, each lane from m1 at 8f3fcbc or later, as one batch with one suite (th
     dive kick hurting a Core-X; the B.O.X. opening's size and "from above" (his feet over the centre's top).
   - **B.O.X.'s scale:** B.O.X. (0x62) is not on `boss.c`'s list and X-B.O.X. is, so a charged Broadsword hit does 13
     on B.O.X.'s centre against 45 on X-B.O.X.'s, and B.O.X.'s touches do not use the boss rule. Put B.O.X. on the list?
+- **His per-frame cost** (lane I, decided by the coordinating session): `soma-cost`'s walking figure in the Novas'
+  room rose from 9.80 lines (90c1df1) to 10.03 on vanilla and 10.05 on MARS across the batch's lanes, no single cause,
+  with no lag (60 of 60 game frames); its budget was raised from 10.0 to 10.5 with that measurement recorded. Trimming
+  per-frame work is for round 7.
