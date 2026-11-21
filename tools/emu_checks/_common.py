@@ -139,6 +139,19 @@ def _restore_base_bytes(img, base, fb, at, n):
     img[o:o + n] = rom[o:o + n]
 
 
+REQ_METROID_POOLS = (0x08087B98, 0x08081544, 0x08083DD0, 0x08079718, 0x0807E700)
+
+
+@mutation("mars-req-metroids", "MARS playtest images: MARS's five pointers to its RequiredMetroidCount put back (patches "
+          "fusion-mars-req-metroids-* undone): go mode asks for the bare base's 4 infant Metroids again")
+def _m_reqmet(img, info, base, fb):
+    if fb.like(base) != "mars":
+        return "not applied (base %s)" % base
+    for a in REQ_METROID_POOLS:
+        _restore_base_bytes(img, base, fb, a, 4)
+    return "the five literal-pool words of the MARS base restored"
+
+
 @mutation("mars-exitpos", "MARS images: put MARS's own bytes back at 0x08064E38 (patch fusion-mars-exit-pos undone): "
           "an arrival is placed by MARS's SetSamusExitPos at its StartingLocation")
 def _m_exitpos(img, info, base, fb):

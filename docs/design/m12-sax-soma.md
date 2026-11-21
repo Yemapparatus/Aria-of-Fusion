@@ -3,11 +3,11 @@
 While Soma is the hero, the SA-X boss's first phase is a Soma (here "the mirror"): his own body's frames recoloured,
 the set he wears when the fight begins, moving as he moves. Defeated, it kneels and Fusion's own monster and Ice Beam
 Core-X follow, as before. Code: `src/soma/mirror.c`; checks `soma-sax`, `soma-sax-souls`, `soma-sax-slime`,
-`soma-sax-mandragora`, `soma-sax-monster`, `soma-sax-kick`, `soma-sax-blues`; spikes `tools/spikes/sax-soma/`. Section 12 is the second
+`soma-sax-mandragora`, `soma-sax-monster`, `soma-sax-kick`, `soma-sax-blues`, `soma-sax-gomode`; spikes `tools/spikes/sax-soma/`. Section 12 is the second
 night's work (its Slime and Mandragora, Buer and Flying Armor, its sounds); section 13 is round 6's (the monster hurt
 only by his charged strikes and the Core-X only by his red souls, the lead's rule; the mirror's dive kick; what is left
 for the mirror); section 14 the lead's answers for the mirror (its Catoblepas petrifies him, its Alura Une and
-Persephone heal the SA-X).
+Persephone heal the SA-X); section 15 go mode in the playtest images and a go-mode save.
 
 Claims are tagged VERIFIED (measured or read here, how said), INFERRED or ASSUMED.
 
@@ -703,3 +703,73 @@ routed to him (through the owner's hit, as `reds_owner` routes the mirror's) ins
 VERIFIED on this code (the batch's runs only, as asked: no full suite): `soma-sax-blues` passes; `nostone` failed
 stone alone and `noheal` alura and persephone alone (`build/sax-mut-*`); `soma-sax`, `soma-sax-souls`, `soma-sax-slime`,
 `soma-sax-mandragora`, `soma-sax-monster` and `soma-sax-kick` pass (`build/sax-fam`).
+
+## 15. Go mode in the playtest images, and a go-mode save (round 6's playtest batch, 2026-11-21)
+
+The lead (`00-lead-directives.md`, "2026-11-21: a go-mode save for the final sequence"): "I had collected everything,
+but since it was a MARS build with no Metroids or Metroid requirement, the final boss wouldn't spawn ... can you provide
+me a save file that's set to Go-mode so I can test the final sequence?". The directive's Reading: a seed with no Metroid
+requirement reaches go mode without any.
+
+### 15.1 Why the SA-X did not come
+
+- The playtest image (`make samus-mode`) is built on the **bare MARS base** (`--fusion-base mars`), not the seeded MARS
+  demo base; its seed is the Soma unit's (`seeds/soma-pickups.json`), not a MARS seed. VERIFIED (read: the Makefile's
+  `SAMUS_MODE_ARGS`, `layout.json` `samus_mode.base`).
+- MARS's required count there is the base patch's default: **TotalMetroidCount 5, RequiredMetroidCount 4** (VERIFIED: the
+  two bytes MetroidCountPointer, MARS address 0x087FF010, names, read in the bare base's ROM; in the MARS demo base the
+  seed's patcher wrote 4 and **0**).
+- MARS's go mode asks for that count in CheckEvent's case 0x63 (`nonlinear/room-states.s`: the Operations Deck's room
+  state S0-0D => S0-55, the one that holds the SA-X boss, and the event's spritesets) and in `@CheckSaxShouldSpawn`
+  (`bosses.s`): infant Metroids held >= required, read.
+- With Soma as the hero every station spot gives his things (`pickups.c`: MARS's own call runs and what it gave Samus is
+  put back), so no infant Metroid is ever held and the count stays 0 < 4. VERIFIED: `soma-sax-gomode` with the repair
+  undone (mutation `mars-req-metroids`): in the Operations Deck no SA-X boss, the room's other state.
+
+### 15.2 The repair
+
+MARS reads RequiredMetroidCount through five literal-pool words (MARS addresses 0x08087B98 in CheckEvent's case 0x63,
+0x08081544 in `@CheckSaxShouldSpawn`, 0x08083DD0 the Metroid pickup's message, 0x08079718 `messages.s`, 0x0807E700
+`item-select.s`; VERIFIED: the only five words holding its address 0x08060FDB in either MARS base, each found with its
+`ldr` and the code around it). In the playtest images (patch group `samus-mode`, MARS bases) each is pointed at a 0 in
+the Fusion unit (`src/fusion/gomode.c` `fusion_required_metroids_none`; `patches.json` `fusion-mars-req-metroids-*`):
+MARS then behaves as with a seed whose required count is 0, as the MARS demo base's seed already is. The guard is the
+same four bytes on both MARS bases (one guard; on the demo base nothing changes). **Not in the MARS seed**
+(`seeds/demo-open.json`): that seed is the MARS demo base's, which the playtest image is not built on, so `layout.json`'s
+hashes are unchanged.
+
+Reading, for the lead: in the playtest image go mode is then on from the start for **Samus too**. Her station items are
+the bare base's own (MARS's defaults, which hold infant Metroids at some tank spots, `optimization/item-check.s`); they
+are no longer needed for the SA-X. Scoping the rule to Soma alone would need a byte the units keep for either hero (not
+built).
+
+Checks: `soma-sax-gomode` (`soma-sax`'s start without its go-mode poke: no infant Metroid held, yet the SA-X boss waits
+in the Operations Deck, his walk on the ledge wakes it and the mirror takes it); mutation `AOF_TEST_MUTATE=mars-req-metroids`
+(the five words put back) fails it. VERIFIED both. And `soma-sax`'s step `corex` now ends the monster with the charged
+swing (lane C's batch makes the charged swing the only charged strike: a heavy weapon's plain swing would no longer
+hurt it); `soma-sax` and `soma-sax-monster` pass on this code.
+
+### 15.3 The go-mode save (`tools/gomode_save.py`)
+
+What it does is in its docstring and `tools/README.md`. In short, from a blank chip through the tracer on the given
+image: New as Soma; every thing the seed places given into Aria's player block in the castle as `pickups.c give()`
+gives it (counts up to 9, souls' nibbles, ability souls switched on), the charged swing into the castle's copy of his
+status byte (`doppel.c` struct Dg +0xF, which the castle's exit writes into his record); the trip; on the station every
+MARS major location's bit (bosses, Core-X, data rooms, security rooms, the three consoles with their story flags), every
+seed tank spot collected (TanksCollected by MARS's minor index, `soma_pickups.minor_table`), every security level; his
+HP and MP full; **the Operations Deck's save room, Main Deck room 44** (MARS's name for room 0x2C, `nonlinear/music.s`;
+its save pad: the room's sprite data; the nearest save room, two doors from the Operations Deck through the recharge
+room 81); onto the pad, still until it takes him, A: **the station's own save** (the kernel's commit); the chip to
+`build/gomode-save/<image SHA-1, 12 digits>.sav`.
+
+Its check session, VERIFIED on this branch's `make samus-mode` (746204325dff863645f24c2692774bccb055bc23): Continue on
+the new/continue screen puts him in room 44 as Soma with his record as saved (14 kinds of items, 28 weapons, 24 armours,
+every red, blue, yellow and ability soul, the six ability souls switched on, the charged swing); RIGHT (his swing opening
+the hatches) through room 81 into the Operations Deck by its bottom-left door; the SA-X boss waits there; put on the
+top-left ledge (where the SA-X's own test, mf `SaXBossWaitingToAppear`, wakes it: x 224-416, more than 5.5 blocks above
+it; from the floor he climbs there), it shows itself and the mirror takes it 93 frames later. The save is the same, byte
+for byte, on two runs (SHA-1 d5319a0034ca9bc6ef7b69d8d3f93d4e105a06e9 for that image).
+
+Not in the save: experience (he is level 1, as at New: no seed thing raises it), his equipment (New's), the infant
+Metroids (none, by 15.2), the story's other flags (the water, B.O.X., the restricted sector: events of play, not seed
+spots). ASSUMED harmless for the final sequence; the lead plays it.

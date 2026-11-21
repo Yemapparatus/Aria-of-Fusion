@@ -216,9 +216,10 @@ def missed(t, f0, frames):
     return frames - ((t.read(F_FRAME8, 8) - f0) & 0xFF) if frames < 256 else None
 
 
-def to_fight(t, p, P, want, r, red=None, weapon=BROADSWORD, blue=None, floor=FLOOR, abil=0):
+def to_fight(t, p, P, want, r, red=None, weapon=BROADSWORD, blue=None, floor=FLOOR, abil=0, poke=True):
     """The test start: his record, go mode, the Operations Deck, the trigger, the floor; his jump recorded first.
-    abil (m12 13.3): ability bits added to his (soma.c SomaState +0x22), which the mirror copies when it comes."""
+    abil (m12 13.3): ability bits added to his (soma.c SomaState +0x22), which the mirror copies when it comes.
+    poke=False (m12 15): go mode is not poked (no infant Metroid): the image's own rule must bring it."""
     B.to_station(t, p, P, want, weapon=weapon)
     if abil:
         t.write(B.SOMA_ABIL, 8, t.read(B.SOMA_ABIL, 8) | abil)
@@ -228,8 +229,9 @@ def to_fight(t, p, P, want, r, red=None, weapon=BROADSWORD, blue=None, floor=FLO
         t.write(GUARD + 1, 8, blue)             # combat.c struct Guard +1: his blue soul
     ptr = t.read(METROID_COUNT_PTR, 32)
     need = t.read(ptr + 1, 8)
-    t.write(INFANT, 8, need)
-    r["gomode"] = {"required": need, "total": t.read(ptr, 8)}
+    if poke:
+        t.write(INFANT, 8, need)
+    r["gomode"] = {"required": need, "total": t.read(ptr, 8), "infants": t.read(INFANT, 8), "poked": poke}
     r["room"] = B.warp(t, 0, 193)
     want(r["room"] == [0, 13], "the warp did not reach the Operations Deck (0/13): %r", r["room"])
     s = sax(t)
@@ -630,27 +632,29 @@ def monster(t, want, r):
 
 
 def corex(t, want, r, out):
-    mon = B.find(t, SAX_MONSTER)
+    """The monster's health set to one of his swings; he ends it with the charged swing (his record given it: since
+    round 6 the monster takes only a charged strike, m12 13, and in the playtest batch the charged swing alone, lane C)
+    beside it; within 1,500 frames it is the Ice Beam Core-X (0xC2): Fusion's own phase 2 and core."""
+    t.write(REC_CHG, 8, t.read(REC_CHG, 8) | 1)
+    mon = lambda: B.find(t, SAX_MONSTER)
+    m = mon()
     a = bal(t)[0]
     one = max(1, a // B.numbers_k("SOMA_DMG_OUT_K"))
-    t.write(B.SPRITES + 0x38 * mon["i"] + 0x14, 16, one)
+    t.write(B.SPRITES + 0x38 * m["i"] + 0x14, 16, one)
     t.write(SOMA_HP, 16, 9999)
+    rig = rig_for(t, mon, 24 * 4, floor=True)
     done = None
-    for i in range(1200):
+    for i in range(1500):
+        keep(t)
         if B.find(t, ICE_CORE):
             done = i
             break
-        m = B.find(t, SAX_MONSTER)
-        kk = "none"
+        m = mon()
         if m and m["hp"]:
-            x = t.read(B.F_X, 16)
-            dx = m["x"] - x
-            face = bool(t.read(B.F_DIR, 16) & 0x10)
-            if face != (dx > 0) or abs(dx) > 48 * 4:
-                kk = "RIGHT" if dx > 0 else "LEFT"
-            else:
-                kk = "B" if i % 16 < 2 else "none"
-        t.keys(kk)
+            rig()
+            t.keys("B" if i % 80 < 70 else "none")
+        else:
+            t.keys("none")
         t.run(1)
     t.keys("none")
     r["corex_after"] = done
@@ -1222,12 +1226,16 @@ def run(check, souls=False, kind=None):
                      "blues": (None, CATOBLEPAS)}.get(
             kind, (SKELETON, PANTHER) if souls else (None, None))
         weapon = DURANDAL if kind == "monster" else BROADSWORD
-        to_fight(t, p, P, want, res, red=red, blue=blue, weapon=weapon,
+        to_fight(t, p, P, want, res, red=red, blue=blue, weapon=weapon, poke=kind != "gomode",
                  abil=ABIL_DOUBLE | ABIL_KICK if kind == "kick" else 0,
                  floor=FLOOR_FAR if souls or kind in ("slime", "kick") else FLOOR)
         if not problems and appear(t, want, res, weapon=weapon):
             a, d, s_, i_ = bal(t)
-            if kind == "kick":
+            if kind == "gomode":
+                # m12 15: no infant Metroid held (and none poked), yet the SA-X boss waited in the Operations Deck, woke
+                # at his walk on the ledge and the mirror came (appear): the playtest image's go mode
+                want(res["gomode"]["infants"] == 0, "gomode: an infant Metroid was held: %r", res["gomode"])
+            elif kind == "kick":
                 kick(t, want, res)
             elif kind == "blues":
                 stone(t, want, res)
@@ -1318,6 +1326,13 @@ def soma_sax_mandragora(check="soma-sax-mandragora"):
     return run(check, kind="mandragora")
 
 
+def soma_sax_gomode(check="soma-sax-gomode"):
+    """m12 15: soma-sax's start with no infant Metroid poked: in the playtest images (the samus-mode patch group) MARS's
+    required count reads 0, so the Operations Deck holds the waiting SA-X boss, his walk on the ledge wakes it, and the
+    mirror takes it. Mutation AOF_TEST_MUTATE=mars-req-metroids (the five pointers put back): no SA-X boss."""
+    return run(check, kind="gomode")
+
+
 def soma_sax_blues(check="soma-sax-blues"):
     return run(check, kind="blues")
 
@@ -1332,4 +1347,4 @@ def soma_sax_monster(check="soma-sax-monster"):
 
 CHECKS = {"soma-sax": soma_sax, "soma-sax-souls": soma_sax_souls, "soma-sax-slime": soma_sax_slime,
           "soma-sax-mandragora": soma_sax_mandragora, "soma-sax-monster": soma_sax_monster,
-          "soma-sax-kick": soma_sax_kick, "soma-sax-blues": soma_sax_blues}
+          "soma-sax-kick": soma_sax_kick, "soma-sax-blues": soma_sax_blues, "soma-sax-gomode": soma_sax_gomode}
