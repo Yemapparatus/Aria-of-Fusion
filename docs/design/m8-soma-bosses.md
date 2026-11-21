@@ -1416,16 +1416,16 @@ damage but also couldn't move and Ridley wouldn't let him go, I had to reset".
 
 ### 12.7 What was run
 
-On this branch (m1 90c1df1, lane C's 3fe44d2 merged), VERIFIED, each run here:
+On this branch (m1 90c1df1, lane C's 3fe44d2 merged), at 465a31e, VERIFIED, each run here:
 
-- The touched checks, one run at `--jobs 10`, all PASS: the 15 `soma-boss-*` (the two new among them),
-  `soma-fixes-1119c`, `soma-buer` (and `-mars-demo`), `soma-knock`, `soma-ledge`, the seven `soma-sax*`, `soma-shells`
-  (and `-mars-demo`), `soma-souls-dk` (and `-mars-demo`), `soma-walk-ledge`. After the ledge's last change (the
-  mid-air request and the attack's exception): `soma-ledge`, `soma-walk-ledge`, `soma-boss-arachnus`, `soma-ladder`,
-  `soma-walk` PASS again.
-- Each new mutation FAILS its step: `rumble` (`soma-boss-arachnus`), `souls` (`soma-boss-charge`), `slam`
-  (`soma-boss-yakuza`), `ridley` (`soma-boss-ridley`), `box` (`soma-boss-box`); and `soma-fixes-1119c`'s `shield` still
-  fails its changed step.
+- The touched checks, one run at `--jobs 10`, all 34 PASS: the 15 `soma-boss-*` (the two new among them),
+  `soma-fixes-1119c`, `soma-buer` (and `-mars-demo`), `soma-knock`, `soma-ledge`, `soma-ladder`, `soma-walk`,
+  `soma-walk-ledge`, the seven `soma-sax*`, `soma-shells` (and `-mars-demo`), `soma-souls-dk` (and `-mars-demo`).
+- Each new mutation FAILS at its own step, run on the same code: `rumble` (`soma-boss-arachnus`), `souls`
+  (`soma-boss-charge`), `slam` (`soma-boss-yakuza`), `ridley` (`soma-boss-ridley`), `box` (`soma-boss-box`); and
+  `soma-fixes-1119c`'s `shield` still fails its changed step (run before the ledge's last change, which it does not
+  touch).
+- `make samus-mode` at 465a31e: SHA-1 363c52cd3a686b3c1235fb5611ae941f911b0378. Nobody has played it.
 - Not run: the whole suite (lane I's, for the batch); `make guards` (no patch site changed).
 
 ### 12.8 For the lead
