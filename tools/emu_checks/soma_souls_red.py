@@ -159,6 +159,23 @@ def bat_cells(entries, cx, cy):
     return sorted(cells, key=str)
 
 
+# Round 6's playtest batch (docs/design/m8-soma-souls.md 42.7): Aria's red souls' hit wait N by equipped byte (cvaos
+# sub_08042A54(1, N) in each soul's routine, the main object's figure; read), and its rule: a sprite in a soul's box is
+# hit again every N + 1 frames while a box meets it (measured in Aria: Nightmare every 21, the Biphron every 13).
+ARIA_RED_WAIT = {1: 20, 2: 15, 3: 30, 4: 30, 5: 15, 6: 10, 7: 30, 8: 30, 9: 30, 10: 15, 11: 10, 12: 20, 13: 30,
+                 14: 30, 15: 10, 16: 30, 17: 20, 18: 10, 19: 40, 20: 30, 21: 30, 22: 60, 23: 12, 24: 20, 25: 20,
+                 26: 15, 27: 20, 28: 20, 29: 20, 30: 10, 31: 20, 32: 15, 33: 20, 34: 20, 35: 15, 36: 15, 37: 12,
+                 39: 16, 41: 30, 42: 30, 43: 15, 44: 4, 45: 10, 46: 60, 48: 60, 49: 15, 50: 60, 53: 20}
+
+
+def rehits_ok(hits, soul, least=2):
+    """hits: [(frame, dealt)] of one sprite kept in a soul's box longer than its wait: at least `least`, each N + 1
+    frames after the one before (Aria's rule)."""
+    gap = ARIA_RED_WAIT.get(soul, 0) + 1
+    fs = [f for f, _ in hits]
+    return len(fs) >= least and all(b - a == gap for a, b in zip(fs, fs[1:]))
+
+
 def keep_on(t, x, y):
     """The sprite of slot 1 put with its hitbox's middle at (x, y), Fusion sub-pixels."""
     top, bot = s16(t.read(ENEMY + 0x0A, 16)), s16(t.read(ENEMY + 0x0C, 16))
@@ -396,8 +413,8 @@ def part_s(p, img, want):
     want(mtx == BONE_MTX, "S: the bone's matrix on frames 1-5 is not Aria's: %r", mtx)
     hits = [(row["f"], row["hit"]) for row in rows if row["hit"]]
     r["hits"], r["dealt"] = hits, t.read(CMB + 0x0E, 16) - d0
-    want(len(hits) == 1 and hits[0][1] == r["dealt"] > 0, "S: the sprite on the bone is not hit once by what combat.c "
-         "dealt: %r, dealt %d", hits, r["dealt"])
+    want(rehits_ok(hits, SKELETON) and sum(h for _, h in hits) == r["dealt"] > 0, "S: the sprite on the bone is not hit "
+         "by what combat.c dealt, again every 31 frames (Aria's rule, round 6's batch): %r, dealt %d", hits, r["dealt"])
     if cell_free:
         broke = next((row["f"] for row in rows if row["cell"] == 0), None)
         r["block_broke"] = broke

@@ -95,6 +95,8 @@ Mutations (SOMA_REDS5_MUTATE), each must make the check fail:
   silent4   SOMA_SND_MUT_REDS4: the songs of rounds 3 and 4's red souls are not played.
   nmarestill REDS_MUT_NMARE_STILL: Nightmare does not move.
   ownerignored REDS_MUT_OWNER_IGNORED: an owner set by reds_owner is never seen.
+  once      REDS_MUT_ONCE_A_THROW: one hit a sprite a throw, as before round 6's playtest batch (B, L, D, X, N fail: the
+            sprite in a lingering box is hit again every N + 1 frames in Aria, m8-soma-souls.md 42.7).
 """
 import json
 import math
@@ -103,7 +105,7 @@ import os
 from . import _common as C
 from .soma_life import Play, INVINC, TO_ROOM21, SAVE_ROOM, ROOM21
 from . import frontend_common as F
-from .soma_souls_red import (record, keep_on, hold_him, clear_slots, him, s32, s16, gfx_entry, clip_addr, SOMA_S,
+from .soma_souls_red import (rehits_ok, ARIA_RED_WAIT, record, keep_on, hold_him, clear_slots, him, s32, s16, gfx_entry, clip_addr, SOMA_S,
                              SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y, RED_SOULS, MISSILE_BLOCK)
 from .soma_reds import sprite_frames, mirrored, pieces, anim_at, sine16, SINE, drawn
 
@@ -171,7 +173,8 @@ MUTS = {"none": "REDS_MUT_NONE", "blind": "REDS_MUT_SEEK_BLIND", "straight": "RE
         "webloose": "REDS_MUT_WEB_LOOSE", "fleaflat": "REDS_MUT_FLEA_FLAT",
         "eaglestill": "REDS_MUT_EAGLE_STILL", "attplace": "REDS_MUT_ATT_PLACE",
         "flamestill": "REDS_MUT_FLAME_STILL", "dollshort": "REDS_MUT_DOLL_SHORT", "silent4": "SOMA_SND_MUT_REDS4",
-        "nmarestill": "REDS_MUT_NMARE_STILL", "ownerignored": "REDS_MUT_OWNER_IGNORED"}
+        "nmarestill": "REDS_MUT_NMARE_STILL", "ownerignored": "REDS_MUT_OWNER_IGNORED",
+        "once": "REDS_MUT_ONCE_A_THROW"}
 SPRITE_IGNORE_PROJ = 0x8000
 PROF = 0x030067F0                 # soma.c SOMA_PROF (with SOMA_REDS5_PROF=1 only): scanlines of his update, souls, draw
 
@@ -930,7 +933,9 @@ def part_att(p, img, want, soul):
         want(all(len(es) == 2 for f, es in fo), "D: the flame is not drawn as two 32 x 16 halves: %r", fo)
     dealt = [(q["f"], q["hit"]) for q in rows if q["hit"]]
     r["dealt"] = dealt
-    want(len(dealt) == 1, "%s: the sprite in its box is not hit once: %r", name, dealt)
+    want(rehits_ok(dealt, soul, 1 if soul == VALKYRIE else 2),     # (Valkyrie's box is out less than its wait 60)
+         "%s: the sprite in its box is not hit, again every %d frames (Aria's rule, round 6's "
+         "batch): %r", name, ARIA_RED_WAIT.get(soul, 0) + 1, dealt)
     obad = []
     for f, s in lf[:-1]:
         q = rows[f + 1]
@@ -1066,7 +1071,8 @@ def part_nmare(p, img, want):
          r["last"])
     dealt = [(q["f"], q["hit"]) for q in rows if q["hit"]]
     r["dealt"] = dealt
-    want(len(dealt) == 1, "N: the sprite in its way is not hit once: %r", dealt)
+    want(rehits_ok(dealt, 31), "N: the sprite in its way is not hit, again every 21 frames (Aria's rule, measured, "
+         "round 6's batch): %r", dealt)
     obad = []
     for f, s in lf[:-1]:
         q = rows[f + 1]

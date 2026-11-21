@@ -25,6 +25,8 @@ soma-reds-thrower  vanilla base; the soma-life image, the session of soma-reds (
      hits the sprite put beside the bomb once; two Power Bomb blocks (0x57, by the room's behaviour table, read) put on
      the screen far from it, one 3 blocks above the screen and a bomb block (0x55) on the screen: on frame 79 all four
      stand; after the blast the two Power Bomb blocks and the bomb block on the screen are broken (Fusion's blast).
+     Again with her kit given power bombs and his slots cleared on frame 85: no power-bomb stun (bit 7 of the flash
+     timer) is left on the sprite once the explosion has ended.
   4  Giant Skeleton (byte 41): through the floor (no test), off the screen by 48 px and gone the frame after; its
      skull two 32 x 16 affine halves of one matrix whose middle is its place, Aria's matrix measured on frames 1-5.
 soma-reds-thrower-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
@@ -33,7 +35,8 @@ Mutations (SOMA_REDS_THROWER_MUTATE), each must make the check fail:
   none      REDS_MUT_NONE: not built.
   bounce    REDS_MUT_TH_NO_BOUNCE: the grenade never bounces.
   flat      REDS_MUT_TH_FLAT: the skull is not turned.
-  oldblast  REDS_MUT_BOMBER_OLD_BLAST: Bomber Armor's own blast, as before round 6's playtest batch (2 fails). (Round
+  oldblast  REDS_MUT_BOMBER_OLD_BLAST: Bomber Armor's own blast, as before round 6's playtest batch (2 fails).
+  pbstun    SC_MUT_PB_STUN_STAYS: the power-bomb stun stays when the blast's slot went first (2 fails). (Round
             4's nobox and nopb now act only when Fusion's explosion cannot start, which the check does not make.)
 """
 import json
@@ -50,6 +53,7 @@ K_THROW = 0x18
 TILEMAP_CLIP = 0x03004DDC         # Fusion gTilemapAndClipPointers (+8 the clip values' behaviours)
 PB_BLOCK, BOMB_BLOCK = 0x57, 0x55
 POWER_BOMB = 0x03000110           # mf gCurrentPowerBomb: +0 animationState, +4 x, +6 y (sub-pixels)
+EQUIP_WEAPONS, MBF_POWER_BOMBS = 0x03001310 + 0x0B, 0x20     # mf gEquipment.weaponsStatus, its power-bomb bit
 MD_BLAST = 5                      # combat.c: a slot that is a Power Bomb explosion's blast
 THROWER = 0x084F12C8              # vanilla Aria: the thrower's variants, 24 B
 PROBE, PROBE_REST = 0x084F1388, 0x084F139C
@@ -63,7 +67,7 @@ ARIA = {0: [(-8.0, -26.0), (-9.0, -28.125), (-10.0, -30.125), (-11.0, -32.0), (-
 GIANT_MTX = [[-254, 28, 28, 254], [-249, 56, 56, 249], [-242, 83, 83, 242], [-231, 109, 109, 231],
              [-217, 134, 134, 217]]
 MUTS = {"none": "REDS_MUT_NONE", "bounce": "REDS_MUT_TH_NO_BOUNCE", "flat": "REDS_MUT_TH_FLAT",
-        "oldblast": "REDS_MUT_BOMBER_OLD_BLAST"}
+        "oldblast": "REDS_MUT_BOMBER_OLD_BLAST", "pbstun": "SC_MUT_PB_STUN_STAYS"}
 
 
 def variant(img, delta, v):
@@ -384,6 +388,30 @@ def session(img_path, out, want):
         for _ in range(4):
             hold_him(t)
             t.run(1)
+        # the stun left by Fusion's own blast check (her kit given power bombs) is taken off when the explosion ends,
+        # even when the blast's slot is gone before (his slots cleared on frame 85; combat.c sc_souls_step, 42.2)
+        w0 = t.read(EQUIP_WEAPONS, 8)
+        t.write(EQUIP_WEAPONS, 8, w0 | MBF_POWER_BOMBS)
+
+        def gone_early(f, hx_, hy_):
+            bomb_beside(f, hx_, hy_)
+            if f == 85:
+                clear_slots(t)
+        rows, _, _, _ = throw(p, img, 2, 90, want, gone_early, tag="s")
+        stun_mid = t.read(ENEMY + 0x2C, 8) & 0x80
+        for _ in range(240):
+            if not t.read(POWER_BOMB, 8):
+                break
+            hold_him(t)
+            t.run(1)
+        for _ in range(3):
+            hold_him(t)
+            t.run(1)
+        t.write(EQUIP_WEAPONS, 8, w0)
+        r2["stun"] = (stun_mid, t.read(ENEMY + 0x2C, 8))
+        want(not (t.read(ENEMY + 0x2C, 8) & 0x80), "2: the power-bomb stun stayed on the sprite after the explosion (its "
+             "slot gone first): %r", r2["stun"])
+        restore()
         res["2"] = r2
 
         # 4 Giant Skeleton: through the floor, off the screen, its matrix

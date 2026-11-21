@@ -22,6 +22,9 @@ soma-sight       vanilla base; the soma-life image (hero units, hero-probe).
      music group playing has its hold bit (+0x1E bit 0) set from the stop's first frame to its last and clear after; a
      BG and an OBJ row-8 colour are the negative (c ^ 0x7FFF) of what they were while the clock is out, and the same as
      before after it; OBJ rows 0-3 unchanged.
+  B  (round 6's playtest batch, 42.5) Chronomage again: the Zebesian 6 blocks before him shoots; with its beams out
+     time stands: the Zebesian and each beam keep their places for the stop; a sprite forming from an X (pose 0x59)
+     keeps its pose, and one put on him does not move.
   M  Killer Mantle (41.4): thrown with the Zebesian in its cape: the Zebesian (not on the list) takes an ordinary hit
      (less than its health); with its id read as a Gold Zebesian (0xA2) for the frames of the cape, a Ripper (0x88: no
      weakness to a red soul at all) and a Powamp (0xBD), each loses its whole health on the hit and struct Sight +0x14
@@ -33,6 +36,7 @@ Mutations (SOMA_SIGHT_MUTATE), each must make the check fail:
   noneg   SIGHT_MUT_NO_NEG: no negative palettes (C fails).
   nohold  SIGHT_MUT_NO_HOLD: the music is not held (C fails).
   mantle  SIGHT_MUT_MANTLE_NONE: Killer Mantle kills nothing at once (M fails).
+  stopexempt SIGHT_MUT_STOP_EXEMPT: the stop passes by what the redirects pass by (B fails).
 """
 import json
 import os
@@ -43,7 +47,7 @@ from .soma_reds5 import slots
 from .soma_reds5c import keep_at, wait_still, session as session_c
 
 MUTS = {"off": "SIGHT_MUT_OFF", "noneg": "SIGHT_MUT_NO_NEG", "nohold": "SIGHT_MUT_NO_HOLD",
-        "mantle": "SIGHT_MUT_MANTLE_NONE"}
+        "mantle": "SIGHT_MUT_MANTLE_NONE", "stopexempt": "SIGHT_MUT_STOP_EXEMPT"}
 WAITER, KDOLL, NEMESIS, CHRONO, MANTLE = 19, 51, 52, 55, 53     # equipped bytes
 K_THROW, K_KDOLL, K_NEMESIS, K_CHRONO, K_MANTLE = 0x18, 0x39, 0x31, 0x33, 0x36
 SG = 0x03006EA0
@@ -373,7 +377,93 @@ def part_m(p, img, want):
     return r
 
 
-PARTS = [("D", part_d), ("K", part_k), ("N", part_n), ("C", part_c), ("M", part_m)]
+def part_b(p, img, want):
+    """(Round 6's playtest batch, the lead: "Chronomage didn't fully freeze enemies, I still had some Space Pirates
+    moving, and their projectile beams didn't freeze".) The Zebesian put 6 blocks before him, facing him, walking: it
+    shoots (pose 0x29); with its beams out, Chronomage: the Zebesian and each beam stand while time stands."""
+    t = p.t
+    r = {}
+    place_witness(t, -96)
+    beams, f0 = [], None
+    for f in range(120):
+        hold_him(t)
+        t.run(1)
+        beams = [i for i in range(24) if t.read(0x03000140 + 0x38 * i, 16) & 1 and t.read(0x03000140 + 0x38 * i + 0x34, 8)
+                 & 0x80 and t.read(0x03000140 + 0x38 * i + 0x23, 8) == 1]
+        if beams:
+            f0 = f
+            break
+    r["shot_at"], r["beams"] = f0, beams
+    want(beams, "B: the Zebesian 6 blocks before him did not shoot in 120 frames (pose %r)", t.read(ENEMY + 0x24, 8))
+    if not beams:
+        park(t)
+        return r
+    press(t, CHRONO, 200)
+    for f in range(4):
+        step(t, f)
+    sx = lambda i: (t.read(0x03000140 + 0x38 * i + 4, 16), t.read(0x03000140 + 0x38 * i + 2, 16),  # noqa: E731
+                    t.read(0x03000140 + 0x38 * i, 16) & 1)
+    s0 = {i: sx(i) for i in beams + [1]}
+    moved = []
+    for f in range(4, 200):
+        hold_him(t)
+        t.run(1)
+        for i in s0:
+            if sx(i) != s0[i]:
+                moved.append((f, i, s0[i], sx(i)))
+        if moved:
+            break
+    r["moved"] = moved[:3]
+    r["sprites"] = {i: (t.read(0x03000140 + 0x38 * i + 0x1D, 8), t.read(0x03000140 + 0x38 * i + 0x24, 8)) for i in s0}
+    want(not moved, "B: during Chronomage's stop the Zebesian or its beam moved: %r", moved[:3])
+    for _ in range(200):
+        if kind_out(t, K_CHRONO) is None:
+            break
+        hold_him(t)
+        t.run(1)
+    park(t)
+    wait_still(t, 60)
+    # forming from an X (pose 0x59, as Fusion's Space Pirates often come) and touching him: they stand too
+    press(t, CHRONO, 200)
+    for f in range(4):
+        step(t, f)
+    place_witness(t, -40)
+    t.write(ENEMY + 0x24, 8, 0x59)
+    seen = []
+    for f in range(60):
+        hold_him(t)
+        t.run(1)
+        seen.append(enemy(t)["pose"])
+    r["forming"] = sorted(set(seen))
+    want(set(seen) == {0x59}, "B: a sprite forming from an X ran during the stop (its pose %r)", r["forming"])
+    hx, hy = him(t)
+    t.write(ENEMY + 0x24, 8, P_WALK)
+    keep_on(t, hx * 4, (hy - 14) * 4)
+    e0 = None
+    touch, still = [], []
+    for f in range(40):
+        hold_him(t)
+        t.run(1)
+        e = enemy(t)
+        touch.append(bool(e["status"] & 0x800))
+        if e0 is None:
+            e0 = e
+        still.append((e["x"], e["y"], e["pose"], e["frame"]) == (e0["x"], e0["y"], e0["pose"], e0["frame"]))
+    r["touching"] = (sum(touch), sum(still))
+    want(all(still), "B: a sprite on him moved during the stop (touching on %d frames)" % sum(touch))
+    for _ in range(300):
+        if kind_out(t, K_CHRONO) is None:
+            break
+        hold_him(t)
+        t.run(1)
+    park(t)
+    t.write(ENEMY + 0x24, 8, P_WALK)
+    wait_still(t, 60)
+    return r
+
+
+PARTS = [("D", part_d), ("K", part_k), ("N", part_n), ("C", part_c), ("M", part_m), ("B", part_b)]   # (B last: it
+# leaves the witness in poses of its own)
 
 
 def soma_sight(check="soma-sight", base=None):
