@@ -24,7 +24,9 @@ soma-fixes-1119c  The playtest image (as soma-fixes-1118 builds it). One tracer 
   charged beam, which only his charged swing is now; B held 70 frames and let go), held in the air beside its parts
   frame by frame (the blade's box placed by its offsets measured in a first swing):
   box       side: the blade over B.O.X.'s left front leg cover (immune) and into its centre (SSPRITE_BOX_PART 6, the
-            weak point) from the left: the centre takes nothing and boss.c's shield counter (struct Fx +0) goes up;
+            weak point) from the left: the centre takes nothing and boss.c's shield counter (struct Fx +0) goes up
+            (since round 6's batch, lane B, m8-soma-bosses.md 12.3, with Vjaya's charged swing, a sword: the charged
+            swing of an overhead weapon such as the Broadsword now reaches the centre through the covers);
             above: the blade meets only the centre's top (nothing armoured nearer): the centre takes the hit.
   Sector 6 room 13 (door 25): the Varia Core-X comes when he is near; Mega-X forms. The Knife (a sword: a plain beam to
   Fusion), the swing held on Mega-X, then on one of its shields:
@@ -374,6 +376,13 @@ def box(t, out, want):
     face(t, "RIGHT")
     off = blade_offsets(t, want)
     r["offsets"] = {k: off[k] for k in sorted(off)[:3]}
+    # Lane B, round 6's batch (m8-soma-bosses.md 12.3; the lead, 2026-11-21: "BOX and XBOX should be hittable with a
+    # charged weapon swing (if it's an overhead swing weapon ...)"): the Broadsword's charged swing (Aria's class 1,
+    # overhead) now meets the centre through the covers (soma-boss-box), so the shield from the side is tried with a
+    # sword's (Vjaya, class 0), whose box offsets are its own
+    equip(t, VJAYA)
+    offs = {"side": blade_offsets(t, want), "above": off}
+    equip(t, BROADSWORD)
 
     def parts():
         c, cov = find(t, BOX_PART, True, 6), find(t, BOX_PART, True, 0)
@@ -407,9 +416,10 @@ def box(t, out, want):
 
     for name, aim in (("side", side), ("above", above)):
         tries = []
+        equip(t, VJAYA if name == "side" else BROADSWORD)
         for k in range(4):
             sh0 = t.read(FX, 16)
-            seen = held_swing(t, off, aim, charged=True)
+            seen = held_swing(t, offs[name], aim, charged=True)
             hps = [s[2] for s in seen if s[2] is not None]
             immune = any(s[3] is not None and s[3] & 0x40 for s in seen)
             e = {"took": (hps[0] - hps[-1]) if hps else None, "immune_seen": immune,

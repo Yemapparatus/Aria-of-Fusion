@@ -116,6 +116,58 @@ def ledge(t, out, frames="1500", x="", y="", face="LEFT"):
     t.shot(os.path.join(out, "end.png"))
 
 
+def clips(t, out, area, door, *cells):
+    """The room through `door`: each cell "X,Y"'s clip value and its behaviour (the room's table, gTilemapAndClipPointers
+    +8; a tilemap clip through Fusion's own table is not read here)."""
+    from emu_checks.soma_fixes_1118 import clip_addr
+    r = B.warp(t, int(area), int(door))
+    ptr = t.read(0x03004DDC + 8, 32)
+    rows = []
+    for c in cells:
+        x, y = (int(v) for v in c.split(","))
+        v = t.read(clip_addr(t, x, y), 16)
+        rows.append((x, y, "%04X" % v, None if v & 0x8000 else "%02X" % t.read(ptr + 2 * v, 16)))
+    log(out, {"room": r, "cells": rows})
+
+
+def hang(t, out, x, y, face="LEFT", frames="30"):
+    """Room 0/38 through door 88; put at (x, y) in the air with `face` held; a line a frame: the hero, Fusion's
+    direction, struct Ladder +0, +5, +6."""
+    from emu_checks.soma_fixes_1119b import door_to, put
+    B.warp(t, 0, door_to(0, 38))
+    B.hold(t, face, 4)
+    put(t, int(x), int(y))
+    t.write(SOMA_S + 2, 8, 0)
+    t.keys(face)
+    for i in range(int(frames)):
+        t.run(1)
+        log(out, {"i": i, "hero": hero_line(t), "dir": t.read(SD + 0x12, 16), "lad": list(t.mem(LAD, 7))})
+    t.keys("none")
+
+
+def ledgecut(t, out, bx="47", by="25"):
+    """Hanging in Arachnus's left notch (as `ledge`, before Arachnus forms), the ledge's block (bx, by) is made air in
+    the room's clipdata: Fusion's BgClipCheckGrabbingCrumbleBlock then finds no solid block at the hand and asks the
+    mid-air pose (as a crumble block it breaks does). A line a frame for 10 frames: the hero's pose, struct Ladder."""
+    from emu_checks.soma_fixes_1119b import door_to, put
+    from emu_checks.soma_fixes_1118 import clip_addr
+    B.warp(t, 0, door_to(0, 38))
+    if samus:
+        t.write(B.F_X, 16, NOTCH[0])
+        t.write(B.F_Y, 16, NOTCH[1])
+    else:
+        put(t, *NOTCH)
+        t.write(SOMA_S + 2, 8, 0)
+    t.keys("LEFT")
+    t.run(40)
+    log(out, {"hanging": hero_line(t), "why": t.read(LAD + 6, 8)})
+    t.write(clip_addr(t, int(bx), int(by)), 16, 0)
+    for i in range(10):
+        t.run(1)
+        log(out, {"i": i, "hero": hero_line(t), "why": t.read(LAD + 6, 8)})
+    t.keys("none")
+
+
 # ---------------------------------------------------------------- the Core-X and his souls
 
 REC = 0x0203E800                # hero.c's record buffer: player block at +0x10
@@ -228,6 +280,137 @@ def box(t, out, area="3", frames="1200", every="30"):
                     rows.append((s["slot0"], "p%02X" % s["pose"], s["x"], s["y"], B.hitbox(t, s), s["hp"],
                                  "st%04X" % s["st"], "pr%02X" % s["pr"], s["isft"]))
             log(out, {"i": i, "at": B.pos(t), "box": rows})
+    t.shot(os.path.join(out, "end.png"))
+
+
+DK_MAY = 0x030065E3             # souls.c struct Dk +0xB: the kick allowed (a double jump this flight)
+B6 = 0x03006F80                 # boss.c struct B6
+
+
+def box_parts(t, area):
+    pid, part = BOX_IDS[area]
+    out = {"box": None}
+    for s in B.sprites(t):
+        if s["id"] == pid and not s["sec"]:
+            out["box"] = s
+        elif s["id"] == part and s["sec"] and s["slot0"] in (0, 2, 6):
+            s["hb"] = B.hitbox(t, s)
+            out[s["slot0"]] = s
+    return out
+
+
+def box_out(t, area, frames=1500):
+    """Into the room, down to its floor, until B.O.X. is out and moving with its centre open to hits."""
+    from emu_checks.soma_fixes_1119b import door_to, put
+    if area == 3:
+        t.write(0x03000B87, 8, 39)
+        B.warp(t, 3, door_to(3, 23))
+        B.hold(t, "LEFT", 4)                 # (out of the warp's facing pose, which Samus's code holds until a key)
+        put(t, 1000, 1343)                   # (within 8 blocks to its left: mf BoxWaitingToEmerge, NSLR_LEFT)
+    else:
+        B.warp(t, 6, BOX_DOORS[6])
+        B.hold(t, "RIGHT", 40)
+    for i in range(frames):
+        full(t)
+        t.run(1)
+        p = box_parts(t, area)
+        if i % 150 == 0 and os.environ.get("BOXDBG"):
+            print({"i": i, "hero": hero_line(t), "ride": t.read(SOMA_S + 0x26, 8), "init": t.read(SOMA_S + 1, 8),
+                       "box": p["box"] and ("%02X" % p["box"]["pose"], p["box"]["x"]), "sub": t.read(B.F_SUB, 16)})
+        if p["box"] and p.get(6) and not p[6]["pr"] & 0x40 and i > 120 and (area != 3 or 0x18 <= p["box"]["pose"] <= 0x1C):
+            return i
+    return None
+
+
+def boxkick(t, out, area="3", kicks="10", aim="cover"):
+    """B.O.X. (3) or B.O.X. 2 (6) out; then `kicks` dive kicks, each from 24 px over the covers' tops, aimed (aim cover)
+    so that its box meets the left cover's top and not the centre's own box, or (aim centre) the centre's. A line a kick:
+    the centre's health before and after, its stun timer, struct B6."""
+    from emu_checks.soma_fixes_1119b import put
+    area = int(area)
+    o = box_out(t, area)
+    log(out, {"out": o, "parts": box_parts(t, area)})
+    t.write(B.SOMA_ABIL, 8, t.read(B.SOMA_ABIL, 8) | 0x0C)
+    for k in range(int(kicks)):
+        for w in range(600):                 # the centre open to hits, no flash
+            full(t)
+            p = box_parts(t, area)
+            c = p.get(6)
+            if c and p.get(0) and not c["pr"] & 0x40 and not c["isft"] and p["box"]:
+                break
+            t.run(1)
+        hp0 = c and c["hp"]
+        cov = p[0]["hb"]
+        x0 = cov[0] - 72 if aim == "cover" else c["hb"][0] - 120
+        y0 = min(cov[2], c["hb"][2]) - 96
+        put(t, x0, y0)
+        t.write(SOMA_S + 2, 8, 0)
+        t.write(SOMA_S + 3, 8, 0)
+        t.write(SD + 5, 8, 120)              # (Fusion's invincibility: B.O.X.'s touch does not knock him back meanwhile)
+        t.write(SD + 0x12, 16, 0x10)
+        t.run(1)
+        put(t, x0, y0)
+        t.write(DK_MAY, 8, 1)
+        dbg0 = (list(t.mem(0x030065D8, 12)), t.read(B.SOMA_ABIL, 8), list(t.mem(SOMA_S, 4)), t.read(SOMA_S + 0x25, 8))
+        t.keys("RIGHT+DOWN+A")
+        t.run(1)
+        dbg1 = (list(t.mem(0x030065D8, 12)), t.read(B.SOMA_ABIL, 8), list(t.mem(SOMA_S, 4)), t.read(SOMA_S + 0x25, 8))
+        log(out, {"dbg": [dbg0, dbg1]})
+        t.keys("RIGHT")
+        rows = []
+        for f in range(20):
+            t.run(1)
+            c2 = box_parts(t, area).get(6)
+            rows.append((f, B.pos(t), c2 and c2["hp"], c2 and c2["isft"]))
+        t.keys("none")
+        c2 = box_parts(t, area).get(6)
+        log(out, {"kick": k, "from": [x0, y0], "hp": [hp0, c2 and c2["hp"]], "b6": list(t.mem(B6, 0x16)),
+                  "rows": rows[:12], "box": p["box"] and p["box"]["pose"]})
+        if not c2 or not c2["hp"]:
+            break
+        t.run(30)
+    t.shot(os.path.join(out, "end.png"))
+
+
+def boxcharge(t, out, area="3", weapon="18", side="left"):
+    """B.O.X. out; he stands on the floor beside its left cover facing it, his record holding the charged swing; B held
+    70 frames and let go (the charged swing), then the same uncharged. A line each: the centre's health before, after."""
+    from emu_checks.soma_fixes_1119b import put
+    area = int(area)
+    o = box_out(t, area)
+    t.write(0x0203E800 + 0x10 + 0x190 + 8, 8, t.read(0x0203E800 + 0x10 + 0x190 + 8, 8) | 1)
+    log(out, {"out": o, "parts": box_parts(t, area)})
+    for kind in ("charged", "plain", "charged"):
+        for w in range(600):
+            full(t)
+            p = box_parts(t, area)
+            c = p.get(6)
+            if c and p.get(0) and not c["pr"] & 0x40 and not c["isft"]:
+                break
+            t.run(1)
+        hp0 = c["hp"]
+        cov = p[0]["hb"]
+        floor = cov[3]
+        for f in range(80 if kind == "charged" else 4):
+            p = box_parts(t, area)
+            cov = p[0]["hb"]
+            put(t, cov[0] - 40, 1343 if area == 3 else 1343)
+            t.write(SD + 0x12, 16, 0x10)
+            t.keys("B" if kind == "charged" or f < 2 else "none")
+            t.run(1)
+        t.keys("none")
+        rows = []
+        for f in range(40):
+            p = box_parts(t, area)
+            if p.get(0):
+                put(t, p[0]["hb"][0] - 40, 1343)
+            t.run(1)
+            c2 = box_parts(t, area).get(6)
+            rows.append((f, c2 and c2["hp"]))
+        c2 = box_parts(t, area).get(6)
+        log(out, {"kind": kind, "hp": [hp0, c2 and c2["hp"]], "b6": list(t.mem(B6, 0x16)), "cov": cov,
+                  "at": B.pos(t), "floor": floor, "chg": list(t.mem(0x03006E60, 8))})
+        t.run(60)
     t.shot(os.path.join(out, "end.png"))
 
 
@@ -352,7 +535,8 @@ def ridley(t, out, mode="plain", frames="3000"):
     t.shot(os.path.join(out, "end.png"))
 
 
-SCEN = {"look": r4.look, "keys": r4.keys, "ledge": ledge, "corex": corex, "box": box, "slam": slam, "ridley": ridley}
+SCEN = {"look": r4.look, "keys": r4.keys, "ledge": ledge, "corex": corex, "box": box, "slam": slam, "ridley": ridley,
+        "boxkick": boxkick, "boxcharge": boxcharge, "ledgecut": ledgecut, "clips": clips, "hang": hang}
 
 
 def main():

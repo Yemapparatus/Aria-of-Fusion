@@ -871,6 +871,11 @@ static u32 blue_worth(u32 b)
  * do (with ON_MISSILE in `weak`, a red soul's worth: the same Fusion figure from a boss's sprite, E10). Its experience on
  * a kill (hero.c). Returns the Fusion damage dealt. */
 extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 need);  /* boss.c, m8-soma-mode.md 58 */
+extern u32 boss_box_open(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 kind);  /* boss.c, lane B round 6's batch (12.3) */
+extern u32 boss_box_kick(u32 slot);
+extern void boss_box_hit(u32 kind);
+#define B6_ATTACK (*(volatile u8 *)0x03006F92)      /* boss.c struct B6 +0x12: the attack attack_box tests (BX_KICK) */
+#define BX_KICK 1
 extern void boss_turned(u32 slot);     /* boss.c, lane R round 5 */
 extern void boss_not_weak(u32 slot);
 extern u32 boss_any_weapon(u32 slot);
@@ -915,7 +920,7 @@ extern void soma_snd_hit(u32 n);
 static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile u32 *mask, volatile u8 *wait,
                       u32 cool, u32 el)
 {
-    u32 i, kk, dmg, all = 0, sw, fz, gate, n, best = 0, hit = 0, wk, mk;
+    u32 i, kk, dmg, all = 0, sw, fz, gate, n, best = 0, hit = 0, wk, mk, open;
     /* Lane R, round 5 (boss.c boss_shielded): what this attack acts on, for the shields: its weakness bits, freezing,
      * Mega-X's any-weapon rule for a red soul, his Screw Attack */
     u32 need = (weak & 0x3F) | ((weak & ON_FREEZE) ? WEAK_FREEZE : 0) | ((weak & ON_MISSILE) ? 0x100 : 0)
@@ -946,10 +951,16 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
             continue;
         sy = *(volatile u16 *)(s + 2);
         sx = *(volatile u16 *)(s + 4);
-        if (sx + *(volatile s16 *)(s + 0x0E) > r || sx + *(volatile s16 *)(s + 0x10) < l)
-            continue;
-        if (sy + *(volatile s16 *)(s + 0x0A) > b || sy + *(volatile s16 *)(s + 0x0C) < t)
-            continue;
+        open = 0;
+        if ((s[0x1D] == 0x31 || s[0x1D] == 0x6C) && (s[0x34] & 0x80))
+            open = boss_box_open(i, l, r, t, b, B6_ATTACK);    /* Lane B, round 6's batch (boss.c, m8-soma-bosses.md
+                                                                 * 12.3): B.O.X.'s centre through its wider opening */
+        if (!open) {
+            if (sx + *(volatile s16 *)(s + 0x0E) > r || sx + *(volatile s16 *)(s + 0x10) < l)
+                continue;
+            if (sy + *(volatile s16 *)(s + 0x0A) > b || sy + *(volatile s16 *)(s + 0x0C) < t)
+                continue;
+        }
         gate = 0;
         if (s[0x1D] == SSPRITE_GATE_SWITCH && (s[0x34] & SP_SECONDARY)) {
 #ifndef SOMA_MUT_WAVE_OLD
@@ -1010,7 +1021,7 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         if ((weak & ON_FREEZE) && !(s[0x34] & SP_IMMUNE_PROJ))
             fz = wk & WEAK_FREEZE;          /* m8 61: Fusion's Ice Missile's freeze */
 #endif
-        if ((sw || fz || s[0x1D] == 0x74) && boss_shielded(i, l, r, t, b, need))
+        if (!open && (sw || fz || s[0x1D] == 0x74) && boss_shielded(i, l, r, t, b, need))
             continue;                       /* m8-soma-mode.md 58 (boss.c): a sprite nearer it cannot act on hides it */
         if (mask)
             *mask |= 1u << i;
@@ -1038,6 +1049,20 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
             if (!(s[0x34] & ((1 << 3) | (1 << 6))))
                 boss_not_weak(i);           /* m8 58 (boss.c): a blue X stops as for Samus's beam */
             continue;
+        }
+        if (open) {
+            boss_box_hit(B6_ATTACK);        /* Lane B, round 6's batch: counted (boss.c struct B6) */
+            if (B6_ATTACK == BX_KICK) {
+                /* the lead: "10 Divekicks kill them": a tenth of the centre's health, nothing else of his figures */
+                dmg = boss_box_kick(i);
+                hit = 1;
+                BLUE_MET++;
+                sc_deal_damage((u8)i, (u16)dmg);
+                all += dmg;
+                if (*(volatile u16 *)(s + 0x14) == 0)
+                    soma_hero_kill(i);
+                continue;
+            }
         }
         kk = boss_k(i);                     /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = soma_el_worth(i, el, worth);  /* Lane R: Aria's weak and resist, before the scale */
@@ -1130,7 +1155,9 @@ u32 sc_kick_box(s32 l, s32 r, s32 t, s32 b, volatile u32 *mask)
 {
     extern u32 souls_yellow_stat(u32 e, u32 stat);
     u32 before = *mask, str = BAL.str + SF_STR + souls_yellow_stat(WTR[0], 0);   /* (round 6: + Sky Fish's rise) */
+    B6_ATTACK = BX_KICK;                /* Lane B, round 6's batch: B.O.X.'s centre takes a tenth a kick (boss.c) */
     attack_box(l, r, t, b, str * sa_aria_attack_kinds[2] / 16, WEAK_ANY, mask, 0, 0, 0);
+    B6_ATTACK = 0;
     return *mask & ~before;
 }
 

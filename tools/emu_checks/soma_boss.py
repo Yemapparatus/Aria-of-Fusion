@@ -465,6 +465,221 @@ def arachnus(t, want, r, out):
          "rumble: the shake did not knock him off the ledge as Samus (the frame after) onto the floor: %r", a)
 
 
+BOXES = {3: ("box", 0x62, 0x31, 300), 6: ("box2", 0x55, 0x6C, 500)}   # area: (tag, primary, part, the centre's health)
+BOX_FLOOR = 1343                        # both rooms' floor (Sector 3 room 23, Sector 6 room 16: his feet, measured)
+DK_MAY = 0x030065E3                     # souls.c struct Dk +0xB: the kick allowed (Aria's bit 2: a double jump)
+CHG = 0x03006E60                        # charge.c struct Chg: +0 the count (64 full), +6 swings
+REC_CHG = 0x0203E800 + 0x10 + 0x190 + 8     # his record's status byte +8, bit 0: the charged swing (charge.c)
+KNIFE_W = 0
+GUARD_BUER = 4
+
+
+def put_at(t, x, y):
+    t.write(F_X, 16, x)
+    t.write(F_Y, 16, y)
+    t.write(SOMA_S + 4, 32, x << 8)
+    t.write(SOMA_S + 8, 32, y << 8)
+    t.write(SOMA_S + 0x10, 32, 0)
+
+
+def box_parts(t, area):
+    _, pid, part, _ = BOXES[area]
+    out = {"box": None}
+    for s in sprites(t):
+        if s["id"] == pid and not s["sec"]:
+            out["box"] = s
+        elif s["id"] == part and s["sec"] and s["slot0"] in (0, 2, 6):
+            s["hb"] = hitbox(t, s)
+            out[s["slot0"]] = s
+    return out
+
+
+def box_ready(t, area, frames=900, room_l=448):
+    """The centre open to hits (not immune, no flash), B.O.X. standing on the floor (its left cover's bottom within a
+    block of his feet there) and its left cover far enough from the room's left door to stand beside it."""
+    for i in range(frames):
+        t.write(SOMA_HP, 16, 9999)
+        p = box_parts(t, area)
+        c, c0 = p.get(6), p.get(0)
+        if (c and c0 and p["box"] and not c["pr"] & 0x40 and not c["isft"] and c["hp"]
+                and BOX_FLOOR - c0["hb"][3] <= 64 and c0["hb"][0] - 40 > room_l):
+            return p
+        t.run(1)
+    return None
+
+
+def box_swing(t, area, charged):
+    """One swing put beside the left cover each frame (his x 40 sub-pixels left of it, on the floor, facing it): charged
+    (B held until charge.c's count is full, then let go) or plain (B pressed). The centre's health before and after."""
+    p = box_ready(t, area)
+    if p is None:
+        return None
+    hp0, b0, n0 = p[6]["hp"], t.read(B6 + 0xF, 8), t.read(CHG + 6, 8)
+    held = 0
+    for f in range(160):
+        p = box_parts(t, area)
+        if not p.get(0):
+            break
+        put_at(t, p[0]["hb"][0] - 40, BOX_FLOOR)
+        t.write(F_DIR, 16, 0x10)
+        t.write(F_INV, 8, 60)           # (its touch would knock him away from his place)
+        t.write(SOMA_HP, 16, 9999)
+        if charged and held >= 0:
+            if t.read(CHG, 8) >= 64:
+                held = -1
+                t.keys("none")          # let go: the charged swing
+            else:
+                held += 1
+                t.keys("B")
+        else:
+            t.keys("B" if f < 2 else "none")
+        t.run(1)
+        if held < 0 or not charged:
+            held -= 1
+            if held < -40:
+                break
+    t.keys("none")
+    c = box_parts(t, area).get(6)
+    return {"hp": [hp0, c and c["hp"]], "took": hp0 - (c["hp"] if c else 0), "charged_hits": t.read(B6 + 0xF, 8) - b0,
+            "charged_swings": (t.read(CHG + 6, 8) - n0) & 0xFF, "weapon": t.read(0x03006040, 8)}
+
+
+def box_kicks(t, area, want_hits=10, tries=40):
+    """Dive kicks aimed at the left cover's top (his feet 24 px over the covers' tops, 18 px left of the cover: the
+    kick's box meets the cover, not the centre's own box), the double jump and the kick ability given, until want_hits
+    hit the centre. Each: the centre's health before and after, what struct B6 says the kick took."""
+    t.write(SOMA_ABIL, 8, t.read(SOMA_ABIL, 8) | 0x0C)
+    hits, misses = [], 0
+    for k in range(tries):
+        p = box_ready(t, area, room_l=0)
+        if p is None:
+            break
+        hp0 = p[6]["hp"]
+        cov, cen = p[0]["hb"], p[6]["hb"]
+        x0, y0 = cov[0] - 72, min(cov[2], cen[2]) - 96
+        put_at(t, x0, y0)
+        t.write(SOMA_S + 2, 8, 0)
+        t.write(SOMA_S + 3, 8, 0)
+        t.write(F_INV, 8, 120)          # (its touch would knock him back and end the kick)
+        t.write(F_DIR, 16, 0x10)
+        t.run(1)
+        put_at(t, x0, y0)
+        t.write(DK_MAY, 8, 1)
+        t.keys("RIGHT+DOWN+A")
+        t.run(1)
+        t.keys("RIGHT")
+        for f in range(20):
+            t.run(1)
+        t.keys("none")
+        c = box_parts(t, area).get(6)
+        hp1 = c["hp"] if c else 0
+        if hp1 < hp0:
+            hits.append([k, hp0, hp1, t.read(B6 + 0x10, 16)])
+        else:
+            misses += 1
+        if len(hits) >= want_hits or hp1 == 0:
+            break
+        t.run(30)
+    return {"hits": hits, "misses": misses, "kicks_counted": t.read(B6 + 0xE, 8)}
+
+
+def box_above(t, area, frames=150):
+    """Buer's wheels out while he is held 8 px over the left cover's top and 14 px left of it: the wheels' boxes (28 px
+    from him, 20 px across: combat.c guard_step) come down onto the cover's top and never onto the centre's own box (16
+    px further right, 3 px lower), so only the opening from above lets them reach the centre. Its health before and
+    after; struct B6 +0xD."""
+    keep = {"blue": t.read(REC + 0x10 + 0x0E, 8), "guard": t.read(GUARD + 1, 8),
+            "own": t.read(REC + 0x10 + 0xF8 + GUARD_BUER // 2, 8)}
+    t.write(REC + 0x10 + 0xF8 + GUARD_BUER // 2, 8, keep["own"] | (1 << (4 * (GUARD_BUER & 1))))
+    t.write(REC + 0x10 + 0x0E, 8, GUARD_BUER)
+    t.write(GUARD + 1, 8, GUARD_BUER)
+    t.write(GUARD, 8, 0)
+    p = box_ready(t, area, room_l=0)
+    a = {"hp0": p and p[6]["hp"], "above0": t.read(B6 + 0xD, 8)}
+    for f in range(frames):
+        p = box_parts(t, area)
+        if not p.get(0):
+            break
+        cov = p[0]["hb"]
+        put_at(t, cov[0] - 56, cov[2] - 32)
+        t.write(SOMA_S + 2, 8, 0)
+        t.write(F_INV, 8, 60)
+        t.write(SOMA_MP, 16, 80)
+        t.keys("R" if f < 2 else "none")
+        t.run(1)
+    t.keys("R")
+    t.run(2)
+    t.keys("none")
+    c = box_parts(t, area).get(6)
+    a.update(hp1=c and c["hp"], above=t.read(B6 + 0xD, 8) - a["above0"])
+    t.write(REC + 0x10 + 0x0E, 8, keep["blue"])
+    t.write(GUARD + 1, 8, keep["guard"])
+    t.write(REC + 0x10 + 0xF8 + GUARD_BUER // 2, 8, keep["own"])
+    t.write(GUARD, 8, 0)
+    return a
+
+
+def boxes(t, want, r, out):
+    """Steps charged, above and kick (round 6's batch, m8-soma-bosses.md 12.3; the lead, 2026-11-21: "Widen the opening
+    for the hitbox from above, and make a special case for Dive-Kick", "make it so 10 Divekicks kill them", "BOX and XBOX
+    should be hittable with a charged weapon swing (if it's an overhead swing weapon ...)"), on B.O.X. (Sector 3 room 23,
+    gEventCounter at its rumble, 39) and then X-B.O.X. (B.O.X. 2, Sector 6 room 16). On each, once it is out:
+    charged: standing beside its left cover facing it, the Broadsword's charged swing (Aria's class 1, overhead) hits the
+    centre through the cover (its figure, more than 3); its plain swing there takes nothing (the beam: not a weakness),
+    nor the Knife's charged swing (a sword: the cover hides the centre from the side, as from Samus's shots).
+    above: Buer's wheels out with him held over the left cover: their boxes reach the centre's opening from above (not
+    the centre's own box): it takes their hits. kick: the centre's health set back to its spawn figure, dive kicks aimed
+    at the left cover's top (the wider opening): every hit a tenth of its health (30, 50) and the tenth hit kills it.
+    Mutation box (SOMA_MUT_BOX_OLD: the centre's own box, hidden from the side, as before): the charged Broadsword, the
+    wheels and the kicks at the cover take nothing."""
+    from .soma_fixes_1119b import door_to, WEAPON, WEAPON_INV, W_WEAPON
+    t.write(REC_CHG, 8, t.read(REC_CHG, 8) | 1)
+    for area in (3, 6):
+        tag, pid, part, health = BOXES[area]
+        b = r[tag] = {}
+        if area == 3:
+            t.write(EVENT, 8, 39)
+            b["room"] = warp(t, 3, door_to(3, 23))
+            hold(t, "LEFT", 4)          # (out of the warp's facing pose)
+            put_at(t, 1000, BOX_FLOOR)  # (within 8 blocks to its left: mf BoxWaitingToEmerge comes out at him)
+        else:
+            b["room"] = warp(t, 6, 31)
+            hold(t, "RIGHT", 40)
+        want(b["room"] == [area, 23 if area == 3 else 16], "%s: not in its room: %r", tag, b["room"])
+        b["heavy"] = box_swing(t, area, True)
+        b["plain"] = box_swing(t, area, False)
+        t.write(WEAPON_INV + KNIFE_W, 8, 1)
+        t.write(WEAPON, 8, KNIFE_W)
+        t.write(W_WEAPON, 8, KNIFE_W)
+        b["knife"] = box_swing(t, area, True)
+        t.write(WEAPON, 8, BROADSWORD)
+        t.write(W_WEAPON, 8, BROADSWORD)
+        b["above"] = box_above(t, area)
+        p = box_parts(t, area)
+        if p.get(6):
+            t.write(SPRITES + p[6]["i"] * 0x38 + 0x14, 16, health)
+        b["kick"] = box_kicks(t, area)
+        c = box_parts(t, area).get(6)
+        b["centre_after"] = c and c["hp"]
+        t.shot(os.path.join(out, "%s-kicks.png" % tag))
+        h, pl, kn = b["heavy"] or {}, b["plain"] or {}, b["knife"] or {}
+        want(h.get("charged_swings") and h.get("took", 0) > 3 and h.get("charged_hits") == 1,
+             "%s charged: the Broadsword's charged swing beside its cover did not hit the centre: %r", tag, h)
+        want(pl and pl["took"] == 0 and kn.get("charged_swings") and kn["took"] == 0,
+             "%s charged: a plain swing or a sword's charged swing from the side hurt the centre: %r", tag, [pl, kn])
+        a = b["above"]
+        want(a["hp1"] is not None and a["hp0"] and a["hp1"] < a["hp0"] and a["above"] > 0,
+             "%s above: Buer's wheels over the cover did not reach the centre through the opening: %r", tag, a)
+        k = b["kick"]
+        want(len(k["hits"]) == 10 and all(x[1] - x[2] == health // 10 for x in k["hits"]) and b["centre_after"] in (0, None)
+             and k["kicks_counted"] >= 10,
+             "%s kick: ten dive kicks at the cover's top did not each take a tenth (%d) and kill it: %r", tag,
+             health // 10, b)
+
+
+boxes.weapon = 18                      # BROADSWORD (defined further down)
+
+
 CMB_SOUL = 0x03006205                   # combat.c struct Cmb +5: the red soul equipped (Aria's equipped byte)
 CMB_THROWN = 0x03006209                 # combat.c struct Cmb +9: souls thrown
 BLUE_BUER, RED_MANDRAGORA = 4, 38       # Aria's equipped bytes: Buer (blue), Mandragora (red)
@@ -2691,10 +2906,15 @@ def soma_boss_arachnus(check="soma-boss-arachnus"):
     return run(check, arachnus, MUT)
 
 
+def soma_boss_box(check="soma-boss-box"):
+    return run(check, boxes, MUT)
+
+
 CHECKS = {"soma-boss-charge": soma_boss_charge, "soma-boss-zazabi": soma_boss_zazabi,
           "soma-boss-serris": soma_boss_serris, "soma-boss-megax": soma_boss_megax,
           "soma-boss-wide": soma_boss_wide, "soma-boss-yakuza": soma_boss_yakuza,
           "soma-boss-nettori": soma_boss_nettori, "soma-boss-nightmare": soma_boss_nightmare,
           "soma-boss-ridley": soma_boss_ridley, "soma-boss-box2": soma_boss_box2, "soma-boss-omega": soma_boss_omega,
           "soma-boss-omega-vanilla": soma_boss_omega_vanilla,
-          "soma-boss-nightmare-gravity": soma_boss_nightmare_gravity, "soma-boss-arachnus": soma_boss_arachnus}
+          "soma-boss-nightmare-gravity": soma_boss_nightmare_gravity, "soma-boss-arachnus": soma_boss_arachnus,
+          "soma-boss-box": soma_boss_box}

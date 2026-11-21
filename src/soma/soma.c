@@ -718,10 +718,13 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
     extern void boss_any_weapon_hit(void);
     extern void boss_not_weak(u32 slot);
     extern u32 sc_gate_behind(volatile u8 *s);
+    extern u32 boss_box_open(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 kind);
+    extern void boss_box_hit(u32 kind);
+    extern u32 soma_charged_overhead(void);
     for (i = 0; i < 24; i++) {
         volatile u8 *sp = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
-        u32 dmg;
+        u32 dmg, open = 0, bxk = 0;
         u8 weak;
         if (W.hitMask & (1u << i))
             continue;
@@ -734,10 +737,18 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             continue;
         sy = *(volatile u16 *)(sp + 2);
         sx = *(volatile u16 *)(sp + 4);
-        if (sx + *(volatile s16 *)(sp + 0x0E) > r || sx + *(volatile s16 *)(sp + 0x10) < l)
-            continue;
-        if (sy + *(volatile s16 *)(sp + 0x0A) > b || sy + *(volatile s16 *)(sp + 0x0C) < t)
-            continue;
+        if ((sp[0x1D] == 0x31 || sp[0x1D] == 0x6C) && (sp[0x34] & 0x80)) {
+            /* Lane B, round 6's batch (boss.c boss_box_open, m8-soma-bosses.md 12.3): B.O.X.'s and X-B.O.X.'s centre met
+             * through the wider opening from above, or by the charged swing of an overhead weapon from wherever */
+            bxk = soma_charged_overhead() ? 2 : 0;
+            open = boss_box_open((u32)i, l, r, t, b, bxk);
+        }
+        if (!open) {
+            if (sx + *(volatile s16 *)(sp + 0x0E) > r || sx + *(volatile s16 *)(sp + 0x10) < l)
+                continue;
+            if (sy + *(volatile s16 *)(sp + 0x0A) > b || sy + *(volatile s16 *)(sp + 0x0C) < t)
+                continue;
+        }
         if (sp[0x1D] == 0x0F && sc_gate_behind(sp))
             continue;                       /* m8-soma-souls.md 7.4 (combat.c): no swing meets a gate's switch from
                                              * behind its gate (the lead's wave-gate rule) */
@@ -775,7 +786,7 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
          * demo base has almost no time to spare in his heaviest swings) */
         /* Lane R, round 5 (boss.c): any sprite the swing cannot act on hides it too, the way taken from him (what the
          * swing acts on: its beam weakness, Mega-X's any-weapon rule, Milican's freeze) */
-        if (!armour && ((weak & need) || any || fz || sp[0x1D] == 0x74)
+        if (!armour && !open && ((weak & need) || any || fz || sp[0x1D] == 0x74)
             && boss_shielded((u32)i, l, r, t, b, need | 0x100 | SH_SWING | ((el & EL_STONE) ? WEAK_FREEZE : 0)))
             continue;
         W.hitMask |= 1u << i;
@@ -805,6 +816,8 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         }
         if (any)
             boss_any_weapon_hit();
+        if (open)
+            boss_box_hit(bxk);              /* Lane B, round 6's batch: counted (boss.c struct B6) */
         landed++;
         k = boss_k((u32)i);                 /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = soma_el_worth((u32)i, el, W.atk);     /* Lane R: Aria's weak and resist, on Aria's figure */
@@ -1071,7 +1084,8 @@ struct Ladder {             /* at 0x030061E0 */
     u8 grabs;               /* +4 grabs (diagnostic) */
     u8 lets;                /* +5 times he left it */
     u8 why;                 /* +6 how he last left it: 1 jumped away, 2 A, 3 off its foot, 4 landed, 5 pulled up,
-                             * 6 DOWN (ceiling), 7 a hit or a hand-over, 8 a shake (a ledge: m8-soma-bosses.md 12.1) */
+                             * 6 DOWN (ceiling), 7 a hit or a hand-over, 8 a shake, 9 Fusion's mid-air request (a
+                             * ledge: m8-soma-bosses.md 12.1) */
     u8 anim;                /* +7 moving frames drawn (soma_gfx.c alternates his two hanging frames by it) */
     u16 moved;              /* +8 pixels climbed or moved along (diagnostic) */
     u8 lastDir;             /* +A the direction held on the ceiling ladder last frame */
@@ -3327,10 +3341,13 @@ placed:
     d->xVelocity = (s16)(S.vx >> 5);
     d->yVelocity = (s16)(-(S.vy >> 5));
     d->pose = !S.grounded ? SPOSE_MID_AIR : (S.move == 1 || S.move == 2) ? SPOSE_CROUCHING : SPOSE_STANDING;
-    if (LAD.kind == LAD_LEDGE)
+    if (LAD.kind == LAD_LEDGE && !sc_busy())
         d->pose = SPOSE_HANGING_ON_LEDGE;   /* Lane B, round 6's batch (m8-soma-bosses.md 12.1): as Samus's for the sprites
                                              * that ask it (Arachnus rolls at a hero on a ledge: mf
-                                             * SpriteUtilCheckSamusHangingOnLedge, read; measured, it never rolled at him) */
+                                             * SpriteUtilCheckSamusHangingOnLedge, read; measured, it never rolled at him).
+                                             * Not while his attack on the ledge runs (a Reading: Samus has none there): he
+                                             * faces away from the wall then, and Fusion's hand test (mf
+                                             * BgClipCheckGrabbingCrumbleBlock, by her direction) would find no wall */
     if (S.frozen)
         d->pose = S.grounded ? SPOSE_FROZEN : SPOSE_FROZEN_AND_FALLING;   /* as Fusion's pose for readers */
     d->standingStatus = S.grounded ? STANDING_GROUND : STANDING_MID_AIR;
@@ -3550,6 +3567,15 @@ void soma_set_pose(u8 pose)
     }
     if (pose == SPOSE_MID_AIR_REQUEST) {
         /* soma-fix: the sprite he stood on is gone or he walked off its edge (Fusion's standing check). */
+#ifndef SOMA_MUT_LEDGE_RUMBLE_OLD
+        if (LAD.kind == LAD_LEDGE) {
+            /* Lane B, round 6's batch (m8-soma-bosses.md 12.1): with Fusion's pose 0x18 while he hangs, Fusion's own
+             * BgClipCheckGrabbingCrumbleBlock (mf bg_clip.c, every frame outside SamusUpdate) breaks a crumble block he
+             * hangs from, or finds no solid block at the hand, and asks her mid-air pose: she lets go, and so does he */
+            lad_let(9);
+            B6.rumbleLets++;
+        }
+#endif
         S.grounded = 0;
         S.onSprite = 0;
         sa_gSamusData.standingStatus = STANDING_MID_AIR;

@@ -649,6 +649,101 @@ u32 boss_ridley_holds(void)
     return 0;
 }
 
+/* 12.3, B.O.X. and X-B.O.X. (the lead: "The BOX and XBOX fights are super annoying right now as Soma doesn't have much
+ * native ability to attack straight downwards. Widen the opening for the hitbox from above, and make a special case for
+ * Dive-Kick", "make it so 10 Divekicks kill them (... only want the extra damage specifically on BOX and XBOX)", "BOX and
+ * XBOX should be hittable with a charged weapon swing (if it's an overhead swing weapon like Claymore, Broadsword,
+ * Joyuse, Claimh, Final Sword, Yatsutsuna, Kunitsuna, Katana etc)").
+ * Fusion (mf box.c, box_2.c, read; their boxes measured in Sector 3 room 23 and Sector 6 room 16): each one's weak point
+ * is its centre part (SSPRITE_BOX_PART 0x31, SSPRITE_BOX_2_PART 0x6C, roomSlot 6: 300 and 500 health, weak to the charge
+ * beam and missiles; its death ends the fight), 16 px across between the two front leg covers (roomSlot 0 and 2, 16 px
+ * across each, immune), whose tops stand 3 px over its own; the brain (the primary) and the launcher, both immune, lie
+ * over all of it but its top 2 px. Samus's shots reach it from above only: a downward shot meets the centre before the
+ * brain and launcher behind it (its draw order is lower), the covers stop the shots from the side. His attacks meet
+ * sprites by their boxes, and boss_shielded hides the centre from the side as her shots are hidden: from above he had
+ * the centre's own 16 px and no attack that goes down but the dive kick and the souls' fall.
+ * The opening (the covers' outer edges across, from the covers' tops down to the centre's bottom: 56 px across where
+ * the centre is 16) is where his attack meets the centre from above: while his feet are over the centre's top, an
+ * attack whose box meets the opening hits the centre, and nothing in front hides it (his thrown souls' fall, Buer's
+ * wheels under him). Two attacks meet it from anywhere: the dive kick (the special case: it only ever goes down) and the
+ * charged swing of an overhead weapon (lane C's soma_charged_overhead: Aria's class 1, the turned arc from behind his
+ * head to the ground in front, every weapon the lead named), which comes down over the covers. From the side his other
+ * attacks stay hidden by the covers as Samus's shots are. **Readings:** the opening's width and depth; "from above" as
+ * his feet over the centre's top; the kick and the overhead charged swing through it from wherever they meet it.
+ * soma.c swing_hit and combat.c attack_box ask boss_box_open for a sprite that is a centre (by id and roomSlot) before
+ * their own box tests; when it answers 1 the centre is met and not hidden. A dive kick that meets it takes a tenth of
+ * the centre's spawn health (boss_box_kick), whatever his figures, so ten kill it; nothing else of the kick changes. */
+#define SSPRITE_BOX_PART 0x31
+#define SSPRITE_BOX_2_PART 0x6C
+#define BOX_CENTRE 6
+#define BOX_COVER_L 0
+#define BOX_COVER_R 2
+#define BX_KICK 1
+#define BX_CHARGED 2
+
+static u32 box_centre(volatile u8 *s)
+{
+    return (s[0x34] & SP_SECONDARY) && s[0x1E] == BOX_CENTRE && (s[0x1D] == SSPRITE_BOX_PART || s[0x1D] == SSPRITE_BOX_2_PART);
+}
+
+u32 boss_box_open(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 kind)
+{
+    volatile u8 *s = SPR(slot < 24 ? slot : 0);
+    s32 sy, sx, ol, orr, ot, ob, j;
+    if (!box_centre(s))
+        return 0;
+#ifdef SOMA_MUT_BOX_OLD             /* soma-boss-box's breakage: the centre's own box, hidden from the side, as before */
+    return 0;
+#endif
+    sy = *(volatile u16 *)(s + 2);
+    sx = *(volatile u16 *)(s + 4);
+    ol = sx + *(volatile s16 *)(s + 0x0E);
+    orr = sx + *(volatile s16 *)(s + 0x10);
+    ot = sy + *(volatile s16 *)(s + 0x0A);
+    ob = sy + *(volatile s16 *)(s + 0x0C);
+    if (kind != BX_KICK && kind != BX_CHARGED && (s32)SAMUS_Y >= ot)
+        return 0;                   /* his feet not over the centre's top: from the side, as before (boss_shielded) */
+    for (j = 0; j < 24; j++) {      /* its two covers (the same part id, the same primary) */
+        volatile u8 *q = SPR(j);
+        s32 qy, qx;
+        if (!(*(volatile u16 *)q & 1) || q[0x1D] != s[0x1D] || !(q[0x34] & SP_SECONDARY) || q[0x23] != s[0x23]
+            || (q[0x1E] != BOX_COVER_L && q[0x1E] != BOX_COVER_R))
+            continue;
+        qy = *(volatile u16 *)(q + 2);
+        qx = *(volatile u16 *)(q + 4);
+        if (qx + *(volatile s16 *)(q + 0x0E) < ol)
+            ol = qx + *(volatile s16 *)(q + 0x0E);
+        if (qx + *(volatile s16 *)(q + 0x10) > orr)
+            orr = qx + *(volatile s16 *)(q + 0x10);
+        if (qy + *(volatile s16 *)(q + 0x0A) < ot)
+            ot = qy + *(volatile s16 *)(q + 0x0A);
+    }
+    if (r < ol || l > orr || b < ot || t > ob)
+        return 0;
+    B6.boxSeen++;
+    return 1;
+}
+
+/* A dive kick met a centre through boss_box_open: a tenth of its spawn health (mf sSecondarySpriteStats +0: 300 and
+ * 500, so 30 and 50), counted. */
+u32 boss_box_kick(u32 slot)
+{
+    volatile u8 *s = SPR(slot < 24 ? slot : 0);
+    u32 d = ((u32)soma_f_secondary_stats[s[0x1D] * 4] + 9) / 10;
+    B6.boxKicks++;
+    B6.lastKick = (u16)d;
+    return d;
+}
+
+/* swing_hit and attack_box: a hit through the opening landed (BX_CHARGED: the overhead charged swing; else from above). */
+void boss_box_hit(u32 kind)
+{
+    if (kind == BX_CHARGED)
+        B6.boxCharged++;
+    else if (kind != BX_KICK)
+        B6.boxAbove++;
+}
+
 /* 12.4, Yakuza's slam: Yakuza (the primary) is slamming the held hero down (mf yakuza.c, its pose 0x2E; the hurt request
  * of SpriteUtilTakeDamageFromYakuzaSlamming comes in that pose, measured). */
 #define PSPRITE_YAKUZA 0x51
