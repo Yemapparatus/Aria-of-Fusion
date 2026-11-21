@@ -678,3 +678,15 @@ the code, each lane from m1 at 8f3fcbc or later, as one batch with one suite (th
   room rose from 9.80 lines (90c1df1) to 10.03 on vanilla and 10.05 on MARS across the batch's lanes, no single cause,
   with no lag (60 of 60 game frames); its budget was raised from 10.0 to 10.5 with that measurement recorded. Trimming
   per-frame work is for round 7.
+
+### 15.2 The playtest batch done (2026-11-21)
+
+Lane I's `claude/r6-integration-269128` at **683ab2d** holds every lane of the batch (C, R, O and O-c, O2, E, P, S, B):
+262 unit tests, 360 emulator checks; the batch's one full suite at 6ce29fa failed four, which pass after their
+repairs (`soma-cost`'s walking budget, 15.1; `soma-souls-stats`). `make samus-mode` **6b11c12c940624ff4810d30363c04400e115c1cb**
+(lane I confirmed in the image Kicker Skeleton from New, the charged swing at the Charge Core-X and x 3). Lane S's
+`tools/gomode_save.py` made the go-mode save for that image (level 30, Claimh Solais, Dracula's Tunic, Satan's Ring;
+everything the seed places; Main Deck room 44, saved by the station; its check: Continue there, the walk into the
+Operations Deck and the SA-X's Soma taking the fight), `.sav` SHA-1 b77620888ae8defead5666fe13da8d0a1af5c514. Both were
+sent to the lead zipped (`build/playtest/`, git-ignored). Not merged into m1: that waits for the lead's word, as round 6
+did. The lead's questions are 15.1.
