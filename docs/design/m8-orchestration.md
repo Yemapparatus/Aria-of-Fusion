@@ -662,3 +662,31 @@ the code, each lane from m1 at 8f3fcbc or later, as one batch with one suite (th
   blocks). Readings: only the cells under its box (a dish beside a block breaks nothing); each dish needs its own 123
   frames (station blocks have no HP to carry over); a dish landing more than 77 frames after the throw breaks nothing
   (it is gone at frame 200). Not built: Aria's debris and sound on the first three hits (the "heat" before the break).
+- **Lane B (887b64a, `m8-soma-bosses.md` 12):** Arachnus's rumble knocks him off a ledge (and Arachnus now rolls at a
+  hanging Soma as at Samus); a Core-X takes only red souls with the missile weakness; B.O.X. and X-B.O.X. have a wider
+  opening from above, ten dive kicks kill each, and a charged overhead swing hits through the covers; Yakuza's slam
+  costs 289 (the boss rule), control back after 19-20 frames with 47 frames of invincibility, as Samus's; Ridley's grab
+  during his knockback no longer holds him for good. For the lead:
+  - **Yakuza's re-grab:** standing still after the slam he is grabbed again 83 frames later, Samus at 317 (Yakuza's
+    sweep passes over his 28 px body, not her taller one); moving either way escapes it. Should Yakuza's grab test use
+    Samus's height for him? Not built.
+  - **Readings:** the slam's 289 (a level-1 Soma, 320 HP, survives one only just); "only red souls" also stops the
+    dive kick hurting a Core-X; the B.O.X. opening's size and "from above" (his feet over the centre's top).
+  - **B.O.X.'s scale:** B.O.X. (0x62) is not on `boss.c`'s list and X-B.O.X. is, so a charged Broadsword hit does 13
+    on B.O.X.'s centre against 45 on X-B.O.X.'s, and B.O.X.'s touches do not use the boss rule. Put B.O.X. on the list?
+- **His per-frame cost** (lane I, decided by the coordinating session): `soma-cost`'s walking figure in the Novas'
+  room rose from 9.80 lines (90c1df1) to 10.03 on vanilla and 10.05 on MARS across the batch's lanes, no single cause,
+  with no lag (60 of 60 game frames); its budget was raised from 10.0 to 10.5 with that measurement recorded. Trimming
+  per-frame work is for round 7.
+
+### 15.2 The playtest batch done (2026-11-21)
+
+Lane I's `claude/r6-integration-269128` at **683ab2d** holds every lane of the batch (C, R, O and O-c, O2, E, P, S, B):
+262 unit tests, 360 emulator checks; the batch's one full suite at 6ce29fa failed four, which pass after their
+repairs (`soma-cost`'s walking budget, 15.1; `soma-souls-stats`). `make samus-mode` **6b11c12c940624ff4810d30363c04400e115c1cb**
+(lane I confirmed in the image Kicker Skeleton from New, the charged swing at the Charge Core-X and x 3). Lane S's
+`tools/gomode_save.py` made the go-mode save for that image (level 30, Claimh Solais, Dracula's Tunic, Satan's Ring;
+everything the seed places; Main Deck room 44, saved by the station; its check: Continue there, the walk into the
+Operations Deck and the SA-X's Soma taking the fight), `.sav` SHA-1 b77620888ae8defead5666fe13da8d0a1af5c514. Both were
+sent to the lead zipped (`build/playtest/`, git-ignored). Not merged into m1: that waits for the lead's word, as round 6
+did. The lead's questions are 15.1.
