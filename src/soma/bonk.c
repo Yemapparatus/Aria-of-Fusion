@@ -132,7 +132,8 @@ void soma_bonk(s32 x, s32 y)
 static u32 drawable(void)
 {
     u32 k;
-    if (!BK.gslot || SLOT_HELD)
+    extern u32 sc_slot_banner(u32 s1);  /* combat.c: round 6's batch, Fusion's location banner holds that slot */
+    if (!BK.gslot || SLOT_HELD || sc_slot_banner(BK.gslot))
         return 0;
     for (k = 0; k < 2; k++)
         if (FX_ON(k) && sa_aria_hit_songs[4 * FX_N(k) + 1] != 6)

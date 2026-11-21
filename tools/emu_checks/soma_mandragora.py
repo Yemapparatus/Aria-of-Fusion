@@ -18,13 +18,16 @@ soma-mandragora      vanilla base; the soma-life image (hero units, the test uni
   broken by the blast (Fusion's own Power Bomb block pass); UP+B during the blast makes nothing (one Mandragora and its
   blast at a time); once Fusion's explosion has ended, the slot is free, no sprite keeps the blast's stun (its flash
   timer's bit 7), and UP+B makes a new one for 50.
-  T  (round 6, lane E; the lead, 2026-11-20: "Only the red souls that Aria allows to throw from a crouch (not sure if
-     any)"; docs/design/m8-soma-engine-r6.md 2.4: Aria allows none, measured for all 55) once the blast has ended:
-     crouched (DOWN), a one-block tunnel's ceiling laid in the room's clipdata over him (the floor's own clip value one
-     block above his feet's row, in its air cells of the seven blocks about him), DOWN let go: he stays crouched. UP+B
-     with Mandragora (MP 200), then with the spear's soul: each the crouched swing (kind 3, Aria's animation for it
-     drawn from the press), nothing thrown, no MP spent (his MP may grow by its regeneration meanwhile), he crouched
-     throughout. The ceiling put back.
+  T  (round 6, lane E; the lead, 2026-11-21: "I still wasn't able to deploy Mandragora when crouched with Up + B (down
+     was not needed to hold because this ability is specific to when Soma is stuck in 1 tile tall gaps)"; his option 4
+     of 2026-11-20; docs/design/m8-soma-engine-r6.md 11) once the blast has ended: crouched (DOWN), a one-tile gap's
+     ceiling laid in the room's clipdata over him (the floor's own clip value one block above his feet's row, in its air
+     cells of the seven blocks about him), DOWN let go: he stays crouched. UP+B: Mandragora is thrown from the crouch for
+     50 MP (the attack state a ground throw, 23 frames, his crouch (2) drawn throughout, he crouched throughout), made
+     16 px ahead and 12 px up (lowered by his crouch, 14 px: a Reading). Then, its blast over, two controls, Aria's rule
+     (no red soul thrown from a crouch, all 55 measured, 2.4: the crouched swing): with 10 MP (refused) and with the
+     spear's soul (another red soul), UP+B is the crouched swing (kind 3), no throw, no MP spent (his MP may grow by its
+     regeneration meanwhile). The ceiling put back.
 soma-mandragora-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_MANDRAGORA_MUTATE), each must make the check fail:
@@ -32,7 +35,8 @@ Mutations (SOMA_MANDRAGORA_MUTATE), each must make the check fail:
   cost      SC_MUT_MD_COST: its record's 110.
   noblast   SC_MUT_MD_NO_BLAST: it ends with no Power Bomb explosion.
   crouchnone   SOMA_MUT_CROUCH_UPB_NONE: UP+B while he stays crouched does nothing, as before round 6 (T fails).
-  crouchthrow  SOMA_MUT_CROUCH_THROW: UP+B while he stays crouched throws the red soul (T fails).
+  crouchswing  SOMA_MUT_CROUCH_MD_SWING: Mandragora is the crouched swing in the gap, as any other soul (T fails).
+  crouchthrow  SOMA_MUT_CROUCH_THROW: UP+B while he stays crouched throws any red soul (T's spear fails).
 """
 import json
 import os
@@ -52,7 +56,8 @@ HAZE = 0x03000043                 # mf gCurrentHazeValue (8 Power Bomb expanding
 SPRITES = 0x03000140              # mf gSpriteData, 0x38 each: +0 status, +0x2C invincibilityStunFlashTimer
 MD_ON, MD_BLAST = 4, 5
 MUTS = {"noblocks": "SC_MUT_MANDRAGORA_NO_BLOCKS", "cost": "SC_MUT_MD_COST", "noblast": "SC_MUT_MD_NO_BLAST",
-        "crouchnone": "SOMA_MUT_CROUCH_UPB_NONE", "crouchthrow": "SOMA_MUT_CROUCH_THROW"}
+        "crouchnone": "SOMA_MUT_CROUCH_UPB_NONE", "crouchswing": "SOMA_MUT_CROUCH_MD_SWING",
+        "crouchthrow": "SOMA_MUT_CROUCH_THROW"}
 SOMA_S = 0x03006000               # soma.c struct SomaState: +2 grounded, +0x23 move (1 crouched)
 ANIM = 0x03006070                 # soma_gfx.c struct Anim: +0 the animation drawn
 SPEAR_BYTE = 1                    # the Winged Skeleton's soul (Aria's equipped byte)
@@ -69,7 +74,7 @@ def quiet(t, frames=600):
 
 
 def tunnel(t, out, want):
-    """Round 6 (m8-soma-engine-r6.md 2.4): part T, UP+B in a one-block tunnel: Aria's crouched swing, no throw."""
+    """Round 6 (m8-soma-engine-r6.md 2, 11): part T, Mandragora from a crouch in a one-tile gap."""
     r = {"quiet": quiet(t)}
     want(r["quiet"], "T: his Mandragora and its blast never ended before the tunnel")
     t.keys("DOWN")
@@ -110,7 +115,24 @@ def tunnel(t, out, want):
         t.keys("none")
         return {"mp": (mp0, t.read(SOMA_MP, 16)), "thrown": t.read(CMB + 9, 8) - n0, "rows": rows}
 
-    for tag, mp, soul in (("md", 200, None), ("spear", 200, SPEAR_BYTE)):
+    t.write(SOMA_MP, 16, 200)
+    m = r["md"] = press("md", 30)
+    rows = m["rows"]
+    att = [i for i, w in enumerate(rows) if w["kind"] == 4 and 1 <= w["t"] <= w["n"]]
+    md = next((w for w in rows if w["on"] == MD_ON), None)
+    m["att_frames"] = (att[0], att[-1], len(att)) if att else None
+    m["pos"] = (round(md["sx"] - x / 4, 2), round(md["sy"] - y / 4, 2)) if md else None
+    want(m["mp"][0] - m["mp"][1] == 50 and m["thrown"] == 1, "T: UP+B in the tunnel did not throw Mandragora for 50: %r",
+         {k: m[k] for k in ("mp", "thrown")})
+    want(att and att[0] == 0 and len(att) == 23, "T: the throw is not a ground throw of 23 frames from the press: %r",
+         m["att_frames"])
+    want(all(w["move"] == 1 for w in rows), "T: he did not stay crouched through the throw: %r", [w["move"] for w in rows])
+    want(all(rows[i]["drawn"] == AN_CROUCH for i in att), "T: his crouch (2) is not drawn through the throw: %r",
+         [rows[i]["drawn"] for i in att])
+    want(m["pos"] is not None and abs(abs(m["pos"][0]) - 16) <= 1 and abs(m["pos"][1] + 12) <= 1,
+         "T: Mandragora not made 16 px ahead and 12 px up: %r", m["pos"])
+    r["quiet2"] = quiet(t)
+    for tag, mp, soul in (("refused", 10, None), ("spear", 200, SPEAR_BYTE)):
         if soul is not None:
             r["soul_before"] = t.read(CMB + 5, 8)
             t.write(CMB + 5, 8, soul)                # combat.c struct Cmb +5: his red soul (as sc_resolve sets it)
@@ -118,20 +140,16 @@ def tunnel(t, out, want):
         k = r[tag] = press(tag, 30)
         kinds = [w["kind"] for w in k["rows"]]
         k["kinds"] = kinds[:4]
-        k["drawn"] = [w["drawn"] for w in k["rows"][:4]]
-        want(k["mp"][1] >= k["mp"][0] and k["thrown"] == 0 and kinds[0] == 3 and not any(w["on"] for w in k["rows"])
-             and all(w["move"] == 1 for w in k["rows"]),
+        want(k["mp"][1] >= k["mp"][0] and k["thrown"] == 0 and kinds[0] == 3 and all(w["move"] == 1 for w in k["rows"]),
              "T: %s: UP+B in the tunnel is not the crouched swing with nothing thrown: %r", tag,
-             {"mp": k["mp"], "thrown": k["thrown"], "kinds": kinds[:4], "on": [w["on"] for w in k["rows"][:4]]})
-        want(k["rows"][0]["drawn"] == k["rows"][0]["anim_c"] and k["rows"][0]["drawn"] != AN_CROUCH,
-             "T: %s: the crouched swing's animation is not drawn from the press: %r", tag, k["drawn"])
-        t.run(40)
+             {"mp": k["mp"], "thrown": k["thrown"], "kinds": kinds[:4]})
+        t.run(30)
     if "soul_before" in r:
         t.write(CMB + 5, 8, r["soul_before"])
     for xy, v in old.items():
         t.write(clip_addr(t, *xy), 16, v)
     t.run(20)
-    for k in ("md", "spear"):
+    for k in ("md", "refused", "spear"):
         if k in r:
             r[k]["rows"] = [[w["kind"], w["t"], w["move"], w["drawn"], w["on"]] for w in r[k]["rows"]]
     return r
