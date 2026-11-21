@@ -3681,3 +3681,30 @@ integration merged its heads into this branch (fast-forwarded to m1's 90c1df1 fi
   at a 0. `soma-mode` on the same build (the suite's run) found his abilities 0x09 at the station, no problem.
 - **The MARS budget** (65.2's runs at the head, VERIFIED): unchanged, line 147, `SW_BURN` 4500 no lag, 5500 27 frames
   off.
+
+### 69.12 Round 6's second small batch (the lead's answers to the playtest batch, defa4f9)
+
+The lead answered the playtest batch's questions (`00-lead-directives.md`, "the playtest batch's questions answered",
+m1 defa4f9; merged here as acb52da with m1's documents). Each lane built its piece on 683ab2d (69.11) and ran its own
+checks; the integration merged them and ran one suite. Not in m1 until the lead says.
+
+| Lane, branch at | Merge | What |
+|---|---|---|
+| C 14b9cad | bbb9888 | Mega-X and its shields take only the charged swing; red souls turned away and no longer aimed at its parts (`boss_any_weapon`'s Mega-X answer only in the mutation builds; lane S's mirror kept) (`m13-charged-swing.md`) |
+| S e0da034 | 6c12eef | `tools/gomode_save.py` makes a full 100% save by default (`--seed-only` the old) (`m12-sax-soma.md` 15.5) |
+| O2 5b72014 | 9a2b0a9 | Black Panther's damage box Aria's 48 x 48 by his facing; the Witch one bolt per repelled shot, up to three (`m8-soma-souls.md` 51.7) |
+| E a11b896 | 5b37375 | the dive kick after a double jump again, or straight after a rebound; a single jump's DOWN+A the air slide by a one-tile opening, else the double jump (`m8-soma-engine-r6.md` 16) |
+| O-c 546b817 | 3c0546c | the curry breaks at 41 frames (Aria's 123 only under `REDS_MUT_CURRY_ARIA`) (`m8-soma-souls.md` 42.10) |
+| B 79cdcb8 | f178b7a | Yakuza's grab as Fusion's for Samus; B.O.X. (0x62) on the bosses' scale (`m8-soma-bosses.md` 12.8-12.9) |
+| P c5c5ff7 | caa8a73 | the Gerons in the logic; Hippogryph's text Aria's own again (`make demo` changes) (`m8-soma-pickups.md` 49) |
+| R 32871d6 | 0d8895c | a charged multi-hit is charged on its first hit only (`m11-soma-elements.md` 20) |
+
+- **Conflicts:** documents only (`m3-heroes.md` 6's rows of lanes B and O2; `tools/README.md`'s rows, by the base).
+- **RAM** (VERIFIED, the diffs read, against `r6-ram.md`): O2 0x03006F60-0x03006F77 (the Witch's bolts 1 and 2);
+  B `struct B6` to 0x03006F97; R 0x03006FBC (`WREHIT`); the others none.
+- **Where they meet, read in the merged code:** lane R's `WREHIT` is set per sprite slot before `need`, and lane S's
+  monster rule asks `soma_charged_strike()` in the same slot's test, so a re-hit on the SA-X's monster is a plain beam
+  and refused; lane E's kick after a double jump again agrees with lane P's logic (Kicker Skeleton and Malphas for
+  B.O.X.) and lane B's `soma-boss-box`. **Not changed:** Black Panther's damage box is Aria's 48 x 48 now, while its
+  Ripper kill (lane R's `screw_touch`, lane P's canister break inside it) still uses his body's box.
+- Counts: **265 unit tests** (262 + lane P's 3: `tests/test_soma_logic.py` 43); 360 emulator checks (steps only).
