@@ -617,3 +617,6 @@ the code, each lane from m1 at 8f3fcbc or later, as one batch with one suite (th
 - **Black Panther's box and Witch's bolts** (lane O2, not changed): in Aria Black Panther's hit box is 48 x 48 (12 px
   behind to 35 in front, 40 up to 7 below) where the station uses his body; Aria's Witch sends a bolt per repelled shot,
   the station one at a time. As Aria?
+- **Basilisk** (lane O2, not changed): it is left out of his menu's ATT and DEF figures (its effect on his swing and
+  DEF works). Also: the Sector 3 B.O.X. room and Big Golem's room were not visited; INFERRED to be the same no-free-slot
+  rooms as X-B.O.X.'s, which the companions' fallback now covers.
