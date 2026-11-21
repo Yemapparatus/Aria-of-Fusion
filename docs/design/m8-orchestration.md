@@ -601,3 +601,13 @@ the code, each lane from m1 at 8f3fcbc or later, as one batch with one suite (th
 | P | Canisters broken by the slide, the dive kick, Black Panther, every blue soul and anything that does damage; the canister graphics in the Habitation Deck's animal room and Sector 4's Eastern Reservoir; the pickup texts (Giant Skeleton, Quetzalcoatl and the rest; Hippogryph's "mid-jump"); Elfin Robe's label colour; the recharge room's text centring; the logic: the dive kick for B.O.X. and X-B.O.X., Bomber Armor as a Power Bomb source, the charged swing (not a heavy weapon) before Mega-X |
 | B (new) | Arachnus's wall rumble knocks him off a ledge grab (as Samus); Buer and Mandragora do not hurt a Core-X, only the other red souls; B.O.X. and X-B.O.X.: a wider opening from above, ten dive kicks kill each (a boss-only figure), a charged swing of an overhead weapon hits them; Yakuza's slam does damage and does not regrab him at once (compare Fusion's throw and invincibility); Ridley's grab softlock |
 | I | The merges, one suite, `make samus-mode`, the image sent to the lead zipped |
+
+### 15.1 The playtest batch: for the lead, as the lanes report
+
+- **Pausing during a Power Bomb** (lane O): Fusion itself refuses the pause while a Power Bomb is placed or exploding
+  (mf `process_pause_press.c`, the same bytes on all three bases), so Samus cannot pause during hers either; the
+  station already matches Fusion, and nothing was changed. If the lead wants his menu during the blast, that would be a
+  rule over Fusion's: the lead's choice.
+- **Companions in rooms with no free sprite slot** (lane O2, measured in X-B.O.X.'s room): drawn in the red souls'
+  tiles while no red soul is out, parts that do not fit left out (Creaking Skull shows 7 of its 8 halves); a red soul
+  thrown takes the tiles back.
