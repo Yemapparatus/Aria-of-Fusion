@@ -2121,6 +2121,29 @@ static void md_blast_step(u32 k, volatile struct Spear *sp)
     pillar_touch(l, r, t, b);
 }
 
+/* Lane O, round 6's playtest batch (the lead, 2026-11-21: "Add Bomber Armor as an alternate Mandragora ... make the
+ * bomb animation match the Power Bomb animation, screen wipe, damage, destroy all blocks etc."; m8-soma-souls.md 42.2):
+ * reds.c th_step, as Bomber Armor's bomb goes off (frame 80): Fusion's own Power Bomb explosion at the bomb's place,
+ * the slot its blast (MD_BLAST: md_blast_step's hit once a sprite over the explosion's box, the stun, pillars; Fusion's
+ * picture, haze, sound, shake and blocks), as Mandragora's end (md_blast_begin). 0, the slot as it was, when Fusion's
+ * explosion does not start (one is going, or the station is not in play): the bomb's own blast then. */
+u32 sc_pb_blast(u32 k)
+{
+    volatile struct Spear *sp = &C.sp[k];
+    if (k >= 6 || sa_gCurrentPowerBomb[0] || sa_gSubGameMode1 != 2)
+        return 0;
+    md_stun_clear();
+    sa_PowerBombExplosionStart((u16)(sp->x >> 8), (u16)(sp->y >> 8), 0);
+    if (!sa_gCurrentPowerBomb[0])
+        return 0;
+    C.hitMask[k] = 0;
+    sp->on = MD_BLAST;
+    sp->drawn = 0;
+    sp->age = 0;
+    md_blast_step(k, sp);
+    return 1;
+}
+
 /* One frame of a Mandragora (m8 25): its scream's power bomb action over its box, its life. */
 static void mandragora_step(u32 k, volatile struct Spear *sp)
 {

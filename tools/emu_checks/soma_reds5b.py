@@ -20,8 +20,8 @@ soma-reds5b      vanilla base; the soma-life image (hero units, the test unit he
      tools/spikes/soma-mode/sound_probe.py in the room of 0x8001, thrown left). The floor's row put whole at his feet
      for 160 px before him. Zombie Soldier: 0x11B (Aria's last song started, sound.c) on the frame its grenade bounces
      falling faster than 1 px a frame, 0xD7 on the frame its blast goes off; Rock Armor: 0xD3 on the frame the floor
-     breaks it; Bomber Armor: 0xD7 at its blast; each on the frame of its event, and those frames Aria's measured (37
-     and 80, 45, 80). Cockatrice: 0xCD the frame after the press, its group playing it to frame 31 (Aria's player busy
+     breaks it (Bomber Armor: Fusion's Power Bomb since round 6's playtest batch, not 0xD7); each on the frame of its
+     event, and those frames Aria's measured (37 and 80, 45). Cockatrice: 0xCD the frame after the press, its group playing it to frame 31 (Aria's player busy
      to 31) and not after.
   D  A red soul thrown keeps flying when the Doppelganger changes his set (40.4). His record's sets written (A wears
      Altair, B the Tiny Devil, the rest alike; both owned). Altair thrown twice with the sprite kept where its eagle is
@@ -73,7 +73,9 @@ K_THROW, SO_COCK = 0x18, 0x13
 # Aria, measured (tools/spikes/soma-mode/sound_probe.py, the room of 0x8001, thrown left): the frame (from the press)
 # each later song's header was set: Zombie Soldier 0x11B on 37 (its bounce), 0xD7 on 80 (its blast); Rock Armor 0xD3 on
 # 45 (broken on the floor); Bomber Armor 0xD7 on 80; Cockatrice 0xCD as it is thrown, its player busy to frame 31.
-TH_SONGS_ARIA = {ZOMBIE: {0x11B: 37, 0xD7: 80}, ROCK: {0xD3: 45}, BOMBER: {0xD7: 80}}
+TH_SONGS_ARIA = {ZOMBIE: {0x11B: 37, 0xD7: 80}, ROCK: {0xD3: 45}}
+# (round 6's playtest batch, m8-soma-souls.md 42.2: Bomber Armor's bomb is Fusion's own Power Bomb from frame 80, whose
+# sound is Fusion's, not Aria's 0xD7: soma-reds-thrower 2 checks it)
 ALTAIR, DEVIL, K_DEVIL, K_EAGLE = 20, 12, 0x1C, 0x20
 BUTCHER, RIPPER, K_KNIFE = 18, 34, 0x27
 # Aria, measured (red_soul.py "Evil Butcher" and "Ripper", thrown left, no enemy, no wall): the knife at (-6.25, -26)

@@ -1000,6 +1000,15 @@ static void th_step(u32 k, volatile struct Spear *sp)
         d = (fl & 0x60) ? TH_BLAST_WAIT : (fl & 0x400) ? TH_REST : 0;
     } else if (st == 1) {
         if ((fl & 0x60) && --d == 0) {
+#ifndef REDS_MUT_BOMBER_OLD_BLAST   /* the soma-reds-thrower check's breakage: Bomber Armor's own blast, as before */
+            /* Lane O, round 6's playtest batch (42.2): Bomber Armor's bomb (flag 0x20) is a Power Bomb, Fusion's own
+             * (combat.c sc_pb_blast: the slot becomes its blast); its own blast below only when that does not start */
+            if ((fl & 0x20) && !OWN) {
+                extern u32 sc_pb_blast(u32 k);
+                if (sc_pb_blast(k))
+                    return;
+            }
+#endif
             st = 2;                                 /* the blast: its box from now */
             d = 2;
             th_song(SND_TH_BLAST);

@@ -7,7 +7,8 @@ soma-reds6       vanilla base; the soma-life image (hero units, hero-probe).
      floor, where Aria's Minotaur stood when measured (tools/spikes/soma-souls/nemesis_aria.py: 5 hits of 29, 13 frames
      apart). It is hit again every 13 frames while the fires touch it, at least four times (the Zebesian's box is
      smaller than the Minotaur's: the count is recorded, the spacing is Aria's).
-  X  Zombie Soldier's grenade and Bomber Armor's bomb (41.7), on a whole floor: on the frame the blast goes off (80, Aria's) Fusion's
+  X  Zombie Soldier's grenade (41.7; Bomber Armor's bomb since round 6's playtest batch is Fusion's own Power Bomb,
+     soma-reds-thrower 2, 42.2), on a whole floor: on the frame the blast goes off (80, Aria's) Fusion's
      particle table holds a new effect 0x0D (its super missile explosion with no sound or shake) at the middle of the
      blast's box (the slot's x, its y less 10, in sub-pixels), and Fusion's OAM shows its entries in row 3 within the
      two frames after; Aria's 0xD7 is the last song started that frame.
@@ -89,7 +90,7 @@ def part_x(p, img, want):
     frow = (hy + 8) // 16
     cells.put([(c, frow) for c in range((hx - 200) // 16, hx // 16 + 2)], fv)        # (a whole floor before him)
     cells.put([(c, frow - j) for c in range((hx - 200) // 16, (hx - 16) // 16) for j in (1, 2)], 0)
-    for soul in (ZOMBIE, BOMBER):
+    for soul in (ZOMBIE,):                              # (round 6's batch: Bomber Armor's is a Power Bomb, 42.2)
         clear_slots(t)
         t.write(CMB + 5, 8, soul)
         t.write(SOMA_MP, 16, 120)
