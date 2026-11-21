@@ -627,7 +627,8 @@ proposal). Aria (`red_soul.py` for each, VERIFIED; the variants read from 0x084F
 - **On the station** (`reds.c` `th_*`, VERIFIED by `soma-reds-thrower` on both bases): the flights exact; the room is
   Fusion's clipdata (its solid bit) at Aria's probe points from the image's tables, with Aria's rules above; in Sector
   1 room 21 the boulder breaks on 45 and the grenade's first bounce is on 37 at -1.4375 px a frame, as in Aria (the
-  floors agree there); its later bounces follow the rule by the station's floor; the dish lands and stays to 200; the
+  floors agree there); its later bounces follow the rule by the station's floor; the dish lands and stays to 200 (since
+  42.10 it breaks the blocks it rests on 123 frames after landing, as Aria's breakable floor goes); the
   bomb's blast states are Aria's frame by frame; the skull's matrix equals Aria's measured on frames 1-5 (two 32 x 16
   halves of matrix 31 - slot, centred within 1 px). Their boxes are Aria's (mirrored by facing); the blast's box breaks
   missile blocks in it (the floor's too: the check puts them back between throws). **Not built:** the blast's
@@ -3497,7 +3498,7 @@ recorded failing. Not run here: with the axe itself (lane O's branch; INFERRED f
 The lead's notes of 2026-11-21 (`00-lead-directives.md`, two entries; `m8-orchestration.md` 15, lane O), on m1 at
 90c1df1. Code in `src/soma/combat.c`, `reds.c`, `sight.c`. Each repair has a check step (both bases) and a mutation
 recorded failing (`build/mut-o6-<name>/`, not committed). RAM: IWRAM 0x03006F40 (one byte of lane O's batch range
-0x03006F40-0x03006F5F, `r6-ram.md`); 0x03006F41-0x03006F5F unused.
+0x03006F40-0x03006F5F, `r6-ram.md`) and 0x03006F41-0x03006F46 (lane O-c's curry, 42.10); 0x03006F47-0x03006F5F unused.
 
 ### 42.1 Mandragora: only its Power Bomb blast breaks and hurts (built)
 
@@ -3542,7 +3543,7 @@ bytes equal on vanilla, mars and mars-demo, VERIFIED): Samus cannot pause during
 goes through the same routine (`amenu.c`), so the station already has Fusion's rule. **For the lead:** keep it (as
 Fusion), or let his menu open during the blast (unlike Fusion).
 
-### 42.4 Waiter Skeleton's curry and blocks (not built: 42.9)
+### 42.4 Waiter Skeleton's curry and blocks (built: 42.10)
 
 ### 42.5 Chronomage: every chosen sprite stands (built)
 
@@ -3616,10 +3617,51 @@ to be several multi-hits that aren't working)", "Nightmare was another soul that
 ### 42.9 What lane O leaves (the batch, so far)
 
 - **Built:** 42.1, 42.2, 42.5, 42.6, 42.8; 42.3 and 42.7 are Fusion's and Aria's own (nothing to change).
-- **Not built:** the curry's blocks (42.4: "Curry should break breakable blocks when it lands on them (compare to Aria
-  behavior, there's a delay on the breakage, as if the plate is so hot it breaks the blocks via heat.)"). Known, read:
-  the Waiter Skeleton's dish is the thrower's variant 1 (flag 0x400), rests 200 frames, and its routine sets the red
-  souls' hit wait to 40 while it rests (`sub_08042A54(1, 0x28)`, 42.8: its box meets a thing again every 41 frames).
-  Aria's delay is not measured: it needs a castle room where the dish lands on a breakable block (Aria's breakable
-  walls and floors), and which of Fusion's blocks it should break (a red soul's missile action today, souls.c's rule)
-  is the lead's word or Aria's. Handed over (`lane-O-r6.md`).
+- **Not built by lane O:** the curry's blocks (42.4), handed over (`lane-O-r6.md`); built since by lane O-c (42.10).
+
+### 42.10 The curry breaks the blocks it rests on, after Aria's delay (built, lane O-c)
+
+The lead: "Curry should break breakable blocks when it lands on them (compare to Aria behavior, there's a delay on the
+breakage, as if the plate is so hot it breaks the blocks via heat.)" Lane O-c, on lane O's batch (16e2173).
+
+- **Aria, measured** (new spike `tools/spikes/soma-souls/curry_aria.py`, the soma-combat lab's image, Aria's own
+  Soma; VERIFIED): room 04-04 (sector 4, room 4 by Aria's room request), whose floor at room (112, 976) is a breakable
+  wall (special object 8, the wall list's entry 11, 80 x 32 px, HP 3; `m5-samus-walls.md` 1). He stands on the ledge
+  left of it and throws the dish right (run `r40`): it lands on the wall on frame 39 and its box meets the wall on that
+  frame (HP 3 to 2), again on 80 (to 1), on 121 (to 0) and on 162, which breaks it (the entity gone, Aria's box bitmap
+  clear); the dish falls through from frame 163 and goes, 48 px below the screen, on 197. With the wall's HP poked to
+  0 first (run `hp0`) it breaks on the landing frame, 39. So the delay is the wall's HP and the dish's meeting every
+  41 frames: **123 frames from the landing to the break**, the fourth meeting. The 41 is the hit wait of 40 the dish's
+  routine sets while it rests (42.8, read; INFERRED: the spacing measured, the figure read; the byte gEwramData +
+  0x1307D reads 40 throughout, the wait's figure, not a count). Which blocks: Aria has one breakable kind, that object
+  (walls, floors and ceilings alike; its list holds 18), and its update takes a hit from his weapon's or a soul's
+  entity with no soul named (`m5-samus-walls.md` 1, read), so the dish breaks any of them; their HP 3 is measured on
+  two (00-35 in `m5-samus-walls.md`, 04-04 here), the other 16 ASSUMED the same.
+- **On the station** (`reds.c` `th_curry`, from `th_step` for the variant that rests, flag 0x400): the station's
+  blocks have no HP, so Aria's HP and wait become one delay. While the dish rests (stopped, and the pixel below its
+  floor probe solid, the test its own move makes) it counts the frames since it landed (`CURRY`, a byte per spear
+  slot at IWRAM 0x03006F41 + k, k < 6: 1 on the landing frame, 0 on the throw's frame and on any frame it is not
+  resting); on the 123rd frame after the landing the cells its box covers (Aria's 16 x 16 box 0x1010F8F8, mirrored as
+  `aria_box` mirrors it: the floor's top row under it, and a wall it rests against) go once through a missile's action
+  (`missile_box`, the red souls' rule: Fusion's `ClipdataProcess` with CAA_MISSILE). Fusion's own rule
+  (`BlockCheckClipdataAction`, mf `block.c`, read) then breaks the shot blocks and missile blocks among them, reveals
+  a hidden block of another kind, opens a hatch a missile opens, and leaves the rest; the dish falls where the floor
+  went, as Aria's falls through. The mirror's dish counts nothing (an owner's souls break no block, 14.13).
+- **VERIFIED** by `soma-reds-thrower` step 1c (both bases): a missile block (0x54) put as the floor cell under where
+  the dish landed and another in the floor cell beside its box; thrown again it lands on the same frame (34), the
+  block stands to frame 156 and is broken on 157 (landing + 123), the dish's whole pixel stays to the break and is
+  lower from frame 160 (Aria's: the break on 162, its whole pixel lower from 165, the same 3 frames later), and the
+  block beside its box stands. Mutations `currynow` (`REDS_MUT_CURRY_NOW`: the blocks go on the landing frame; fails
+  the delay) and `currynone` (`REDS_MUT_CURRY_NONE`: the resting dish breaks nothing; two judgments fail), recorded
+  failing in `build/mut-o6-currynow/` and `build/mut-o6-currynone/`. The step puts his frame count and Fusion's 8-bit
+  counter back after its throw: its 214 frames had moved the Giant Skeleton step's MP read onto a frame where his MP
+  comes back (the cost read one short; `soma_souls_red.pin_phase`'s reason). `soma-sight` (the dish at rest, 41.1)
+  passes on both bases with it.
+- **Readings** for the lead: (1) the delay is counted from the landing on any floor and only the cells its box
+  covers break: a dish resting on plain floor beside a block breaks nothing. (2) Aria's wall keeps the HP a dish took
+  when the dish goes (a second dish, or his swings, finish it sooner); the station's blocks have no HP, so each dish
+  needs its own 123 frames, and one that lands more than 77 frames after the throw (it rests to frame 200) breaks
+  nothing. (3) The blocks are a missile's, as for every red soul's touch: not bomb, Power Bomb, Speed Booster or Screw
+  Attack blocks. (4) Nothing shows the heat before the break: Aria throws debris and plays 0xD3 at each of the wall's
+  first three meetings (`m5-samus-walls.md` 1, read; its debris is an Aria entity); on the station nothing happens
+  before the break, and the break is a missile's (its picture and sound not looked at).

@@ -19,6 +19,11 @@ soma-reds-thrower  vanilla base; the soma-life image, the session of soma-reds (
      100; gone on 101. (Each throw's broken blocks are put back: a blast breaks the floor's missile blocks.)
   1  Waiter Skeleton (byte 19): lands (its floor probe 6 px below it, the second table) and stays there, across and
      down; gone on frame 201; shown on every frame until its count is 16 and then every other frame.
+     1c (round 6's playtest batch, lane O-c; the lead, 2026-11-21: "Curry should break breakable blocks when it lands
+     on them", with Aria's delay; m8-soma-souls.md 42.10): a missile block (0x54) put as the floor cell under the
+     middle of where it landed and another in the floor cell beside its box toward him; thrown again it lands on the
+     same frame, the block under it stands to landing + 122 and is broken on landing + 123 (Aria's, measured in 04-04:
+     the wall's HP 3, a meeting every 41 frames), the dish rests to then and falls after, and the other block stands.
   2  Bomber Armor (byte 47): its animation 2 (entry 0's frames 11 and 12) as Aria's; lands and stays to frame 79.
      Round 6's playtest batch (the lead, 2026-11-21: an alternate Mandragora; m8-soma-souls.md 42.2): on frame 80 it is
      Fusion's own Power Bomb explosion (gCurrentPowerBomb started at the bomb's place, the slot its blast, kind 5), which
@@ -38,6 +43,8 @@ Mutations (SOMA_REDS_THROWER_MUTATE), each must make the check fail:
   oldblast  REDS_MUT_BOMBER_OLD_BLAST: Bomber Armor's own blast, as before round 6's playtest batch (2 fails).
   pbstun    SC_MUT_PB_STUN_STAYS: the power-bomb stun stays when the blast's slot went first (2 fails). (Round
             4's nobox and nopb now act only when Fusion's explosion cannot start, which the check does not make.)
+  currynow  REDS_MUT_CURRY_NOW: the dish's blocks go on the frame it lands (no delay).
+  currynone REDS_MUT_CURRY_NONE: the resting dish breaks nothing.
 """
 import json
 import os
@@ -46,10 +53,12 @@ from . import _common as C
 from .soma_life import Play, TO_ROOM21, SAVE_ROOM, ROOM21
 from . import frontend_common as F
 from .soma_souls_red import (record, oam_row2, keep_on, hold_him, clear_slots, him, clip_addr, s32, s16, matrix,
-                             pin_phase, SOMA_S, SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y)
+                             pin_phase, SOMA_S, SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y, MISSILE_BLOCK, S_FRAMES,
+                             FRAME8)
 from .soma_reds import sprite_frames, drawn, anim_at
 
 K_THROW = 0x18
+CURRY_DELAY = 123                 # Aria, measured (curry_aria.py): the dish's landing to the wall's break, 3 x 41
 TILEMAP_CLIP = 0x03004DDC         # Fusion gTilemapAndClipPointers (+8 the clip values' behaviours)
 PB_BLOCK, BOMB_BLOCK = 0x57, 0x55
 POWER_BOMB = 0x03000110           # mf gCurrentPowerBomb: +0 animationState, +4 x, +6 y (sub-pixels)
@@ -67,7 +76,8 @@ ARIA = {0: [(-8.0, -26.0), (-9.0, -28.125), (-10.0, -30.125), (-11.0, -32.0), (-
 GIANT_MTX = [[-254, 28, 28, 254], [-249, 56, 56, 249], [-242, 83, 83, 242], [-231, 109, 109, 231],
              [-217, 134, 134, 217]]
 MUTS = {"none": "REDS_MUT_NONE", "bounce": "REDS_MUT_TH_NO_BOUNCE", "flat": "REDS_MUT_TH_FLAT",
-        "oldblast": "REDS_MUT_BOMBER_OLD_BLAST", "pbstun": "SC_MUT_PB_STUN_STAYS"}
+        "oldblast": "REDS_MUT_BOMBER_OLD_BLAST", "pbstun": "SC_MUT_PB_STUN_STAYS", "currynow": "REDS_MUT_CURRY_NOW",
+        "currynone": "REDS_MUT_CURRY_NONE"}
 
 
 def variant(img, delta, v):
@@ -156,6 +166,58 @@ def on_cell(t, hx, hy, row, bottom):
     py = int(hy + row["y"] // 1) + bottom
     px = int(hx + row["x"] // 1)
     return (py + 1) % 16 == 0 and solid_cell(t, px, py + 1)
+
+
+def curry_step(p, img, want, v1, landed, land_f, hx, hy, prr, restore):
+    """1, the curry's blocks (round 6's playtest batch, lane O-c; the lead, 2026-11-21: "Curry should break breakable
+    blocks when it lands on them (compare to Aria behavior, there's a delay on the breakage ...)";
+    m8-soma-souls.md 42.10). Aria, measured (tools/spikes/soma-souls/curry_aria.py, 04-04's breakable floor): the dish
+    meets the wall on the frame it lands and every 41 frames after; the wall's HP 3 makes the fourth meeting, landing +
+    123, the one that breaks it, and the dish falls through. Here: a missile block put as the floor cell under the
+    middle of the dish's last landing, and a second (a control) in the floor cell beside its box, toward him; thrown
+    again, the dish lands on the same frame, the block stands to landing + 122 and is broken on landing + 123, the dish
+    leaves its rest after, and the control stands. His frame count and Fusion's 8-bit counter are put back after, so
+    the later steps keep their phase (soma_souls_red.pin_phase)."""
+    t = p.t
+    phase = (t.read(S_FRAMES, 16), t.read(FRAME8, 8))  # (put back after: the later steps keep the phase they had)
+    cx, cy = int((hx + landed["x"]) // 1), int((hy + landed["y"]) // 1)
+    by = (cy + prr[2] + 1) // 16
+    blk, ctrl = (cx // 16, by), ((cx + 8) // 16 + 1, by)        # (thrown left: its box cx - 7 .. cx + 8)
+    r = {"dish": (cx, cy), "block": blk, "control": ctrl,
+         "was": (t.read(clip_addr(t, *blk), 16), t.read(clip_addr(t, *ctrl), 16))}
+    want(all(r["was"]) and ctrl[0] < hx // 16, "1c: the cells under the dish and beyond its box are not floor, or the "
+         "control is not between them and him: %r", r)
+    if not all(r["was"]):
+        return r
+    t.write(clip_addr(t, *blk), 16, MISSILE_BLOCK)
+    t.write(clip_addr(t, *ctrl), 16, MISSILE_BLOCK)
+    cells = {}
+
+    def watch(f, hx_, hy_):
+        keep_on(t, (hx_ + 100) * 4, (hy_ - 100) * 4)
+        cells[f - 1] = (t.read(clip_addr(t, *blk), 16), t.read(clip_addr(t, *ctrl), 16))
+    rows, hx2, hy2, _ = throw(p, img, 1, 200, want, watch, tag="c")
+    cells[199] = (t.read(clip_addr(t, *blk), 16), t.read(clip_addr(t, *ctrl), 16))
+    restore()
+    t.write(S_FRAMES, 16, phase[0])     # (his MP comes back when his count & 63 is 0: soma_souls_red.pin_phase)
+    t.write(FRAME8, 8, phase[1])
+    land2, _ = first_contact(rows, v1, hx2, hy2)
+    r["land"] = land2
+    want((hx2, hy2) == (hx, hy) and land2 == land_f, "1c: the dish did not land where and when it did on the plain "
+         "floor (frame %r): frame %r", land_f, land2)
+    gone = next((f for f in sorted(cells) if f >= 0 and cells[f][0] != MISSILE_BLOCK), None)
+    r["broken_on"] = gone
+    r["after_land"] = gone - land_f if gone is not None else None
+    want(gone == land_f + CURRY_DELAY, "1c: the block under the resting dish did not break %d frames after it landed "
+         "(Aria's, frame %d): %r", CURRY_DELAY, land_f + CURRY_DELAY, gone)
+    want(all(v[1] == MISSILE_BLOCK for v in cells.values()), "1c: the control block beyond the dish's box broke: %r",
+         sorted({v[1] for v in cells.values()}))
+    wy = lambda q: int(hy + q["y"] // 1)  # noqa: E731  (its whole pixel, as the rest above is judged)
+    fell = next((q["f"] for q in rows[land_f + 1:] if q["on"] == K_THROW and wy(q) > cy), None)
+    r["fell_on"] = fell
+    want(fell is not None and gone is not None and fell > gone and all(wy(q) == cy for q in rows[land_f:gone + 1]),
+         "1c: the dish did not rest to the break and fall after it: rest to %r, fell on %r", gone, fell)
+    return r
 
 
 def session(img_path, out, want):
@@ -297,6 +359,8 @@ def session(img_path, out, want):
         r1["shown_180"] = shown
         want(shown[:5] == [True] * 5 and shown[5:21] == [i % 2 == 0 for i in range(16)] and shown[21] and not shown[22],
              "1: the dish is not shown every other frame for its last 16: %r", shown)
+        if hit_f:
+            r1["curry"] = curry_step(p, img, want, V[1], rows[hit_f], hit_f, hx, hy, prr, restore)
         res["1"] = r1
 
         # 2 Bomber Armor: its animation, lands, blast on 80, gone on 101; the blast's box hurts the sprite beside it

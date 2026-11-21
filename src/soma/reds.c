@@ -966,6 +966,42 @@ static void th_screen_pb(void)
     sa_gCurrentClipdataAffectingAction = CAA_NONE;
 }
 
+/* Lane O-c, round 6's playtest batch (m8-soma-souls.md 42.10; the lead, 2026-11-21: "Curry should break breakable
+ * blocks when it lands on them (compare to Aria behavior, there's a delay on the breakage ...)"). Aria, measured
+ * (tools/spikes/soma-souls/curry_aria.py, the breakable floor of 04-04): the dish's 16 x 16 box meets the wall on the
+ * frame it lands and again every 41 frames while it rests (its hit wait 40, 42.8); the wall has HP 3, so its fourth
+ * meeting, 123 frames after the landing, breaks it, and the dish falls through. The station's blocks have no HP: the
+ * dish that has rested CURRY_BREAK frames on a floor puts the cells its box covers (Aria's box: the floor's top row
+ * under it, and a wall it rests against) through a missile's action once (missile_box, the red souls' rule), so the
+ * blocks a missile breaks go and the dish falls where the floor went. CURRY: a byte per spear slot (k < 6), the frames
+ * it has rested + 1 (1 on the landing frame), 0 while it is not resting; set 0 on the throw's frame. */
+#define CURRY ((volatile u8 *)0x03006F41)               /* 0x03006F41-0x03006F46 (lane O's batch range, r6-ram.md) */
+#define CURRY_BREAK 123                                  /* Aria's: 3 x 41 frames, the landing to the fourth meeting */
+static void th_curry(u32 k, volatile struct Spear *sp, s32 cx, s32 cy)
+{
+    u32 c;
+    s32 l;
+    if (OWN || k >= 6)
+        return;
+    if (!solid_px(cx, cy + (s16)rd16(soma_a_th_probe_rest + 4) + 1)) {    /* (its floor probe's pixel + 1) */
+        CURRY[k] = 0;
+        return;
+    }
+    c = CURRY[k];
+    if (c >= 0xFF)
+        return;
+    CURRY[k] = (u8)++c;
+#ifdef REDS_MUT_CURRY_NOW       /* the soma-reds-thrower check's breakage: the blocks go on the landing frame */
+    if (c != 1)
+        return;
+#else
+    if (c != CURRY_BREAK + 1)
+        return;
+#endif
+    l = sp->right ? cx - 8 : cx - 7;                    /* 0x1010F8F8 mirrored as aria_box mirrors it */
+    missile_box(PX(l), PX(l + 16), PX(cy - 8), PX(cy + 8));
+}
+
 /* Lane O, round 6 (m8-soma-souls.md 41.7; the lead: "Use Fusion's explosion for the blasts"): as a blast goes off
  * (Zombie Soldier's grenade, Bomber Armor's bomb: flags 0x60), Fusion's own explosion at the middle of its box
  * (0x2838E2E4: 56 x 40 from (-28, -30)): mf ParticleSet with PE_0xD, ParticleSuperMissileExplosionNoScreenShake, a
@@ -1001,6 +1037,8 @@ static void th_step(u32 k, volatile struct Spear *sp)
         st = 1;
         vy = (s32)rd32(v + 4) >> 6;
         d = (fl & 0x60) ? TH_BLAST_WAIT : (fl & 0x400) ? TH_REST : 0;
+        if ((fl & 0x400) && !OWN && k < 6)
+            CURRY[k] = 0;                           /* (42.10) not resting yet */
     } else if (st == 1) {
         if ((fl & 0x60) && --d == 0) {
 #ifndef REDS_MUT_BOMBER_OLD_BLAST   /* the soma-reds-thrower check's breakage: Bomber Armor's own blast, as before */
@@ -1095,6 +1133,10 @@ static void th_step(u32 k, volatile struct Spear *sp)
         }
         if (st == 1)
             missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
+#ifndef REDS_MUT_CURRY_NONE     /* the soma-reds-thrower check's breakage: the resting dish breaks nothing */
+        if ((fl & 0x400) && st == 1 && stop)
+            th_curry(k, sp, cx, cy);                /* (42.10) the resting dish's blocks, after Aria's delay */
+#endif
     }
     if (st != 3 && off_screen(cx, cy, TH_MARGIN))
         st = 3;
