@@ -57,6 +57,8 @@ typedef unsigned u32;
  * SOMA_MUT_MIRROR_NO_ARMOR  Flying Armor does nothing for the mirror (no float)
  * SOMA_MUT_MIRROR_SILENT    the mirror starts no sound
  * SOMA_MUT_MIRROR_NO_KICK   the mirror never dive-kicks (round 6, m12 13.3)
+ * SOMA_MUT_MIRROR_NO_STONE  its Catoblepas clouds petrify nothing (round 6, m12 14.1)
+ * SOMA_MUT_MIRROR_NO_HEAL   its Alura Une and Persephone heal the SA-X nothing (round 6, m12 14.2)
  * MIRROR_PROF               the frame's scanlines (VCOUNT at the end of the mirror's step and its draw) in struct Mir */
 
 struct Spear {              /* combat.c struct Spear, 0x18 bytes */
@@ -182,6 +184,39 @@ struct Mir {                /* at 0x02019C00 (EWRAM, lane S), 0x200 bytes */
 typedef char mir_size_is_0x200[sizeof(struct Mir) == 0x200 ? 1 : -1];
 #define M (*(volatile struct Mir *)0x02019C00)
 #define MIR_MAGIC 0x53524D53u   /* "SMRS" */
+
+/* Round 6 (m12-sax-soma.md 14): the state of its Catoblepas, Alura Une and Persephone, and Soma's stone (below) */
+struct Stone {              /* at 0x03006C58: Soma petrified (Aria's stone) */
+    u8 on;                  /* +0 petrified */
+    u8 n;                   /* +1 Aria's count: new presses still needed (15 at the start: 0x080E1338 [2]) */
+    u8 starts, frees;       /* +2 +3 */
+    u8 presses;             /* +4 presses counted, this stone */
+    u8 hits;                /* +5 hits taken while petrified (life.c doubles them) */
+    u16 frames;             /* +6 frames petrified, this stone */
+};
+#define STN (*(volatile struct Stone *)0x03006C58)
+struct MCloud {             /* 12 B, souls.c struct Cloud's */
+    u8 age, left, kind, pad;
+    s16 x0, y0;
+    s32 vx0;
+};
+struct MBlue {              /* at 0x03006CD8 */
+    u8 brOn, brDrain, puff, made;   /* +0 it breathes; frames toward the next MP; frames to the next cloud; clouds */
+    u8 brT, brWait, sheet, peState; /* +4 frames breathed; frames before it may breathe again; the blue soul whose sheet
+                                     * is in OBJ 0x340 (0 none); Persephone: 0 away, 2 out, 3 going */
+    u8 peT, peFade, peFrame, peBoxed;   /* +8 its frames out (animation), frames going, Aria's frame, box live */
+    u8 peWait, auN, healFrac, auOn;     /* +C frames before its box may hurt him again; Alura Une's count; the heal's
+                                         * remainder (Aria HP, under BOSS_DMG_OUT_K); Alura Une held */
+    u16 peHits, heals;      /* +10 the maid's hits on him; heals given */
+    u16 healed, clHits;     /* +14 SA-X health given back; clouds that hurt him */
+    u16 maxHp;              /* +18 the SA-X's health when the mirror came: its most */
+    u8 brStarts, peStarts;  /* +1A */
+    u8 auStarts, peLast;    /* +1C; +1D the slot of Persephone's last hit, 0xFF none */
+    u8 pad[2];
+    struct MCloud c[5];     /* +20 (0x03006CF8) */
+};
+typedef char mblue_size[sizeof(struct MBlue) == 0x20 + 60 ? 1 : -1];
+#define MB (*(volatile struct MBlue *)0x03006CD8)
 
 /* ---- Fusion ---- */
 extern volatile u8 sa_gCurrentSprite[];
@@ -749,6 +784,14 @@ static void begin(void)
     M.takeoverPose = CS[0x24];
     M.magic = MIR_MAGIC;
     M.blueCell = 0xFF;
+    {                                   /* round 6 (m12 14): struct MBlue */
+        volatile u8 *q = (volatile u8 *)&MB;
+        for (i = 0; i < sizeof(struct MBlue); i++)
+            q[i] = 0;
+        for (i = 0; i < 5; i++)
+            MB.c[i].age = 0xFF;
+        MB.maxHp = CS16(0x14);
+    }
     snd(SONG_JUMP);                     /* m12 12: it comes in with his jump, and its song */
     recolour();
     w_reach();
@@ -1198,6 +1241,338 @@ static void buer_step(void)
     M.buAng = (u16)(M.buAng + (M.buRight ? BU_TURN : -BU_TURN));
 }
 
+static s32 rd32s(const u8 *p) { return (s32)(p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24); }
+
+/* ---- Round 6, the lead's answers (2026-11-20; m12-sax-soma.md 14): the mirror's Catoblepas, Alura Une, Persephone ----
+ * "Freeze Soma", "Yes" (heal the SA-X). Readings: the mirror's Catoblepas petrifies him as Aria petrifies its player
+ * (measured and read: tools/spikes/sax-soma/aria_stone.py, m12 14.1): held where he is, Aria's animation 73 or 74 by
+ * bit 1 of the count, 15 new presses of A, B or a direction free him, a hit costs him twice meanwhile; its Alura Une and
+ * Persephone heal the SA-X's health by Aria's figures (10 HP every 17 frames; 5 HP a hit) on the scale its damage
+ * takes (BOSS_DMG_OUT_K: a remainder kept). Their pictures (the clouds, the maid; Alura Une's flower is not drawn, as
+ * his) are Aria's sprites drawn from their 16-tile-wide sheets copied to OBJ 0x340-0x34F, 0x360-..., 0x380-...,
+ * 0x3A0-0x3AF (rows 26-29: sprite graphics slots 5 and 6 of the SA-X's room, which only the SA-X's slot 0 is loaded
+ * for; the free-slot rule gives the LEVEL UP sign and the element effects slot 7) with row 13 (slot 5's).
+ * RAM (lane S's leftovers): struct Stone IWRAM 0x03006C58-0x03006C5F, struct MBlue 0x03006CD8-0x03006CF7, its five
+ * clouds 0x03006CF8-0x03006D33. Test defines: SOMA_MUT_MIRROR_NO_STONE (its clouds hurt and petrify nothing),
+ * SOMA_MUT_MIRROR_NO_HEAL (Alura Une and Persephone give the SA-X nothing). */
+#define SOUL_CATOBLEPAS 9
+#define SOUL_PERSEPHONE 16
+#define SOUL_ALURA_UNE 17
+#define MS_BREATH 7             /* its state while it breathes (Catoblepas) */
+#define AN_BREATH 53            /* Aria's animation (soma_gfx.c: his breath's) */
+#define CATO_FRONT 16           /* souls.c's numbers (Aria's, m8-soma-mode.md 61) */
+#define CATO_UP 28
+#define CATO_PUFF 5
+#define CATO_LIFE 25
+#define CATO_VX 0x18000
+#define CATO_AX 0x400
+#define CATO_VY 0x8000
+#define CATO_AY 0x200
+#define CATO_BASE 10            /* combat.c CATO_BASE: a blue soul's touch, 10 + 10 / 8 x INT / 2 */
+#define CATO_MP_EVERY 4         /* its record +4 15: 1 MP every 60 / 15 frames */
+#define CATO_MOST 45            /* the AI: a breath lasts at most this many frames */
+#define STONE_COUNT 15          /* Aria's 0x080E1338 [2] (read): presses to break free */
+#define AN_STONE_A 73           /* Aria's petrified frames: 73 while bit 1 of the count is set, else 74 (measured) */
+#define AN_STONE_B 74
+#define SONG_STONED 0x198       /* Aria's songs for it (code_080211F0.c, read): petrified 0x198 and 177 (the table's), */
+#define SONG_STONED2 177
+#define SONG_WIGGLE 0xB0        /* a press with an odd count left, */
+#define SONG_FREED 0xAF         /* free */
+#define AU_HEAL 10              /* Alura Une: 10 HP when its count passes 15 (souls.c, measured in Aria) */
+#define AU_EVERY 15
+#define AU_SONG 0x140
+#define PE_BASE 10              /* Persephone (blues.c, Aria's): the guardians' base, a hit once every 21 frames, */
+#define PE_COOL 21
+#define PE_HEAL 5               /* 5 HP a hit, */
+#define PE_LOOP 32              /* animation 0's four frames of 8, */
+#define PE_FADE 16              /* 16 frames drawn every other frame as it goes, */
+#define PE_SONG 0x9C            /* its song */
+#define PE_MP_EVERY 4           /* its record +4 15: 1 MP every 4 frames */
+#define SOUL_POSE (*(volatile u8 *)0x03006EE0)  /* lane O2's pose hook (soma_gfx.c): Aria animation + 1, 0 none */
+extern const u8 soma_a_cato_sheet[], soma_a_cato_sprite[], soma_a_cato_vy[];
+extern const u16 soma_a_cato_palette[];
+extern const u8 soma_a_pe_sheet[], soma_a_pe_sprite[];
+extern const u16 soma_a_pe_palette[];
+extern void soma_snd_song(u32 id);      /* sound.c: an Aria song on his groups (his own sounds) */
+
+/* Aria's sprite data (souls.c's reading): +4 the frames, 16 B each (+5 the parts' count, +8 a pointer to its box: s8 x,
+ * s8 y, w, h; +12 a pointer to the parts, 12 B each); +12 the animations, a pointer each to a u16 count and from +4
+ * four bytes an entry (the frame, frames shown). */
+static u32 bs_anim_frame(const u8 *sprite, u32 t, u32 loop)
+{
+    const u8 *an = rdp(rdp(sprite + 12));
+    u32 n = rd16(an), i, tot = 0;
+    for (i = 0; i < n; i++)
+        tot += an[4 + 4 * i + 1];
+    if (!n || !tot)
+        return 0;
+    if (loop)
+        t %= tot;
+    for (i = 0; i < n; i++) {
+        u32 d = an[4 + 4 * i + 1];
+        if (t < d)
+            return an[4 + 4 * i];
+        t -= d;
+    }
+    return an[4 + 4 * (n - 1)];
+}
+
+/* The SA-X's health the heal goes to, by Aria's figure `hp` on the scale its damage takes. */
+static void heal_sax(u32 hp)
+{
+    u32 h = CS16(0x14), d;
+#ifdef SOMA_MUT_MIRROR_NO_HEAL
+    return;
+#endif
+    if (!h || h >= MB.maxHp)
+        return;
+    d = MB.healFrac + hp;
+    MB.healFrac = (u8)(d % BOSS_DMG_OUT_K);
+    d /= BOSS_DMG_OUT_K;
+    if (h + d > MB.maxHp)
+        d = MB.maxHp - h;
+    CS16(0x14) = (u16)(h + d);
+    M.lastHp = (u16)(h + d);            /* (not a hit taken) */
+    MB.healed = (u16)(MB.healed + d);
+    MB.heals++;
+}
+
+/* ---- Catoblepas: its breath and clouds (souls.c souls_cato_step's rules, from the mirror's place) ---- */
+static void cato_end(void)
+{
+    u32 i;
+    MB.brOn = 0;
+    for (i = 0; i < 5; i++)
+        MB.c[i].age = 0xFF;
+}
+
+static s32 mcl_x(volatile struct MCloud *c)
+{
+    s32 m = (s32)c->age + 1, ax = c->left ? -CATO_AX : CATO_AX;
+    return ((s32)c->x0 << 16) + m * c->vx0 + ax * (m * (m + 1) / 2);
+}
+
+static s32 mcl_y(volatile struct MCloud *c)
+{
+    s32 m = (s32)c->age + 1, vy = (s32)rd32s(soma_a_cato_vy + 4 * c->kind) + CATO_VY;
+    return ((s32)c->y0 << 16) + m * vy + CATO_AY * (m * (m + 1) / 2);
+}
+
+/* soma.c: he is petrified now (the first cloud's hit, after its damage, as Aria's hurt routine sets the stone after the
+ * hit's cost). */
+static void stone_begin(void)
+{
+#ifdef SOMA_MUT_MIRROR_NO_STONE
+    return;
+#endif
+    if (STN.on || S_DYING || !SOMA_ON)
+        return;
+    STN.on = 1;
+    STN.n = STONE_COUNT;
+    STN.presses = 0;
+    STN.hits = 0;
+    STN.frames = 0;
+    STN.starts++;
+    soma_snd_song(SONG_STONED);
+    soma_snd_song(SONG_STONED2);
+}
+
+/* One frame of its breath (state MS_BREATH): it stands, 1 MP every 4 frames, a cloud every 5 frames 16 px before it and
+ * 28 px up, each moving by souls.c's figures for 25 frames; a cloud's 20 x 20 box that meets him hurts him by Aria's
+ * blue touch (10 + 10 / 8 x INT / 2) and petrifies him. It ends once he is petrified, after CATO_MOST frames, or
+ * without MP: the clouds end with it (as his). */
+static void breath_frame(void)
+{
+    u32 i;
+    M.vx = 0;
+    play(AN_BREATH);
+    MB.brT++;
+    if (++MB.brDrain >= CATO_MP_EVERY) {
+        MB.brDrain = 0;
+        if (M.mp)
+            M.mp--;
+    }
+    for (i = 0; i < 5; i++)
+        if (MB.c[i].age != 0xFF && ++MB.c[i].age >= CATO_LIFE)
+            MB.c[i].age = 0xFF;
+    if (MB.puff == 0) {
+        for (i = 0; i < 5 && MB.c[i].age != 0xFF; i++)
+            ;
+        if (i < 5) {
+            volatile struct MCloud *c = &MB.c[i];
+            c->age = 0;
+            c->left = (u8)!M.right;
+            c->kind = (u8)(MB.made % 3);
+            c->x0 = (s16)((M.x >> 10) + (M.right ? CATO_FRONT : -CATO_FRONT));
+            c->y0 = (s16)((M.y >> 10) - CATO_UP);
+            c->vx0 = M.right ? CATO_VX : -CATO_VX;
+        }
+        MB.made++;
+        MB.puff = CATO_PUFF;
+    }
+    MB.puff--;
+    for (i = 0; i < 5; i++)
+        if (MB.c[i].age != 0xFF) {
+            s32 x = mcl_x(&MB.c[i]) >> 16, y = mcl_y(&MB.c[i]) >> 16;
+            if (!STN.on && hurt_hero((x - 10) * 4, (x + 10) * 4, (y - 10) * 4, (y + 10) * 4,
+                                     CATO_BASE + (CATO_BASE >> 3) * (M.intl >> 1))) {
+                MB.clHits++;
+                stone_begin();
+            }
+        }
+    if (STN.on || MB.brT >= CATO_MOST || !M.mp) {
+        cato_end();
+        M.state = MS_GROUND;
+        M.wait = (u8)(20 + (rnd() & 15));
+        MB.brWait = 90;
+    }
+}
+
+/* decide_ground: a breath when he stands before it within the clouds' reach, level with it, and is not petrified. */
+static u32 breath_wanted(s32 dx, s32 dy)
+{
+    s32 adx = dx < 0 ? -dx : dx;
+    if (M.blue != SOUL_CATOBLEPAS || !M.mp || MB.brWait || STN.on)
+        return 0;
+    if ((dx > 0) != (M.right != 0) || adx < 12 * 4 || adx > 80 * 4 || dy < -40 * 4 || dy > 24 * 4)
+        return 0;
+    if (rnd() & 3)
+        return 0;
+    MB.brOn = 1;
+    MB.brT = 0;
+    MB.brDrain = 0;
+    MB.puff = 0;
+    MB.made = 0;
+    MB.brStarts++;
+    M.state = MS_BREATH;
+    return 1;
+}
+
+/* ---- Alura Une and Persephone: held, they heal the SA-X ---- */
+static void alura_frame(s32 adx)
+{
+    u32 h = CS16(0x14);
+    if (M.blue != SOUL_ALURA_UNE)
+        return;
+    /* the AI: held (as Aria keeps it: while its health is under its most) when he is more than 64 px away */
+    if (!MB.auOn) {
+        if (M.mp && h && h < MB.maxHp && adx > 64 * 4 && M.state != MS_HURT && (rnd() & 7) == 0) {
+            MB.auOn = 1;
+            MB.auN = 0;
+            MB.auStarts++;
+        }
+        return;
+    }
+    if (!M.mp || !h || h >= MB.maxHp || adx < 40 * 4 || M.state == MS_HURT) {
+        MB.auOn = 0;
+        return;
+    }
+    M.mp--;                             /* 1 MP a frame (its record +4 60) */
+    if (MB.auN++ <= AU_EVERY)
+        return;
+    MB.auN = 0;
+    heal_sax(AU_HEAL);
+    snd(AU_SONG);
+}
+
+static void persephone_frame(s32 dx, s32 dy)
+{
+    s32 adx = dx < 0 ? -dx : dx;
+    if (M.blue != SOUL_PERSEPHONE)
+        return;
+    if (MB.peWait)
+        MB.peWait--;
+    if (MB.peState == 0) {
+        /* the AI: called when he stands before it where its box reaches (16 to 32 px before it, 8 to 24 up), level */
+        if (M.mp && M.grounded && (M.state == MS_GROUND) && (dx > 0) == (M.right != 0) && adx >= 8 * 4
+            && adx <= 40 * 4 && dy > -32 * 4 && dy < 16 * 4 && (rnd() & 3) == 0) {
+            MB.peState = 2;
+            MB.peT = 0;
+            MB.peBoxed = 0;
+            MB.peFrame = (u8)bs_anim_frame(soma_a_pe_sprite, 0, 1);
+            MB.peStarts++;
+            snd(PE_SONG);
+        }
+        return;
+    }
+    if (MB.peState == 2) {
+        u32 f;
+        if (!M.mp || adx > 56 * 4 || M.state == MS_HURT || MB.peT >= 120) {
+            MB.peState = 3;
+            MB.peFade = 0;
+        } else {
+            if ((MB.peT & (PE_MP_EVERY - 1)) == PE_MP_EVERY - 1 && M.mp)
+                M.mp--;
+            MB.peT++;
+            f = bs_anim_frame(soma_a_pe_sprite, MB.peT, 1);
+            if (f != MB.peFrame)
+                MB.peBoxed = 1;                 /* Aria sets its box at its first change of frame */
+            MB.peFrame = (u8)f;
+        }
+    } else if (MB.peState == 3) {
+        if (++MB.peFade >= PE_FADE) {
+            MB.peState = 0;
+            return;
+        }
+    }
+    if (MB.peBoxed && !MB.peWait) {
+        const u8 *fr = rdp(soma_a_pe_sprite + 4) + 16 * MB.peFrame, *bx = rdp(fr + 8);
+        s32 l = (s8)bx[0], r = (s8)bx[0] + bx[2], t = (M.y >> 10) + (s8)bx[1], b = t + bx[3], x = M.x >> 10;
+        if (!M.right) {
+            s32 m = -r;
+            r = -l;
+            l = m;
+        }
+        if (hurt_hero((x + l) << 2, (x + r) << 2, t << 2, b << 2, PE_BASE + (PE_BASE >> 3) * (M.intl >> 1))) {
+            MB.peHits++;
+            MB.peWait = PE_COOL;
+            heal_sax(PE_HEAL);              /* Aria's handler: 5 HP for an enemy body its box meets: his */
+        }
+    }
+}
+
+/* soma.c soma_update, while petrified (struct Stone +0): Aria's stone for him. nw: the keys newly pressed this frame.
+ * Returns 1 while his keys are withheld (this frame too on the frame he breaks free, as Aria's state 15 runs one more
+ * frame). Drawn in Aria's animation 73 or 74 (lane O2's pose hook). Ends at his death or out of the SA-X's room. */
+u32 mirror_stone_frame(u32 nw)
+{
+    u32 k = nw & 0xF3, n = 0;
+    if (S_DYING || *(volatile u8 *)0x0300002C != 0 || *(volatile u8 *)0x0300002D != 13) {
+        STN.on = 0;
+        SOUL_POSE = 0;
+        return 0;
+    }
+    for (; k; k &= k - 1)
+        n++;                            /* each of A, B and the four directions newly pressed takes 1 off */
+    STN.frames++;
+    if (n) {
+        STN.presses = (u8)(STN.presses + n);
+        if (STN.n > n) {
+            STN.n = (u8)(STN.n - n);
+            if (STN.n & 1)
+                soma_snd_song(SONG_WIGGLE);
+        } else {
+            STN.n = 0;
+            STN.on = 0;
+            STN.frees++;
+            SOUL_POSE = 0;
+            soma_snd_song(SONG_FREED);
+            return 1;
+        }
+    }
+    SOUL_POSE = (u8)(((STN.n & 2) ? AN_STONE_A : AN_STONE_B) + 1);
+    return 1;
+}
+
+/* life.c soma_take_damage: a hit while petrified costs twice (Aria's sub_08021654, read). */
+u32 mirror_stone_cost(u32 cost)
+{
+    if (!STN.on)
+        return cost;
+    STN.hits++;
+    return cost * 2;
+}
+
 /* The AI's blue soul each frame (Black Panther's dash is chosen in decide_ground): Buer comes out when he is near and
  * goes after a second of his being far; Flying Armor is held while the mirror falls toward him from more than 48 px
  * away (his float for the gaps, m8 31), 1 MP every 12 frames held, acting from the frame after (soma.c's rule). */
@@ -1227,6 +1602,8 @@ static void blue_frame(void)
     }
 #endif
     buer_step();
+    alura_frame(adx);                   /* round 6 (m12 14.2) */
+    persephone_frame(dx, (s32)HERO_Y - (M.y >> 8));
 #ifndef SOMA_MUT_MIRROR_NO_ARMOR
     if (M.blue == BLUE_FLYING_ARMOR) {
         if (M.mp && !M.grounded && M.vy > 0 && adx > 48 * 4 && (M.state == MS_AIR || M.state == MS_ATTACK)) {
@@ -1607,6 +1984,8 @@ static void decide_ground(void)
         }
         return;
     }
+    if (breath_wanted(dx, dy))
+        return;                         /* round 6 (m12 14.1): Catoblepas */
     if (M.red == SOUL_MANDRAGORA && M.mp >= MD_COST && (rnd() & 3) == 0) {
         /* m12 12: Mandragora when he stands in its scream's reach (made 16 px in front, 26 px above its feet) */
         s32 cx = mx + (M.right ? 16 * 4 : -16 * 4), cy = my - 26 * 4, l, r, t, b;
@@ -1780,6 +2159,8 @@ static void hit_taken(void)
      * soma_set_pose): a flinch on the ground (27 frames, the walk running out), the knockback in the air */
     M.hitsTaken++;
     snd(SONG_HIT);                      /* m12 12: the hit's song (not his voice) */
+    if (MB.brOn)
+        cato_end();                     /* round 6: a hit ends the breath and its clouds (as his) */
     M.kind = 0;
     M.t = 0;
     M.boxOn = 0;
@@ -1894,6 +2275,9 @@ static void ai_frame(void)
     case MS_KICK:
         play(M.vx > DK_FAST || M.vx < -DK_FAST ? AN_KICK_FAST : AN_KICK_SLOW);
         break;
+    case MS_BREATH:
+        breath_frame();                 /* round 6 (m12 14.1) */
+        break;
     default:
         if (!M.grounded) {
             M.state = MS_AIR;
@@ -1983,6 +2367,9 @@ void soma_sax_boss(void)
     if (CS16(0x14) == 0) {
         /* defeated: Fusion's own path from here (mf SaxBossFallingFromKnockback: health 0 on the ground, pose 0x51) */
         MH.on = 2;
+        cato_end();                     /* round 6 (m12 14): its clouds, maid and flower end with it */
+        MB.peState = 0;
+        MB.auOn = 0;
         M.defeatedAt = S_FRAMES;
         M.kneelSeen = 1;
         M.kind = 0;
@@ -2294,6 +2681,48 @@ static u32 wheels_draw(u32 slot, u32 prio)
     return slot;
 }
 
+/* Round 6 (m12 14): one frame of an Aria sprite drawn from its sheet in OBJ 0x340 on (sheet tile (x, y) at 0x340 +
+ * 32 y + x) with row 13, at world px (wx, wy), mirrored when left. */
+#define BS_TILE 0x340
+#define BS_ROW 13
+static u32 bs_draw(u32 slot, const u8 *sprite, u32 f, s32 wx, s32 wy, u32 left, u32 prio)
+{
+    const u8 *fr = rdp(sprite + 4) + 16 * f, *parts = rdp(fr + 12);
+    u32 np = fr[5], i;
+    s32 cx = sa_gBg1XPosition >> 2, cy = sa_gBg1YPosition >> 2;
+    for (i = 0; i < np; i++) {
+        const u8 *q = parts + 12 * i;
+        s32 px = (s8)q[0], py = (s8)q[1];
+        u32 w = q[6], h = q[7], vf = q[10] & 1, hf = (q[10] >> 1) & 1, shape, size;
+        size = shape_size(w >> 3, h >> 3, &shape);
+        if (left) {
+            px = -px - (s32)w;
+            hf ^= 1;
+        }
+        slot = put(slot, wx + px - cx, wy + py - cy, shape, size, BS_TILE + (u32)(q[5] >> 3) * 32 + (q[4] >> 3), hf,
+                   vf, prio, BS_ROW);
+    }
+    return slot;
+}
+
+/* Its Catoblepas clouds (the cloud sprite's animation 0 by each one's age) or its Persephone (the maid at its feet, drawn
+ * every other frame as it goes). */
+static u32 blues_draw(u32 slot, u32 prio)
+{
+    u32 i;
+    if (M.blue == SOUL_CATOBLEPAS && MB.brOn) {
+        for (i = 0; i < 5; i++)
+            if (MB.c[i].age != 0xFF) {
+                volatile struct MCloud *c = &MB.c[i];
+                slot = bs_draw(slot, soma_a_cato_sprite, bs_anim_frame(soma_a_cato_sprite, c->age, 0),
+                               mcl_x(c) >> 16, mcl_y(c) >> 16, c->left, prio);
+            }
+    } else if (M.blue == SOUL_PERSEPHONE && MB.peState && !(MB.peState == 3 && (MB.peFade & 1))) {
+        slot = bs_draw(slot, soma_a_pe_sprite, MB.peFrame, M.x >> 10, M.y >> 10, !M.right, prio);
+    }
+    return slot;
+}
+
 u32 mirror_draw(u32 slot, u32 prio)
 {
     volatile u8 *s;
@@ -2343,8 +2772,10 @@ u32 mirror_draw(u32 slot, u32 prio)
         slot = put(slot, x + (left ? 32 : 0), y + 16 * k, 1, 2, ta, left, 0, prio, BODY_ROW);
         slot = put(slot, x + (left ? 0 : 32), y + 16 * k, 1, 2, ta + 4, left, 0, prio, BODY_ROW);
     }
-    if (!kneel)
+    if (!kneel) {
         slot = wheels_draw(slot, prio);                 /* m12 12 */
+        slot = blues_draw(slot, prio);                  /* round 6 (m12 14) */
+    }
     if (MH.soulOut && !kneel) {
         u32 kk;
         own_begin();
@@ -2427,6 +2858,18 @@ static void own_transfer(void)
         }
         for (i = 0; i < 16; i++)
             PAL_OBJ[MS_ROW * 16 + i] = sa_aria_mandragora_palette[i];
+    }
+    if (M.blue == SOUL_CATOBLEPAS || M.blue == SOUL_PERSEPHONE) {
+        /* round 6 (m12 14): its sheet (four rows of 16 tiles) in OBJ 0x340 on, again every 64 frames; its colours */
+        const u8 *sh = M.blue == SOUL_CATOBLEPAS ? soma_a_cato_sheet : soma_a_pe_sheet;
+        const u16 *pl = M.blue == SOUL_CATOBLEPAS ? soma_a_cato_palette : soma_a_pe_palette;
+        if (MB.sheet != M.blue || (M.frames & 63) == 0) {
+            for (r = 0; r < 4; r++)
+                dma32(sh + r * 0x200, VRAM_OBJ + (BS_TILE + 32 * r) * 8, 0x200 / 4);
+            MB.sheet = M.blue;
+        }
+        for (i = 0; i < 16; i++)
+            PAL_OBJ[BS_ROW * 16 + i] = pl[i];
     }
     if (M.buOn && M.blue == BLUE_BUER) {
         const u8 *cell = sa_aria_buer_sheet + 0x40 * ((M.buAge ? M.buAge - 1u : 0u) / 4 & 7);

@@ -1007,6 +1007,193 @@ def kick(t, want, r):
          r["kick_seen"])
 
 
+# ---- Round 6, the lead's answers (m12-sax-soma.md 14): the mirror's Catoblepas, Alura Une and Persephone ----
+CATOBLEPAS, ALURA_UNE, PERSEPHONE = 9, 17, 16           # Aria's blue soul bytes (combat.c SOUL_*)
+STN = 0x03006C58                        # mirror.c struct Stone: +0 on, +1 the count, +2 starts, +3 frees, +4 presses, +5 hits
+MB = 0x03006CD8                         # mirror.c struct MBlue
+ANIM = 0x03006070                       # soma_gfx.c struct Anim +0: the animation he is drawn in
+SOUL_POSE = 0x03006EE0                  # lane O2's pose hook: Aria animation + 1
+STONE_COUNT, AN_STONE = 15, (73, 74)    # Aria's (read: 0x080E1338 [2]; measured: tools/spikes/sax-soma/aria_stone.py)
+BS_TILES, BS_ROW = range(0x340, 0x3B0), 13
+BLUE_BASE = 10                          # Catoblepas's and Persephone's touch: 10 + 10 / 8 x INT / 2 (combat.c blue_worth)
+AU_HEAL, PE_HEAL, AU_EVERY = 10, 5, 17  # Aria's HP: Alura Une every 17 frames, Persephone a hit
+MUT.update({"nostone": "SOMA_MUT_MIRROR_NO_STONE", "noheal": "SOMA_MUT_MIRROR_NO_HEAL"})
+
+
+def stn(t):
+    d = bytes(t.mem(STN, 8))
+    return {"on": d[0], "n": d[1], "starts": d[2], "frees": d[3], "presses": d[4], "hits": d[5]}
+
+
+def mb(t):
+    d = bytes(t.mem(MB, 0x20))
+    u16 = lambda o: d[o] | d[o + 1] << 8
+    return {"brOn": d[0], "sheet": d[6], "peState": d[7], "peFrame": d[0xA], "healFrac": d[0xE], "auOn": d[0xF],
+            "peHits": u16(0x10), "heals": u16(0x12), "healed": u16(0x14), "clHits": u16(0x16), "maxHp": u16(0x18),
+            "brStarts": d[0x1A], "peStarts": d[0x1B], "auStarts": d[0x1C]}
+
+
+def sax_hp(t):
+    s = sax(t)
+    return s["hp"] if s else None
+
+
+def stone(t, want, r):
+    """m12 14.1: Catoblepas worn: he is held 48 px before the mirror (once it stands); it breathes; a cloud hurts him by
+    Aria's blue touch
+    (2 x figure - DEF) and petrifies him (struct Stone: on, the count 15); its clouds drawn from OBJ 0x340 on with row 13.
+    held: RIGHT held 30 frames (his invincibility held): he does not move, the count falls by one (one new press), he is
+    drawn in Aria's 73 or 74 by the count's bit 1; double: a hit on him meanwhile costs twice; wiggle: 14 more new
+    presses of A free him (on 0 the frame after the last), and then RIGHT moves him."""
+    m = mir(t)
+    fig = BLUE_BASE + (BLUE_BASE >> 3) * (m["intl"] >> 1)
+    t.write(SOMA_HP, 16, 9999)
+    drawn, res, l0 = 0, None, None
+    for i in range(1800):
+        q = mir(t)
+        if q["grounded"]:               # (he is held 48 px before it, on the arena's middle side: in its clouds' reach)
+            t.write(B.F_X, 16, q["x"] + 48 * 4 if q["x"] < MIDDLE else q["x"] - 48 * 4)
+            t.write(B.F_Y, 16, FLOOR[1])
+        t.write(HERO_INV, 8, 0)
+        t.write(B.SOMA_MP, 16, 80)
+        l0 = life(t)
+        t.keys("none")
+        t.run(1)
+        if mb(t)["brOn"]:
+            drawn = max(drawn, len([e for e in oam(t) if e["tile"] in BS_TILES and e["pal"] == BS_ROW]))
+        if stn(t)["on"]:
+            res = {"after": i, "life0": l0, "life1": life(t), "stone": stn(t), "mb": mb(t)}
+            break
+    r["stone"] = dict(res or {}, fig=fig, drawn=drawn, def_=m["def"])
+    want(res is not None and res["stone"]["n"] == STONE_COUNT and res["mb"]["clHits"] >= 1 and drawn >= 1,
+         "stone: no cloud of the mirror's petrified him (count 15) with its clouds drawn from OBJ 0x340 row 13: %r",
+         r["stone"])
+    if res is None:
+        return
+    want(res["life1"]["raw"] == fig and res["life1"]["cost"] == max(1, 2 * fig - m["def"]),
+         "stone: the cloud's hit was not Aria's blue touch %d (cost 2 x %d - DEF): %r", fig, fig, res)
+    # held
+    x0, rows = t.read(B.F_X, 16), []
+    for i in range(30):
+        t.write(HERO_INV, 8, 30)
+        t.keys("RIGHT")
+        t.run(1)
+        s = stn(t)
+        rows.append((t.read(B.F_X, 16), s["n"], t.read(ANIM, 8), t.read(SOUL_POSE, 8)))
+    t.keys("none")
+    t.run(1)
+    ok_anim = all(a == (AN_STONE[0] if n & 2 else AN_STONE[1]) for _, n, a, _ in rows[2:])
+    r["held"] = {"x0": x0, "rows": rows[:4] + rows[-2:], "n": stn(t)["n"]}
+    want(all(x == x0 for x, _, _, _ in rows) and stn(t)["n"] == STONE_COUNT - 1 and ok_anim and stn(t)["on"],
+         "held: petrified, RIGHT held moved him, or did not count once, or not Aria's 73/74: %r", r["held"])
+    # double: the next hit while petrified (his invincibility let go)
+    h0, l0, got = stn(t)["hits"], life(t), None
+    for i in range(1500):
+        t.write(HERO_INV, 8, 0)
+        t.keys("none")
+        t.run(1)
+        if stn(t)["hits"] > h0:
+            got = life(t)
+            break
+        if not stn(t)["on"]:
+            break
+    r["double"] = {"life": got, "def": m["def"]}
+    want(got is not None and got["cost"] == 2 * max(1, 2 * got["raw"] - m["def"]),
+         "double: a hit while petrified did not cost twice: %r", r["double"])
+    for i in range(60):                 # (his hurt passes; he is still petrified)
+        t.write(HERO_INV, 8, 30)
+        t.run(1)
+    # wiggle
+    n0, freed = stn(t)["n"], None
+    for i in range(n0):
+        t.write(HERO_INV, 8, 30)
+        t.keys("A")
+        t.run(1)
+        t.keys("none")
+        t.run(1)
+        if not stn(t)["on"]:
+            freed = i + 1
+            break
+    x1 = t.read(B.F_X, 16)
+    for i in range(20):
+        t.write(HERO_INV, 8, 30)
+        t.keys("RIGHT")
+        t.run(1)
+    t.keys("none")
+    r["wiggle"] = {"n0": n0, "freed_after_presses": freed, "moved": t.read(B.F_X, 16) - x1, "stone": stn(t)}
+    want(freed == n0 and t.read(B.F_X, 16) != x1 and t.read(SOUL_POSE, 8) == 0,
+         "wiggle: %d new presses did not free him, or he could not move after: %r", n0, r["wiggle"])
+
+
+def alura(t, want, r):
+    """m12 14.2: the mirror's blue soul poked to Alura Une (test shortcut), the SA-X's health set to 300 (its most 350),
+    he held 120 px from it: it holds Alura Une and the SA-X's health rises by Aria's 10 HP on the bosses' scale (/ 2: 5)
+    every 17 frames, its MP 1 a frame."""
+    t.write(MIR + 6, 8, ALURA_UNE)
+    t.write(MIR + 0x40, 16, mir(t)["mpMax"])
+    s = sax(t)
+    t.write(B.SPRITES + 0x38 * s["i"] + 0x14, 16, 300)
+    k = B.numbers_k("BOSS_DMG_OUT_K")
+    steps, last, f0 = [], 300, None
+    for i in range(900):
+        m = mir(t)
+        t.write(B.F_X, 16, m["x"] + 120 * 4 if m["x"] < MIDDLE else m["x"] - 120 * 4)
+        t.write(B.F_Y, 16, FLOOR[1])
+        t.write(HERO_INV, 8, 30)
+        t.write(SOMA_HP, 16, 9999)
+        t.keys("none")
+        t.run(1)
+        hp = sax_hp(t)
+        if hp is not None and hp > last:
+            steps.append((i, hp - last))
+        last = hp if hp is not None else last
+        if len(steps) >= 3:
+            break
+    gaps = [b[0] - a[0] for a, b in zip(steps, steps[1:])]
+    r["alura"] = {"steps": steps, "gaps": gaps, "mb": mb(t), "k": k}
+    want(len(steps) >= 3 and all(d == AU_HEAL // k for _, d in steps) and all(g == AU_EVERY for g in gaps),
+         "alura: Alura Une did not give the SA-X %d (Aria's %d / %d) every %d frames: %r", AU_HEAL // k, AU_HEAL, k,
+         AU_EVERY, r["alura"])
+
+
+def persephone(t, want, r):
+    """m12 14.2: the mirror's blue soul poked to Persephone, its MP filled, he held 24 px before it on the floor with his
+    invincibility at 0: it calls the maid (drawn from OBJ 0x340 on, row 13), whose box hurts him by Aria's guardian touch
+    (2 x figure - DEF) and gives the SA-X Aria's 5 HP on the bosses' scale (the remainder kept)."""
+    t.write(MIR + 6, 8, PERSEPHONE)
+    t.write(MIR + 0x40, 16, mir(t)["mpMax"])
+    s = sax(t)
+    t.write(B.SPRITES + 0x38 * s["i"] + 0x14, 16, 300)
+    m = mir(t)
+    fig = BLUE_BASE + (BLUE_BASE >> 3) * (m["intl"] >> 1)
+    k = B.numbers_k("BOSS_DMG_OUT_K")
+    drawn, res = 0, None
+    for i in range(1500):
+        m = mir(t)
+        t.write(B.F_X, 16, m["x"] + (24 * 4 if m["x"] < MIDDLE else -24 * 4))
+        t.write(B.F_Y, 16, FLOOR[1])
+        t.write(HERO_INV, 8, 0)
+        t.write(SOMA_HP, 16, 9999)
+        b0, hp0, l0 = mb(t), sax_hp(t), life(t)
+        t.keys("none")
+        t.run(1)
+        b1 = mb(t)
+        if b1["peState"]:
+            drawn = max(drawn, len([e for e in oam(t) if e["tile"] in BS_TILES and e["pal"] == BS_ROW]))
+        if b1["peHits"] > b0["peHits"]:
+            res = {"after": i, "hp": [hp0, sax_hp(t)], "frac0": b0["healFrac"], "life1": life(t), "mb": b1}
+            break
+    r["persephone"] = dict(res or {}, fig=fig, drawn=drawn, k=k)
+    want(res is not None and drawn >= 1, "persephone: no hit of the mirror's maid drawn from OBJ 0x340 row 13: %r",
+         r["persephone"])
+    if res is None:
+        return
+    want(res["life1"]["raw"] == fig and res["life1"]["cost"] == max(1, 2 * fig - m["def"])
+         and res["hp"][1] - res["hp"][0] == (res["frac0"] + PE_HEAL) // k,
+         "persephone: not Aria's guardian touch %d on him, or not Aria's %d HP (/ %d) to the SA-X: %r", fig, PE_HEAL,
+         k, r["persephone"])
+
+
 def run(check, souls=False, kind=None):
     if C.base_unavailable("mars"):
         return C.base_unavailable("mars")
@@ -1030,7 +1217,8 @@ def run(check, souls=False, kind=None):
     P = []
     p = AP.Play(t, P)
     try:
-        red, blue = {"slime": (SLIME, BUER), "mandragora": (MANDRAGORA, FLYING_ARMOR), "monster": (None, BUER)}.get(
+        red, blue = {"slime": (SLIME, BUER), "mandragora": (MANDRAGORA, FLYING_ARMOR), "monster": (None, BUER),
+                     "blues": (None, CATOBLEPAS)}.get(
             kind, (SKELETON, PANTHER) if souls else (None, None))
         weapon = DURANDAL if kind == "monster" else BROADSWORD
         to_fight(t, p, P, want, res, red=red, blue=blue, weapon=weapon,
@@ -1040,6 +1228,10 @@ def run(check, souls=False, kind=None):
             a, d, s_, i_ = bal(t)
             if kind == "kick":
                 kick(t, want, res)
+            elif kind == "blues":
+                stone(t, want, res)
+                alura(t, want, res)
+                persephone(t, want, res)
             elif kind == "monster":
                 # m12 13: the mirror's defeat at once (its health 0: Fusion's kneel and monster follow), his record
                 # given the charged swing (lane C's B1 item, as its pickup gives it)
@@ -1125,6 +1317,10 @@ def soma_sax_mandragora(check="soma-sax-mandragora"):
     return run(check, kind="mandragora")
 
 
+def soma_sax_blues(check="soma-sax-blues"):
+    return run(check, kind="blues")
+
+
 def soma_sax_kick(check="soma-sax-kick"):
     return run(check, kind="kick")
 
@@ -1135,4 +1331,4 @@ def soma_sax_monster(check="soma-sax-monster"):
 
 CHECKS = {"soma-sax": soma_sax, "soma-sax-souls": soma_sax_souls, "soma-sax-slime": soma_sax_slime,
           "soma-sax-mandragora": soma_sax_mandragora, "soma-sax-monster": soma_sax_monster,
-          "soma-sax-kick": soma_sax_kick}
+          "soma-sax-kick": soma_sax_kick, "soma-sax-blues": soma_sax_blues}
