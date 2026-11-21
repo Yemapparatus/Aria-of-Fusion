@@ -2,7 +2,7 @@
 """A go-mode save for an image of the Soma playtest mode (docs/design/m12-sax-soma.md 15; the lead, 2026-11-21: "can you
 provide me a save file that's set to Go-mode so I can test the final sequence?").
 
-    python3 tools/gomode_save.py [IMAGE] [--seed SEED] [--out SAV] [--no-check]
+    python3 tools/gomode_save.py [IMAGE] [--seed SEED] [--out SAV] [--level N] [--equip best|new|W,A,X] [--no-check]
     python3 tools/gomode_save.py --probe [IMAGE]      # the Main Deck rooms next to the Operations Deck: their save pads
 
 IMAGE defaults to build/samus-mode/aria-of-fusion-samus-mode.gba (make samus-mode); SEED to seeds/soma-pickups.json,
@@ -16,6 +16,16 @@ Session M (one tracer session from a blank chip, mGBA through tools/sram_trace.p
      soul switched on; the seed's `start` souls are the new game's own already), and the seed's "special" thing (the
      charged swing) into the castle's copy of his record's status byte (src/aria/doppel.c struct Dg +0xF); then
      Mina's question, Yes, the station: his record is built from both (as the round-3 checks give a weapon).
+  2b. His level (the lead, 2026-11-21: "Level 30, best gear on"; --level N, default 30): Aria's experience for it, f(N)
+     = N (N + 1) (3N + 8) (cvaos sub_08033CAC: level L rises while the experience reaches f(L + 1)), and the figures
+     Aria's level-up gives on the way from New's (maximum HP + 12 a level; maximum MP, STR and CON from Aria's tables by
+     level / 5; INT from its table but + 1 at a level divisible by 4; LCK + 1), the tables read from the Aria ROM
+     (0x080E1DCC STR, 0x080E1DE0 CON, 0x080E1DF4 INT, 0x080E1E08 MP; the Soma unit's hero.c level_up is the same rule);
+     HP and MP at the new maxima. His gear (--equip best, the default): of what he then holds, the weapon whose ATK plus
+     STR (record +0xA, +0xC) is the highest, the body armour (Aria's armour list 0-24) and the accessory (25-44) whose
+     ATK + STR + DEF + CON / 2 (+0xA, +0xC, +0xB, +0xD: what each adds to his ATK and DEF, combat.c sc_bal's rule) is
+     the highest, the first in Aria's order on a tie; --equip new keeps New's, --equip W,A,X names Aria's indexes. His
+     red, blue and yellow souls stay New's, for the lead to choose.
   3. Fusion's side as the seed's spots leave it once taken (pickups.c: MARS's own call runs at each spot, and what it
      gave Samus is put back): every MARS major location's bit (MiscProgress +8: the bosses and their Core-X, the data
      rooms, the security rooms, the three consoles, whose story flags +0xC go with them), every minor location the
@@ -25,7 +35,9 @@ Session M (one tracer session from a blank chip, mGBA through tools/sram_trace.p
      the pad takes him, A at "Save data?": the station's own save (the kernel's commit, src/kernel).
   5. The chip is read and written to SAV.
 Session C (unless --no-check): a fresh session with SAV, Continue on the new/continue screen: he arrives in that save
-room (Fusion's loading pose, then play), as Soma, with his record (the charged swing); he walks RIGHT through its door,
+room (Fusion's loading pose, then play), as Soma, with his record as saved (what he holds, the charged swing, his
+level, experience, maxima and stats as 2b gave them, his equipment), and the unit's figures from them (combat.c struct
+Bal: ATK, DEF, STR, INT as sc_bal's rule gives them for that level and gear); he walks RIGHT through its door,
 the recharge room (81) and into the Operations Deck (13) by its bottom-left door: the SA-X boss waits there; put on the
 top-left ledge (where the elevator brings him and the SA-X's own test wakes it; from the floor he would climb), it shows
 itself and the SA-X's Soma (src/soma/mirror.c) takes it. Results in build/gomode-save/result.json; exit 0 when both hold.
@@ -107,6 +119,69 @@ def give(t, kind, i, rec):
     if kind == 7:
         a = ARIA_PLAYER + ABIL_ON + (i >> 3)
         t.write(a, 8, t.read(a, 8) | (1 << (i & 7)))
+
+
+A_WEAPONS, A_ARMOUR = 0x08505D3C, 0x085063B0     # Aria's weapon (59 x 28 B) and armour (45 x 20 B) records
+LV_TABLES = {"str": 0x080E1DCC, "con": 0x080E1DE0, "int": 0x080E1DF4, "mp": 0x080E1E08}   # cvaos sub_08033CAC's
+PB_LEVEL, PB_HP, PB_MP, PB_MAXHP, PB_MAXMP, PB_STATS, PB_EXP = 0x1D, 0x1E, 0x20, 0x22, 0x24, 0x26, 0x30
+PB_WEAPON, PB_ARMOUR, PB_ACCESSORY = 0x0C, 0x10, 0x11
+ARMOURS = 25                            # Aria's armour list: 0-24 body armour, 25-44 accessories
+
+
+def exp_for(n):
+    return n * (n + 1) * (3 * n + 8)
+
+
+def level_figures(arom, n, f):
+    """Aria's level-up (cvaos sub_08033CAC) from figures f (level, maxHP, maxMP, STR, CON, INT, LCK) to level n."""
+    tab = {k: arom[a - 0x08000000:a - 0x08000000 + 20] for k, a in LV_TABLES.items()}
+    lv, hp, mp, st, co, it, lk = f
+    while lv < min(n, 99):
+        k = lv // 5
+        hp += 12
+        mp += tab["mp"][k]
+        st += tab["str"][k]
+        co += tab["con"][k]
+        it += tab["int"][k] if lv & 3 else 1
+        lk += 1
+        lv += 1
+    return lv, hp, mp, st, co, it, lk
+
+
+def s8(v):
+    return v - 256 if v & 0x80 else v
+
+
+def gear_score(rec, weapon):
+    """What a record adds to his ATK (weapons), or to his ATK and DEF (armour, accessories), by sc_bal's rule."""
+    if weapon:
+        return rec[0xA] + s8(rec[0xC])
+    return rec[0xA] + s8(rec[0xC]) + rec[0xB] + s8(rec[0xD]) // 2
+
+
+def best_gear(t, arom):
+    """The strongest weapon, body armour and accessory he holds (Aria's player block counts), as Aria's indexes."""
+    held = lambda off, n: [i for i in range(n) if t.read(ARIA_PLAYER + off + i, 8)]
+    wpn = max(held(0x58, 59), key=lambda i: (gear_score(arom[A_WEAPONS - 0x08000000 + 28 * i:][:28], True), -i))
+    arm = held(0x93, 45)
+    body = [i for i in arm if i < ARMOURS]
+    acc = [i for i in arm if i >= ARMOURS]
+    sc = lambda i: (gear_score(arom[A_ARMOUR - 0x08000000 + 20 * i:][:20], False), -i)
+    return wpn, (max(body, key=sc) if body else None), (max(acc, key=sc) if acc else None)
+
+
+def bal_expected(arom, stats, eq):
+    """combat.c sc_bal's figures for base stats (STR, CON, INT, LCK) and equipment eq (weapon, armour, accessory)."""
+    st, a, d = list(stats), 0, 0
+    for i, e in enumerate(eq):
+        if e is None or e == 0xFF:
+            continue
+        r = arom[A_WEAPONS - 0x08000000 + 28 * e:][:28] if i == 0 else arom[A_ARMOUR - 0x08000000 + 20 * e:][:20]
+        a += r[0xA]
+        d += r[0xB]
+        for j in range(4):
+            st[j] += s8(r[0xC + j])
+    return {"atk": max(0, a + st[0]), "def": max(0, d + (st[1] >> 1)), "str": max(0, st[0]), "intl": max(0, st[2])}
 
 
 def seed_things(seed, rom):
@@ -203,7 +278,7 @@ def onto_pad(t, p, r, maxf=900):
     return True
 
 
-def make(img, seed_path, sav):
+def make(img, seed_path, sav, level=30, equip="best"):
     P, r = [], {"image": img, "image_sha1": hashlib.sha1(open(img, "rb").read()).hexdigest(), "seed": seed_path}
     seed = SP.load(seed_path)
     arom = SP.aria_rom()
@@ -222,6 +297,39 @@ def make(img, seed_path, sav):
         if 0 in rec["special"]:
             t.write(DG_ST8, 8, t.read(DG_ST8, 8) | 1)  # the charged swing: in the castle's copy, carried by the trip
         r["given"] = len(things)
+        # his level: Aria's experience and level-up figures (2b)
+        f0 = (t.read(ARIA_PLAYER + PB_LEVEL, 8), t.read(ARIA_PLAYER + PB_MAXHP, 16), t.read(ARIA_PLAYER + PB_MAXMP, 16)) \
+            + tuple(t.read(ARIA_PLAYER + PB_STATS + 2 * k, 16) for k in range(4))
+        lv, hp, mp, st, co, it, lk = level_figures(arom, level, f0)
+        t.write(ARIA_PLAYER + PB_LEVEL, 8, lv)
+        t.write(ARIA_PLAYER + PB_EXP, 32, max(t.read(ARIA_PLAYER + PB_EXP, 32), exp_for(lv)))
+        t.write(ARIA_PLAYER + PB_MAXHP, 16, hp)
+        t.write(ARIA_PLAYER + PB_MAXMP, 16, mp)
+        t.write(ARIA_PLAYER + PB_HP, 16, hp)
+        t.write(ARIA_PLAYER + PB_MP, 16, mp)
+        for k, v in enumerate((st, co, it, lk)):
+            t.write(ARIA_PLAYER + PB_STATS + 2 * k, 16, v)
+        r["level"] = {"from": list(f0), "level": lv, "exp": t.read(ARIA_PLAYER + PB_EXP, 32),
+                      "max_hp": hp, "max_mp": mp, "stats": [st, co, it, lk]}
+        # his gear (2b)
+        if equip == "best":
+            eq = best_gear(t, arom)
+        elif equip == "new":
+            eq = (t.read(ARIA_PLAYER + PB_WEAPON, 8), t.read(ARIA_PLAYER + PB_ARMOUR, 8),
+                  t.read(ARIA_PLAYER + PB_ACCESSORY, 8))
+        else:
+            eq = tuple(int(x, 0) for x in equip.split(","))
+        for off, e in zip((PB_WEAPON, PB_ARMOUR, PB_ACCESSORY), eq):
+            if e is not None:
+                t.write(ARIA_PLAYER + off, 8, e)
+        nm = SP.names(arom)
+        r["equip"] = {"rule": equip, "indexes": list(eq),
+                      "names": [nm["weapon"].get(eq[0]), nm["armor"].get(eq[1]) if eq[1] is not None else None,
+                                nm["armor"].get(eq[2]) if eq[2] is not None and eq[2] != 0xFF else None],
+                      "scores": [gear_score(arom[A_WEAPONS - 0x08000000 + 28 * eq[0]:][:28], True)]
+                      + [gear_score(arom[A_ARMOUR - 0x08000000 + 20 * e:][:20], False)
+                         if e is not None and e != 0xFF else None for e in eq[1:]]}
+        r["expect_bal"] = bal_expected(arom, (st, co, it, lk), eq)
         r["release"] = to_station(t, p, P)
         if r["release"]["room"] != [0, 0] or not t.read(SOMA_ON, 8):
             raise SystemExit("gomode_save: not at the station as Soma: %r" % r["release"])
@@ -277,6 +385,13 @@ def check(img, sav, r):
         c["soma"] = t.read(SOMA_ON, 8)
         c["charged_swing"] = t.read(REC + R_CHG, 8) & 1
         c["record"] = owned(t, REC + 0x10)
+        pb = REC + 0x10
+        c["level"] = {"level": t.read(pb + PB_LEVEL, 8), "exp": t.read(pb + PB_EXP, 32),
+                      "max_hp": t.read(pb + PB_MAXHP, 16), "max_mp": t.read(pb + PB_MAXMP, 16),
+                      "stats": [t.read(pb + PB_STATS + 2 * k, 16) for k in range(4)],
+                      "hp_mp": [t.read(SOMA_HP, 16), t.read(SOMA_MP, 16)]}
+        c["equip"] = [t.read(pb + PB_WEAPON, 8), t.read(pb + PB_ARMOUR, 8), t.read(pb + PB_ACCESSORY, 8)]
+        c["bal"] = dict(zip(("atk", "def", "str", "intl"), struct.unpack("<4H", bytes(t.mem(0x030064D4, 8)))))
         c["infants"] = t.read(0x0300003B + 3, 8)
         # RIGHT through the save room's door, the recharge room, into the Operations Deck (its bottom-left door)
         entered, rooms = None, [room_of(t)]
@@ -317,8 +432,14 @@ def check(img, sav, r):
         c["problems_play"] = P + p.violations
     finally:
         t.close()
+    lvw = r.get("level", {})
+    c["level_ok"] = (c["level"]["level"] == lvw.get("level") and c["level"]["exp"] == lvw.get("exp")
+                     and c["level"]["max_hp"] == lvw.get("max_hp") and c["level"]["max_mp"] == lvw.get("max_mp")
+                     and c["level"]["stats"] == lvw.get("stats"))
+    c["equip_ok"] = c["equip"] == [e if e is not None else 0xFF for e in r.get("equip", {}).get("indexes", [])]
+    c["bal_ok"] = c["bal"] == r.get("expect_bal")
     c["ok"] = (c["room"] == [0, SAVE_ROOM] and c["soma"] and c["charged_swing"] == r.get("charged_swing")
-               and c["record"] == r.get("record")
+               and c["record"] == r.get("record") and c["level_ok"] and c["equip_ok"] and c["bal_ok"]
                and c["rooms"] == [[0, SAVE_ROOM], [0, PATH[0]], [0, PATH[1]]] and sax is not None
                and woke is not None)
     return c
@@ -330,6 +451,8 @@ def main(argv):
     ap.add_argument("--seed", default=os.path.join(ROOT, SP.SEED))
     ap.add_argument("--out", default=None)
     ap.add_argument("--no-check", action="store_true")
+    ap.add_argument("--level", type=int, default=30)
+    ap.add_argument("--equip", default="best", help="best (the default), new (New's), or W,A,X Aria's indexes")
     ap.add_argument("--probe", action="store_true")
     a = ap.parse_args(argv)
     img = os.path.abspath(a.image)
@@ -338,7 +461,7 @@ def main(argv):
         return 0
     sha = hashlib.sha1(open(img, "rb").read()).hexdigest()
     sav = os.path.abspath(a.out or os.path.join(ROOT, OUT, sha[:12] + ".sav"))
-    r = make(img, a.seed, sav)
+    r = make(img, a.seed, sav, a.level, a.equip)
     if not a.no_check:
         r["check"] = check(img, sav, r)
     with open(os.path.join(ROOT, OUT, "result.json"), "w") as f:

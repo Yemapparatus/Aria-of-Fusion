@@ -770,6 +770,29 @@ top-left ledge (where the SA-X's own test, mf `SaXBossWaitingToAppear`, wakes it
 it; from the floor he climbs there), it shows itself and the mirror takes it 93 frames later. The save is the same, byte
 for byte, on two runs (SHA-1 d5319a0034ca9bc6ef7b69d8d3f93d4e105a06e9 for that image).
 
-Not in the save: experience (he is level 1, as at New: no seed thing raises it), his equipment (New's), the infant
-Metroids (none, by 15.2), the story's other flags (the water, B.O.X., the restricted sector: events of play, not seed
-spots). ASSUMED harmless for the final sequence; the lead plays it.
+Not in the save: the infant Metroids (none, by 15.2), the story's other flags (the water, B.O.X., the restricted sector:
+events of play, not seed spots). ASSUMED harmless for the final sequence; the lead plays it.
+
+### 15.4 Level 30, best gear on (the lead's answers, 2026-11-21)
+
+The lead: "Level 30, best gear on" and, on 15.2's Reading, "Both heroes" (the zero requirement stays for Samus and Soma,
+as built). So the tool now also (options `--level N`, default 30, and `--equip best|new|W,A,X`, default `best`):
+
+- **His level by Aria's own rule** (cvaos `sub_08033CAC`, read; the Soma unit's `hero.c` `level_up` is the same rule):
+  his experience is Aria's figure for level N, f(N) = N (N + 1) (3N + 8) (level L rises while the experience reaches
+  f(L + 1)): **91,140 for level 30**; his maxima and stats are what Aria's level-up adds on the way from New's (maximum
+  HP + 12 a level; maximum MP, STR and CON from Aria's tables at 0x080E1E08, 0x080E1DCC and 0x080E1DE0 by level / 5;
+  INT from 0x080E1DF4, but + 1 at a level divisible by 4; LCK + 1), the tables read from the Aria ROM; HP and MP full.
+  Level 30 from New's 320, 80, 10, 12, 11, 9: **maximum HP 668, MP 300, STR 59, CON 56, INT 55, LCK 38**. Put into
+  Aria's player block in the castle before the trip (not by kills: computed by the rule, not measured by playing the
+  levels; ASSUMED equal, the rule being Aria's own code read).
+- **The best gear he holds**, by what each adds to his ATK and DEF as the unit adds it (`combat.c` `sc_bal`): the weapon
+  with the highest ATK + STR (record +0xA, +0xC), the body armour (Aria's armour list 0-24) and the accessory (25-44)
+  with the highest ATK + STR + DEF + CON / 2 (+0xA, +0xC, +0xB, +0xD), the first in Aria's order on a tie. With the
+  playtest seed: **Claimh Solais** (106), **Dracula's Tunic** (47), **Satan's Ring** (9). His red, blue and yellow souls
+  stay New's (the Winged Skeleton's spear, none, none), for the lead to choose.
+- **The check session** confirms on Continue his level 30, experience 91,140, the maxima and stats above, HP 668 and MP
+  300, the three items equipped, and the unit's figures from them (`combat.c` struct Bal: **ATK 173, DEF 79, STR 74, INT
+  70**, as `sc_bal`'s rule gives them for that level and gear). VERIFIED on `make samus-mode` 746204325dff: all hold,
+  and the SA-X's coming as before (the mirror 93 frames after the ledge). The .sav's SHA-1 for that image is now
+  b77620888ae8defead5666fe13da8d0a1af5c514.
