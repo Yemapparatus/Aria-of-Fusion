@@ -632,3 +632,13 @@ the code, each lane from m1 at 8f3fcbc or later, as one batch with one suite (th
   effects from its common sheet that may look like more balls; the trail is one of the common-sheet effects left out
   for want of a palette row (14.5's question, answered "Fusion's explosion for the blasts" only). Flame Demon is the soul
   with three or five.
+- **A boss's need gates its whole room** (lane P, Reading): without the dive kick the logic passes neither B.O.X.'s
+  room (3/23) nor X-B.O.X.'s (6/16), nor takes a spot there; Mega-X's room likewise without the charged swing. Or only
+  the boss's reward?
+- **Canisters in rooms whose sprite set fills every slot** (lane P, Reading): Main Deck room 69 (the animals) and
+  Sector 4 room 6 (the Eastern Reservoir) now draw the canister in the second slot of the room's message-box sprite,
+  standing aside while any box is up (ASSUMED: no box there reuses the set's graphics without reloading them). Right?
+- **Hippogryph's text:** Aria's own string says "lid-jump"; it now reads "mid-jump" in the box and the menu. If the
+  lead meant another wording, which?
+- **Gerons in the logic** (lane P): the logic does not model Gerons, so lane R's Geron rule changed nothing there; they
+  could be added as the Powamps were.
