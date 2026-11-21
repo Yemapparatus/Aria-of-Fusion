@@ -611,3 +611,9 @@ the code, each lane from m1 at 8f3fcbc or later, as one batch with one suite (th
 - **Companions in rooms with no free sprite slot** (lane O2, measured in X-B.O.X.'s room): drawn in the red souls'
   tiles while no red soul is out, parts that do not fit left out (Creaking Skull shows 7 of its 8 halves); a red soul
   thrown takes the tiles back.
+- **Mega-X and his red souls** (lane C, Reading): the charged swing alone is charge damage, and Mega-X's "any weapon"
+  rule ends for swings; his red souls keep hurting Mega-X as the lead's 2026-11-19 answer had it (the new answer named
+  the any-weapon and heavy rules, not the souls). Confirm?
+- **Black Panther's box and Witch's bolts** (lane O2, not changed): in Aria Black Panther's hit box is 48 x 48 (12 px
+  behind to 35 in front, 40 up to 7 below) where the station uses his body; Aria's Witch sends a bolt per repelled shot,
+  the station one at a time. As Aria?
