@@ -2632,3 +2632,45 @@ What this fixes (round 6's pieces, `m8-orchestration.md` 14):
 - Not answered, so the Readings stand: what turns Samus's shots away turns his attacks away; Rippers' other rules; a
   soul thrown before a Doppelganger swap holds the new set's soul back; Mandragora's blast hits once; Kyoma Demon's 187;
   the familiars' targets, chance and door rule; "finishing Round 5" merged it into m1.
+
+## 2026-11-20: round 6's questions answered; a quick batch before the next playtest
+
+Asked after round 6's integration (`m8-orchestration.md` 14.5-14.6; lane I's 5a47e4d, `make samus-mode` 658da293), the
+lead answered:
+
+> 1: After I play
+> 2: Let's go with 3x on all
+> 3: It'll be in the rando pool, it's not important for this playtest
+> 4: Keep that
+> 5:
+> Freeze Soma
+> Yes
+> Giant Ghost should reflect projectiles
+> 6: No, as in Aria is correct
+> 7: Only the red souls that Aria allows to throw from a crouch (not sure if any)
+> 8: Yes
+> Yes
+> Yes
+>
+> Implement this real quick and give me a new playtest image
+
+What this fixes:
+
+- **Round 6 is merged into `m1/crossing-prototype` after the lead plays** its image, not before.
+- **The charged swing is x 3** (not Fusion's x 5) against every sprite, bosses included, and for every weapon class,
+  heavy weapons included.
+- **Vjaya** goes into the randomizer's pool later; nothing for this playtest.
+- **The SA-X's monster and Core-X stay on the bosses' scale** both ways (the monster's touch 89).
+- **The SA-X's Soma (the mirror):** its Catoblepas **freezes Soma** (**Reading:** as Aria holds the player when
+  petrified, freed by wiggling, as Yakuza's hold; the lane measures Aria's own state first); its Alura Une and
+  Persephone **heal the SA-X** (**Reading:** by Aria's rule, on the SA-X's own health as its damage is scaled); its
+  Giant Ghost **reflects projectiles** (**Reading:** his thrown weapons and red souls that meet the Giant Ghost are
+  sent back at him).
+- **After an air throw**, every action from the landing frame, as Aria (as built in round 6).
+- **In a one-block tunnel**, a red soul is thrown from the crouch only if Aria allows that soul to be thrown from a
+  crouch; round 6's reading of Aria's code was that its throw test needs the crouch flag clear (none), to be confirmed
+  per soul. If Aria allows none, the tunnel throw of 2026-11-20 is removed and UP+B there is Aria's crouched swing.
+- **Powamps:** Giant Ghost and Black Panther pass them (as built); **freezing them counts** in the logic; and the lead
+  **approves downloading MARS's logic** to read its Powamp rule (CLAUDE.md: downloads need the lead's approval; this is
+  it, for MARS's logic data only).
+- **A quick batch:** these changes go in at once and a new playtest image follows; one suite for the batch.
