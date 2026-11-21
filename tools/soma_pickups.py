@@ -35,6 +35,10 @@ the same day ("Wide Core-X, with Hrunting"): Mandragora leaves Sector 5 data roo
 rooms pick their one download by the area, and ARCData2 is listed only under area 7, which no room of play uses:
 mars-fusion-asm src/nonlinear/data-rooms.s, read), for the Wide Core-X with Hrunting; that spot keeps its row and
 gives nothing, and `check` refuses anything there.
+Then the lead's decision of 2026-11-20 (variant B1, lane C): the Charge Core-X's spot gives the charged swing (kind
+`special`) in place of Vjaya. And the lead's of the same day ("Start Soma with Kicker Skeleton for now so I can
+experiment with the movement"): Kicker Skeleton leaves its canister (Sector 4 room 15), which keeps its other three
+souls, no other row moving, and joins Grave Keeper in `start` (m8-soma-pickups.md 38).
 
 The seed names spots by area, room and (for a tank spot) its block, and things by kind and Aria's own name; the build
 (tools/build_combined.py --soma-pickups SEED) finds each tank spot in the base's own minor-location table (MARS's
@@ -62,13 +66,17 @@ STRINGS = 0x08506B38                                          # Aria's English s
 # (m8-soma-mode.md 13-15, 21, 22; read in the image).
 KINDS = {"item": (0x5B, 32, 0, 1), "weapon": (0x7B, 59, 0, 2), "armor": (0xB6, 45, 0, 3),
          "red soul": (0xE3, 55, 0, 4), "blue soul": (0x11A, 25, 1, 5), "yellow soul": (0x133, 35, 0, 6),
-         "ability soul": (0x156, 6, 0, 7)}
+         "ability soul": (0x156, 6, 0, 7), "special": (None, 1, 0, 8)}
+# Lane C, round 6 (docs/design/m13-charged-swing.md): things of the station's own with no Aria name, unit kind 8, by
+# index: (name, description). 0 the charged swing (B1: the Charge Core-X's spot), a bit of his record's status byte +8
+# (src/soma/charge.c soma_chg_give). The unit's text is the same (src/soma/pickups.c thing_text).
+SPECIAL = {0: ("Charged Swing", "Hold B to charge; let go to strike as a charged beam")}
 SOUL_KINDS = ("red soul", "blue soul", "yellow soul", "ability soul")
 
 # The 17 ability spots by the Samus upgrade Fusion has there (MARS's list order is the story's): what Soma gets
 # (m8-soma-mode.md 3.1, with the lead's two moves), and the spot's name in our words.
 MAJOR = {"MISSILES": ("Main Deck data room", ("red soul", 31)), "MORPH_BALL": ("Arachnus", ("ability soul", 1)),
-         "CHARGE_BEAM": ("Charge Core-X", ("weapon", 0)), "BOMBS": ("Sector 2 data room", ("blue soul", 4)),
+         "CHARGE_BEAM": ("Charge Core-X", ("special", 0)), "BOMBS": ("Sector 2 data room", ("blue soul", 4)),
          "HI_JUMP": ("Zazabi", ("blue soul", 2)), "SPEED_BOOSTER": ("Serris", ("blue soul", 3)),
          "SUPER_MISSILES": ("Sector 3 data room", ("blue soul", 1)), "VARIA_SUIT": ("Mega Core-X", ("ability soul", 5)),
          "ICE_MISSILES": ("Sector 5 data room 1", ("yellow soul", 0)), "WIDE_BEAM": ("Wide Core-X", ("weapon", 1)),
@@ -91,7 +99,10 @@ GRAVE_KEEPER = ("ability soul", 0)   # the back-dash's soul (DSVEdit's ability r
 MANDRAGORA = ("red soul", 37)
 NEVER_GIVEN = "Sector 5 data room 2"      # MARS's ARCData2: never downloaded in play (the lead, 2026-11-19)
 ICE_SOULS = (("blue soul", 9), ("red soul", 21))   # Catoblepas, Cockatrice (0x11A + 9, 0xE3 + 21): the Ice Missiles'
-START = [GRAVE_KEEPER]              # a new Soma of the mode owns these from New (the lead, 2026-11-18)
+KICKER_SKELETON = ("ability soul", 3)   # the dive kick's soul (0x156 + 3, "Kicker Skeleton")
+# A new Soma of the mode owns these from New: Grave Keeper (the lead, 2026-11-18) and, "for now", Kicker Skeleton (the
+# lead, 2026-11-20: "Start Soma with Kicker Skeleton for now so I can experiment with the movement").
+START = [GRAVE_KEEPER, KICKER_SKELETON]
 # Where Aria's player block keeps a soul kind's owned nibbles (one per soul, soul 0 low) and the ability souls' switch
 START_AT = {"red soul": 0xC0, "blue soul": 0xF8, "yellow soul": 0x112, "ability soul": 0x136}
 ABILITY_ON = 0x13A
@@ -121,7 +132,7 @@ class PickupsError(RuntimeError):
 
 FIRST_ACCESSORY = 0x19                  # Aria's armour list: 0-0x18 armour, accessories from 0x19 (src/soma/menu.c EQ_*)
 WORDS = {"item": "Item", "weapon": "Weapon", "armor": "Armor", "red soul": "Red soul", "blue soul": "Blue soul",
-         "yellow soul": "Yellow soul", "ability soul": "Ability soul"}
+         "yellow soul": "Yellow soul", "ability soul": "Ability soul", "special": "Ability"}
 
 
 def kind_word(kind, n):
@@ -167,6 +178,8 @@ def text_width(widths, s):
 def thing_desc(rom, kind, n):
     """A thing's description as the unit reads it: the override or Aria's string, its control codes as the station's
     keys, Aria's line breaks as '\\n', spaces collapsed."""
+    if kind == "special":
+        return SPECIAL[n][1]                                     # lane C: the unit's own words (pickups.c)
     i = DESC[kind] + n
     raw = OVERRIDES.get(i)
     if raw is None:
@@ -365,7 +378,9 @@ def string(rom, i, base=0x08000000):
 
 def names(rom):
     """{kind: {index: Aria's name}} for every index a thing of that kind can have."""
-    return {k: {i: string(rom, b + i) for i in range(first, n)} for k, (b, n, first, _) in KINDS.items()}
+    out = {k: {i: string(rom, b + i) for i in range(first, n)} for k, (b, n, first, _) in KINDS.items() if b is not None}
+    out["special"] = {i: v[0] for i, v in SPECIAL.items()}     # lane C: no Aria string
+    return out
 
 
 def locations():
@@ -374,12 +389,13 @@ def locations():
     return json.load(open(path))
 
 
-def placement(grave_keeper_out=True, ice_souls=True):
+def placement(grave_keeper_out=True, ice_souls=True, kicker_start=True):
     """The approved table: a list of spots in the table's order, each {area, room, x, y (tank spots), spot (ability
     and event spots), fusion, gets: [(kind, index)]}. grave_keeper_out=False: the table as before the lead's note of
     2026-11-18 (Grave Keeper in the first canister; the soma-pickups-playtest check's mutation `gk`). ice_souls=False:
     as before the lead's decision of 2026-11-19 (Catoblepas and Cockatrice in their canisters; the soma-stone check's
-    mutation `place`)."""
+    mutation `place`). kicker_start=False: as before the lead's decision of 2026-11-20 (Kicker Skeleton in Sector 4 room
+    15's canister; with seed_doc(start=[GRAVE_KEEPER]) the soma-pickups-playtest check's mutation `kick`)."""
     rom = aria_rom()
     loc = locations()
     rows = samus_pickups.rom_pickups()
@@ -450,7 +466,22 @@ def placement(grave_keeper_out=True, ice_souls=True):
     if ice_souls:
         ice_souls_to_data_room(out)
     mandragora_to_wide_core(out)
+    if kicker_start:
+        kicker_from_new(out)
     return out
+
+
+def kicker_from_new(out):
+    """The lead's decision of 2026-11-20 ("Start Soma with Kicker Skeleton for now so I can experiment with the
+    movement"): Kicker Skeleton leaves the canister that held it (Sector 4 room 15's), which keeps its other souls in
+    their order, no other row moving (as the Ice Missiles' two left theirs, m8-soma-mode.md 61); a new Soma owns it from
+    New instead (START). m8-soma-pickups.md 38."""
+    held = [r for r in out if isinstance(r["gets"], list) and KICKER_SKELETON in r["gets"]]
+    if len(held) != 1:
+        raise PickupsError("Kicker Skeleton is not in one row (%d)" % len(held))
+    held[0]["gets"].remove(KICKER_SKELETON)
+    if not held[0]["gets"]:
+        raise PickupsError("Kicker Skeleton's row would give nothing")
 
 
 def mandragora_to_wide_core(out):
@@ -543,6 +574,17 @@ def resolve_start(seed, rom):
         if (kind, n) == ("red soul", 0):
             raise PickupsError("start: the Winged Skeleton is the new game's own")
     return got
+
+
+def start_abilities(seed, rom=None):
+    """The ability souls the seed's `start` switches on, as the bits of Aria's +0x13A (and of the Soma unit's abilities,
+    soma.c SomaState +0x22, which a new Soma of the mode has on the station): Grave Keeper bit 0, Kicker Skeleton bit 3
+    (m8-soma-pickups.md 38)."""
+    bits = 0
+    for kind, n in resolve_start(seed, rom or aria_rom()):
+        if kind == "ability soul":
+            bits |= 1 << n
+    return bits
 
 
 def start_writes(seed, rom=None):
@@ -960,13 +1002,16 @@ def seed_doc(rows, rom=None, start=None):
                        "the Quarantine Bay, the Giant Bat at Zazabi), Grave Keeper not a pickup but owned from New "
                        "(the lead, 2026-11-18), Catoblepas and Cockatrice at the Ice Missiles' spot with Undine and "
                        "Mandragora at the Wide Core-X with Hrunting, Sector 5 data room 2 (which MARS never gives) "
-                       "giving nothing (the lead, 2026-11-19), written out by `python3 tools/soma_pickups.py gen`. "
+                       "giving nothing (the lead, 2026-11-19), the charged swing at the Charge Core-X in place of "
+                       "Vjaya (the lead's variant B1, 2026-11-20), Kicker Skeleton out of its canister and owned from "
+                       "New \"for now\" (the lead, 2026-11-20), written out by `python3 tools/soma_pickups.py gen`. "
                        "`start`: the souls a new Soma of the mode owns from New (each once, an ability soul switched "
                        "on), written on "
                        "his record by the Aria unit after Aria's own new game. A spot is "
                        "its area and room (Fusion's room numbers, from 0) and, for a tank spot, its block; `spot` "
                        "names an ability or event spot. `gets` is a list of [kind, Aria's name]; kinds: item, "
-                       "weapon, armor (armour or accessory), red soul, blue soul, yellow soul, ability soul. "
+                       "weapon, armor (armour or accessory), red soul, blue soul, yellow soul, ability soul, special "
+                       "(the station's own: Charged Swing). "
                        "`fusion` is only a note. Edit freely, then `python3 tools/soma_pickups.py check`.",
             "name": "soma-mode", "start": [[k, nm[k][n]] for k, n in (START if start is None else start)],
             "spots": spots}

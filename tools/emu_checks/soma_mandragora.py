@@ -18,12 +18,21 @@ soma-mandragora      vanilla base; the soma-life image (hero units, the test uni
   broken by the blast (Fusion's own Power Bomb block pass); UP+B during the blast makes nothing (one Mandragora and its
   blast at a time); once Fusion's explosion has ended, the slot is free, no sprite keeps the blast's stun (its flash
   timer's bit 7), and UP+B makes a new one for 50.
+  T  (round 6, lane E; the lead, 2026-11-20: "Only the red souls that Aria allows to throw from a crouch (not sure if
+     any)"; docs/design/m8-soma-engine-r6.md 2.4: Aria allows none, measured for all 55) once the blast has ended:
+     crouched (DOWN), a one-block tunnel's ceiling laid in the room's clipdata over him (the floor's own clip value one
+     block above his feet's row, in its air cells of the seven blocks about him), DOWN let go: he stays crouched. UP+B
+     with Mandragora (MP 200), then with the spear's soul: each the crouched swing (kind 3, Aria's animation for it
+     drawn from the press), nothing thrown, no MP spent (his MP may grow by its regeneration meanwhile), he crouched
+     throughout. The ceiling put back.
 soma-mandragora-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_MANDRAGORA_MUTATE), each must make the check fail:
   noblocks  SC_MUT_MANDRAGORA_NO_BLOCKS: it breaks nothing.
   cost      SC_MUT_MD_COST: its record's 110.
   noblast   SC_MUT_MD_NO_BLAST: it ends with no Power Bomb explosion.
+  crouchnone   SOMA_MUT_CROUCH_UPB_NONE: UP+B while he stays crouched does nothing, as before round 6 (T fails).
+  crouchthrow  SOMA_MUT_CROUCH_THROW: UP+B while he stays crouched throws the red soul (T fails).
 """
 import json
 import os
@@ -42,7 +51,90 @@ POWER_BOMB = 0x03000110           # mf gCurrentPowerBomb: +0 animationState, +4 
 HAZE = 0x03000043                 # mf gCurrentHazeValue (8 Power Bomb expanding, 9 retracting)
 SPRITES = 0x03000140              # mf gSpriteData, 0x38 each: +0 status, +0x2C invincibilityStunFlashTimer
 MD_ON, MD_BLAST = 4, 5
-MUTS = {"noblocks": "SC_MUT_MANDRAGORA_NO_BLOCKS", "cost": "SC_MUT_MD_COST", "noblast": "SC_MUT_MD_NO_BLAST"}
+MUTS = {"noblocks": "SC_MUT_MANDRAGORA_NO_BLOCKS", "cost": "SC_MUT_MD_COST", "noblast": "SC_MUT_MD_NO_BLAST",
+        "crouchnone": "SOMA_MUT_CROUCH_UPB_NONE", "crouchthrow": "SOMA_MUT_CROUCH_THROW"}
+SOMA_S = 0x03006000               # soma.c struct SomaState: +2 grounded, +0x23 move (1 crouched)
+ANIM = 0x03006070                 # soma_gfx.c struct Anim: +0 the animation drawn
+SPEAR_BYTE = 1                    # the Winged Skeleton's soul (Aria's equipped byte)
+AN_CROUCH = 2
+
+
+def quiet(t, frames=600):
+    """Until no red soul's slot is out and Fusion's Power Bomb explosion is over."""
+    for _ in range(frames):
+        if not any(bytes(t.mem(CMB + 0x28, 0x18 * 6))[0::0x18]) and not t.read(POWER_BOMB, 8) and not t.read(CMB + 4, 8):
+            return True
+        t.run(1)
+    return False
+
+
+def tunnel(t, out, want):
+    """Round 6 (m8-soma-engine-r6.md 2.4): part T, UP+B in a one-block tunnel: Aria's crouched swing, no throw."""
+    r = {"quiet": quiet(t)}
+    want(r["quiet"], "T: his Mandragora and its blast never ended before the tunnel")
+    t.keys("DOWN")
+    t.run(14)
+    x, y = t.read(F_X, 16), t.read(F_Y, 16)
+    c, fr = x // 64, (y - 4) // 64              # his block column, the row of his feet (over the floor)
+    solid = t.read(clip_addr(t, c, fr + 1), 16)  # the floor's own clip value under him
+    cells = [(cx, fr - 1) for cx in range(c - 3, c + 4)]
+    old = {xy: t.read(clip_addr(t, *xy), 16) for xy in cells}
+    r.update(him=(x // 4, y // 4), floor_clip=solid, ceiling_row=fr - 1, cells_before=list(old.values()))
+    want(solid != 0 and not any(old[(cx, fr - 1)] for cx in range(c - 1, c + 2)),
+         "T: no floor under him or the tunnel's row over him is not air: %r", r)
+    for xy in cells:
+        if not old[xy]:                          # (the room's own walls left as they are)
+            t.write(clip_addr(t, *xy), 16, solid)
+    t.keys("none")
+    t.run(10)
+    r["crouched_under"] = t.read(SOMA_S + 0x23, 8)
+    want(r["crouched_under"] == 1, "T: he stood up under the tunnel's ceiling (move %d)", r["crouched_under"])
+    t.shot(os.path.join(out, "T-tunnel-crouched.png"))
+
+    def press(tag, frames=40):
+        mp0, n0 = t.read(SOMA_MP, 16), t.read(CMB + 9, 8)
+        rows = []
+        t.keys("UP+B")
+        for f in range(frames):
+            if f == 3:
+                t.keys("none")
+            t.run(1)
+            c8 = bytes(t.mem(CMB, 8))
+            sp = bytes(t.mem(CMB + 0x28, 0x18))
+            rows.append({"kind": c8[0], "anim_c": c8[1], "n": c8[3], "t": c8[4], "move": t.read(SOMA_S + 0x23, 8),
+                         "drawn": t.read(ANIM, 8), "on": sp[0],
+                         "sx": int.from_bytes(sp[4:8], "little", signed=True) / 1024.0,
+                         "sy": int.from_bytes(sp[8:12], "little", signed=True) / 1024.0})
+            if f == 12:
+                t.shot(os.path.join(out, "T-%s-12.png" % tag))
+        t.keys("none")
+        return {"mp": (mp0, t.read(SOMA_MP, 16)), "thrown": t.read(CMB + 9, 8) - n0, "rows": rows}
+
+    for tag, mp, soul in (("md", 200, None), ("spear", 200, SPEAR_BYTE)):
+        if soul is not None:
+            r["soul_before"] = t.read(CMB + 5, 8)
+            t.write(CMB + 5, 8, soul)                # combat.c struct Cmb +5: his red soul (as sc_resolve sets it)
+        t.write(SOMA_MP, 16, mp)
+        k = r[tag] = press(tag, 30)
+        kinds = [w["kind"] for w in k["rows"]]
+        k["kinds"] = kinds[:4]
+        k["drawn"] = [w["drawn"] for w in k["rows"][:4]]
+        want(k["mp"][1] >= k["mp"][0] and k["thrown"] == 0 and kinds[0] == 3 and not any(w["on"] for w in k["rows"])
+             and all(w["move"] == 1 for w in k["rows"]),
+             "T: %s: UP+B in the tunnel is not the crouched swing with nothing thrown: %r", tag,
+             {"mp": k["mp"], "thrown": k["thrown"], "kinds": kinds[:4], "on": [w["on"] for w in k["rows"][:4]]})
+        want(k["rows"][0]["drawn"] == k["rows"][0]["anim_c"] and k["rows"][0]["drawn"] != AN_CROUCH,
+             "T: %s: the crouched swing's animation is not drawn from the press: %r", tag, k["drawn"])
+        t.run(40)
+    if "soul_before" in r:
+        t.write(CMB + 5, 8, r["soul_before"])
+    for xy, v in old.items():
+        t.write(clip_addr(t, *xy), 16, v)
+    t.run(20)
+    for k in ("md", "spear"):
+        if k in r:
+            r[k]["rows"] = [[w["kind"], w["t"], w["move"], w["drawn"], w["on"]] for w in r[k]["rows"]]
+    return r
 
 
 def clip_addr(t, bx, by):
@@ -166,6 +258,7 @@ def session(img, out, want):
             want(r["after"][0] - r["after"][1] == 50 and r["after"][2] == MD_ON,
                  "UP+B after the blast did not make a new one for 50: %r", r["after"])
             t.run(80)
+        r["T"] = tunnel(t, out, want)
     finally:
         t.close()
     return r

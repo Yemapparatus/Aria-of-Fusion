@@ -39,7 +39,9 @@ ladder caught and climbed) by Dijkstra, done one step at a time with held keys a
 simulation; after each step his block is read back and the plan made again from where he is. A step missed twice
 is struck out. A goal with no plan stops: a block, pictured with the room's reachable blocks (blocked-A-R.txt).
 Round 5 (m8-soma-pickups.md 30): a door goal with no plan also tries Buer's wheels (buer_block) at a bomb block in their
-reach, when Buer is his equipped blue soul.
+reach, when Buer is his equipped blue soul. Round 6 (m8-soma-pickups.md 42): and then the dive kick (kick_block) at a
+beam block under a block he reaches, when his abilities hold the kick and the double jump (Kicker Skeleton is his from
+New in the playtest seed; Malphas).
 """
 import heapq
 import json
@@ -69,6 +71,8 @@ S_GROUND, S_VY = 0x03006002, 0x03006010     # src/soma/soma.c SomaState +2 groun
 LAD_KIND = 0x030061E0                       # soma.c struct Ladder +0: 1 wall, 2 ceiling, 3 pulling up, 4 on a ledge
 F_DIR = 0x03001256                          # gSamusData.direction (KEY_RIGHT 0x10, KEY_LEFT 0x20): his facing
 PLAN_LEDGES = True                          # the soma-walk-ledge check's walker mutation sets it False
+SLIDE_DROPS = True                          # round 6: a slide may end over a drop (edges); False: as before
+KICK_BLOCKS = True                          # round 6: kick_block (the dive kick at a beam block under him); False: none
 
 DOORS = {}
 
@@ -464,6 +468,14 @@ def edges(rm, x, y, J, banned, dj=False, slide=False):
                 if rm.head_ok(cx, y - 1):
                     if tun and rm.stand(cx, y) and ("slide", (x, y), (cx, y)) not in banned:
                         out.append(("slide", (cx, y), 4.0 + k, (dx,)))
+                    elif tun and SLIDE_DROPS:
+                        # round 6 (m8-soma-pickups.md 42): the passage opens over a drop (Sector 2 room 13's opening
+                        # into its one-wide shaft): he slides out and falls to the floor below
+                        y2 = y
+                        while not rm.stand(cx, y2) and y2 + 1 < rm.h and rm.c(cx, y2 + 1) in ("air", "door"):
+                            y2 += 1
+                        if y2 > y and rm.stand(cx, y2):
+                            out.append(("slide", (cx, y2), 4.0 + k + 0.5 * (y2 - y), (dx,)))
                     break
                 tun += 1
                 if tun > 9:
@@ -1123,6 +1135,89 @@ def buer_block(t, w, e, d=None):
     return rec.get("broken", False)
 
 
+DK_KICKS, DK_BLOCKS = 0x030065DF, 0x030065D6   # souls.c struct Dk +7 kicks begun; struct O2 +0x16 beam blocks broken
+
+
+def kick_block(t, w, e, d=None, most=12):
+    """Round 6 (m8-soma-pickups.md 42): a beam (shot) block under a block he can reach, broken by the dive kick (lane
+    O2, m8-soma-souls.md 10.1: Kicker Skeleton switched on, after Malphas's double jump; every beam block its box
+    covers, 12 px under his feet with no direction held, breaks and he rebounds): stand on it, centred, a jump, the
+    double jump once the jump falls, then DOWN+A with no direction once that falls; again while he lands on another
+    beam block (a column of them), at most `most` kicks. Only with his abilities' kick and double jump bits (8 and 4:
+    Kicker Skeleton from New since 2026-11-20, Malphas). Of several, the one nearest the door goal d. Returns True when
+    one broke."""
+    if not KICK_BLOCKS or t.read(ABIL, 8) & 0x0C != 0x0C:
+        return False
+    dx0 = (d["x"][0] + d["x"][1]) / 2 if d else 0
+    dy0 = (d["y"][0] + d["y"][1]) / 2 if d else 0
+    rm = Room(t)
+    reached = getattr(w, "last_reached", set())
+    cands = sorted((abs(x - dx0) + abs(y + 1 - dy0) if d else 0, (x, y)) for (x, y) in reached
+                   if rm.stand(x, y) and rm.beh(x, y + 1) in BEH_SHOT and rm.c(x, y + 1) == "solid")
+    if not cands:
+        return False
+    stand = cands[0][1]
+    ok, info = w.go({stand}, None, "kick block")
+    rec = {"stand": list(stand), "block": [stand[0], stand[1] + 1], "behaviour": hex(rm.beh(stand[0], stand[1] + 1)),
+           "tries": []}
+    broke = 0
+    while ok and len(rec["tries"]) < most:
+        st = w.cell()
+        blk = (st[0], st[1] + 1)
+        r1 = Room(t)
+        if r1.beh(*blk) not in BEH_SHOT or r1.c(*blk) != "solid":
+            break                                      # not on a beam block (any more)
+        w.settle(10)
+        lx = (st[0] * 16 + 8) * 4
+        for _ in range(60):                            # centred on the block (as mouth_at)
+            x = t.read(F_X, 16)
+            if abs(x - lx) <= 2:
+                break
+            t.keys("RIGHT" if x < lx else "LEFT")
+            t.run(1)
+        t.keys("none")
+        t.run(4)
+        k0, b0 = t.read(DK_KICKS, 8), t.read(DK_BLOCKS, 8)
+        phase, f1, f2 = 0, 0, 0
+        for f in range(110):
+            vy = t.read(S_VY, 32)
+            vy = vy - (1 << 32) if vy & 0x80000000 else vy
+            if phase == 0:                             # the jump, A held 8 frames, until it falls
+                k = "A" if f < 8 else "none"
+                if f >= 8 and vy >= 0:
+                    phase, f1 = 1, f
+            elif phase == 1:                           # the double jump, A 4 frames, until it falls
+                k = "A" if f < f1 + 4 else "none"
+                if f >= f1 + 6 and vy >= 0:
+                    phase, f2 = 2, f
+            elif phase == 2:                           # the kick: DOWN+A, no direction
+                k = "DOWN+A" if f < f2 + 2 else "none"
+                if f >= f2 + 2:
+                    phase = 3
+            else:
+                k = "none"
+                if t.read(S_GROUND, 8) and f > f2 + 8:
+                    break
+            t.keys(k)
+            t.run(1)
+        t.keys("none")
+        t.run(20)
+        tr = {"at": list(st), "kicks": (t.read(DK_KICKS, 8) - k0) & 0xFF,
+              "blocks": (t.read(DK_BLOCKS, 8) - b0) & 0xFF, "end": list(w.cell())}
+        rec["tries"].append(tr)
+        r2 = Room(t)
+        if r2.beh(*blk) not in BEH_SHOT or r2.c(*blk) != "solid":
+            broke += 1
+            continue                                   # broken: on down while he lands on another
+        if not tr["kicks"]:
+            break                                      # no kick began: nothing more to try
+        if tuple(w.cell()) != tuple(st):
+            ok, _ = w.go({tuple(st)}, None, "kick block")
+    rec["broken"] = broke
+    e.setdefault("kick_blocks", []).append(rec)
+    return broke > 0
+
+
 def sprites_at(t):
     d = t.mem(0x03000140, 24 * 0x38)
     return [(d[i * 0x38 + 0x1D], d[i * 0x38 + 4] | d[i * 0x38 + 5] << 8, d[i * 0x38 + 2] | d[i * 0x38 + 3] << 8)
@@ -1416,7 +1511,7 @@ def run_leg(name, leg, img, out, timeout=110, quiet=False):
                         if not r_:
                             e.setdefault("gave_up", []).append(ids[0])
                             continue
-                    elif not spear_block(t, w, e) and not buer_block(t, w, e, d):
+                    elif not spear_block(t, w, e) and not buer_block(t, w, e, d) and not kick_block(t, w, e, d):
                         break
                     ok, info = w.go(goals, how, "door %d" % d["index"])
                     e["walk%d" % (tries + 1)] = info

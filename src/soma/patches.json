@@ -453,6 +453,32 @@
         }
       },
       "why": "Lane P, round 5: a canister breaks by his hit, not by his touch (docs/design/m8-soma-pickups.md 32; src/soma/pickups.c). Fusion's tank touch (mf BgClipCheckTouchingTransitionOrTank, 0x0806C138) takes a tank block at one of his body's probe points once MinimapCheckIsTileVisited says yes: bl MinimapCheckIsTileVisited; cmp r0, #0; beq 0x0806C460 at 0x0806C3B0, 4-aligned, r0 x and r1 y in blocks, r2 free (the loop reloads it at 0x0806C3C0), the touch's lr pushed at its start. soma_pk_touch_entry asks soma_pk_touch, which makes the same call and says no for the spot block of a standing canister of his, then goes on at 0x0806C3B8 (taken) or 0x0806C460 (the next probe point). Images built with --soma-pickups only; MARS bases only (the same eight bytes on all three bases: one guard)."
+    },
+    {
+      "name": "soma-ai-sec",
+      "engine": "fusion",
+      "at": "0x0800E84C",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_ai_sec",
+      "guard": {
+        "len": 8,
+        "sha1": "2902762f8ec53b98f6e515df43c3a68e475c6514"
+      },
+      "why": "Lane O, round 6 (m8-soma-souls.md 41, sight.c): mf SpriteUpdate's call of a secondary sprite's AI (adds r1, r1, r0; ldr r0, [r1]; bl _call_via_r0), re-done in sight_orig.s and sent through sight.c soma_ai_call while struct Sight +0 (0x03006EA0) is set: a chosen sprite's AI runs with the dish's or the doll's place, or his place hidden (Nemesis), in gSamusData's place, or is not run (Chronomage). r3 is free. The whole routine's 0x2D4 bytes are equal on vanilla, mars and mars-demo (VERIFIED, python3 tools/patchspec.py guard)."
+    },
+    {
+      "name": "soma-ai-pri",
+      "engine": "fusion",
+      "at": "0x0800E870",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_ai_pri",
+      "guard": {
+        "len": 8,
+        "sha1": "b611be7f4917c8b10736ab32e20cd7fc7bcfa8bd"
+      },
+      "why": "Lane O, round 6 (m8-soma-souls.md 41, sight.c): mf SpriteUpdate's call of a primary sprite's AI (ldr r0, [r1]; bl _call_via_r0; ldr r4, =gCurrentSprite), as soma-ai-sec. r3 is free. Same bytes on every base (VERIFIED)."
     }
   ]
 }

@@ -28,6 +28,8 @@ Mutations (SOMA_BLUE_MUTATE), each must make the check fail:
   b18   SOULS_MUT_B18_NONE: Final Guard blocks nothing, Medusa Head holds nothing (FG's block and MH's hold fail).
   nosongs  BLUES_MUT_NO_SONGS: the blue souls' songs not played (round 5, m8-soma-souls.md 26: Great Armor's 0x94,
         Alura Une's 0x140, Final Guard's 0x1A7, Medusa Head's 0x8C).
+  p1none   SOMA_SND_MUT_PLAYER1_NONE (round 6, lane E, m8-soma-engine-r6.md 5): sound.c gives Aria's player 1 no group,
+        as before round 6; blues.c no longer routes 0x94 and 0x140 itself (GA's and AU's songs fail).
 """
 import json
 import os
@@ -42,7 +44,8 @@ S_MP = 0x03006032
 W_ATK = 0x03006042                           # soma.c struct WeapState +2: the swing's ATK
 G = 0x030061C4                               # combat.c struct Guard: +0 on, +1 blue soul, +9 starts
 MAXHP = 0x03006128
-MUT_DEFINES = {"b17": "SOULS_MUT_B17_NONE", "b18": "SOULS_MUT_B18_NONE", "nosongs": "BLUES_MUT_NO_SONGS"}
+MUT_DEFINES = {"b17": "SOULS_MUT_B17_NONE", "b18": "SOULS_MUT_B18_NONE", "nosongs": "BLUES_MUT_NO_SONGS",
+               "p1none": "SOMA_SND_MUT_PLAYER1_NONE"}
 SND_STARTED, SND_LAST = 0x03006360, 0x03006366   # sound.c: songs started (u16), the last id started (round 5)
 SOULS = (("Great Armor", 8), ("Alura Une", 17), ("Final Guard", 7), ("Medusa Head", 15))
 SS = 0x03006000                              # soma.c struct SomaState: +2 grounded, +3 knock, +0xC vx, +0x10 vy

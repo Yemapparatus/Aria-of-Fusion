@@ -28,8 +28,9 @@ soma-combat             vanilla Fusion base        soma-combat-mars-demo   the M
      power-bomb counter, and the MP tiles do not change when her missile count does.
   E  With no red soul in his record (the byte written 0) UP+B on the station throws nothing and costs nothing (since
      m8-soma-mode.md 45 it swings his weapon there, as Aria does: soma-faults U); with a soul the unit does not have
-     yet (Red Minotaur, 48; Weretiger, 36, until lane O5, Ukoback, 28, until lane O4 and the Bat, 2, until lane O's round 3
-     built them) it does nothing.
+     it throws nothing and costs nothing: since round 6 (every red soul built, Red Minotaur, 48, the last) the byte 56,
+     one past Aria's last red soul, which combat.c sc_resolve reads as no soul (Red Minotaur, Weretiger, Ukoback and the
+     Bat were used until round 6 and lanes O5, O4 and O built them).
   F  Ownership: every chip store of the session from a known writer into its own rows.
 
 Mutations (SOMA_COMBAT_MUTATE, each a build define of the unit; the check must fail):
@@ -551,10 +552,12 @@ def soma_combat(check="soma-combat", base=None):
 
         # ---- E. no soul, and a soul the unit does not have
         e_res = {}
-        for label, soul in (("none", 0), ("not-built", 48)):    # Red Minotaur (lane O5 built Weretiger, 36: 40.30)
+        # round 6 (lane O, m8-soma-souls.md 41.8): every red soul is built (Red Minotaur, 48, the last): the step throws
+        # byte 56, one past Aria's last red soul (55), which combat.c sc_resolve reads as no soul (s < 0x38)
+        for label, soul in (("none", 0), ("not-built", 56)):
             blk = bytearray(blocks[KNIFE])
             blk[0x0D] = soul
-            if soul:
+            if soul and soul <= 55:
                 blk[0xC0 + soul - 1] = 1
             want(to_station(blk), "E: no station arrival (%s)", label)
             mp1 = t.read(SOMA_MP, 16)

@@ -123,6 +123,14 @@ def numbers():
 NUM = numbers()
 
 
+def swung(d):
+    """Lane R, round 6 (m11-soma-elements.md 13): his weapon's hit (a swing, a thrown weapon's shot; soma.c swing_hit) on
+    a sprite that is no boss is Aria's figure after the elements x SOMA_SWING_NUM / SOMA_SWING_DEN before K (numbers.h:
+    the lead's "scale up the weapon a little", a figure for the lead to judge). A boss's sprites and every soul: as
+    before. Checks asserting a swing's exact damage on such a sprite: want swung(rule(...)[0]) // K."""
+    return d * NUM["SOMA_SWING_NUM"] // NUM["SOMA_SWING_DEN"]
+
+
 def table(area, owner):
     """The lead's words: by area; the classes wherever they are (the lead's answer of 2026-11-19 to lane R: Space
     Pirates "Dark and Holy everywhere", zombies "Sword and Holy"); the bosses; Curse added for pirates and Kihunters."""
@@ -316,8 +324,10 @@ class Rig:
         t.write(BAL + 6, 16, 200)
 
     # -- one attack --
-    def attack(self, tag, keys, frames, atk, worth=None, settle=24, during=None, area=None, owner=None, hp=400):
-        """keys pressed for 3 frames, then `frames` frames held; returns the first hit's figures and checks them."""
+    def attack(self, tag, keys, frames, atk, worth=None, settle=24, during=None, area=None, owner=None, hp=400,
+               weapon=False):
+        """keys pressed for 3 frames, then `frames` frames held; returns the first hit's figures and checks them.
+        weapon: his weapon's hit (round 6: swung(); the held sprite is no boss to boss.c boss_k, the stand-in too)."""
         t, A = self.t, self.A
         for _ in range(settle):
             self.place(hp)
@@ -362,6 +372,8 @@ class Rig:
         area = t.read(AREA, 8) if area is None else area
         w, rs = table(area, owner if owner is not None else self.sid)
         d, n, m, cursed = rule(hit["worth"], atk, w, rs)
+        if weapon:
+            d = swung(d)
         want_dmg = d // K + (mult(h0 >> 2, m) if cursed else 0)
         r["want"] = {"dmg": want_dmg, "n": n, "m": m, "weak": w, "res": rs, "cursed": cursed}
         self.want(hit["took"] == want_dmg, "%s: took %d, the table and Aria's rule give %d (worth %d, %r)", tag,
@@ -384,7 +396,7 @@ class Rig:
         t.write(R_WINV + weapon, 8, 1)
         t.write(R_WEAPON, 8, weapon)
         t.write(W_WEAPON, 8, weapon)
-        return self.attack(tag, "B", 50, self.A.weapon_el(weapon), **kw)
+        return self.attack(tag, "B", 50, self.A.weapon_el(weapon), weapon=True, **kw)
 
     def red_worth(self, soul):
         """combat.c red_worth (the unit's own figure for a red soul before the elements, E10: numbers.h's constants,

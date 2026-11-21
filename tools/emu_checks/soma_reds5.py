@@ -140,6 +140,25 @@ WEB_ARIA = {ARACHNE: {0: (-11.25, -26.875), 1: (-14.25, -27.625), 2: (-17.25, -2
 CAT_PROBE = 0x084F12BC            # vanilla Aria: the cat's probe table (count, top, bottom, side x, side ys)
 SIDE_FRAC, SIDE_TARGET = 0x03006630, 0x03006774
 SND_LAST = 0x030062C0 + 0xA6
+SND_SRC, SND_STARTED = 0x030062C0 + 0x80, 0x030062C0 + 0xA0   # sound.c: SRC(g) for 8 groups; the count started
+SONG_TABLE = 0x0827CD38                                          # Aria's gSongTable (vanilla address), 8 B a song
+
+
+def songs_started(img, delta, rows):
+    """Round 6 (lane E, m8-soma-engine-r6.md 5): {frame: [song ids]} started by sound.c on each frame of throw()'s rows,
+    from its count started and the Aria header each group last got (a song started again on the group that holds it
+    already is seen by the count and the last id). Several songs on one frame are all seen, unlike SND_LAST."""
+    tab = SONG_TABLE + delta - 0x08000000
+    ids = {int.from_bytes(img[tab + 8 * i:tab + 8 * i + 4], "little"): i for i in range(495)}
+    out, prev = {}, None
+    for q in rows:
+        if prev is not None and q["started"] != prev["started"]:
+            new = [ids.get(h) for g, h in enumerate(q["src"]) if h != prev["src"][g]]
+            if q["snd"] not in new:
+                new.append(q["snd"])
+            out[q["f"]] = [v for v in new if v is not None]
+        prev = q
+    return out
 SEEK_GFX = 21
 # Aria, measured (red_soul.py "Ghost" / "Tiny Devil", no enemy in the room): the Ghost's spirits stood still to
 # frame 14 and moved from 15; the Tiny Devil's blades stood to 15, moved from 16, headings 0x9800, 0x8000, 0x6800,
@@ -252,6 +271,8 @@ def throw(p, soul, mp, frames, keep=None, before=None, tiles_at=None):
                            bytes(t.mem(0x05000240, 32)))
         rows.append({"f": f, "sl": slots(t), "tp": tp, "hit": h0 - t.read(ENEMY + 0x14, 16), "oam": oam, "oam11": oam11, "mtx": mtx,
                      "cam": (t.read(BG1X, 16) >> 2, t.read(BG1Y, 16) >> 2), "snd": t.read(SND_LAST, 16),
+                     "started": t.read(SND_STARTED, 16),
+                     "src": [int.from_bytes(t.mem(SND_SRC, 32)[4 * g:4 * g + 4], "little") for g in range(8)],
                      "mp": t.read(SOMA_MP, 16), "prof": bytes(t.mem(PROF, 8)).hex()})
     return hx, hy, mp0, rows
 

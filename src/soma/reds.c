@@ -792,8 +792,13 @@ static void fish_step(u32 k, volatile struct Spear *sp)
         sp->y = sp->dy + fish_jump_y(n);
     }
     missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
-    /* its box (0x2030F0E8: 48 x 32 about it), mirrored by its facing (Aria's, against his) and, leaping, upside down */
+    /* its box (0x2030F0E8: 48 x 32 about it), mirrored by its facing (Aria's, against his) and, leaping, upside down.
+     * Lane O, round 6 (m8-soma-souls.md 41.6; the lead: "Killer Fish should only hurt when it swims in water"): Aria's
+     * box is off through the wait and the leap (+0x72 bit 1, measured 40.32) and on only while it swims (fish_swim), so
+     * the leap hurts nothing; the blocks its path meets break as before (souls.c's missile rule, not Aria's). */
+#ifdef REDS_MUT_FISH_LEAP_HITS  /* the soma-reds6 check's breakage: the leap hurts, as rounds 4 and 5 built it */
     aria_box(k, sp->x >> 10, sp->y >> 10, -24, -16, 48, 32, sp->right, n >= 0, 0);
+#endif
     if (off_screen(sp->x >> 10, sp->y >> 10, FISH_MARGIN))
         sp->drawn = 2;
 }
@@ -871,6 +876,11 @@ static void crow_step(u32 k, volatile struct Spear *sp)
 #define th_song(id) soma_snd_soul(id, 0)
 #endif
 #define TH_VY(v) ((s32)(s16)((u32)(v) & 0xFFFF))
+extern void sight_soul(u32 bit, s32 x, s32 y);           /* Lane O, round 6 (sight.c): what the enemies see */
+#define SG_DRAW 1
+#define SG_HIDE 2
+#define SG_STOP 4
+#define SG_NEG 8
 #define TH_D(v) ((u32)(v) >> 16 & 0xFF)
 #define TH_ST(v) ((u32)(v) >> 24 & 7)
 #define TH_STOP (1u << 27)
@@ -953,6 +963,25 @@ static void th_screen_pb(void)
     sa_gCurrentClipdataAffectingAction = CAA_NONE;
 }
 
+/* Lane O, round 6 (m8-soma-souls.md 41.7; the lead: "Use Fusion's explosion for the blasts"): as a blast goes off
+ * (Zombie Soldier's grenade, Bomber Armor's bomb: flags 0x60), Fusion's own explosion at the middle of its box
+ * (0x2838E2E4: 56 x 40 from (-28, -30)): mf ParticleSet with PE_0xD, ParticleSuperMissileExplosionNoScreenShake, a
+ * super missile's explosion with no sound or shake of its own (read), its tiles and row Fusion's common particle ones
+ * (mf particle_data.c: row 3), so the red souls' row 2 is not touched. **Readings:** one explosion for Aria's sixteen
+ * frames of sparks and fire (40.33); Aria's own song 0xD7 is the blast's sound (lane O3's); the other effects of Aria's
+ * common sheet (Needles' burst, Flame Demon's, the Gladiator's end, the fish's splash) stay out. */
+#define PE_EXPLOSION 0x0D
+extern void sa_f_ParticleSet(u16 y, u16 x, u8 effect);
+static void th_explode(volatile struct Spear *sp)
+{
+#ifdef REDS_MUT_TH_NO_EXPLOSION /* the soma-reds6 check's breakage: no explosion */
+    return;
+#endif
+    if (OWN)
+        return;
+    sa_f_ParticleSet((u16)(((sp->y >> 10) - 10) * 4), (u16)((sp->x >> 10) * 4), PE_EXPLOSION);
+}
+
 static void th_step(u32 k, volatile struct Spear *sp)
 {
     const u8 *v = th_variant();
@@ -974,6 +1003,7 @@ static void th_step(u32 k, volatile struct Spear *sp)
             st = 2;                                 /* the blast: its box from now */
             d = 2;
             th_song(SND_TH_BLAST);
+            th_explode(sp);                         /* Lane O, round 6 (41.7): Fusion's own explosion */
             if (fl & 0x20)
                 th_screen_pb();                     /* Bomber Armor's: the screen's Power Bomb blocks too */
         } else if (fl & 0x400) {
@@ -1056,6 +1086,10 @@ static void th_step(u32 k, volatile struct Spear *sp)
     }
     if (st != 3 && off_screen(cx, cy, TH_MARGIN))
         st = 3;
+    /* Lane O, round 6 (sight.c, m8-soma-souls.md 41.1): the Waiter Skeleton's dish (the variant that rests, flag
+     * 0x400) draws the chosen sprites while it is out: its place, at the floor its rest probe stands on */
+    if ((fl & 0x400) && st != 3 && !OWN)
+        sight_soul(SG_DRAW, cx, cy + (s16)rd16(soma_a_th_probe_rest + 4) + 1);
     sp->vy = (s32)(((u32)(vy >> 2) & 0xFFFF) | d << 16 | st << 24 | stop | back);
 }
 
@@ -3608,6 +3642,30 @@ static void biph_frames(u32 k, u32 age, u32 n, u8 *out)
     }
 }
 
+/* Lane O, round 6 (m8-soma-souls.md 41.5; the lead: "Biphron multihits, compare to Aria"): Aria's fires are entities of
+ * their own and hit an enemy again once its wait has run out (measured: tools/spikes/soma-souls/nemesis_aria.py, a
+ * Minotaur 70 px before him took 5 hits of 29, 13 frames apart, its +0x74 set at each hit and clear 12 frames later).
+ * So a fire's box goes through the red souls' wait (combat.c sc_red_hits_wait, 13 frames), not once a throw; the
+ * sprites whose wait runs are passed by first (any_sprite's cost rule). */
+#define BIPH_REHIT 13
+extern u32 sc_red_hits_wait(u32 k, s32 l, s32 r, s32 t, s32 b, u32 cool);
+extern u32 sc_red_waiting(void);
+static void biph_box(u32 k, s32 x, s32 y, s32 bx, s32 by, s32 w, s32 h, u32 hf, u32 skip)
+{
+    s32 l = hf ? x - bx - w + 1 : x + bx, t = y + by;
+#ifdef REDS_MUT_BIPH_ONCE       /* the soma-reds6 check's breakage: one hit a sprite a Biphron, as before */
+    aria_box(k, x, y, bx, by, w, h, hf, 0, 0);
+    return;
+#endif
+    if (OWN) {
+        aria_box(k, x, y, bx, by, w, h, hf, 0, 0);  /* (another owner: its own hit rule) */
+        return;
+    }
+    if (!any_sprite(l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3, skip))
+        return;
+    sc_red_hits_wait(k, l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3, BIPH_REHIT);
+}
+
 static void biph_begin(volatile struct Spear *sp, s32 hx, s32 hy)
 {
     u32 k = (u32)(sp - sp0_of());
@@ -3665,14 +3723,17 @@ static void biph_step(u32 k, volatile struct Spear *sp)
         return;
     }
     biph_frames(k, sp->age, n, fs);
-    for (i = 0; i < n; i++) {
-        const u8 *b;
-        if (fs[i] == 0xFF || ((sp->age + i) & 1))     /* (the fires drawn this frame: their boxes, by turns too) */
-            continue;
-        b = frame_box(spr, fs[i]);
-        if (b)
-            aria_box(k, (sp->dx >> 10) + *biph_off(k, i), sp->y >> 10, (signed char)b[0], (signed char)b[1], b[2], b[3],
-                     !(fr >> i & 1), 0, 0);
+    {
+        u32 skip = OWN ? 0 : sc_red_waiting();
+        for (i = 0; i < n; i++) {
+            const u8 *b;
+            if (fs[i] == 0xFF || ((sp->age + i) & 1))     /* (the fires drawn this frame: their boxes, by turns too) */
+                continue;
+            b = frame_box(spr, fs[i]);
+            if (b)
+                biph_box(k, (sp->dx >> 10) + *biph_off(k, i), sp->y >> 10, (signed char)b[0], (signed char)b[1], b[2],
+                         b[3], !(fr >> i & 1), skip);
+        }
     }
     sp->vy = (s32)(spd | d << 16 | st << 24);
 }
@@ -3734,6 +3795,8 @@ static void nem_step(u32 k, volatile struct Spear *sp)
     }
     r = n + 1u > NEM_RISE ? NEM_RISE : n + 1u;
     o4_follow(sp, NEM_UP + (s32)r);
+    if (!OWN)
+        sight_soul(SG_HIDE, 0, 0);                  /* Lane O, round 6 (sight.c, 41.2): the enemies lose him */
     sp->vy = (s32)o4_pack(0, d, st, 0);
 }
 
@@ -3831,6 +3894,9 @@ static void chr_step(u32 k, volatile struct Spear *sp)
     sp->drawn = 1;
     o4_follow(sp, CHR_UP);
     t = n < CHR_STOP ? CHR_STOP - n : 0;            /* Aria's 0x4BE before this frame's count */
+    if (!OWN)                                       /* Lane O, round 6 (sight.c, 41.3): the stop while Aria's count
+                                                     * runs, the negative while the clock is out */
+        sight_soul((st == 1 && t ? SG_STOP : 0) | SG_NEG, 0, 0);
     if (st == 1) {
         if (s < 16)
             s++;
@@ -4046,6 +4112,7 @@ static void mantle_step(u32 k, volatile struct Spear *sp)
 #define GLAD_MARGIN 32
 #define SND_GLAD 0xC5
 #define SND_GLAD_HIT 0x15F
+#define GLAD_LAND_V (4 * GLAD_G)                         /* round 6: a floor contact faster than 0.5 px a frame lands */
 extern void soma_a_red_gladiator_use(void);              /* cvaos SkillGladiatorUse */
 extern const u8 soma_a_glad_probe[];                     /* its probe table (cvaos 0x084F13C8) */
 
@@ -4091,7 +4158,16 @@ static void glad_step(u32 k, volatile struct Spear *sp)
             soma_snd_soul(SND_GLAD_HIT, 0);
             v = -(v / 2);
         }
+        /* Round 6 (lane E, m8-soma-engine-r6.md 5): a landing is a floor contact faster than GLAD_LAND_V. Rolling, the
+         * wheel's fall starts again from 0 each frame and its sub-pixels meet the floor every 2-4 frames at up to 3/8 px
+         * a frame: that is no landing (Aria plays 0x15F once as it lands and not while it rolls: measured, tools/spikes/
+         * soma-mode/sound_probe.py FROM=1 RED=42, player 1 idle from frame 70 of a 150-frame roll). Unheard before round
+         * 6: sound.c refused every song on Aria's player 1. */
+#ifdef SOMA_SND_MUT_GLAD_ROLL       /* the soma-reds5e check's breakage: 0x15F at every floor contact while it rolls */
         if ((r & 8) && before > 0)
+#else
+        if ((r & 8) && before > GLAD_LAND_V)
+#endif
             soma_snd_soul(SND_GLAD_HIT, 0);
         SIDE_FRAMES_P(k)[0] = (u32)v;
     } else if (st == 2) {
@@ -4255,6 +4331,8 @@ static void kd_step(u32 k, volatile struct Spear *sp)
         sp->on = 0;
         return;
     }
+    if (!OWN)
+        sight_soul(SG_DRAW, sp->x >> 10, sp->y >> 10);   /* Lane O, round 6 (sight.c, 41.1): it draws the enemies */
     sp->vy = (s32)(o4_pack(vy, d, st, 0) | fl);
 }
 
@@ -4825,6 +4903,231 @@ static u32 o5_kind(u32 fn)
     return 0;
 }
 
+/* ---- Lane O, round 6 (m8-soma-souls.md 41.8): Red Minotaur (canister 22; a Super Missile soul) ----
+ * Aria (SkillRedMinotaurUse 0x080269BC and its hit sub_08026858, read; measured, 40.25): cost 150, 1 at once, multiplier
+ * 760, element 1. An axe (soul graphics entry 5, frame 0: four 32 x 32 parts, a 64 x 64 picture, affine, mirrored thrown
+ * left) about the point 26 px above his place at the throw (it does not follow him), songs 0x1A0 and 0xCF. Its angle
+ * (+0x2C) from 0x4000 (0xC000 thrown left), its turn (+0x2E) -0x800 (0x800) changed by +0x40 (-0x40) a frame; its scale
+ * (+0x24) 1/8 more a frame to 2 (then state 2); a count of 80 from the throw (state 3 at its end); then the turn changes
+ * by twice the other way and the scale 1/8 less a frame to 0 (state 4: gone). Each frame (states 1 and 2) the angle
+ * moves by the turn, then the turn by its change. Its hit: an unseen 64 x 64 box at 80 px from the point along the angle
+ * (x + sin a * 80, y + sin(a - 0x4000) * 80), live while the axe is in state 2 (frames 16-79); the red souls' wait 60
+ * (here: once a throw, the red souls' rule). Measured thrown left: the box's middle (-78.46, -41.61) from his whole pixel
+ * on frame 0; the matrix [-392, 2008, 2008, 392] on frame 1.
+ * Its picture (the coordinating session's OK, 2026-11-20): its eight 32 x 16 halves take a whole sprite graphics slot the
+ * room's set leaves free while it is out (combat.c sc_axe_slot: the second-highest free slot, else the highest, never
+ * one another user holds, sc_gfx_slot_held), tiles 0x200 + 0x40 slot + 4 half, colours in palette row 8 + slot; with no
+ * such slot (and always for another owner, lane S's mirror) seven halves from the red souls' tiles and row 2, the one
+ * nearest the point (a handle's) left out. State: struct Mino at IWRAM 0x03006EC0 (lane O's round-6 range). */
+#define K_MINO 0x3C
+#define MINO_GFX 5
+#define MINO_UP 26
+#define MINO_REACH 80
+#define MINO_COUNT 80
+#define MINO_GROW 0x2000
+#define MINO_FULL 0x1FFFF
+#define SND_MINO 0x1A0
+#define SND_MINO2 0xCF
+struct Mino {               /* at 0x03006EC0 */
+    u8 slot;                /* +0 the sprite graphics slot the axe holds, plus one; 0 none (drawn partly) */
+    u8 copied;              /* +1 the slot (plus one) its tiles were copied into this throw */
+    u8 area, room;          /* +2 +3 the room its slot was chosen in */
+    u16 slotted, partly;    /* +4 +6 frames drawn in a slot, frames drawn partly */
+    u8 dropped;             /* +8 the half left out when drawn partly (0-7) */
+    u8 thrown;              /* +9 axes thrown */
+    u8 halves;              /* +A OAM entries written last frame */
+    u8 pad;
+};
+#define MINO (*(volatile struct Mino *)0x03006EC0)
+#define F_CUR_AREA (*(volatile u8 *)0x0300002C)
+#define F_CUR_ROOM (*(volatile u8 *)0x0300002D)
+#define PAL_OBJ_RAM ((volatile u16 *)0x05000200)
+extern void soma_a_red_minotaur_use(void);              /* cvaos SkillRedMinotaurUse */
+extern u32 sc_axe_slot(void);                           /* combat.c */
+
+static void mino_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    sp->x = sp->dx = hx;
+    sp->y = hy - PX(MINO_UP);
+    sp->dy = -1;
+    SIDE_TRAIL_P(k)[0] = (sp->right ? 0x4000u : 0xC000u) | (u32)(u16)(sp->right ? -0x800 : 0x800) << 16;
+    SIDE_TRAIL_P(k)[1] = 0;
+    sp->vy = (s32)o4_pack(0, MINO_COUNT, 1, 0);
+    if (!OWN) {
+        MINO.slot = (u8)sc_axe_slot();
+        MINO.copied = 0;
+        MINO.area = F_CUR_AREA;
+        MINO.room = F_CUR_ROOM;
+        MINO.thrown++;
+    }
+    soma_snd_soul(SND_MINO, 1);
+    soma_snd_soul(SND_MINO2, 0);
+}
+
+static void mino_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = O4_ST(w), d = O4_D(w), t0 = SIDE_TRAIL_P(k)[0];
+    s32 a = (s32)(t0 & 0xFFFF), v = (s16)(t0 >> 16), acc = sp->right ? 0x40 : -0x40, sc = (s32)SIDE_TRAIL_P(k)[1];
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (st == 4) {
+        if (!OWN)
+            MINO.slot = 0;
+        sp->on = 0;
+        return;
+    }
+    if (st <= 2) {
+        if (st == 1) {
+            if (sc > MINO_FULL)
+                st = 2;
+            else
+                sc += MINO_GROW;
+        }
+        a += v;
+        v += acc;
+        if (d)
+            d--;
+        else
+            st = 3;
+    } else {
+        a += v;
+        v -= 2 * acc;
+        if (sc > 0)
+            sc -= MINO_GROW;
+        else
+            st = 4;
+    }
+    a &= 0xFFFF;
+    SIDE_TRAIL_P(k)[0] = (u32)a | (u32)(v & 0xFFFF) << 16;
+    SIDE_TRAIL_P(k)[1] = (u32)sc;
+    if (!OWN && (MINO.area != F_CUR_AREA || MINO.room != F_CUR_ROOM)) {    /* a door: the next room's set may use it */
+        MINO.slot = (u8)sc_axe_slot();
+        MINO.copied = 0;
+        MINO.area = F_CUR_AREA;
+        MINO.room = F_CUR_ROOM;
+    }
+    if (st == 2)
+        aria_box(k, (sp->x + ((sine16(a) * MINO_REACH) >> 6)) >> 10, (sp->y + ((sine16(a - 0x4000) * MINO_REACH) >> 6)) >> 10,
+                 -32, -32, 64, 64, 0, 0, 0);
+    sp->vy = (s32)o4_pack(0, d, st, 0);
+}
+
+/* The half (2 part + 0 top, 1 bottom) left out when drawn partly: the one whose middle is nearest the point. */
+static u32 mino_drop(const u8 *part, u32 np)
+{
+    u32 j, best = 0, bd = 0xFFFF;
+#ifdef REDS_MUT_MINO_DROP_HEAD  /* the soma-reds6 check's breakage: the half farthest from the point is left out */
+    bd = 0;
+#endif
+    for (j = 0; j < 2 * np; j++) {
+        const u8 *p = part + 12 * (j >> 1);
+        s32 px = (signed char)p[0] + 16, py = (signed char)p[1] + 16 + ((j & 1) ? 8 : -8);
+        u32 dd = (u32)((px < 0 ? -px : px) + (py < 0 ? -py : py));
+#ifdef REDS_MUT_MINO_DROP_HEAD
+        if (dd > bd) {
+#else
+        if (dd < bd) {
+#endif
+            bd = dd;
+            best = j;
+        }
+    }
+    return best;
+}
+
+/* Every axe out (one at once): its halves drawn (copy 0) or their cells copied and, in a slot, its colours (copy 1). */
+static u32 mino_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 prio)
+{
+    const u8 *spr = sprite_of(MINO_GFX), *part;
+    u32 k, np, s1 = OWN ? 0 : MINO.slot, base, row, drop, j, n = 0, col = 0;
+    for (k = 0; k < 6; k++)
+        if (sp0[k].on == K_MINO && sp0[k].drawn)
+            break;
+    if (k == 6)
+        return slot;
+    part = frame_parts(spr, 0, &np);
+    if (np > 4)
+        return slot;
+    base = s1 ? 0x200 + 0x40 * (s1 - 1) : tbase();
+    row = s1 ? 8 + (s1 - 1) : prow();
+    drop = s1 ? 0xFF : mino_drop(part, np);
+    if (pl->copy) {
+        if (s1 && MINO.copied == s1) {
+            const u16 *pal = (const u16 *)(rdp(soma_a_soul_gfx + 12 * MINO_GFX + 4) + 4);
+            for (j = 0; j < 16; j++)
+                PAL_OBJ_RAM[16 * row + j] = pal[j];
+            return slot;
+        }
+        for (j = 0; j < 2 * np; j++) {
+            const u8 *p = part + 12 * (j >> 1);
+            u32 r, t;
+            if (j == drop)
+                continue;
+            t = base + 4 * col++;
+            for (r = 0; r < 2; r++) {
+                const u32 *src = (const u32 *)(pl->sheet + ((p[5] >> 3) + 2 * (j & 1) + r) * 0x200 + (p[4] >> 3) * 0x20);
+                *(volatile u32 *)0x040000D4 = (u32)src;
+                *(volatile u32 *)0x040000D8 = (u32)(VRAM_OBJ + (t + 32 * r) * 8);
+                *(volatile u32 *)0x040000DC = 0x84000000u | 32;
+            }
+        }
+        if (s1) {
+            const u16 *pal = (const u16 *)(rdp(soma_a_soul_gfx + 12 * MINO_GFX + 4) + 4);
+            for (j = 0; j < 16; j++)
+                PAL_OBJ_RAM[16 * row + j] = pal[j];
+            MINO.copied = (u8)s1;
+        }
+        return slot;
+    }
+    {
+        volatile struct Spear *sp = &sp0[k];
+        u32 t0 = SIDE_TRAIL_P(k)[0], idx = mslot(k), left = !sp->right, dbl;
+        s32 a = (s32)(t0 & 0xFFFF), sc = (s32)SIDE_TRAIL_P(k)[1], c = sine16(a + 0x4000), sn = sine16(a), q;
+        s32 x = (sp->x >> 10) - cam_x(), y = (sp->y >> 10) - cam_y();
+        if (sc <= 0)
+            return slot;
+        q = (sc >> 8) > 0 ? 0x10000 / (sc >> 8) : 32767;
+        dbl = sc > 0x10000;
+        sa_gOamData[(idx * 4 + 0) * 4 + 3] = (u16)(left ? -(O4_T16(c * q)) : O4_T16(c * q));
+        sa_gOamData[(idx * 4 + 1) * 4 + 3] = (u16)(left ? -(O4_T16(sn * q)) : O4_T16(sn * q));
+        sa_gOamData[(idx * 4 + 2) * 4 + 3] = (u16)-(O4_T16(sn * q));
+        sa_gOamData[(idx * 4 + 3) * 4 + 3] = (u16)(O4_T16(c * q));
+        for (j = 0; j < 2 * np && slot < 128; j++) {
+            const u8 *p = part + 12 * (j >> 1);
+            s32 px = (signed char)p[0] + 16, py = (signed char)p[1] + 16 + ((j & 1) ? 8 : -8), tx, ty, ox, oy;
+            u16 *o;
+            u32 t;
+            if (j == drop)
+                continue;
+            t = base + 4 * col++;
+            if (left)
+                px = -px;
+            tx = (px * sc) >> 16;
+            ty = (py * sc) >> 16;
+            ox = x + ((c * tx - sn * ty) >> 16) - (dbl ? 32 : 16);
+            oy = y + ((sn * tx + c * ty) >> 16) - (dbl ? 16 : 8);
+            if (ox <= -64 || ox >= 240 || oy <= -32 || oy >= 160)
+                continue;
+            o = sa_gOamData + 4 * slot++;
+            o[0] = (u16)((oy & 0xFF) | 0x100 | (dbl ? 0x200 : 0) | (1u << 14));
+            o[1] = (u16)((ox & 0x1FF) | idx << 9 | (2u << 14));
+            o[2] = (u16)(t | (prio << 10) | (row << 12));
+            n++;
+        }
+        if (!OWN) {
+            MINO.halves = (u8)n;
+            MINO.dropped = (u8)drop;
+            if (s1)
+                MINO.slotted++;
+            else
+                MINO.partly++;
+        }
+    }
+    return slot;
+}
+
 /* ---- round 5's hooks (reds.c's: reds_kind, _begin, _step, _draw, _transfer, _palette hand these kinds here) ---- */
 
 u32 reds5_kind(u32 fn)
@@ -4857,6 +5160,8 @@ u32 reds5_kind(u32 fn)
         return K_KNIFE;                             /* Lane O3 (40.5) */
     {
         u32 k = o4_kind(fn);                        /* Lane O4 (40.7 on) */
+        if (fn == ((u32)soma_a_red_minotaur_use | 1))
+            return K_MINO;                          /* Lane O, round 6 (41.8) */
         return k ? k : o5_kind(fn);                 /* Lane O5 (40.29 on) */
     }
 }
@@ -4883,6 +5188,8 @@ void reds5_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
         o4_begin(sp, kind, hx, hy);                 /* Lane O4 (40.7 on) */
     else if (kind >= K_O5_FIRST && kind <= K_O5_LAST)
         body_begin(sp, kind, hx, hy);               /* Lane O5 (40.29 on) */
+    else if (kind == K_MINO)
+        mino_begin(sp, hx, hy);                     /* Lane O, round 6 (41.8) */
 }
 
 void reds5_step(u32 k, volatile struct Spear *sp)
@@ -4907,6 +5214,8 @@ void reds5_step(u32 k, volatile struct Spear *sp)
         o4_step(k, sp);                             /* Lane O4 (40.7 on) */
     else if (sp->on >= K_O5_FIRST && sp->on <= K_O5_LAST)
         body_step(k, sp);                           /* Lane O5 (40.29 on) */
+    else if (sp->on == K_MINO)
+        mino_step(k, sp);                           /* Lane O, round 6 (41.8) */
     else
         sp->on = 0;
 }
@@ -4917,7 +5226,8 @@ u32 reds5_gfx(u32 kind)
            : kind == K_FLEA ? FLEA_GFX : kind == K_EAGLE ? EAGLE_GFX
            : kind >= K_BEAM && kind <= K_VALK ? att_gfx(kind) : kind == K_NMARE ? NMARE_GFX
            : kind >= K_WOLF && kind <= K_O4_LAST ? o4_gfx(kind)            /* (Lane O4) */
-           : kind >= K_O5_FIRST && kind <= K_O5_LAST ? body_gfx(kind) : 0; /* (Lane O5) */
+           : kind >= K_O5_FIRST && kind <= K_O5_LAST ? body_gfx(kind)       /* (Lane O5) */
+           : kind == K_MINO ? MINO_GFX : 0;                                 /* (Lane O, round 6) */
 }
 
 /* Lane O3: the sheet and colours of a kind whose pictures are not a soul graphics entry (the knife's table). */
@@ -4946,5 +5256,7 @@ u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 pri
         return o4_plan((struct Plan *)pl, sp0, kind, slot, prio);  /* Lane O4 (40.7 on) */
     if (kind >= K_O5_FIRST && kind <= K_O5_LAST)
         return o5_plan((struct Plan *)pl, sp0, kind, slot, prio);  /* Lane O5 (40.29 on) */
+    if (kind == K_MINO)
+        return mino_plan((struct Plan *)pl, sp0, slot, prio);      /* Lane O, round 6 (41.8) */
     return slot;
 }

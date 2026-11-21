@@ -5,7 +5,7 @@
  * soma_snd_frame() once a frame while he is the hero. Each sound is an Aria song id; its header and Aria music
  * player come from Aria's own song table (gSongTable, read at run time from the image), and it is started through
  * Fusion's own InitTrack on the track group that does the same job for Samus (she is not there: one body):
- *   Aria player 2 (his swing)            -> Fusion group 3 (her weapons)
+ *   Aria player 2 (his swing)            -> Fusion group 3 (her weapons); player 1 too (round 6, below)
  *   Aria players 4, 5 (jump, hit, landing) -> Fusion group 2 (her movement)
  *   Aria player 6 (his voice)            -> Fusion group 7 (Fusion's voice group)
  * Which ids: measured in vanilla Aria with Soma in the castle (m4-sound.md 4): B starts the weapon's swing sound
@@ -96,6 +96,9 @@ typedef unsigned int u32;
 #define SOMA_SND_BUER  12u      /* the lead, 2026-11-18: "Buer doesn't have a sound effect when activated" (combat.c) */
 #define SOMA_SND_ELEMENT 13u    /* the lead, 2026-11-19: a weapon's element sound as it hits (soma.c swing_hit) */
 #define SOMA_SND_BONK  20u      /* round 5 (bonk.c): the Hippogryph's rise meets a ceiling */
+#define SOMA_SND_CHARGED 21u    /* lane C, round 6 (soma.c swing_start, charge.c): the charged swing: Fusion's charged
+                                   shot (0xED, its own group 3) in place of the weapon's swing sound; his voice as at
+                                   every swing */
 
 extern const u32 sa_a_gSongTable[];          /* Aria: 495 x 8 B: header, u16 music player, u16 */
 extern const u32 sa_f_sMusicTrackDataRom[];  /* Fusion: 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 */
@@ -110,8 +113,19 @@ extern const u16 sa_aria_hit_songs[];        /* Aria's hit sounds, 4 B each: the
 #define F_DYING_STEP   (*(volatile u16 *)0x03001254u)            /* gSamusData.lastWallTouchedMidAir */
 #define SPOSE_DYING    0x3E
 
-/* Aria player -> Fusion group; 0xFF: not one of his effects (players 0 and 1 are Aria's music and jingles). */
+/* Aria player -> Fusion group; 0xFF: not one of his effects (player 0 is Aria's music).
+ * Round 6 (lane E, m8-soma-engine-r6.md 5; the lead, 2026-11-20: "Souls don't make sounds like they are supposed to"):
+ * player 1 had no group, so every song of his on it was refused. Surveyed (tools/spikes/soma-mode/player1_survey.py:
+ * every id the unit names, every weapon's swing sound, the hit songs, the thrower's variant songs and the Siren's, by
+ * Aria's song table): three of his 114 songs are on player 1: the Gladiator's 0x15F (its landing and its bounce), Great
+ * Armor's 0x94 and Alura Une's heal 0x140. **Reading** (lane O2's for the last two, round 5, m8-soma-souls.md 26, now
+ * for all three here): player 1 takes player 2's group, Fusion's group 3 (her weapons, his swing), the one the other
+ * souls' songs use; Fusion's group 1 is its second music group and group 5 its sprites' and pause sounds'. */
+#ifdef SOMA_SND_MUT_PLAYER1_NONE    /* the soma-reds5e and soma-souls-blue checks' breakage: refused, as before round 6 */
 static const u8 group_of_player[8] = {0xFF, 0xFF, 3, 4, 2, 2, 7, 6};
+#else
+static const u8 group_of_player[8] = {0xFF, 3, 3, 4, 2, 2, 7, 6};
+#endif
 
 /* m5: his sounds' volume (numbers.h SOMA_SND_VOL): Fusion's per-track volume byte (TrackVariables +5, 0x40 = as
  * recorded; mf audio_wrappers.c unk_2d90 is Fusion's own way of setting it), with the recompute flag (+0 bit 2), on
@@ -247,10 +261,18 @@ void soma_snd_hit(u32 n)
 /* An action of his, on the frame it happens (soma.c). */
 void soma_snd(u32 ev)
 {
-    if (ev == SOMA_SND_SWING) {
+    if (ev == SOMA_SND_SWING || ev == SOMA_SND_CHARGED) {
         const u8 *rec = sa_aria_weapons + (u32)(W_WEAPON < 59 ? W_WEAPON : 0) * 28;
         u32 n = SND_SWINGS;
-        play(rec[0x18] | (u32)rec[0x19] << 8);
+        if (ev == SOMA_SND_CHARGED) {
+            extern u32 soma_chg_fire_sound(void);
+            extern void sa_SoundPlay(u16 sound);
+            u32 f = soma_chg_fire_sound();
+            if (f)
+                sa_SoundPlay((u16)f);
+        } else {
+            play(rec[0x18] | (u32)rec[0x19] << 8);
+        }
         if (n % VOICE_EVERY == 0)
             play(SONG_VOICE_ATTACK + (n / VOICE_EVERY) % 3);
         SND_SWINGS = (u8)(n + 1 < 3 * VOICE_EVERY ? n + 1 : 0);
@@ -351,9 +373,9 @@ void soma_snd_song(u32 id)
     play(id);
 }
 
-/* Lane O2, round 5 (m8-soma-souls.md 26): one of Aria's songs on the group of Aria's player `as` (2-7): for the blue
- * souls' songs Aria plays on its player 1, which group_of_player gives no group (Alura Une's heal 0x140, Great Armor's
- * 0x94). Reading: they take player 2's group, the one the other blue souls' songs use (Witch's, Bone Pillar's). */
+/* Lane O2, round 5 (m8-soma-souls.md 26): one of Aria's songs on the group of Aria's player `as` (1-7). It served the
+ * blue souls' songs on Aria's player 1 while group_of_player gave that player no group; since round 6 it does (above),
+ * so blues.c plays them through soma_snd_song and nothing calls this; kept for a song wanted on another player's group. */
 void soma_snd_as(u32 id, u32 as)
 {
     play_on(id, group_of_player[as & 7]);   /* (round 5's integration: lane E's play_on, which takes the group) */

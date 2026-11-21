@@ -58,7 +58,8 @@ soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode
              release under the ship as for Samus (poses 0x20 -> 0x39, lowered 60 px); he is the hero there (the Soma
              unit's switch set, his HP his own), and 120 frames with no key do not board him again.
   moves      Under the ship, his moves (the lead: "Free back dash, no free slide"): his abilities on the station are
-             the back-dash only (the Soma unit's state +0x22 = 1: a new game's Soma owns Grave Keeper alone); after a
+             what the seed's `start` switches on (the Soma unit's state +0x22 = 0x09 since 2026-11-20: Grave Keeper's
+             back-dash and Kicker Skeleton, "for now"; tools/soma_pickups.py start_abilities), no slide; after a
              RIGHT tap (the facing pose the release leaves him in waits for a direction), L starts a back-dash (state
              +0x23 = 3) and DOWN+A no slide (never 2). Then back to where the ship let him down.
   (page)     Retired 2026-11-19 with the old page (R on the station's map, menu.c): the lead chose MARS's own
@@ -69,11 +70,12 @@ soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode
   again      Back at the castle's start in 00-00, free within 120 frames; Arikado's talk (x 132) ends in the question,
              whose text is now the return's, the width the Samus mode's has (116 px, m7 8.2, within 2). Skeleton Blaze
              is put in his castle record (ability soul 1 owned and switched on, Aria's player block 0x02013392 and
-             0x02013396, as Aria's soul menu leaves them), Yes: at the station his abilities are the back-dash and the
-             slide (3), and DOWN+A slides; a jump and DOWN+A in the air start one slide in the air (its count at
-             0x03006177 moves by 1; three or more frames of slide while not on the ground); on his menu's ABILITY page
-             (START, DOWN x3, A; RIGHT: ability soul 1) A switches Skeleton Blaze off in his record (bit 1 of
-             +0x13A), B, B: back in play his abilities are 1 and DOWN+A no longer slides. (Until 2026-11-19 this
+             0x02013396, as Aria's soul menu leaves them), Yes: at the station his abilities are those from New and
+             the slide (bit 1: 0x0B since 2026-11-20), and DOWN+A slides; a jump and DOWN+A in the air start one slide
+             in the air (its count at 0x03006177 moves by 1; three or more frames of slide while not on the ground); on
+             his menu's ABILITY page (START, DOWN x3, A; RIGHT: ability soul 1) A switches Skeleton Blaze off in his
+             record (bit 1 of +0x13A), B, B: back in play his abilities are those from New again and DOWN+A no longer
+             slides. (Until 2026-11-19 this
              was done on the old page, with its equipment and item rows: retired with it, m9-soma-menu.md 8.)
 Mutations: SOMA_MODE_MUTATE=nogk (the image built with the table as before the lead's note of 2026-11-18: Grave Keeper
 in the first canister, no `start`, so Aria's new game alone) fails grave;
@@ -495,12 +497,15 @@ def soma_mode(check="soma-mode", base="mars"):
     mut = os.environ.get("SOMA_MODE_MUTATE", "")
     sm = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["samus_mode"]
     opts = dict(C.base_opts(base))
+    import soma_pickups as SP
     soma_seed = "seeds/soma-pickups.json"
     if mut == "nogk":                        # the table before the lead's note: no `start`, Aria's new game alone
-        import soma_pickups as SP
         soma_seed = os.path.join(out, "seed-mut-nogk.json")
         with open(soma_seed, "w", encoding="utf-8") as f:
-            json.dump(SP.seed_doc(SP.placement(grave_keeper_out=False), start=[]), f, indent=1)
+            json.dump(SP.seed_doc(SP.placement(grave_keeper_out=False, kicker_start=False), start=[]), f, indent=1)
+    # His abilities from New on the station: what the seed's `start` switches on (0x09 since 2026-11-20: Grave Keeper's
+    # back-dash and Kicker Skeleton, the lead's "Start Soma with Kicker Skeleton for now"; m8-soma-pickups.md 38)
+    from_new = SP.start_abilities(SP.load(soma_seed))
     opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
                      samus_mode=True, samus_pickups="seeds/samus-pickups.json",
                      soma_pickups=soma_seed))   # as make samus-mode
@@ -628,10 +633,11 @@ def soma_mode(check="soma-mode", base="mars"):
          and y.get("hero", {}).get("switch") == 1, "yes: not the crossing to the ship's start, Fusion lowering him "
          "and him the hero, free under it: %r", y)
     m1, m2 = y.get("moves", {}), res.get("again", {}).get("moves", {})
-    want(m1.get("abil") == 1 and m1.get("backdash") and not m1.get("slide"), "moves: on his first trip not the "
-         "back-dash alone (abilities 0x01, a back-dash, no slide): %r", m1)
-    want(m2.get("abil") == 3 and m2.get("slide"), "moves: with Skeleton Blaze in his record no slide on the station "
-         "(abilities 0x03 and a slide wanted): %r", m2)
+    want(m1.get("abil") == from_new and from_new & 1 and not from_new & 2 and m1.get("backdash")
+         and not m1.get("slide"), "moves: on his first trip not his seed's abilities from New (0x%02X: the back-dash, "
+         "no slide): %r", from_new, m1)
+    want(m2.get("abil") == from_new | 2 and m2.get("slide"), "moves: with Skeleton Blaze in his record no slide on the "
+         "station (abilities 0x%02X and a slide wanted): %r", from_new | 2, m2)
     ag = res.get("again", {})
     asl = ag.get("air_slide", {})
     want(asl.get("started") == 1 and asl.get("airborne_slide_frames", 0) >= 3, "moves: DOWN+A in the air with "
@@ -639,7 +645,7 @@ def soma_mode(check="soma-mode", base="mars"):
     m3 = ag.get("moves_off", {})
     ab = ag.get("abil_menu", {})
     want(ab.get("page") == 4 and ab.get("on_before", 0) & 2 and not ab.get("on_after", 2) & 2 and ab.get("mode") == 1
-         and m3.get("abil") == 1 and not m3.get("slide"),
+         and m3.get("abil") == from_new and not m3.get("slide"),
          "abilities: switching Skeleton Blaze off on his menu's ABILITY page did not take his slide away: %r",
          {"abil_menu": ab, "moves_off": m3})
     bo, de = res.get("boarding", {}), res.get("departure", {})

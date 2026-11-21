@@ -116,6 +116,9 @@ extern void sa_SamusUpdateGraphics(void);
  * landing), and a landing with UP held shows the stand, not the landing (measured: tools/spikes/soma-mode/hold_up.py). */
 #define UP_N (*(volatile u8 *)0x030067E2)
 #define UP_STAMP (*(volatile u8 *)0x030067E3)
+/* Round 6, the pose hook (choose below; m8-soma-engine-r6.md 4): IWRAM 0x03006EE0 (lane O2's range, m3-heroes.md 6),
+ * Aria's player animation + 1 that a soul holds him in, 0 none. Written by blues.c, cleared by souls.c at a hit. */
+#define SOUL_POSE (*(volatile u8 *)0x03006EE0)
 #define S_FRAMES8 (SOMA[0x1C])
 #define UP_HELD 0x40
 #define UP_POSE 0x80
@@ -241,6 +244,16 @@ static void choose(void)
          * until a direction was pressed, and on the save pad after a Continue), or a walk or a swing frozen at the
          * frame a pad took him (he walked on the spot, or held the blade out, through a navigation briefing). */
         play(AN_STAND);
+#endif
+#ifndef SOMA_GFX_MUT_NO_SOUL_POSE   /* the soma-souls-sf and -dv checks' breakage: no soul's pose drawn */
+    } else if (SOUL_POSE) {
+        /* The pose hook (round 6: built by lane O2, adopted by lane E as the hook its brief asked for, m8-soma-engine-r6.md
+         * 4; m8-soma-souls.md 50.5): while SOUL_POSE is not 0 he is drawn in Aria's player animation SOUL_POSE - 1, from
+         * its first entry when the number changes, then stepped as any of his animations (Sky Fish 25, 9, 52, 10; the
+         * Devil's kind 25, 32-35, 42-44, 75-77). After death and the ride, before everything else, so a writer sets
+         * it only while it holds him (struct Dk +4 = 4, no control); a hit clears it (souls.c souls_o2_mode) before
+         * this is drawn, so the knockback shows from the hit. A hand-over leaves it 0 (Fusion's start). */
+        play(SOUL_POSE - 1u);
 #endif
     } else if (BAT_PHASE) {
         play(BAT_PHASE == 1 ? AN_BAT_CHANGE : BAT_PHASE == 3 ? AN_BAT_BACK : BAT_HELD ? AN_BAT_FLY : AN_BAT_HOVER);
@@ -600,9 +613,15 @@ void soma_update_graphics(void)
     }
     {
         const u16 *wp = sw_palette();   /* lane W: row 1 holds the colours of the weapon in his hands */
+        /* Lane C, round 6 (charge.c soma_chg_glow, m13-charged-swing.md): a full charge's glow on his body's and his
+         * weapon's rows, at Fusion's steps and times, when no other effect has the frame (hers gives way the same) */
+        extern u32 soma_chg_glow(u16 *to);
+        u16 gto = 0;
+        u32 g = k ? 0 : soma_chg_glow(&gto), kb = k ? k : g;
+        u16 tb = k ? to : gto;
         for (i = 0; i < 16; i++) {
-            sa_gSamusPalette[i] = k ? blend(sa_aria_soma_palette[i], to, k) : sa_aria_soma_palette[i];
-            sa_gSamusPalette[16 + i] = k ? blend(wp[i], to, k) : wp[i];
+            sa_gSamusPalette[i] = kb ? blend(sa_aria_soma_palette[i], tb, kb) : sa_aria_soma_palette[i];
+            sa_gSamusPalette[16 + i] = kb ? blend(wp[i], tb, kb) : wp[i];
         }
         sa_gSamusPalette[16] = wp[0];
     }

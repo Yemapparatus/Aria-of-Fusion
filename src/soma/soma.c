@@ -529,6 +529,10 @@ static u32 acts_at(s32 ysub, s32 xsub)
     return (*(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8))[c] != 0;
 }
 
+/* Lane C, round 6 (charge.c struct Chg +4): this frame's press of B is a full charge let go (the charged swing), which
+ * swings whatever else is held: UP does not make it the red soul's throw. */
+#define CHG_GO (*(volatile u8 *)0x03006E64)
+
 #define BLADE_LAST ((volatile s16 *)0x030066C0)  /* m8 58: the blade's box last gone over (boss.c struct Fx +0xC) */
 
 /* m8-soma-mode.md 58: a cell the blade's own box passes to Fusion: a block or a tank (mf ClipBehavior 16-52,
@@ -666,15 +670,30 @@ extern void soma_el_froze(void);
 extern void sc_freeze_slot(u32 slot, u32 sound);        /* combat.c: Fusion's Ice Missile freeze (m8 61) */
 extern void soma_snd_hit(u32 n);                        /* sound.c: the hit's element song */
 
+/* Lane C, round 6 (charge.c, docs/design/m13-charged-swing.md): his swing running now counts as Fusion's charged beam:
+ * the charged swing (a full charge let go), or any swing of a heavy weapon (Aria's class 1, m8-soma-bosses.md 8.3).
+ * Lane S's rule for the SA-X's monster ("only damaged by charged weapon strikes") asks this. */
+u32 soma_charged_strike(void)
+{
+    extern u32 soma_chg_on(void);
+    if (!W.t)
+        return 0;
+#ifndef SOMA_CHG_MUT_PLAIN          /* the soma-charge check's breakage: the charged swing is a plain beam */
+    if (soma_chg_on())
+        return 1;
+#endif
+#ifndef SOMA_MUT_HEAVY_BEAM         /* the soma-boss checks' breakage (B5): a heavy weapon is a plain beam, as a sword */
+    return W.cls == CLS_HEAVY;
+#else
+    return 0;
+#endif
+}
+
 static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
 {
     s32 i;
     u32 k, touched = 0, landed = 0, any, armour, el = soma_el_weapon(), fz, n, best = 0;
-#ifndef SOMA_MUT_HEAVY_BEAM         /* the soma-boss checks' breakage (B5): a heavy weapon is a plain beam, as a sword */
-    u8 need = W.cls == CLS_HEAVY ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;  /* heavy = charged beam, else beam */
-#else
-    u8 need = WEAK_BEAM;
-#endif
+    u8 need = soma_charged_strike() ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;   /* charged beam, else beam */
     extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 need);
     extern void boss_turned(u32 slot);
     extern u32 boss_any_weapon(u32 slot);
@@ -705,6 +724,11 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             continue;                       /* m8-soma-souls.md 7.4 (combat.c): no swing meets a gate's switch from
                                              * behind its gate (the lead's wave-gate rule) */
         weak = sa_ProjectileGetSpriteWeakness((u8)i);
+        {   /* Lane S, round 6 (mirror.c mirror_sax_swing, m12-sax-soma.md 13; the lead, 2026-11-20): the SA-X's monster
+             * takes only his charged strikes, its Core-X no swing */
+            extern u32 mirror_sax_swing(u32 slot, u32 weak);
+            weak = (u8)mirror_sax_swing((u32)i, weak);
+        }
         /* m8-soma-mode.md 58 (boss.c): any weapon is a charged beam to Mega-X and its shields */
         any = !(weak & need) && (weak & WEAK_CHARGE) && boss_any_weapon((u32)i);
         {   /* lane S (mirror.c, m12-sax-soma.md): every weapon of his hurts the SA-X's Soma on every base (vanilla's SA-X
@@ -761,6 +785,18 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         landed++;
         k = boss_k((u32)i);                 /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = soma_el_worth((u32)i, el, W.atk);     /* Lane R: Aria's weak and resist, on Aria's figure */
+        {
+            extern u32 soma_chg_worth(u32 d);
+            dmg = soma_chg_worth(dmg);      /* Lane C, round 6 (charge.c): a charged swing's worth times 3 (the lead) */
+        }
+        /* Lane R, round 6 (numbers.h SOMA_SWING_NUM, m11-soma-elements.md 13): his weapon's hit scaled up on a sprite
+         * that is no boss, before the remainder (which stays in SOMA_DMG_OUT_K's unit, as his souls' hits use it) */
+#ifdef SOMA_MUT_SWING_BOSS          /* the soma-swingscale check's breakage: bosses' sprites scaled as well */
+        dmg = dmg * SOMA_SWING_NUM / SOMA_SWING_DEN;
+#elif !defined(SOMA_MUT_SWING_OLD)  /* the soma-swingscale check's breakage: round 5's swing, x 1 */
+        if (k == SOMA_DMG_OUT_K)
+            dmg = dmg * SOMA_SWING_NUM / SOMA_SWING_DEN;
+#endif
         n = soma_el_n();
         if (n > best)
             best = n;
@@ -821,7 +857,7 @@ extern void sc_cancel(void);
 extern u32 sc_busy(void);
 extern u32 sc_swing_clock(void);
 extern void sc_swing_begin(u32 cls, u32 stance);
-extern void sc_landed(u32 cls);
+extern u32 sc_landed(u32 cls);
 extern u32 sc_ground_lock(void);
 extern s32 sc_slow(s32 v);
 extern u32 sc_fr(u32 set);
@@ -860,7 +896,13 @@ static void swing_start(u32 stance)
     W.t = 1;
     W.hitMask = 0;
     sc_swing_begin(W.cls, stance);
-    { extern void soma_snd(u32 ev); soma_snd(0); }      /* m4 sound (sound.c): the weapon's swing sound and his voice */
+    {
+        /* m4 sound (sound.c): the weapon's swing sound and his voice. Lane C, round 6 (charge.c): the charged swing,
+         * when a full charge was let go, takes Fusion's charged shot's sound in place of the weapon's */
+        extern void soma_snd(u32 ev);
+        extern u32 soma_chg_take(u32 stance);
+        soma_snd(soma_chg_take(stance) ? 21u : 0u);    /* (sound.c SOMA_SND_CHARGED) */
+    }
 }
 
 /* m8-soma-engine-r3 5 (above, at struct Up): a frame of Aria's standing path (on the ground, no direction held, not
@@ -946,7 +988,9 @@ static void swing_step(void)
 {
     W.t = (u8)sc_swing_clock();
     if (!W.t) {
+        extern void soma_chg_swing_over(void);
         *(volatile u8 *)0x03006588 = 0;     /* weapons.c struct Ws +0: no live box */
+        soma_chg_swing_over();              /* lane C (charge.c): a charged swing is over */
         return;
     }
     if (sw_box(W.t - 1u, S.x >> 8, S.y >> 8, !(sa_gSamusData.direction & KEY_RIGHT),
@@ -973,6 +1017,7 @@ static void swing_step(void)
 #define HER_WEAPON_KEYS (KEY_B | KEY_R | KEY_SELECT)
 static u32 carried_update(void)
 {
+    { extern void soma_chg_drop(void); soma_chg_drop(); }  /* lane C (charge.c): Samus's code carries him: no charge */
 #ifndef SOMA_MUT_RIDE_KEYS      /* the soma-carried check's deliberate breakage: her code gets every key */
     u16 held = sa_gButtonInput, pressed = sa_gChangedInput;
     u32 req;
@@ -1298,7 +1343,7 @@ static u32 lad_attack(u32 in, u32 nw)
         LAD.lastDir = (u8)(d->direction & (KEY_RIGHT | KEY_LEFT));
         d->direction = (u16)(face ^ (KEY_RIGHT | KEY_LEFT));
     }
-    if (in & KEY_UP) {
+    if ((in & KEY_UP) && !CHG_GO) {
         if (sc_soul_throw(0) == 2) {
             FT.noRed++;
             swing_start(1);
@@ -1976,7 +2021,7 @@ extern void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 groun
  * when the throw is refused, as the ordinary frame's B does (m8 45). */
 static void bd_attack(u32 in)
 {
-    if (in & KEY_UP) {
+    if ((in & KEY_UP) && !CHG_GO) {
         if (sc_soul_throw(1) == 2) {
 #ifndef SOMA_MUT_UPB_NONE
             FT.noRed++;
@@ -2198,6 +2243,7 @@ u32 soma_update(void)
     soma_resolve();
     if (!S.on) {
         BOX[0] = 0;         /* soma-fix: Samus is the hero again: Fusion's own HUD (hud.c restores the labels) */
+        { extern void soma_chg_drop(void); soma_chg_drop(); }  /* lane C (charge.c): his charge is not hers */
         return sa_SamusUpdate();
     }
     if (nw & 0x0004) {      /* m9 his menu (amenu.c): SELECT pauses on the station's map, as START does for Samus */
@@ -2313,6 +2359,9 @@ u32 soma_update(void)
             S.vy = 0;
             MV.hippo = 0;
             MV.hippoUsed = 0;
+        } else {
+            extern void soma_chg_door(void);
+            soma_chg_door();        /* lane C (charge.c): a charge of 16 or more is full past a door, as Fusion's */
         }
         S.init = 1;
         MV.trail = 0;               /* m5: a room load ends a move's afterimages and the Hippogryph rise */
@@ -2348,24 +2397,47 @@ u32 soma_update(void)
          * goes back to Fusion as SamusUpdate's would (mf SamusUpdatePhysics makes it through the pointer table). */
         PROF_MARK(0);
         u32 req = soma_life_frame();
-        if (req != SPOSE_NONE)
+        if (req != SPOSE_NONE) {
+            extern void soma_chg_drop(void);
+            soma_chg_drop();        /* lane C (charge.c): a pose Fusion runs (his death) keeps no charge */
             return req;
+        }
     }
 #ifndef SOMA_MUT_NO_ZAZABI_GRAB
-    if (ZG.on)
+    if (ZG.on) {
+        extern void soma_chg_drop(void);
+        soma_chg_drop();            /* lane C (charge.c): as Fusion's GRABBED_BY_ZAZABI pose, no charge */
         return zaz_held(d);
+    }
 #endif
 #ifndef SOMA_MUT_YAKUZA_GRAB_DROP
     if (YG.on && d->pose != SPOSE_GRABBED_BY_YAKUZA)
         YG.on = 0;                  /* Samus's code ran the body in between (a swap) and the hold ended there */
-    if (YG.on)
+    if (YG.on) {
+        extern void soma_chg_drop(void);
+        soma_chg_drop();            /* lane C (charge.c): held by Yakuza, no charge (Fusion's grabbed pose) */
         return yak_held(d, nw);
+    }
 #endif
+    if (*(volatile u8 *)0x03006C58) {   /* Lane S, round 6 (mirror.c struct Stone +0, m12-sax-soma.md 14.1): petrified by
+                                         * the SA-X's Soma's Catoblepas, Aria's stone: no control until the presses free
+                                         * him (keys withheld; his fall and his hit's knockback go on) */
+        extern u32 mirror_stone_frame(u32 nw);
+        if (mirror_stone_frame(nw)) {
+            extern void soma_chg_drop(void);
+            soma_chg_drop();
+            in = 0;
+            nw = 0;
+        }
+    }
 #ifndef SOMA_MUT_OMEGA_SWIPE        /* soma-boss-omega's breakage: no hold, as before round 5 */
     if ((sa_gPoseLock & 0x80) || OM.held || (OM.lowered && !OM.healed)) {
         u32 om = omega_frame(d, nw);    /* round 5, lane B: the Omega Metroid's swipe (above, at struct Om) */
-        if (om == 1)
+        if (om == 1) {
+            extern void soma_chg_drop(void);
+            soma_chg_drop();        /* lane C (charge.c): the Omega's hold is Fusion's pose lock, which clears hers */
             return SPOSE_NONE;
+        }
         if (om == 2) {
             in = 0;
             nw = 0;
@@ -2459,6 +2531,7 @@ u32 soma_update(void)
         S.frozen--;
         in = 0;
         nw = 0;
+        { extern void soma_chg_drop(void); soma_chg_drop(); }  /* lane C (charge.c): Fusion's frozen pose, no charge */
         S.move = 0;
         BDC.flag = 0;               /* m8-soma-engine-r3 1 */
         W.t = 0;
@@ -2487,6 +2560,7 @@ u32 soma_update(void)
             BAT.ends++;
         }
         if (bat) {
+            { extern void soma_chg_drop(void); soma_chg_drop(); }  /* lane C (charge.c): a bat swings nothing */
             bat_frame(&x, &y, in, bat);
             swing_step();
             sc_souls_step();
@@ -2510,6 +2584,19 @@ u32 soma_update(void)
         sc_souls_step();
         S.attack = W.t;
         goto placed;
+    }
+
+    {
+        /* Lane C, round 6 (charge.c, docs/design/m13-charged-swing.md): the charge, every frame he moves himself from
+         * here (on a ladder, in a knockback, a slide, a back-dash, a swing, standing, in the air, crouched). A full
+         * charge let go is a press of B for this frame's attack tests (CHG_GO: whatever else is held). Keys withheld
+         * this frame (a pause's first frame, Catoblepas's breath, the Omega's hold) neither count nor let go. */
+        extern u32 soma_chg_frame(u32 in, u32 nw, u32 keys);
+        extern void soma_chg_drop(void);
+        if (S.dying)
+            soma_chg_drop();
+        else if (soma_chg_frame(in, nw, in == sa_gButtonInput))
+            nw |= KEY_B;
     }
 
 #ifndef SOMA_MUT_NO_LADDER        /* the soma-ladder check's deliberate breakage: no ladders */
@@ -2593,7 +2680,7 @@ u32 soma_update(void)
             }
             /* Lane O2 (souls.c, m8-soma-souls.md 15): Dead Warrior: UP+B in a ground swing throws the red soul now
              * (Lane O5: after the frame's slide, so that a body soul's speed set by the throw is its own this frame) */
-            if ((nw & KEY_B) && (in & KEY_UP) && souls_dead_warrior()) {
+            if ((nw & KEY_B) && (in & KEY_UP) && !CHG_GO && souls_dead_warrior()) {
                 W.t = 0;                    /* the blade, its box and the gun's shot go this frame (swing_step) */
                 S.attack = 0;
             }
@@ -2806,7 +2893,7 @@ u32 soma_update(void)
 #endif
         if ((nw & KEY_B) && !locked && !sc_busy() && S.move <= 1) {
             u32 ground = S.grounded && S.vy >= 0;
-            if (in & KEY_UP) {
+            if ((in & KEY_UP) && !CHG_GO) {
 #ifdef SC_MUT_MISSILE      /* the check's deliberate breakage: the old thrown soul, Fusion's missile for 5 MP */
                 if (S.mp >= 5) {
                     S.mp -= 5;
@@ -2815,7 +2902,23 @@ u32 soma_update(void)
                                       (u16)((x >> 8) + ((d->direction & KEY_RIGHT) ? 12 * 4 : -12 * 4)), 0);
                 }
 #else
-                if (S.move == 0 && sc_soul_throw(ground) == 2) {
+                if (S.move == 1) {
+#ifdef SOMA_MUT_CROUCH_THROW         /* the soma-bdcancel and soma-mandragora checks' breakage: thrown from the crouch */
+                    if (sc_soul_throw(1) == 2)
+                        swing_start(2);
+#elif !defined(SOMA_MUT_CROUCH_UPB_NONE)    /* their other breakage: nothing, as before round 6 */
+                    /* Round 6 (m8-soma-engine-r6.md 2; the lead's option 4 for Mandragora while crouched, and
+                     * 2026-11-20 again: "Only the red souls that Aria allows to throw from a crouch (not sure if
+                     * any)"). Still crouched here with UP held means DOWN is held too (a keyboard) or a ceiling keeps
+                     * him down (a one-block tunnel: the crouch branch above stood him up otherwise, and UP+B then
+                     * throws standing, as Aria). Aria throws no red soul from a crouch: its throw test needs the crouch
+                     * flag clear (cvaos 0x0801C298; its other two calls of the soul's use, sub_08019478, are the
+                     * attack state's at 0x0801C494, with the same test, and the Giant Bat's state 8 at 0x0801A00E),
+                     * and every one of its 55 red souls, crouched, does the crouched swing (measured, tools/spikes/
+                     * soma-mode/crouch_throw_all.py). So B is the crouched swing here, in a tunnel too. */
+                    swing_start(2);
+#endif
+                } else if (sc_soul_throw(ground) == 2) {
 #ifndef SOMA_MUT_UPB_NONE   /* the soma-faults check's breakage: UP+B that throws nothing does nothing, as before */
                     /* m8 45: Aria swings the weapon when the throw is refused (no red soul, no MP, too many out) */
                     FT.noRed++;
@@ -2997,12 +3100,15 @@ u32 soma_update(void)
                         BODY.landed++;
                     }
 #endif
-                    sc_landed(W.cls);       /* stage 4: a sword-class swing in the air ends on landing */
+                    /* stage 4: a sword-class swing in the air ends on landing; round 6: any throw does
+                     * (m8-soma-engine-r6.md 1), and that landing frame is then Aria's standing path as an ordinary
+                     * one is (measured: UP held through the landing of a throw shows the stand, not 13) */
+                    u32 thrown = sc_landed(W.cls);
                     W.t = (u8)sc_swing_clock();
                     S.attack = W.t;
                     /* m8-soma-engine-r3 5: Aria's landing frame is already its standing path (the pose on the landing
                      * frame when the count stood at 4, measured); his input was read in the air this frame */
-                    if (!locked && !S.knock && S.move == 0 && !(in & (KEY_LEFT | KEY_RIGHT)))
+                    if ((!locked || thrown) && !S.knock && S.move == 0 && !(in & (KEY_LEFT | KEY_RIGHT)))
                         up_step(in, 0);
                 }
             } else if (was) {
