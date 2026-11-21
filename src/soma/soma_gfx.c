@@ -38,6 +38,24 @@ extern const u32 sa_aria_anim_list[];
 extern unsigned sw_draw(unsigned slot, int bx, int by, unsigned left, unsigned prio);
 extern void sw_transfer(void);
 extern const u16 *sw_palette(void);
+/* Round 6's playtest batch, lane O2 (m8-soma-souls.md 51.2; the lead: "The Rush souls seem to have improperly colored
+ * graphics when summoned"): while Devil, Manticore or Curly holds his pose, Aria loads another of his own palettes
+ * into his row (measured with tools/spikes/soma-souls/blue_soul.py 18|19|20 --mem 05000200:20, the castle's 00-00:
+ * the set at 0x082097D8 + 0x20 x k; Devil k = 2 in its animations 33 and 34, Manticore 3 in 43 and 42, Curly 5 in its
+ * rush 75; his own (k = 0) in the transformation's start and in the returns 35, 44, 77, whose frames are 33's). */
+static const u16 *soul_body_palette(void)
+{
+    unsigned a = *(volatile unsigned char *)0x03006EE0, k = 0;     /* blues.c SOUL_POSE: Aria's animation + 1 */
+#ifndef SOMA_GFX_MUT_DEMON_COLOURS  /* the soma-souls-dv check's breakage: his own colours, as before */
+    if (a == 34 || a == 35)
+        k = 2;
+    else if (a == 44 || a == 43)
+        k = 3;
+    else if (a == 76)
+        k = 5;
+#endif
+    return sa_aria_soma_palette + 16 * k;
+}
 extern volatile u16 sa_gSamusPalette[48];
 extern volatile u16 sa_gSamusPaletteLength;
 extern volatile u8 sa_gFrameCounter8Bit;
@@ -611,6 +629,7 @@ void soma_update_graphics(void)
                                                                     * shows no blink, measured) */
         k = 20;
     }
+    const u16 *bp = soul_body_palette();    /* lane O2 (51.2): the demon's colours in the rush souls' pose */
     {
         const u16 *wp = sw_palette();   /* lane W: row 1 holds the colours of the weapon in his hands */
         /* Lane C, round 6 (charge.c soma_chg_glow, m13-charged-swing.md): a full charge's glow on his body's and his
@@ -620,12 +639,12 @@ void soma_update_graphics(void)
         u32 g = k ? 0 : soma_chg_glow(&gto), kb = k ? k : g;
         u16 tb = k ? to : gto;
         for (i = 0; i < 16; i++) {
-            sa_gSamusPalette[i] = kb ? blend(sa_aria_soma_palette[i], tb, kb) : sa_aria_soma_palette[i];
+            sa_gSamusPalette[i] = kb ? blend(bp[i], tb, kb) : bp[i];
             sa_gSamusPalette[16 + i] = kb ? blend(wp[i], tb, kb) : wp[i];
         }
         sa_gSamusPalette[16] = wp[0];
     }
-    sa_gSamusPalette[0] = sa_aria_soma_palette[0];
+    sa_gSamusPalette[0] = bp[0];
     sa_gSamusPaletteLength = 64;
     extern u32 mirror_soul_out(void);   /* lane S (mirror.c): the SA-X's Soma's soul, the same soul he wears */
     extern const unsigned short *cd_row2(void);   /* lane O2 (blues.c, m8-soma-souls.md 51.1): a companion in row 2 */

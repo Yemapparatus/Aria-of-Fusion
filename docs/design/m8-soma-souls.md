@@ -3526,3 +3526,23 @@ other familiar souls in multiple rooms", "Big Golem soul did not appear", "Blue 
   recorded failing. The other companions' checks pass unchanged (VERIFIED, one run of 14).
 - **Taken:** IWRAM 0x03006EE3 (`CD_FB`: drawn there this frame), 0x03006EE4 (`CD_FB_CELLS`: where its cells are);
   the red souls' tiles and row 2 while no red soul is out, in a room with no free slot.
+
+### 51.2 The rush souls' colours
+
+The lead: "The Rush souls seem to have improperly colored graphics when summoned" (Devil, Manticore, Curly, 50.4).
+
+- **Aria, measured** (VERIFIED, `blue_soul.py 18|19|20 --plan "R:80,none:30" --mem 05000200:20 --tag G`, the castle's
+  00-00, `build/soma-combat/blue-18G/` ...; each row-0 value found in Aria's ROM): his body stays in OBJ row 0, but its
+  colours change: Soma's own palette (0x082097D8) to frame 47; **Devil** 0x08209818 from frame 48 (its animation 33
+  began on 47), **Manticore** 0x08209838 from 48, **Curly** 0x08209878 from 60 (its rush 75 began on 59: its second
+  animation 76 keeps his own); his own again the frame after the return began. They are palettes 2, 3 and 5 of his
+  own set (0x082097D8 + 0x20 k). Not per frame: the returns 35 / 44 / 77 show the same frames as 33 / 43 / 76 in his
+  own colours (Aria's animation entries carry no palette, read: their flags are 0), so the palette goes with the
+  animation.
+- **On the station** the body was drawn in his own colours throughout. **Built:** `soma_gfx.c`
+  `soul_body_palette`: while a soul holds his pose (`SOUL_POSE`), animations 33 and 34 take palette 2, 43 and 42
+  palette 3, 75 palette 5, in his row (every effect on his row, the hurt blink and the charge glow, blends it as before).
+- **Check** `soma-souls-dv` (both bases, VERIFIED): his row 0 frame by frame equals Aria's palette for each of the
+  three (2, 3, 5 from frame 48, 48, 60 to 91; his own otherwise); the check no longer holds Fusion's invincibility timer
+  (its blink would blend the row; the Hornoad's touch is held off instead). Mutation `colours`
+  (`SOMA_GFX_MUT_DEMON_COLOURS`) recorded failing.
