@@ -667,7 +667,8 @@ ICE_SHELL, ICE_EYE = 0x75, 0x76         # mf SSPRITE_ICE_BEAM_CORE_X_SHELL, _EYE
 SR = 0x03006C50                         # mirror.c struct SaxRule: swingRefused, swingTaken, soulRefused, redTaken
 CHG = 0x03006E60                        # charge.c struct Chg: +0 the count, +2 the charged swing runs, +6 swings
 REC_CHG = 0x0203E800 + 0x10 + 0x190 + 8     # his record's status byte +8: bit 0 the charged swing (charge.c R_CHG)
-CHARGED_MUL = 5                         # lane C's measured multiplier (Fusion's charged Charge Beam part 10 over 2; m13)
+from .soma_charge import LEAD_MULT as CHARGED_MUL   # lane C's multiplier for his charged swing: 3 since the lead's
+                                                     # "3x on all" (2026-11-20; Fusion's own, measured, is 5; m13)
 W_ATK, W_FRAC = 0x03006042, 0x03006048  # soma.c WeapState +2 his swing's worth, +8 the remainder by slot
 EL_TURNED = 0x03006D57                  # elements.c struct El +0x17: sprites his attacks met and could not hurt
 GUARD_ON = GUARD                        # combat.c struct Guard +0: the blue soul out
@@ -783,7 +784,7 @@ def monster_steps(t, want, r, out):
                    "charged": t.read(CHG + 6, 8) - f0}
     want(h0 is not None and not falls and r["mplain"]["refused"] >= 1 and r["mplain"]["charged"] == 0,
          "mplain: his plain swing took health from the monster, or never met it: %r", r["mplain"])
-    # mcharged: B held 70 frames beside it and let go: the charged swing takes Aria's figure x 5 / BOSS_DMG_OUT_K
+    # mcharged: B held 70 frames beside it and let go: the charged swing takes Aria's figure x CHARGED_MUL / BOSS_DMG_OUT_K
     rig = near()
     wait_hittable(t, mon, 300, rig)
     m = mon()
