@@ -620,3 +620,11 @@ the code, each lane from m1 at 8f3fcbc or later, as one batch with one suite (th
 - **Basilisk** (lane O2, not changed): it is left out of his menu's ATT and DEF figures (its effect on his swing and
   DEF works). Also: the Sector 3 B.O.X. room and Big Golem's room were not visited; INFERRED to be the same no-free-slot
   rooms as X-B.O.X.'s, which the companions' fallback now covers.
+- **Black Panther and Gerons** (lane R): Fusion's Speed Booster also kills Gerons on touch; the dash kills only
+  Rippers and the other speed/screw-only sprites (Kago, Zoro cocoon, Powamp), as the lead named Rippers. Should the dash
+  kill Gerons too?
+- **A charged swing of a multi-hit weapon** (lane R, for lane C): Cutall, Vjaya, the katanas, the Tallhammer, the
+  Kaiser Knuckle and Mach Punch now hit twice and Gungner three times, at Aria's frames; a charged swing takes x 3 on
+  every hit, where Fusion's charged shot hits once. Charge every hit, or the first only?
+- **Giant Ghost** (lane R, Reading): its touch kills what Fusion's screw attack kills, which includes both Gerons and
+  Arachnus's body (Fusion makes them weak to it).
