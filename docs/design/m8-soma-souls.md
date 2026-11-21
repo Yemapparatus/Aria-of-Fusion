@@ -3491,3 +3491,38 @@ companion called while the axe holds the only free slot is drawn from the frame 
 a frame, only while a companion is out with no slot. Check `soma-souls-pe` S (VERIFIED, both bases): its slot taken
 away as H begins, chosen again (slot 8) and drawn on that frame; mutation `rechoose` (`BLUES_MUT_NO_RECHOOSE`)
 recorded failing. Not run here: with the axe itself (lane O's branch; INFERRED from the interface).
+
+## 51. Round 6's playtest batch, lane O2 (2026-11-21)
+
+The lead's notes from playing round 6's quick-batch image (`00-lead-directives.md` 2026-11-21; `m8-orchestration.md`
+15, lane O2's row). Round 6 merged into this branch first (m1 at 90c1df1).
+
+### 51.1 The companions that did not appear: rooms with no free sprite graphics slot
+
+The lead: "Creaking Skull wouldn't appear when I tried to use it in the BOX fight. This happened with Creaking Skull and
+other familiar souls in multiple rooms", "Big Golem soul did not appear", "Blue souls not coming out during XBOX".
+
+- **The cause** (VERIFIED in B.O.X. 2's room, Sector 6 room 16, the lead's X-B.O.X. fight, by `soma-souls-fb` step N
+  on both bases): the companion comes out (its state runs, its box hurts) but `sc_free_gfx_slot` gives 0 there, so the
+  drawer had no tiles or row and drew nothing. The room's set takes all eight of Fusion's sprite graphics slots, as a
+  boss's set can (`combat.c gs_set_free`: a sprite's graphics fill its slot and the next ones when longer). **INFERRED:**
+  the other rooms the lead met (the B.O.X. fight in Sector 3, Big Golem's room, not named) are rooms of the same kind;
+  not measured there. The companion's sound, MP and hits were never affected.
+- **Built** (`blues.c` `cd_draw`, `cd_transfer`, `cd_row2`; `combat.c` `sc_red_tiles_free` and `soul_palette`;
+  `soma_gfx.c`'s row-2 test): with no free slot the companion is drawn in **the red souls' tiles** (0x80-0x9C and
+  0xA0-0xBC: 29 columns of a slot's 32, the drawer's layout limited to them; a part with no room left is not drawn, so
+  Creaking Skull shows 7 of its 8 halves) with **its colours in OBJ row 2**, through the path that gives a thrown soul's
+  colours to row 2 and Fusion's back after (lane X's `soma_x_row2`). Only while nothing else of his holds those tiles
+  and row 2 (`sc_red_tiles_free`: no red soul out, the ghost not leaving, not the SA-X's Soma's soul): a red soul
+  thrown takes them back (lane O's axe, a red soul, included), the companion stands aside and its cells are copied
+  again after. A free slot found later (the drawer asks every frame it has none, 50.7) takes it back to the slot. No
+  change to how slots are chosen (lane O's owner test `sc_gfx_slot_held` unchanged; told to lane O).
+- **Its cost to Fusion:** while a companion is drawn this way, Fusion's OBJ row 2 holds its colours, as with a thrown
+  red soul: a red X parasite in that room shows them meanwhile (Fusion's row 2 colours 11-15).
+- **Check** `soma-souls-fb` (vanilla base) and `-mars` (the Samus playtest mode's image as `soma-boss` builds it, New
+  as SOMA with Creaking Skull, Mina's question, the warp into Sector 6 room 16): N no free slot; F 7 entries in row 2
+  with tiles in 0x80-0xBC from the second frame, row 2 its colours, the tiles the sheet's cells; T UP+B, the opening's
+  red soul: the companion aside while it is out, drawn there again after. Mutation `none` (`BLUES_MUT_NO_FALLBACK`)
+  recorded failing. The other companions' checks pass unchanged (VERIFIED, one run of 14).
+- **Taken:** IWRAM 0x03006EE3 (`CD_FB`: drawn there this frame), 0x03006EE4 (`CD_FB_CELLS`: where its cells are);
+  the red souls' tiles and row 2 while no red soul is out, in a room with no free slot.

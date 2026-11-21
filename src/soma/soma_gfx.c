@@ -628,7 +628,8 @@ void soma_update_graphics(void)
     sa_gSamusPalette[0] = sa_aria_soma_palette[0];
     sa_gSamusPaletteLength = 64;
     extern u32 mirror_soul_out(void);   /* lane S (mirror.c): the SA-X's Soma's soul, the same soul he wears */
-    if (sc_spear_active() || (*(volatile u8 *)0x03006C43 && mirror_soul_out())) {  /* stage 4: the thrown soul's
+    extern const unsigned short *cd_row2(void);   /* lane O2 (blues.c, m8-soma-souls.md 51.1): a companion in row 2 */
+    if (sc_spear_active() || (*(volatile u8 *)0x03006C43 && mirror_soul_out()) || cd_row2()) {  /* the thrown soul's
                                                                                      * colours in OBJ row 2 while one
                                                                                      * is out (Mh +3: the mirror's) */
         const u16 *sp = sc_soul_palette();

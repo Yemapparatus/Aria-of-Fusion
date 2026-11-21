@@ -2604,8 +2604,20 @@ static u32 clouds_shown(void)
     return G.on && G.blue == SOUL_CATOBLEPAS && !red_out();
 }
 
+/* Lane O2, round 6's playtest batch (blues.c cd_draw, m8-soma-souls.md 51.1): the red souls' tiles (0x80-0xBC) and row 2
+ * are free for a blue companion with no free sprite graphics slot: no red soul out, no ghost leaving, not the SA-X's
+ * Soma's soul (lane S's Mh +3). */
+u32 sc_red_tiles_free(void)
+{
+    extern u32 mirror_soul_out(void);
+    return !red_out() && !PIC.gleave && !(*(volatile u8 *)0x03006C43 && mirror_soul_out());
+}
+
 static const u16 *soul_palette(void)
 {
+    extern const u16 *cd_row2(void);
+    if (!red_out() && cd_row2())
+        return cd_row2();                       /* Lane O2 (51.1): a companion drawn in the red souls' tiles */
     if (clouds_shown()) {
         extern const u16 *souls_cato_palette(void);
         return souls_cato_palette();
