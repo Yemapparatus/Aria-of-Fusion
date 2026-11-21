@@ -101,6 +101,7 @@ extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, s
 #define SOUL_WINGED_SKELETON 1
 #define SOUL_SLIME 32                   /* m8 23: Aria's red soul 31 (string 0xE3 + 31 "Slime"), its equipped byte */
 #define SOUL_MANDRAGORA 38              /* m8 25: Aria's red soul 37 */
+#define SOUL_BOMBER_ARMOR 47            /* lane B, round 6's batch: Aria's red soul 46, a power bomb's analog (12.2) */
 #define MD_PB_DAMAGE 50                 /* mf ProjectilePowerBombDealDamage: 0x32 a blast */
 #define AN_THROW 22                     /* Aria's animation while a red soul is thrown (measured) */
 #define AN_THROW_AIR 49                 /* round 6 (m8-soma-engine-r6.md 3): and in the air (measured, tools/spikes/
@@ -994,6 +995,14 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
              * the SA-X's monster, and only a red soul its Core-X */
             extern u32 mirror_sax_soul(u32 slot, u32 red);
             if (sw && !mirror_sax_soul(i, weak & ON_MISSILE))
+                sw = mk = 0;
+        }
+        {   /* Lane B, round 6's batch (boss.c boss_core_x_soul, m8-soma-bosses.md 12.2; the lead, 2026-11-21: "Buer and
+             * Mandragora (as bomb analogs) should not be able to damage Core-X. Only red souls"): a Core-X's shell or eye
+             * takes a red soul's hit (the missiles' weakness), not Mandragora's or Bomber Armor's blast nor any blue
+             * soul's or the kick's */
+            extern u32 boss_core_x_soul(u32 slot, u32 red);
+            if (sw && !boss_core_x_soul(i, (weak & ON_MISSILE) && (weak & WEAK_MISSILE) && C.soul != SOUL_BOMBER_ARMOR))
                 sw = mk = 0;
         }
         fz = 0;

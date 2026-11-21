@@ -338,3 +338,5 @@ sa_gMusicInfo                  0x030019D0  data   fusion   # mf gMusicInfo (+0x2
 sa_f_MusicContinue             0x08003338  thumb  fusion   # mf unk_3338(isInterrupting): lets them go on (ResetMusicVolume's)
 sa_f_ParticleSet               0x080730E4  thumb  fusion   # mf ParticleSet(y, x, effect): the blasts' explosions (reds.c th_step); first 0x60 bytes equal on every base (VERIFIED)
 soma_a_red_minotaur_use        0x080269BC  thumb  aria     # cvaos SkillRedMinotaurUse (Red Minotaur's record +0; round 6, 41.8)
+# ---- Lane B, round 6's batch (m8-soma-bosses.md 12.1): the ledge let go at a shake, as Samus's SamusHangingOnLedge ----
+soma_f_screen_shake_x          0x030000F4  data   fusion   # mf gScreenShakeX (linker.ld; struct ScreenShake, +0 timer); MARS's mf_u.sym the same

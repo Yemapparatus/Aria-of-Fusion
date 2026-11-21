@@ -593,3 +593,96 @@ void boss_omega_swipe(u32 slot)
     }
     OM.hpAfter = SOMA_HP;
 }
+
+/* ---- Round 6's playtest batch, lane B (m8-soma-bosses.md 12; the lead's notes of 2026-11-21) ----
+ * State: struct B6 at IWRAM 0x03006F80-0x03006F95 (lane B's range of the batch, 0x03006F80-0x03006F9F, the shared
+ * notes' r6-ram.md, on the ASSUMED basis of m3-heroes.md 6's rows for 0x03006C00-0x03006FFF: Fusion's start-up clears
+ * it; in Aria the same addresses are the Samus unit's IWRAM code, so nothing may touch them there). */
+struct B6 {                 /* at 0x03006F80 */
+    u8 rumbleLets;          /* +00 ledges he was shaken off (12.1: Fusion's horizontal shake of half a second or more) */
+    u8 ridleyEnds;          /* +01 air knockbacks Ridley's claw ended (12.5) */
+    u8 ridleyT;             /* +02 frames of the present air knockback under the claw */
+    u8 slamT;               /* +03 frames since Yakuza's slam threw him, while its knockback runs (12.4); 0 none */
+    u8 slams;               /* +04 slams charged by the boss rule */
+    u8 slamCtl;             /* +05 slams after which his control came back as Samus's */
+    u16 slamCost;           /* +06 HP the last slam cost */
+    u16 slamRaw;            /* +08 Fusion energy the last slam took */
+    u16 coreRefused;        /* +0A hits of his a Core-X's shell or eye refused (12.2: not a red soul, or a bomb's) */
+    u8 lastCore;            /* +0C the slot of the last Core-X part that refused one */
+    u8 boxAbove;            /* +0D hits B.O.X.'s or X-B.O.X.'s centre took from above through the wider opening (12.3) */
+    u8 boxKicks;            /* +0E dive kicks that hit a centre (each a tenth of its health) */
+    u8 boxCharged;          /* +0F charged swings of an overhead weapon that hit a centre */
+    u16 lastKick;           /* +10 what the last dive kick took from a centre */
+    u8 attack;              /* +12 what attack_box or swing_hit is testing now (BX_KICK, BX_CHARGED, 0 another) */
+    u8 boxSeen;             /* +13 frames an attack met a centre's opening from above (hit or not) */
+    u16 boxShielded;        /* +14 frames a centre stayed hidden from an attack of his (the side, as for Samus) */
+};
+#define B6 (*(volatile struct B6 *)0x03006F80)
+
+/* 12.5, Ridley's claw (the lead: "I had a softlock when Ridley grabbed Soma, he got like grabbed in a flinching
+ * animation and wasn't taking damage but also couldn't move and Ridley wouldn't let him go"). Ridley's claw holds the
+ * hero while Ridley's own samusCollision reads SSC_RIDLEY_CLAW_GRABBED (mf ridley.c RidleySamusGrabbed: it writes her
+ * place under the claw every frame the claw touches her). soma.c asks this only while an air knockback of his runs
+ * in Sector 1 (Ridley's room is Sector 1 room 27). */
+#define PSPRITE_RIDLEY 0xCB
+#define SSC_RIDLEY_CLAW_GRABBED 0x1B
+u32 boss_ridley_holds(void)
+{
+    u32 i;
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = SPR(i);
+        if ((*(volatile u16 *)s & 1) && s[0x1D] == PSPRITE_RIDLEY && !(s[0x34] & SP_SECONDARY)
+            && s[0x25] == SSC_RIDLEY_CLAW_GRABBED)
+            return 1;
+    }
+    return 0;
+}
+
+/* 12.4, Yakuza's slam: Yakuza (the primary) is slamming the held hero down (mf yakuza.c, its pose 0x2E; the hurt request
+ * of SpriteUtilTakeDamageFromYakuzaSlamming comes in that pose, measured). */
+#define PSPRITE_YAKUZA 0x51
+#define YAKUZA_POSE_SLAMMING 0x2E
+u32 boss_yakuza_slamming(void)
+{
+    u32 i;
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = SPR(i);
+        if ((*(volatile u16 *)s & 1) && s[0x1D] == PSPRITE_YAKUZA && !(s[0x34] & SP_SECONDARY)
+            && s[0x24] == YAKUZA_POSE_SLAMMING)
+            return 1;
+    }
+    return 0;
+}
+
+/* 12.2, the Core-X (the lead: "Buer and Mandragora (as bomb analogs) should not be able to damage Core-X. Only red
+ * souls"). Every Core-X's shell and eye (the beam Core-X's and the ability Core-X's, the one before the Varia core's,
+ * Arachnus's and the SA-X's Ice Beam Core-X's: mf sprite_data.c gives each the missiles' weakness alone, VERIFIED read)
+ * takes his red souls' hits, as Samus's missiles; nothing else of his hurts one: not Buer's wheels, Mandragora's scream
+ * or blast, Bomber Armor's blast (the bombs' and power bombs' analogs: Samus's bombs and power bombs do nothing to a
+ * Core-X), any other blue soul, nor (Reading) the dive kick. His weapons already did nothing (the beam's weakness, as
+ * her beam). combat.c attack_box asks this for a sprite the attack would hurt: red is 1 for a red soul's hit that
+ * carries the missiles' weakness and is not a bomb's. Returns 0 when the part refuses the hit. */
+static u32 core_x_part(volatile u8 *s)
+{
+    u32 id = s[0x1D];
+    if (!(s[0x34] & SP_SECONDARY))
+        return 0;
+    return core_x_shell(id)
+        || id == 0x5D                   /* SSPRITE_CORE_X_SHELL_BEFORE_VARIA_CORE */
+        || id == 0x29                   /* SSPRITE_CHARGE_BEAM_CORE_X_EYE */
+        || id == 0x55 || id == 0x57 || id == 0x59   /* the Wide, Plasma and Wave Beam Core-X's eyes */
+        || id == 0x76;                  /* SSPRITE_ICE_BEAM_CORE_X_EYE */
+}
+
+u32 boss_core_x_soul(u32 slot, u32 red)
+{
+    volatile u8 *s = SPR(slot < 24 ? slot : 0);
+    if (!core_x_part(s) || red)
+        return 1;
+    B6.coreRefused++;
+    B6.lastCore = (u8)slot;
+#ifdef SOMA_MUT_COREX_ANY_SOUL      /* soma-boss-charge's breakage (step souls): every soul hurts a Core-X, as before */
+    return 1;
+#endif
+    return 0;
+}
