@@ -506,6 +506,13 @@ u32 sc_fr(u32 set)
  * 0x3F; measured with tools/spikes/soma-menu/rune_ring.py: 1 MP every 16 frames with the ring, every 64 without,
  * the same whether the byte is written or Aria's menu equips it, so Aria reads the worn byte every frame). */
 #define RUNE_RING 0x29
+/* Round 6's third batch (the lead, 2026-11-21: "Add the Hard Mode and Boss Rush items and Chaos Ring to the 100% file
+ * and to the rando pool"; m8-soma-pickups.md 50): with the Chaos Ring worn (accessory byte 0x2C) his MP is set to his
+ * maximum every frame, after the regeneration, as Aria's (vanilla 0x08021C12-0x08021C2A, read: the accessory against
+ * 0x2C, then MP = maximum MP, whatever the branch before it did; measured with tools/spikes/soma-menu/chaos_ring.py:
+ * MP 0 and MP 7 both back at 200 of 200 by the next frame, the store at 0x08021C2A, the regeneration again with the
+ * ring off). */
+#define CHAOS_RING 0x2C
 void sc_mp_regen(void)
 {
     u32 max = SH_MAXMP ? SH_MAXMP : SOMA_FRESH_MP, every = 63;
@@ -516,6 +523,10 @@ void sc_mp_regen(void)
 #ifndef SC_MUT_NO_REGEN     /* the soma-combat check's deliberate breakage: no MP comes back (as before stage 4) */
     if ((S_FRAMES & every) == 0 && S_MP < max)
         S_MP++;
+#endif
+#ifndef SC_MUT_NO_CHAOS     /* the soma-menu-r5 check's breakage: the Chaos Ring does nothing, as before */
+    if (SH_RECVALID && REC[0x10 + 0x11] == CHAOS_RING)
+        S_MP = max;
 #endif
     if (*(volatile u8 *)0x030065E4) {
         /* Lane O2 (souls.c, m8-soma-souls.md 11): Wooden Golem's MP, Giant Worm's HP, only while the yellow soul is

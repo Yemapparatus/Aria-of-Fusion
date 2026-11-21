@@ -23,6 +23,11 @@ soma-menu-r5  The playtest image (soma-menu's build: make samus-mode's options, 
            image's copy of Aria's regeneration (vanilla 0x08021BE2: cmp r0, #0x29, the ring; 0x08021C04: movs r0, #0x0F,
            its mask; 0x08021BEA: movs r0, #0x3F, the mask without it), measured in vanilla Aria 16 and 64
            (tools/spikes/soma-menu/rune_ring.py); then no accessory, MP 0, 200 frames: one every 64.
+  chaos    (round 6's third batch, lane P; m8-soma-pickups.md 50) the Chaos Ring owned and worn (+0x11 0x2C, read from
+           the image's copy of Aria's routine: vanilla 0x08021C1C cmp r0, #0x2C), his MP 0: at his maximum from the
+           next frame on, 30 frames; MP 7 (a soul's cost): at his maximum again by the next frame; as Aria's (measured
+           in vanilla Aria by tools/spikes/soma-menu/chaos_ring.py: MP 0 and 7 at 200 of 200 by the next frame); then
+           the ring off, MP 0, 70 frames: the regeneration again (one MP, not his maximum).
 
 doppel-castle-r5  The demo image (make demo's options; doppel-castle's). One tracer session on a blank chip: New as SOMA
   in 00-00, souls, weapons and armour given (doppel.give).
@@ -40,6 +45,7 @@ Mutations (SOMA_MENU_R5_MUTATE=NAME):
   sequip  SOMA_MUT_DG_NO_EQUIP   his EQUIP page neither swaps nor shows the mark   fails soma-menu-r5 equip
   rotten  SOMA_MUT_ITEM_SND_F8   0xF8 for every item used, as before              fails soma-menu-r5 rotten
   rune    SC_MUT_NO_RUNE         the Rune Ring does nothing, as before            fails soma-menu-r5 rune
+  chaos   SC_MUT_NO_CHAOS        the Chaos Ring does nothing, as before           fails soma-menu-r5 chaos
   hud     ARIA_MUT_DG_NO_HUD     no mark beside Aria's HUD                        fails doppel-castle-r5 hud (and select)
   equip   ARIA_MUT_DG_NO_EQUIP   Aria's EQUIP page neither swaps nor shows the mark  fails doppel-castle-r5 equip
 """
@@ -61,7 +67,7 @@ from .soma_quarantine_bay import build_image
 import sram_trace as T  # noqa: E402
 
 MUT_DEFINES = {"shud": "SOMA_MUT_DG_NO_HUD", "sequip": "SOMA_MUT_DG_NO_EQUIP", "rotten": "SOMA_MUT_ITEM_SND_F8",
-               "rune": "SC_MUT_NO_RUNE", "hud": "ARIA_MUT_DG_NO_HUD", "equip": "ARIA_MUT_DG_NO_EQUIP"}
+               "rune": "SC_MUT_NO_RUNE", "chaos": "SC_MUT_NO_CHAOS", "hud": "ARIA_MUT_DG_NO_HUD", "equip": "ARIA_MUT_DG_NO_EQUIP"}
 
 REC = 0x0203E800
 PB = REC + 0x10                 # the station's copy of his player block
@@ -79,6 +85,7 @@ A_ITEM_ROTTEN = 0x0804B472      # vanilla Aria sub_0804B36C: movs r0, #0xCC; lsl
 A_ITEM_REFUSE = 0x0804B47A      # movs r0, #0xEF
 A_ITEM_USED = 0x0804B482        # movs r0, #0xF8
 A_RUNE_CMP, A_RUNE_MASK, A_MP_MASK = 0x08021BE2, 0x08021C04, 0x08021BEA
+A_CHAOS_CMP = 0x08021C1C        # vanilla Aria: cmp r0, #0x2C (the accessory byte against the Chaos Ring), then MP = max
 ROTTEN = 23                     # Aria's item 23, Rotten Meat (type 3)
 GLYPH = {"A": (0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11), "B": (0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E)}
 CDG = 0x0203F2F0                # src/aria/doppel.c struct Dg: +2 set, +3..+8 the other set, +E EQUIP swaps
@@ -218,6 +225,28 @@ def station(img, out, want):
              and ru["none"]["gaps"] == [aria["every"]] and ru["none"]["steps"] == [1],
              "rune: one MP every %d frames with the Rune Ring and every %d without, as Aria's, is not what he gets: %r",
              aria["every_ring"], aria["every"], ru)
+
+        # ---- chaos: the Chaos Ring's full MP every frame, as Aria's
+        ring = thumb_imm(rom, A_CHAOS_CMP)
+        t.write(PB + 0xAC + ring[0] - 0x19, 8, 1)    # owned
+        t.write(PB + 0x11, 8, ring[0])
+        t.write(SOMA_MP, 16, 0)
+        rows, _ = t.frames(30, ((SOMA_MP, 16),))
+        worn = [x["v"][0] for x in rows]
+        t.write(SOMA_MP, 16, 7)
+        rows, _ = t.frames(2, ((SOMA_MP, 16),))
+        spent = [x["v"][0] for x in rows]
+        t.write(PB + 0x11, 8, 0xFF)
+        t.write(SOMA_MP, 16, 0)
+        rows, _ = t.frames(70, ((SOMA_MP, 16),))
+        off = [x["v"][0] for x in rows]
+        mx = t.read(SH_MAXMP, 16)
+        r["chaos"] = ch = {"aria": {"ring": ring[0], "op": ring[1]}, "max": mx, "worn": sorted(set(worn)),
+                           "spent": spent, "off": [off[0], off[-1]]}
+        want(ring == (0x2C, 0x28), "chaos: the image's copy of Aria's Chaos Ring test is not as read: %r", ring)
+        want(mx > 7 and ch["worn"] == [mx] and spent == [mx, mx] and off[0] == 0 and 0 < off[-1] < mx,
+             "chaos: with the Chaos Ring his MP is not at its maximum every frame (and with it off back to the "
+             "regeneration): %r", ch)
     finally:
         t.close()
     r["play_problems"] = P
