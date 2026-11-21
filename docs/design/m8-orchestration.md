@@ -712,3 +712,18 @@ did. The lead's questions are 15.1.
   item; all 103 MARS minor locations; level 30; Death's Sickle, Demon's Mail, Satan's Ring; its check held on Continue),
   `.sav` SHA-1 e3db6920f7171d82daee5a46198224b8ca8ee894. Both sent to the lead zipped (`build/playtest/`). Not in m1:
   waits for the lead's word.
+
+### 15.4 The third batch: for the lead, as the lanes report
+
+- **The Hard Mode and Boss Rush items and the Chaos Ring** (lane P, 85ae27e, read from the user's Aria ROM): Hard Mode
+  gives Kaiser Knuckle, Death's Sickle, Death's Robe, Silver Gun and Tear Of Blood; Boss Rush gives Valmanway (under
+  4:00), Positron Rifle (under 5:00) and Excalibur (under 6:00); the Chaos Ring is the castle's all-souls pickup. **All
+  nine were already in the 100% save the lead played** (the full save gives every weapon and every armour and
+  accessory); the save now names them and its check confirms each. Did his menu not show them? If not, that is a
+  separate fault to find.
+- **The pool** (lane P, Readings): the nine take the spots of the pool's nine surplus MP items (eight rows of the
+  playtest seed change: 70, 76, 79, 88, 90, 112, 116, 120; the logic's answer unchanged); **the Chaos Ring is drawn in
+  1 seed in 32** (it makes every soul free), its spot keeping its MP item otherwise. The figure and the spots are for
+  the lead to judge.
+- **The Chaos Ring's effect** (lane P, measured in Aria): worn, his MP is his maximum every frame. The mirror (the
+  SA-X's Soma) keeps its own MP rule and ignores the Rune Ring and the Chaos Ring (lane S's code; not built).
