@@ -642,3 +642,23 @@ the code, each lane from m1 at 8f3fcbc or later, as one batch with one suite (th
   lead meant another wording, which?
 - **Gerons in the logic** (lane P): the logic does not model Gerons, so lane R's Geron rule changed nothing there; they
   could be added as the Powamps were.
+- **The dive kick without a double jump** (lane E, Reading): "after a rebound too" was read as dropping the
+  "Only after double jump" rule, so a plain jump's DOWN+A now kicks (except where a one-tile opening is ahead: the air
+  slide). Keep, or keep the double-jump rule except after a rebound (one condition)? If kept, the logic's dive kick
+  needs Kicker Skeleton alone, not Malphas too (lane P's rule today).
+- **The air slide's reach** (lane E): "right ahead" is the slide's own travel, 53.6 px, with the opening's row at his
+  feet and solid cells above and below it. Right in play?
+- **The dive kick's hard landing** (lane E, measured in Aria): a kick of 9 frames or more to the landing (from 46.1 px
+  or higher) lands hard, 8 or fewer lands as an ordinary landing; R during the hard landing starts the Giant Bat from
+  the frame after the landing, as Aria.
+- **Buer's hop in water with Skula** (lane E): it works in the checks (a 37 px hop with Skula, none without); the lead's
+  case was not reproduced. A likely cause: R while crouched with the wheels already out puts them away instead of
+  hopping. Which room, and were the wheels out?
+- **Undine** (lane E): the fall through the surface was traced to Fusion's moving water line (a rising line sank him);
+  built and checked on a moved line, not in the lead's own room.
+- **The curry** (lane O-c, measured in Aria's room 04-04): Aria's dish hits a breakable wall every 41 frames while it
+  rests, and the wall (HP 3) breaks on the fourth hit, 123 frames after the landing; built so on the station: the
+  resting dish breaks the cells under its box 123 frames after landing, as a missile breaks them (shot and missile
+  blocks). Readings: only the cells under its box (a dish beside a block breaks nothing); each dish needs its own 123
+  frames (station blocks have no HP to carry over); a dish landing more than 77 frames after the throw breaks nothing
+  (it is gone at frame 200). Not built: Aria's debris and sound on the first three hits (the "heat" before the break).
