@@ -3546,3 +3546,36 @@ The lead: "The Rush souls seem to have improperly colored graphics when summoned
   three (2, 3, 5 from frame 48, 48, 60 to 91; his own otherwise); the check no longer holds Fusion's invincibility timer
   (its blink would blend the row; the Hornoad's touch is held off instead). Mutation `colours`
   (`SOMA_GFX_MUT_DEMON_COLOURS`) recorded failing.
+
+### 51.3 Sky Fish's and Alura Une's pictures
+
+The lead: "Sky Fish didn't have a visible graphic when used", "Alura Une didn't have a visible graphic when used".
+
+- **Aria, read** (VERIFIED, the sprites' data in Aria's ROM): Sky Fish's sprite 0x08236868 (sheet 0x081DD950, colours
+  0x0820B550): animation 1 (the kneel: frames 1, 2, 3, 4 for 10, 3, 3, 3 ...) and animation 0 (the prayer, looped:
+  frame 0 for 49, frame 7 for 25); frame 0 is a 128 x 64 light of four 64 x 32 parts (two cells, each also mirrored).
+  Alura Une's (`SkillAluraUneUse` 0x0802E960: sheet 0x081DE154, colours 0x0820B574, sprite 0x082368A8, animation 0, an
+  OAM matrix of its own): frame 0, a 64 x 64 flower of two 64 x 32 parts.
+- **Aria, measured** (VERIFIED): Sky Fish (`blue-21S`): its entries from frame 1, the kneel's frames to 16, the light
+  from 18, frame 7 from 67, nothing of its own in the rise (its sparkles are a common effect, not built); **Aria draws
+  an entity's state of the frame before** (its entries at frame 17 are the kneel's frame 4, its state's at 16), as the
+  station's drawer does. Alura Une (`blue_soul.py 17 --hp 100 --plan "R:70,none:20" --gfx 20,40 --tag F`, the spike
+  now takes `--hp`): the flower 15.75 px **behind** him (section 17's "before" corrected) and 26 px up, mirrored with
+  him, affine from frame 1, its scale 0x1000 more a frame to full on frame 15; let go on frame 70: drawn that frame,
+  gone on 71.
+- **Built:** the drawer (`blues.c` `cd_layout`) splits a part wider than 32 into 32-wide pieces (OAM has no 64 x 16;
+  Sky Fish's light and Alura Une's flower each fill the slot's 64 tiles); `CD_SKYFISH` (its frame by its state:
+  animation 1 while he kneels, 0 by the prayer's count while he prays; none in the rise, the drawer given back at the
+  prayer's end) and `CD_ALURA` (`souls.c` `souls_held_step` calls `blues_au_frame` each frame it heals; the flower
+  16 px behind him and 26 up, affine with matrix 25 at the drawer's scale, 1/16 more a frame; gone when it is no longer
+  held). Alura Une no longer borrows OBJ row 2 as a thrown soul (`combat.c` `sc_spear_active`, as the companions):
+  its colours are its slot's row (or row 2 through 51.1 where no slot is free). Not copied: Aria's matrices while the
+  flower grows lag a frame in x (measured, not followed).
+- **Check** `soma-souls-sf` (both bases): P, Sky Fish's entries every frame of K equal Aria's frame of the frame before
+  (the drawer's pieces of it, mirrored about him); its row its colours. U, Alura Une worn with his HP 100: the flower
+  from the frame after the press, at full size Aria's frame 0 16 px behind him and 26 up, every entry affine with matrix
+  25, its colours; let go: drawn that frame, gone the next. Mutations `pic` (`BLUES_MUT_SF_NOPIC`), `aupic`
+  (`BLUES_MUT_AU_NOPIC`) recorded failing. `soma-souls-blue` (Alura Une's heal, both bases) and the companions' checks
+  pass unchanged.
+- **Taken:** IWRAM 0x03006EE5 (`AU_T`), 0x03006EE6 (`AU_STARTS`); the drawer's slot (64 tiles) and row while either
+  shows; OAM matrix 25 while the flower shows; symbols `soma_a_sf_*`, `soma_a_au_*`.

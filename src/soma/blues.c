@@ -101,6 +101,10 @@ static u32 pe_obj(u32 i, struct CdObj *o);
 static u32 im_obj(u32 i, struct CdObj *o);
 static u32 al_obj(u32 i, struct CdObj *o);
 static u32 de_obj(u32 i, struct CdObj *o);
+static u32 sf_obj(u32 i, struct CdObj *o);
+static u32 au_obj(u32 i, struct CdObj *o);
+extern const u8 soma_a_sf_sheet[], soma_a_sf_sprite[], soma_a_au_sheet[], soma_a_au_sprite[];
+extern const u16 soma_a_sf_palette[], soma_a_au_palette[];
 extern const u8 soma_a_de_sheet[], soma_a_de_sprite[];
 extern const u16 soma_a_de_palette[];
 extern const u8 soma_a_al_sheet[], soma_a_al_sprite[];
@@ -121,6 +125,8 @@ static const struct CdGfx CD_GFX[] = {
     {soma_a_imp_sheet, soma_a_imp_palette, soma_a_imp_sprite, im_obj},       /* CD_IMP: the familiar (lane O2d, 32) */
     {soma_a_al_sheet, soma_a_al_palette, soma_a_al_sprite, al_obj},          /* CD_ALASTOR: the sword (lane O2d, 33) */
     {soma_a_de_sheet, soma_a_de_palette, soma_a_de_sprite, de_obj},          /* CD_DEATH: his sickles (lane O2d, 34) */
+    {soma_a_sf_sheet, soma_a_sf_palette, soma_a_sf_sprite, sf_obj},          /* CD_SKYFISH: its light (round 6, 51.3) */
+    {soma_a_au_sheet, soma_a_au_palette, soma_a_au_sprite, au_obj},          /* CD_ALURA: Alura Une's flower (51.3) */
 };
 #define CD_KINDS (sizeof(CD_GFX) / sizeof(CD_GFX[0]))
 #define CD_KNIGHT 1
@@ -133,6 +139,8 @@ static const struct CdGfx CD_GFX[] = {
 #define CD_IMP 8
 #define CD_ALASTOR 9
 #define CD_DEATH 10
+#define CD_SKYFISH 11
+#define CD_ALURA 12
 
 static u32 rd16(const u8 *p) { return p[0] | (u32)p[1] << 8; }
 static u32 rd32(const u8 *p) { return rd16(p) | rd16(p + 2) << 16; }
@@ -230,14 +238,18 @@ static u32 cd_layout(const u8 *sprite, u32 mask, struct CdPc *pc, u32 cols)
         for (i = 0; i < np; i++) {
             const u8 *p = parts + 12 * i;
             u32 w = p[6], h = p[7], fl = (p[10] >> 1 & 1) | (p[10] & 1) << 1, halves = h == 32 ? 2 : 1;
-            for (k = 0; k < halves && n < CD_PIECES; k++) {
+            /* round 6's playtest batch (51.3): a part wider than 32 (Sky Fish's light, Alura Une's flower: 64 x 32) as
+             * 32-wide pieces side by side, each a half's height (OAM has no 64 x 16) */
+            u32 cols = w > 32 ? w / 32 : 1, kk;
+            for (kk = 0; kk < cols * halves && n < CD_PIECES; kk++) {
                 struct CdPc *q = &pc[n];
-                u32 hh = h / halves, w8 = w >> 3;
-                q->x = (s8)p[0];
+                u32 kx = kk / halves, pw = w / cols, hh = h / halves, w8 = pw >> 3;
+                k = kk % halves;
+                q->x = (s8)((s8)p[0] + (s32)((fl & 1) ? (cols - 1 - kx) * pw : kx * pw));
                 q->y = (s8)((s8)p[1] + (s32)((fl & 2) ? (halves - 1 - k) * hh : k * hh));
-                q->sx = p[4];
+                q->sx = (u8)(p[4] + kx * pw);
                 q->sy = (u8)(p[5] + k * hh);
-                q->w = (u8)w;
+                q->w = (u8)pw;
                 q->h = (u8)hh;
                 q->fl = (u8)fl;
                 q->frame = (u8)f;
@@ -2324,6 +2336,7 @@ static u32 death_step(u32 on)
 #define SF_PRAY_SONG 0x1A8
 #define SF_EVERY_SONG 0x95
 #define SF_EVERY 60
+#define SF_LOOP 74                                       /* its animation 0: frame 0 for 49, frame 7 for 25 (read) */
 #define SF_STAND 6                                       /* Aria's animation 10 when nothing else is pressed */
 #define AN_SOUL_USE 25                                   /* Aria's player animations (measured) */
 #define AN_KNEEL 9
@@ -2362,10 +2375,28 @@ static u32 sf_may(void)
     return SS_GROUNDED && !SS_KNOCK && !SS_RIDE && !LAD_KIND && !BAT_PHASE && !SS_MOVE && !C_KIND && !DK_ON;
 }
 
+/* Round 6's playtest batch (m8-soma-souls.md 51.3; the lead: "Sky Fish didn't have a visible graphic when used"): its
+ * own picture, Aria's (measured, blue_soul.py 21, build/soma-combat/blue-21S/): at his whole pixel and feet, mirrored
+ * with him, its animation 1 while he kneels from the frame after the call (frames 1-4), animation 0 while he prays
+ * (frame 0, the light, four 64 x 32 parts, for 49 frames, then frame 7 for 25; looped), none in the rise. */
+static u32 sf_obj(u32 i, struct CdObj *o)
+{
+    if (i || (SF.state != 1 && SF.state != 2))
+        return 0;                                       /* (drawn from the call's state: Aria draws the frame before's) */
+    o->x = 0;
+    o->y = 0;
+    o->fl = (u8)(CD_REL | ((DIR & KEY_RIGHT) ? 0 : CD_MIRROR));
+    o->frame = (u8)(SF.state == 1 ? cd_anim_frame(soma_a_sf_sprite, 1, SF.t)
+                                  : cd_anim_frame(soma_a_sf_sprite, 0, SF.c % SF_LOOP));
+    return 1;
+}
+
 /* The prayer ends (Aria's state 4, then 5 on the same frame): the rise if he prayed. Knelt, he stands up: the frame
  * after, Aria's animation 10 shown and his control back from the next (measured, L: 10 on frame 51, a walk on 52). */
 static void sf_end(u32 after)
 {
+    if (CD.kind == CD_SKYFISH)
+        cd_end();                                       /* Aria: no picture of its own in the rise (measured) */
     SF.state = 5;
     SF.d = (u8)(SF.prayed ? after : 0);
     SF_STR = (u8)SF_RISE(SF.c);
@@ -2423,6 +2454,9 @@ static u32 sky_fish_step(u32 on)
         SOUL_POSE = AN_SOUL_USE + 1;
         song(SF_SONG);
         SF_STR = 0;
+#ifndef BLUES_MUT_SF_NOPIC      /* the soma-souls-sf check's breakage: its picture not drawn, as before */
+        cd_begin(CD_SKYFISH);                           /* round 6's playtest batch (51.3): its light */
+#endif
         return 1;
     }
     if (!SF.state)
@@ -2583,6 +2617,56 @@ static u32 devil_step(u32 blue, u32 on)
             DV.hits++;
     }
 #endif
+    return 1;
+}
+
+/* ---- Alura Une's flower (blue soul 17; souls.c heals; m8-soma-souls.md 17, 51.3) ----
+ * The lead: "Alura Une didn't have a visible graphic when used". Aria (SkillAluraUneUse 0x0802E960, read: sheet
+ * 0x081DE154, colours 0x0820B574, sprite 0x082368A8, animation 0, an OAM matrix of its own; measured, blue_soul.py 17
+ * --hp 100 --plan "R:70,none:20" --gfx 20,40 --tag F, the castle's 00-00 facing left, build/soma-combat/blue-17F/):
+ * while held (and his HP under its maximum: souls.c) the flower, frame 0 (two 64 x 32 parts, a 64 x 64 flower), at
+ * 15.75 px behind him (+ facing left) and 26 px up, mirrored with him, drawn affine from the frame after the press (the
+ * press frame's state: Aria draws an entity's state of the frame before, as the drawer does); its
+ * scale +0x28 0x1000 on the press frame and 0x1000 more a frame to 0x10000 (16 frames); let go, gone the next frame.
+ * On the station: drawn by the drawer at his whole pixel + 16 behind and 26 up, affine with OAM matrix 25 at the
+ * drawer's scale (the same steps; Aria's matrices while it grows differ by a frame in x, not copied). */
+#define AU_T (*(volatile u8 *)0x03006EE5)                /* frames since the flower came out */
+#define AU_STARTS (*(volatile u8 *)0x03006EE6)           /* combat.c's G.starts then */
+#define GD_ON (*(volatile u8 *)0x030061C4)               /* combat.c struct Guard +0, +1 */
+#define GD_BLUE (*(volatile u8 *)0x030061C5)
+#define SOUL_ALURA_UNE 17
+
+/* souls.c souls_held_step, each frame Alura Une is held and heals. */
+void blues_au_frame(void)
+{
+    u32 sc;
+#ifdef BLUES_MUT_AU_NOPIC       /* the soma-souls-sf check's breakage: no flower, as before */
+    return;
+#endif
+    if (CD.kind != CD_ALURA || AU_STARTS != G_STARTS) {
+        cd_begin(CD_ALURA);
+        AU_T = 0;
+        AU_STARTS = G_STARTS;
+    } else if (AU_T < 255) {
+        AU_T++;
+    }
+    sc = (AU_T + 1u) * 0x100;
+    cd_scale(sc > 0x1000 ? 0x1000 : sc, sc > 0x1000 ? 0x1000 : sc, 1);
+}
+
+static u32 au_obj(u32 i, struct CdObj *o)
+{
+    u32 right = (DIR & KEY_RIGHT) != 0;
+    if (i)
+        return 0;
+    if (GD_ON != 1 || GD_BLUE != SOUL_ALURA_UNE) {
+        cd_end();                                       /* let go (or his HP full): gone */
+        return 0;
+    }
+    o->x = (s16)(right ? -16 : 16);
+    o->y = -26;
+    o->fl = (u8)(CD_REL | (right ? 0 : CD_MIRROR));
+    o->frame = 0;
     return 1;
 }
 
