@@ -690,3 +690,14 @@ everything the seed places; Main Deck room 44, saved by the station; its check: 
 Operations Deck and the SA-X's Soma taking the fight), `.sav` SHA-1 b77620888ae8defead5666fe13da8d0a1af5c514. Both were
 sent to the lead zipped (`build/playtest/`, git-ignored). Not merged into m1: that waits for the lead's word, as round 6
 did. The lead's questions are 15.1.
+
+### 15.3 The second small batch: for the lead, as the lanes report
+
+- **The dive kick after a rebound** (lane E, a11b896): the kick needs the double jump again; at a rebound the flag is
+  set, so DOWN+A straight after a rebound kicks again (the Reading of "Only a double jump after a rebound"; Aria's own
+  rebound clears it). On a single jump DOWN+A is Aria's: the double jump (the air slide when a one-tile opening is
+  ahead). If the lead meant that a rebound gives back only the double jump, it is one line in `souls.c` (the `double`
+  mutation's rule).
+- **The go-mode save** (lane S, e0da034): every red, blue, yellow and ability soul; every weapon, armour and accessory;
+  Aria's 32 items at Aria's maximum (9 a consumable, 1 a key item); all 103 MARS minor locations; level 30; his best gear
+  among everything (Death's Sickle, Demon's Mail, Satan's Ring). Equipped souls left for the lead.
