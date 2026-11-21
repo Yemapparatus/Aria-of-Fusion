@@ -365,26 +365,46 @@ class TestFrozenPowamps(unittest.TestCase):
         self.assertIn("freeze_rest", L.room_uses(grid(self.NOTCH), False, True)[0])
 
 
-class TestChargedSwing(unittest.TestCase):
-    """Round 6 (m8-soma-pickups.md 40; the lead's variant B1, 2026-11-20): Mega-X's rule is met by a heavy weapon or
-    the charged swing (the Charge Core-X's spot)."""
+class TestBossNeeds(unittest.TestCase):
+    """Round 6's playtest batch (m8-soma-pickups.md 45; the lead, 2026-11-21): "Yes, charged swing only" (Mega-X asks
+    for the charged swing, not a heavy weapon) and "Dive-kick should be logically required in the rando for BOX and
+    XBOX" (their rooms passed, their spots taken, only with Kicker Skeleton and Malphas's double jump)."""
 
-    def test_charged_swing_meets_the_rule(self):
+    def test_charged_swing_only(self):
         spots, gets = rows()
-        gets[4] = [("weapon", 5)]                                   # no heavy weapon before Mega-X
         before = L.story_before(spots, "Mega Core-X")
-        self.assertEqual(L.charge_rows(spots, gets, HEAVY, before), [])
-        gets[0] = gets[0] + [L.CHARGED_SWING]                       # the charged swing at a spot before it
-        self.assertEqual(L.charge_rows(spots, gets, HEAVY, before), [(0, L.CHARGED_SWING)])
+        self.assertEqual(L.NEEDS["Mega Core-X"], "charged")
+        self.assertEqual(L.need_rows("charged", gets, before), [])                   # row 4's heavy weapon: no longer
+        gets[0] = gets[0] + [L.CHARGED_SWING]
+        self.assertEqual(L.need_rows("charged", gets, before), [(0, L.CHARGED_SWING)])
         self.assertEqual(L.CHARGED_SWING, ("special", 0))
-        self.assertIn("charged swing", L.NEEDS["Mega Core-X"])
 
-    def test_both_listed_by_row(self):
+    def test_kicker_wants_both(self):
         spots, gets = rows()
-        gets[1] = [L.CHARGED_SWING]
-        got = L.charge_rows(spots, gets, HEAVY, L.story_before(spots, "Mega Core-X"))
-        self.assertEqual(got, [(1, L.CHARGED_SWING), (4, ("weapon", 18))])
-        self.assertEqual(L.charge_rows(spots, gets, HEAVY, [0, 1, 4], lambda k: k != 1), [(4, ("weapon", 18))])
+        before = L.story_before(spots, "Mega Core-X")                                 # rows 0, 1, 4, 7 (Malphas)
+        self.assertEqual(L.NEEDS["Wave Core-X"], "kicker")
+        self.assertEqual(L.need_rows("kicker", gets, before), [])                    # Malphas, no Kicker Skeleton
+        self.assertEqual(L.need_rows("kicker", gets, before, start=[L.KICKER]), [(None, L.KICKER), (7, L.MALPHAS)])
+        self.assertEqual(L.need_rows("kicker", gets, [0, 1, 4], start=[L.KICKER]), [])   # no Malphas
+        self.assertTrue(L.kit_of({L.KICKER, L.MALPHAS})["kicker"])
+        self.assertFalse(L.kit_of({L.KICKER})["kicker"])
+        self.assertTrue(L.kit_of({L.CHARGED_SWING})["charged"])
+
+    def test_boss_room_passed_and_its_spot_taken_only_with_its_need(self):
+        W = station()
+        W["boss"] = {(0, 1): "kicker"}                                       # B as B.O.X.'s room
+        kit = {"bomb": True, "levels": frozenset({1})}
+        cells, _ = L.world_reach(W, kit, (0, 0))
+        self.assertIn((0, 1), cells)
+        self.assertNotIn((0, 2), cells)                                      # not past it without the kick
+        cells, _ = L.world_reach(W, dict(kit, kicker=True), (0, 0))
+        self.assertIn((0, 2), cells)
+        spots = [{"area": 0, "room": 0, "x": 4, "y": 2}, {"area": 0, "room": 1, "x": 4, "y": 5}]
+        gets = [[("blue soul", 4)], [("weapon", 18)]]
+        got, *_ = L.gather(W, spots, gets, [], (0, 0), [])
+        self.assertEqual(got, {0})                                           # its room's spot: not without it
+        got, *_ = L.gather(W, spots, gets, [L.KICKER, L.MALPHAS], (0, 0), [])
+        self.assertEqual(got, {0, 1})
 
 
 def station():

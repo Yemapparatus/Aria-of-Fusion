@@ -2538,7 +2538,13 @@ u32 soma_pk_event_kago(u32 ev)
 #ifdef SOMA_MUT_PK_KAGO_PB              /* the soma-kago check's breakage: MARS's answer (her Power Bombs), as before */
         return 2;
 #endif
-        return nib(0x10 + OWN[4], 37) + nib(0x10 + OWN2[4], 37) ? 1 : 0;
+        /* Round 6's playtest batch (m8-soma-pickups.md 45; the lead, 2026-11-21: "Add Bomber Armor as an alternate
+         * Mandragora. Add it to the logic as another source of Power Bombs"): Bomber Armor (red soul 46) too */
+        return nib(0x10 + OWN[4], 37) + nib(0x10 + OWN2[4], 37)
+#ifndef SOMA_MUT_PK_KAGO_NO_BOMBER      /* the soma-kago check's breakage: Mandragora alone, as before */
+            + nib(0x10 + OWN[4], 46) + nib(0x10 + OWN2[4], 46)
+#endif
+            ? 1 : 0;
     }
 #ifdef SOMA_MUT_PK_KAGO                 /* the soma-kago check's breakage: MARS's answer, as before */
     return 2;

@@ -21,9 +21,13 @@ soma-kago   The hero image with --soma-pickups (as soma-canisters builds it: the
               - Mandragora and Catoblepas: the second data's still (it wins over petrification);
               - neither (before the souls, step none): Kagos there (the default data places two; one is
                 seen spawned).
+            Round 6's playtest batch (m8-soma-pickups.md 45; the lead, 2026-11-21: Bomber Armor "another source of
+            Power Bombs"): Bomber Armor (red soul 46) alone put in his record, Mandragora taken out: room 24 loaded
+            again, the second data's (none).
 Mutations (SOMA_KAGO_MUTATE): mars (SOMA_MUT_PK_KAGO: MARS's answer to 0x3A, as before): no active Kago with either
 soul; the check fails. pb (SOMA_MUT_PK_KAGO_PB: MARS's answer to 0x42, her Power Bombs, as before round 5): room 24's
-Kagos stay with Mandragora; the check fails.
+Kagos stay with Mandragora; the check fails. bomber (SOMA_MUT_PK_KAGO_NO_BOMBER: Mandragora alone answers 0x42, as
+before the batch): room 24's Kagos stay with Bomber Armor; the check fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -41,7 +45,7 @@ import crossings  # noqa: E402
 import layout  # noqa: E402
 import sram_trace as T  # noqa: E402
 
-MUT_DEFINES = {"mars": "SOMA_MUT_PK_KAGO", "pb": "SOMA_MUT_PK_KAGO_PB"}
+MUT_DEFINES = {"mars": "SOMA_MUT_PK_KAGO", "pb": "SOMA_MUT_PK_KAGO_PB", "bomber": "SOMA_MUT_PK_KAGO_NO_BOMBER"}
 KAGO = 0x22                                  # mf PSPRITE_KAGO
 ROOMS = (24, 39)
 ROOM_ENTRIES = 0x0879B8BC                    # mf sAreaRoomEntryPointers (0x3C-byte entries)
@@ -49,6 +53,7 @@ SETS = 0x0879ADD8                            # mf sSpritesetPointers (SpriteLoad
 COCKATRICE = ("red", 0xC0, 21)               # his record's owned nibbles (Aria's player block from +0x10)
 CATOBLEPAS = ("blue", 0xF8, 9 - 1)           # blue soul 9: its nibble at byte - 1 (m9-soma-menu.md 6)
 MANDRAGORA = ("red", 0xC0, 37)               # round 5: his Power Bombs (red soul 37)
+BOMBER = ("red", 0xC0, 46)                   # round 6's playtest batch: Bomber Armor, his other Power Bombs
 PB_ROOM = 24                                 # Sector 5 room 24: its second sprite data (event 0x42) places no Kago
 
 
@@ -164,7 +169,7 @@ def soma_kago(check="soma-kago", base="mars"):
         p.new()
         p.wait_aria()
         block = bytearray(t.mem(V.ARIA_PLAYER, 0x190))
-        for soul in (COCKATRICE, CATOBLEPAS, MANDRAGORA):
+        for soul in (COCKATRICE, CATOBLEPAS, MANDRAGORA, BOMBER):
             _, off, i = soul
             block[off + i // 2] &= 0x0F if i & 1 else 0xF0
         want(p.put_record(bytes(block), 320, 80) is not None, "the probe could not write his record")
@@ -191,6 +196,11 @@ def soma_kago(check="soma-kago", base="mars"):
         res["pb_mandragora"] = pb_visit("mandragora")
         want(res["pb_mandragora"] == 0 and res["pb_both"] == 0, "room %d with Mandragora: %r Kagos (with Catoblepas "
              "too %r), its second data (event 0x42) places none", PB_ROOM, res["pb_mandragora"], res["pb_both"])
+        nib_set(MANDRAGORA, False)                     # round 6's batch: Bomber Armor alone
+        nib_set(BOMBER, True)
+        res["pb_bomber"] = pb_visit("bomber")
+        want(res["pb_bomber"] == 0, "room %d with Bomber Armor alone: %r Kagos, its second data (event 0x42) places "
+             "none", PB_ROOM, res["pb_bomber"])
     finally:
         t.close()
     res["problems"] = problems
