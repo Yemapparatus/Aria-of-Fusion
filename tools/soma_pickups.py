@@ -2,8 +2,9 @@
 """The Soma playtest mode's placement (docs/design/m8-soma-mode.md 3 and 18, docs/design/m8-soma-pickups.md): what
 each station item spot gives Soma.
 
-    python3 tools/soma_pickups.py gen [SEED]     # write the seed file (default seeds/soma-pickups.json) from the
-                                                 # approved rules and the lead's two moves (2026-11-17, evening)
+    python3 tools/soma_pickups.py gen [SEED] [--draw N]   # write the seed file (default seeds/soma-pickups.json)
+                                                 # from the approved rules and the lead's moves; N (default 0, the
+                                                 # playtest seed's) is the draw for the very rare Chaos Ring
     python3 tools/soma_pickups.py check [SEED]   # the seed against the user's ROMs: every spot once, every name one of
                                                  # Aria's own, every soul given exactly once
     python3 tools/soma_pickups.py table [OUT]    # the approved table from the seed (default build/soma-mode/placement.md)
@@ -39,6 +40,15 @@ Then the lead's decision of 2026-11-20 (variant B1, lane C): the Charge Core-X's
 `special`) in place of Vjaya. And the lead's of the same day ("Start Soma with Kicker Skeleton for now so I can
 experiment with the movement"): Kicker Skeleton leaves its canister (Sector 4 room 15), which keeps its other three
 souls, no other row moving, and joins Grave Keeper in `start` (m8-soma-pickups.md 38).
+Then the lead's note of 2026-11-21 ("Add the Hard Mode and Boss Rush items and Chaos Ring to the 100% file and to the
+rando pool. The Chaos Ring should be very rare"; m8-soma-pickups.md 50): the pool also holds the things Aria gives only
+in its Hard Mode (its type-5 room entities), as Boss Rush prizes (its table of three) and the Chaos Ring (its one
+type-6 entity, the all-souls pickup), read from the user's Aria ROM (extra_things). They take, in that order (the Hard
+Mode things by castle room, the Boss Rush prizes slowest first, the Chaos Ring last), the spots of the pool's surplus
+restoratives: the nine MP items left over after the Energy Tank spots' twenty healing items, in the pool's order. The
+pool keeps its size, so the canisters and every other row stay as they were. The Chaos Ring is drawn into a seed with
+chance CHAOS_RING_CHANCE (one in 32) by the draw N; not drawn, its spot keeps its MP item. The playtest seed's draw (0)
+does not draw it.
 
 The seed names spots by area, room and (for a tank spot) its block, and things by kind and Aria's own name; the build
 (tools/build_combined.py --soma-pickups SEED) finds each tank spot in the base's own minor-location table (MARS's
@@ -46,6 +56,7 @@ item code, read from the ROM at build time) and each name in Aria's string table
 """
 import json
 import os
+import random
 import struct
 import sys
 from collections import Counter
@@ -108,6 +119,20 @@ START_AT = {"red soul": 0xC0, "blue soul": 0xF8, "yellow soul": 0x112, "ability 
 ABILITY_ON = 0x13A
 HP_ITEMS = {"Potion", "High Potion", "Super Potion", "Melon", "Tasty Meat", "Pudding"}
 MP_ITEMS = {"Mana Prism", "Mind Up", "High Mind Up"}
+# Round 6's third batch (the lead, 2026-11-21; m8-soma-pickups.md 50): what Aria gives only in its Hard Mode, as Boss
+# Rush prizes, and the Chaos Ring. Room entities of type 5 (DSVEdit's "Hard mode pickup": cvaos Load_Entity loads one
+# only with the hard-mode nibble of 0x020000A1 set, diamondsoul aos-kb.md 9) and type 6 (DSVEdit's all-souls pickup:
+# the Chaos Ring's, room 11-00); the Boss Rush prizes are three records of (the clear time in frames, Aria's global item
+# id) at 0x08526390 (cvaos code_08050A3C.s 0x08051138-0x0805118A, read: the first prize whose time the clear beats and
+# which he does not own yet, else item id 1, a Potion). None of them is a room pickup (type 4) or an enemy's drop
+# (Aria's enemy table, 0x080E9644 +8 and +0xA, read 2026-11-21).
+HARD_MODE_PICKUP, ALL_SOULS_PICKUP = 5, 6
+BOSS_RUSH = 0x08526390
+BOSS_RUSH_PRIZES = 3
+CHAOS_RING = ("armor", 0x2C)            # Aria's armour list 44, the accessory byte 0x2C (MP at its maximum every frame)
+# "Very rare": a seed holds it with this chance (Reading, for the lead to change: one seed in 32). Its full MP every
+# frame makes every soul free, so it is left out of most seeds; the go-mode save gives it for trying.
+CHAOS_RING_CHANCE = 1 / 32
 
 # MARS's major locations by their number (MARS's MajorLocation enum, inc/enums.inc, read 2026-11-17: the number
 # ObtainMajorLocation takes, from the data rooms, the bosses' Core-X and the story's consoles), as the seed names each
@@ -392,13 +417,91 @@ def locations():
     return json.load(open(path))
 
 
-def placement(grave_keeper_out=True, ice_souls=True, kicker_start=True):
+def global_thing(i):
+    """Aria's global item id as (kind, index): cvaos sub_08044F24 and sub_08044F50 (read): 1-32 items, 33-91 weapons,
+    92-136 armour and accessories (0 nothing)."""
+    if not 1 <= i <= 0x88:
+        raise PickupsError("no thing has Aria's global item id %d" % i)
+    i -= 1
+    return ("item", i) if i <= 0x1F else ("weapon", i - 0x20) if i <= 0x5A else ("armor", i - 0x5B)
+
+
+def castle_entities(types, A=None):
+    """Every room entity of the castle whose type is one of types, from the user's Aria ROM (as samus_pickups
+    rom_pickups reads the type-4 pickups): room, x, y, type, subtype, item."""
+    if A is None:
+        import aria_doors
+        A = aria_doors.Aria()
+    rows = []
+    for (sec, rm), hdr in sorted(A.rooms().items()):
+        p, n = A.w(hdr + 0x14), 0
+        while p and struct.unpack_from("<h", A.b, p - 0x08000000)[0] != 0x7FFF and n < 300:
+            o = p - 0x08000000
+            if A.b[o + 5] in types:
+                rows.append({"room": "%02d-%02d" % (sec, rm), "x": struct.unpack_from("<h", A.b, o)[0],
+                             "y": struct.unpack_from("<h", A.b, o + 2)[0], "type": A.b[o + 5],
+                             "subtype": A.b[o + 6], "item": A.h(p + 10)})
+            p += 12
+            n += 1
+    return rows
+
+
+def boss_rush_prizes(rom):
+    """Aria's Boss Rush prizes: [(the clear time it wants, in frames; (kind, index))], in the table's order."""
+    o = BOSS_RUSH - 0x08000000
+    return [(f, global_thing(i)) for f, i in struct.iter_unpack("<II", rom[o:o + 8 * BOSS_RUSH_PRIZES])]
+
+
+def extra_things(A=None):
+    """The pool's additions of the lead's note of 2026-11-21, in the order they take their spots: the Hard Mode
+    pickups by castle room, the Boss Rush prizes slowest first, the Chaos Ring last. [(thing, where Aria gives it)]."""
+    if A is None:
+        import aria_doors
+        A = aria_doors.Aria()
+    kind = {2: "item", 3: "weapon", 4: "armor"}
+    ents = castle_entities((HARD_MODE_PICKUP, ALL_SOULS_PICKUP), A)
+    if any(e["subtype"] not in kind for e in ents):
+        raise PickupsError("a Hard Mode or all-souls pickup that is no item, weapon or armour: %r" % ents)
+    out = [((kind[e["subtype"]], e["item"]), "hard mode, castle room %s" % e["room"])
+           for e in ents if e["type"] == HARD_MODE_PICKUP]
+    out += [(th, "boss rush under %d:%02d" % (f // 3600, f // 60 % 60))
+            for f, th in sorted(boss_rush_prizes(A.b), key=lambda p: -p[0])]
+    chaos = [e for e in ents if e["type"] == ALL_SOULS_PICKUP]
+    if [(kind[e["subtype"]], e["item"]) for e in chaos] != [CHAOS_RING]:
+        raise PickupsError("the all-souls pickup is not the Chaos Ring alone: %r" % chaos)
+    out.append((CHAOS_RING, "all souls, castle room %s" % chaos[0]["room"]))
+    return out
+
+
+def chaos_drawn(draw):
+    """Whether a seed made with draw N holds the Chaos Ring (chance CHAOS_RING_CHANCE; None: never)."""
+    return draw is not None and random.Random(draw).random() < CHAOS_RING_CHANCE
+
+
+def extras_in(out, rows, things, chaos):
+    """The lead's note of 2026-11-21: the additions (extra_things: [(thing, where)], the Chaos Ring last) take, in
+    their order, the rows `rows` (indexes into out: the pool's surplus restoratives, in the pool's order), each of which
+    gives one item; the Chaos Ring only when drawn (chaos), else its row keeps its item. No other row changes."""
+    take = [th for th, _ in things if th != CHAOS_RING] + ([CHAOS_RING] if chaos else [])
+    if len(rows) < len(take):
+        raise PickupsError("%d additions for %d surplus spots" % (len(take), len(rows)))
+    for i, th in zip(rows, take):
+        g = out[i]["gets"]
+        if not (isinstance(g, list) and len(g) == 1 and g[0][0] == "item"):
+            raise PickupsError("row %d gives %r, not one item" % (i, g))
+        out[i]["gets"] = [th]
+    return take
+
+
+def placement(grave_keeper_out=True, ice_souls=True, kicker_start=True, extras=True, draw=0):
     """The approved table: a list of spots in the table's order, each {area, room, x, y (tank spots), spot (ability
     and event spots), fusion, gets: [(kind, index)]}. grave_keeper_out=False: the table as before the lead's note of
     2026-11-18 (Grave Keeper in the first canister; the soma-pickups-playtest check's mutation `gk`). ice_souls=False:
     as before the lead's decision of 2026-11-19 (Catoblepas and Cockatrice in their canisters; the soma-stone check's
     mutation `place`). kicker_start=False: as before the lead's decision of 2026-11-20 (Kicker Skeleton in Sector 4 room
-    15's canister; with seed_doc(start=[GRAVE_KEEPER]) the soma-pickups-playtest check's mutation `kick`)."""
+    15's canister; with seed_doc(start=[GRAVE_KEEPER]) the soma-pickups-playtest check's mutation `kick`).
+    extras=False: as before the lead's note of 2026-11-21 (no Hard Mode or Boss Rush thing, no Chaos Ring); draw: the
+    Chaos Ring's draw (chaos_drawn; 0 the playtest seed's)."""
     rom = aria_rom()
     loc = locations()
     rows = samus_pickups.rom_pickups()
@@ -446,12 +549,13 @@ def placement(grave_keeper_out=True, ice_souls=True, kicker_start=True):
         out.append(dict(spot(m), gets=gets))
     for m, h in zip(etanks, heal):
         out.append(dict(spot(m), gets=[thing(h)]))
-    pi = 0
+    pi, dealt = 0, []
     for k, m in enumerate(others):
         if k in can_at or pi >= len(pool):
             gets = None
         else:
             gets = [thing(pool[pi])]
+            dealt.append((pool[pi], len(out)))
             pi += 1
         out.append(dict(spot(m), gets=gets))
     empty = sorted((i for i, row in enumerate(out) if row["gets"] is None),
@@ -471,6 +575,9 @@ def placement(grave_keeper_out=True, ice_souls=True, kicker_start=True):
     mandragora_to_wide_core(out)
     if kicker_start:
         kicker_from_new(out)
+    if extras:
+        surplus = [i for r, i in dealt if r in other_cons and nm["item"][r["item"]] in MP_ITEMS]
+        extras_in(out, surplus, extra_things(), chaos_drawn(draw))
     return out
 
 
@@ -1007,7 +1114,9 @@ def seed_doc(rows, rom=None, start=None):
                        "Mandragora at the Wide Core-X with Hrunting, Sector 5 data room 2 (which MARS never gives) "
                        "giving nothing (the lead, 2026-11-19), the charged swing at the Charge Core-X in place of "
                        "Vjaya (the lead's variant B1, 2026-11-20), Kicker Skeleton out of its canister and owned from "
-                       "New \"for now\" (the lead, 2026-11-20), written out by `python3 tools/soma_pickups.py gen`. "
+                       "New \"for now\" (the lead, 2026-11-20), the Hard Mode and Boss Rush things at the spots of "
+                       "the pool's surplus MP items and the Chaos Ring very rarely (the lead, 2026-11-21), written out "
+                       "by `python3 tools/soma_pickups.py gen`. "
                        "`start`: the souls a new Soma of the mode owns from New (each once, an ability soul switched "
                        "on), written on "
                        "his record by the Aria unit after Aria's own new game. A spot is "
@@ -1025,8 +1134,13 @@ def main(argv):
         print(__doc__)
         return 2
     if argv[0] == "gen":
+        draw = 0
+        if "--draw" in argv:
+            k = argv.index("--draw")
+            draw = int(argv[k + 1])
+            argv = argv[:k] + argv[k + 2:]
         out = seed_path(argv[1] if len(argv) > 1 else None)
-        seed = seed_doc(placement())
+        seed = seed_doc(placement(draw=draw))
         with open(out, "w", encoding="utf-8") as f:
             f.write(json.dumps(seed, indent=1) + "\n")
         print("wrote", os.path.relpath(out, projconfig.ROOT), len(seed["spots"]), "spots")

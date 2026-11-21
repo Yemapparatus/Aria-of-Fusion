@@ -486,7 +486,8 @@ by running them in a scratch worktree of it):
 ### 9.7 Not done, and found on the way
 
 - **The Chaos Ring** (accessory 0x2C) refills his MP to the maximum every frame in Aria (the same routine, read); the
-  station does not. Not one of the lead's notes: reported, not built.
+  station does not. Not one of the lead's notes: reported, not built. (Built in round 6's third batch, lane P, at the
+  lead's note of 2026-11-21: `m8-soma-pickups.md` 50.4, check step `chaos` here.)
 - **Status bit 1** (an ailment) drains MP in Aria instead of regenerating it (read); the station gives no ailment and
   ignores one brought from the castle there (section 7.3). Not built.
 - Spoiled Milk's and Rotten Meat's voice in a pause plays lowered with the music (9.3).
