@@ -289,11 +289,13 @@ struct Fx {                 /* at 0x030066B4 */
 #define SH_STEP 0x18            /* a normal beam's move a frame, sub-pixels */
 #define SH_ANY 0x100            /* need: Mega-X's any-weapon rule counts (boss_any_weapon) */
 #define SH_SCREW 0x200          /* need: the attack is his Screw Attack (combat.c, the Giant Ghost's body) */
+#define SH_SWING 0x400          /* need: the attack is his swing: Mega-X's any-weapon rule is not its (lane C, 2026-11-21) */
 #define WEAK_SCREW_ONLY 0x20    /* mf WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK, a sprite's only damage weakness (a Ripper) */
 #define EL_HIDES (*(volatile u8 *)0x03006D58)       /* elements.c struct El +0x18: hits a shield that is not armour hid */
 #define EL_LASTSHELL (*(volatile u8 *)0x03006D59)   /* +0x19: the slot of that shield */
 extern u8 sa_ProjectileGetSpriteWeakness(u8 slot);
 u32 boss_any_weapon(u32 slot);
+u32 boss_megax_part(u32 slot);
 
 /* Does sprite j turn the attack away? 0 no, 1 armour, 2 a sprite it cannot act on. */
 static u32 turns_away(u32 j, volatile u8 *q, u32 need)
@@ -310,7 +312,7 @@ static u32 turns_away(u32 j, volatile u8 *q, u32 need)
     h = w & need & 0x7F;
     if (h && ((w & 0x3F) != WEAK_SCREW_ONLY || (need & SH_SCREW) || (h & 0x40)))
         return 0;                   /* hurt (a Screw-only sprite by his Screw Attack alone, below) or frozen by it */
-    if ((need & SH_ANY) && (w & 1) && boss_any_weapon(j))
+    if ((need & SH_ANY) && (w & 1) && boss_any_weapon(j) && !((need & SH_SWING) && boss_megax_part(j)))
         return 0;
     return 2;
 }
@@ -438,20 +440,29 @@ void boss_turned(u32 slot)
  * ProjecileDealDamage a hit of more than 3 sets the stun timer 17, on whose 16 Mega-X (mf mega_x.c MegaX, poses 0x39
  * and 0x3A) plays its hurt sound, turns immune for 60 frames and sets the Varia Core-X's speeds for the knockback away
  * from the hero; a shield (1 health) is destroyed as by her charged shot. */
-u32 boss_any_weapon(u32 slot)
+/* Lane C, 2026-11-21 (the lead: "Yes, charged swing only"; m13-charged-swing.md 5): the any-weapon rule ends for his
+ * swings, which hurt Mega-X and its shields only when charged (soma.c swing_hit's need); his red souls keep it (the lead,
+ * 2026-11-19: "Allow red souls to damage Mega Core X as well", combat.c). boss_megax_part: slot is Mega-X or a shield
+ * of the Varia Core-X; boss_any_weapon: that, or the SA-X's Soma (lane S), as the souls ask. */
+u32 boss_megax_part(u32 slot)
 {
     volatile u8 *s = SPR(slot);
-    {
-        extern u32 mirror_any_weapon(u32 slot);     /* lane S (mirror.c): every weapon of his hurts the SA-X's Soma */
-        if (*(volatile u8 *)0x03006C41 && mirror_any_weapon(slot))     /* (mirror.c Mh +1: the mirror on) */
-            return 1;
-    }
-#ifdef SOMA_MUT_MEGAX_HEAVY_ONLY    /* the soma-fixes-1119c check's breakage: heavy weapons only, as before */
+#ifdef SOMA_MUT_MEGAX_HEAVY_ONLY    /* the soma-fixes-1119c check's breakage: no rule for Mega-X (and no souls) */
     return 0;
 #endif
     if (!(s[0x34] & SP_SECONDARY) || (s[0x1D] != 0x78 && s[0x1D] != 0x4A))
         return 0;
     return SPR(s[0x23] < 24 ? s[0x23] : 0)[0x1D] == 0x46;
+}
+
+u32 boss_any_weapon(u32 slot)
+{
+    {
+        extern u32 mirror_any_weapon(u32 slot);     /* lane S (mirror.c): every weapon of his hurts the SA-X's Soma */
+        if (*(volatile u8 *)0x03006C41 && mirror_any_weapon(slot))     /* (mirror.c Mh +1: the mirror on) */
+            return 1;
+    }
+    return boss_megax_part(slot);
 }
 
 void boss_any_weapon_hit(void)

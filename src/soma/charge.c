@@ -25,7 +25,8 @@
  *    go, by the charged one.
  *  - **Let go before full, nothing.** Fusion fires a second uncharged shot when B is let go past 0.4 of the charge;
  *    for him that would be a second swing on every press held longer than 26 frames. Aria swings on the press only.
- *  - **UP+B starts no charge** (the red soul's keys, as Fusion's missile keys charge no beam).
+ *  - **UP+B starts no charge** (the red soul's keys, as Fusion's missile keys charge no beam); B held counts as
+ *    Fusion's does, a fresh press or not, once UP is let go.
  *  - **A full charge let go while he cannot swing** (a swing or throw still running, a knockback, a slide) is kept and
  *    swings on his first frame that can, as Fusion's charged shot asked for during a hurt pose is fired after it.
  *  - **The charge counts** wherever his frame reads keys as himself: standing, walking, in the air, crouched, in a
@@ -46,7 +47,9 @@
  * Test defines (each one check's breakage, never in a shipping build): SOMA_CHG_MUT_TIME (full at 60), SOMA_CHG_MUT_MUL
  * (the multiplier 1), SOMA_CHG_MUT_NO_AIR (no count in the air), SOMA_CHG_MUT_NO_CROUCH (no count crouched),
  * SOMA_CHG_MUT_NO_GLOW, SOMA_CHG_MUT_NO_SOUND, SOMA_CHG_MUT_ALWAYS (no item needed), SOMA_CHG_MUT_NO_GIVE (the pickup
- * gives nothing); soma.c's SOMA_CHG_MUT_PLAIN (the charged swing hits as a plain beam). */
+ * gives nothing), SOMA_CHG_MUT_PRESS_ONLY (only a fresh press starts a count); soma.c's SOMA_CHG_MUT_PLAIN (the
+ * charged swing hits as a plain beam), SOMA_CHG_MUT_HEAVY_CHARGED (a heavy weapon's swing is charged, as before
+ * 2026-11-21), SOMA_CHG_MUT_MEGAX_ANY (any swing hurts Mega-X, as before 2026-11-21). */
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
@@ -168,7 +171,14 @@ u32 soma_chg_frame(u32 in, u32 nw, u32 keys)
             end_charge();
         CH.n = 1;
         CH.full = 0;
-    } else if (CH.n && (in & KEY_B)) {
+#ifndef SOMA_CHG_MUT_PRESS_ONLY     /* the soma-charge check's breakage: only a press starts a count, as before */
+    } else if ((in & KEY_B) && (CH.n || !(in & KEY_UP))) {
+#else
+    } else if ((in & KEY_B) && CH.n) {
+#endif
+        /* held: one more, from 0 too (Fusion counts while B is held, pressed afresh or not: a press his frame did not
+         * see, B held into a frame of his, counts on; lane C, 2026-11-21, after the boss checks' bots met it). Held
+         * with UP from 0 (the throw's keys), nothing until UP is let go, as Fusion's missile keys charge no beam. */
 #ifdef SOMA_CHG_MUT_NO_AIR
         if (!S_GROUNDED)
             return CH.pend ? (CH.go = 1) : 0;
