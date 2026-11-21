@@ -14,6 +14,9 @@ tools/tests/test_soma_logic.py; every mutation must make at least one test fail.
   heavyok   (round 6's playtest batch, m8-soma-pickups.md 45) a heavy weapon meets Mega-X's need again
   noboss    the bosses' rooms passed, and their spots taken, without their need (W["boss"] ignored)
   nobomber  Bomber Armor no Power Bomb source (round 6's first state: Power Bomb blocks only, no bomb blocks: GATE_SOULS)
+  nogeron   (round 6's second small batch, m8-soma-pickups.md 49) a Geron is no wall (geron_cells empty)
+  panthergeron  Black Panther's dash kills a Geron (the lead: "Black Panther: Not kill Gerons")
+  anysuper  a Super Missile Geron killed by any red soul, as a Missile Geron is
 
 No ROMs needed; nothing written.
 """
@@ -59,11 +62,24 @@ def _no_boss(W, *a, **k):
     return ORIG_REACH(dict(W, boss={}), *a, **k)
 
 
+ORIG_GERON = L.geron_killed
+
+
+def _panther_geron(kit, g, cells):
+    return ORIG_GERON(dict(kit, screw=kit.get("screw") or kit.get("speed")), g, cells)
+
+
+def _any_super(kit, g, cells):
+    return ORIG_GERON(dict(kit, geron_super=kit.get("geron_super") or kit.get("geron_missile")), g, cells)
+
+
 MUTS = {"mantle": ("powamp_killed", _no_mantle), "nowall": ("POWAMP_UP", 0), "above": ("MANTLE_ROWS", (-2, 2)),
         "nocharge": ("CHARGED_SWING", ("special", 99)), "slipfloor": ("_walk", _slip_floor),
         "noplatform": ("_walk", _no_platform), "norest": ("powamp_frozen_at_rest", lambda kit, p, upright: False),
         "heavyok": ("need_rows", _heavy_ok), "noboss": ("world_reach", _no_boss),
-        "nobomber": ("GATE_SOULS", dict(L.GATE_SOULS, bomb=[s for s in L.GATE_SOULS["bomb"] if s != ("red soul", 46)]))}
+        "nobomber": ("GATE_SOULS", dict(L.GATE_SOULS, bomb=[s for s in L.GATE_SOULS["bomb"] if s != ("red soul", 46)])),
+        "nogeron": ("geron_cells", lambda g: set()), "panthergeron": ("geron_killed", _panther_geron),
+        "anysuper": ("geron_killed", _any_super)}
 
 
 def run(name):

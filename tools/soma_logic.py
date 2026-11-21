@@ -44,6 +44,7 @@ Not modelled (each ASSUMED harmless or left to the walker, tools/emu_checks/soma
 the Powamps (every boss is beaten when its room is reached), water, heat, events that lock a hatch, one-way drops (a
 door he came in by is a way back), the exact reach of his swing.
 """
+import functools
 import json
 import os
 import re
@@ -100,7 +101,8 @@ GATE_SOULS = {"missile": [("red soul", 31)],            # Slime
               "freeze": [("blue soul", 9), ("red soul", 21)],
               "freeze_rest": [("red soul", 21)]}        # Cockatrice's long beam: a Powamp frozen before it rises
 MALPHAS = ("ability soul", 2)
-KILLER_MANTLE = ("red soul", 52)             # Aria's red soul 52 (name 0xE3 + 52), equipped byte 53 (combat.c
+SHADOW_KNIGHT = ("blue soul", 13)            # the super missile's weakness while it is out (combat.c sc_blue_box)
+KILLER_MANTLE = ("red soul", 52)            # Aria's red soul 52 (name 0xE3 + 52), equipped byte 53 (combat.c
                                              # SOUL_KILLER_MANTLE; lane O, m8-soma-souls.md 41.4)
 # Round 6 (m8-soma-pickups.md 39): the Powamps. Fusion's Powamp (mf sprites_AI/powamp.c, read) stands with its foot on
 # the bottom of its block, 0.75 blocks to each side of its middle; at rest its box is 0.3125-0.8125 blocks above its
@@ -260,7 +262,7 @@ def opens(kit, level):
     return level <= kit.get("level", 0)
 
 
-def walk(rm, kit, starts, gates=None, powamps=None):
+def walk(rm, kit, starts, gates=None, powamps=None, gerons=None):
     """The foot cells reached from `starts` in one room: two blocks tall upright, one sliding (kit 'slide'); a jump of
     four blocks (six with Malphas's double jump, any height with flight) and at most AIR blocks sideways in the air
     (AIR_DJ with the double jump) before he lands; ladders climbed; a breakable block passed as
@@ -270,8 +272,11 @@ def walk(rm, kit, starts, gates=None, powamps=None):
     kit kills it (powamp_killed); then the room is walked again with it gone, until no more is killed.
     Round 6's freeze (m8-soma-pickups.md 44): an unfrozen Powamp is no floor (its touch pushes him off sideways); with
     his freeze (kit 'freeze') its cells are a platform; frozen at rest from beyond its rising range (kit
-    'freeze_rest', powamp_frozen_at_rest) it is a wall and a platform in its own block only."""
-    gone, rest = set(), set()
+    'freeze_rest', powamp_frozen_at_rest) it is a wall and a platform in its own block only.
+    Round 6's second small batch (m8-soma-pickups.md 49): a Geron ({(x, y, kind)}) is solid clipdata in its column's
+    four blocks (geron_cells) until his kit kills it from a cell beside them (geron_killed); then the room is walked
+    again without it."""
+    gone, rest, dead = set(), set(), set()
     while True:
         wall, slip = set(), set()
         for (px, py) in (powamps or ()):
@@ -281,14 +286,40 @@ def walk(rm, kit, starts, gates=None, powamps=None):
             wall |= mine
             if not kit.get("freeze"):
                 slip |= mine
+        for g in (gerons or ()):
+            if g not in dead:
+                wall |= geron_cells(g)
         cells, upright = _walk(rm, kit, starts, gates, wall, slip)
         more = {p for p in (powamps or ()) if p not in gone and powamp_killed(rm, kit, p, cells, upright)}
         still = {p for p in (powamps or ()) if p not in gone and p not in rest and p not in more
                  and powamp_frozen_at_rest(kit, p, upright)}
-        if not more and not still:
+        killed = {g for g in (gerons or ()) if g not in dead and geron_killed(kit, g, cells)}
+        if not more and not still and not killed:
             return cells
         gone |= more
         rest |= still
+        dead |= killed
+
+
+def geron_cells(g):
+    """A Geron standing on block (x, y) (its yPosition the block's bottom): mf GeronSetCollision makes its column solid
+    (CAA_MAKE_SOLID_STOP_ENEMY) at the blocks of y - 1 to y + 2 (from half a block above its foot, one up and two down)
+    while it lives, and clears them (CAA_REMOVE_SOLID) when it dies."""
+    x, y, _ = g
+    return {(x, y + j) for j in (-1, 0, 1, 2)}
+
+
+def geron_killed(kit, g, cells):
+    """Does his kit kill the Geron g = (x, y, kind) from a cell beside its column (his souls fly further; beside it is
+    the strict place)? By lane R's rule (m11-soma-elements.md 17, 18) and the lead's (2026-11-21: "Black Panther: Not
+    kill Gerons"): a Missile Geron any red soul (`geron_missile`); a Super Missile Geron the super souls and Shadow
+    Knight (`geron_super`); both those and a Power Bomb Geron Mandragora's or Bomber Armor's Power Bomb (`pbomb`) and
+    the Giant Ghost's touch (`screw`)."""
+    kind = g[2]
+    if not (kit.get("pbomb") or kit.get("screw") or (kind == "missile" and kit.get("geron_missile"))
+            or (kind == "super" and kit.get("geron_super"))):
+        return False
+    return any((x + dx, y + dy) in cells for (x, y) in geron_cells(g) for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)))
 
 
 def powamp_frozen_at_rest(kit, p, upright):
@@ -532,17 +563,45 @@ def boss_rooms(rom):
     return out
 
 
+GERON_KINDS = (("PSPRITE_GERON_MISSILE_", "missile"), ("PSPRITE_GERON_SUPER_MISSILE_", "super"),
+               ("PSPRITE_GERON_POWER_BOMB_", "pbomb"))
+
+
+def room_gerons(rom):
+    """{(area, room): {(x, y, kind)}}: the Gerons of every sprite list of every room (room_sprites), by kind: mf's
+    Missile Gerons 1-3, Super Missile Gerons 1-8, Power Bomb Gerons 1-8 (sprite.h, read at run time)."""
+    names = _enum(_ref("include", "constants", "sprite.h"), "PrimarySpriteId").values()
+    out = {}
+    for prefix, kind in GERON_KINDS:
+        for n in sorted(x for x in names if x.startswith(prefix)):
+            for room, blocks in room_sprites(rom, n).items():
+                out.setdefault(room, set()).update((x, y, kind) for x, y in blocks)
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def super_souls():
+    """The red souls whose hit carries Fusion's super missile's weakness (src/soma/combat.c SUPER_SOULS: equipped
+    bytes, Aria's index + 1; read from the unit's source at run time), as (kind, index)."""
+    with open(os.path.join(projconfig.ROOT, "src", "soma", "combat.c"), encoding="utf-8") as f:
+        src = f.read()
+    m = re.search(r"SUPER_SOULS\[\d+\]\s*=\s*\{([^}]*)\}", src)
+    if not m:
+        raise LogicError("src/soma/combat.c has no SUPER_SOULS")
+    return tuple(("red soul", int(v) - 1) for v in m.group(1).split(",") if v.strip())
+
+
 def station(rom):
     """The model of the whole station: rooms, door lists (each with its hatch level and whether it is an elevator's),
     area connections, gates, Powamps and elevator platforms."""
     W = {"rooms": rooms(rom), "doors": {a: fusion_doors.doors(rom, a) for a in range(7)},
          "conn": area_connections(rom), "gates": room_gates(rom), "powamps": room_sprites(rom, POWAMP_SPRITE),
-         "plat": {}, "boss": boss_rooms(rom)}
+         "gerons": room_gerons(rom), "plat": {}, "boss": boss_rooms(rom)}
     W["uses"] = {}
     for (a, r), rm in W["rooms"].items():
         w = rm["w"]
         W["plat"][(a, r)] = {(i % w, i // w - 1) for i, c in enumerate(rm["k"]) if c == "elev"}
-        W["uses"][(a, r)] = room_uses(rm, (a, r) in W["gates"], (a, r) in W["powamps"])
+        W["uses"][(a, r)] = room_uses(rm, (a, r) in W["gates"], (a, r) in W["powamps"], (a, r) in W["gerons"])
     for a, ds in W["doors"].items():
         for d in ds:
             rm = W["rooms"].get((a, d["room"]))
@@ -556,7 +615,7 @@ def station(rom):
     return W
 
 
-def room_uses(rm, gated, powamps=False):
+def room_uses(rm, gated, powamps=False, gerons=False):
     """The parts of a kit a walk of this room can depend on (its cache key, world_reach): the moves always, a breakable
     kind only where the room has it, the hatch levels it has, the Wave Beam where it has a gate, what kills a Powamp
     where it has one."""
@@ -568,6 +627,7 @@ def room_uses(rm, gated, powamps=False):
     uses += ["speed", "speed_below"] if "speed" in present else []
     uses += ["wave"] if gated else []
     uses += ["mantle", "screw", "speed", "freeze", "freeze_rest"] if powamps else []
+    uses += ["geron_missile", "geron_super", "pbomb", "screw"] if gerons else []
     return tuple(uses), frozenset(int(c[5]) for c in present if c.startswith("hatch"))
 
 
@@ -599,7 +659,8 @@ def world_reach(W, kit, start, stop_rooms=(), cache=None):
             got = cache[ck]
         else:
             st = door_cells(d, rm) | (plat if d["elev"] else set())
-            got = walk(rm, kit, st, W["gates"].get((a, r)), W.get("powamps", {}).get((a, r)))
+            got = walk(rm, kit, st, W["gates"].get((a, r)), W.get("powamps", {}).get((a, r)),
+                       W.get("gerons", {}).get((a, r)))
             if cache is not None:
                 cache[ck] = got
         cells.setdefault((a, r), set()).update(got)
@@ -666,6 +727,11 @@ def kit_of(owned, levels=(), wave=frozenset(), kick_breaks=None, slide_breaks=No
     kit["levels"] = frozenset(levels)
     kit["charged"] = CHARGED_SWING in owned           # round 6's playtest batch: the bosses' needs (NEEDS)
     kit["kicker"] = KICKER in owned and MALPHAS in owned
+    # round 6's second small batch (m8-soma-pickups.md 49): the Gerons. A Missile Geron takes any red soul's hit, and
+    # the Winged Skeleton (red soul 0) is Aria's new game's own: always his. A Super Missile Geron the super souls
+    # (combat.c SUPER_SOULS) and Shadow Knight (blue soul 13, the lead's 18th).
+    kit["geron_missile"] = True
+    kit["geron_super"] = any(x in owned for x in super_souls() + (SHADOW_KNIGHT,))
     return kit
 
 
@@ -827,7 +893,7 @@ def tube_ends(W, names=("s4-s5-tube-s4", "s4-s5-tube-s5")):
         res = {}
         for kn, kit in kits.items():
             got = walk(rm, kit, door_cells(d, rm), W["gates"].get((e["area"], d["room"])),
-                       W.get("powamps", {}).get((e["area"], d["room"])))
+                       W.get("powamps", {}).get((e["area"], d["room"])), W.get("gerons", {}).get((e["area"], d["room"])))
             res[kn] = [o["index"] for o in W["doors"][e["area"]] if o["room"] == d["room"] and o is not d
                        and door_cells(o, rm) & got]
         out[name] = {"area": e["area"], "room": d["room"], "door": e["door"], "ways": res}

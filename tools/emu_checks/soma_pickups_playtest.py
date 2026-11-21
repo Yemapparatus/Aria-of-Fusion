@@ -32,17 +32,17 @@ soma-pickups-playtest   The playtest image's options (as soma-quarantine-bay and
             soma-pickups-major check and the slice spike poke it: no boss is fought here), Arachnus's (sprite 0x3F,
             MARS number 1) and then Zazabi's (0x44, number 5): each sets MARS's bit, the box's first page reads the
             seed's thing and its description (round 4, tools/soma_pickups.py box_pages), his record changes in that thing's
-            bytes only (Skeleton Blaze's nibble and switch; the Giant Bat's nibble). Round 6's playtest batch
-            (m8-soma-pickups.md 46; the lead: 'Hippogryph description "mid-jump" looks like a typo'): then Yakuza's
-            (0x47, number 14): Hippogryph, its description "... L in mid-jump." (src/soma/texts.c, Aria's "lid-jump"
-            mended; the model's tools/soma_pickups.py OVERRIDES), Hippogryph's nibble and switch.
+            bytes only (Skeleton Blaze's nibble and switch; the Giant Bat's nibble). Round 6's playtest batches
+            (m8-soma-pickups.md 46, 49): then Yakuza's (0x47, number 14): Hippogryph, its description Aria's own,
+            "Perform a high jump by pressing L in lid-jump." (the lead, 2026-11-21, of its "lid-jump": "That's funny.
+            In that case leave it"), Hippogryph's nibble and switch.
 Mutations (SOMA_PLAYTEST_MUTATE): four (SOMA_MUT_PK_FOUR: names cut at two lines with no count, as round 1) fails
 canister; major (SOMA_MUT_PK_MAJOR: his ability spots give MARS's item) fails core-x; samus (SOMA_MUT_PK_SAMUS: his
 tank spots give MARS's item) fails hidden, first and canister; gk (the image built with the table as before the
 lead's note, Grave Keeper in the first canister and no `start`: tools/soma_pickups.py placement(grave_keeper_out=False),
 seed_doc(start=[])) fails start and first; kick (the image built with the seed as before the lead's decision of
 2026-11-20: Kicker Skeleton in Sector 4 room 15's canister, `start` Grave Keeper alone: placement(kicker_start=False),
-seed_doc(start=[GRAVE_KEEPER])) fails start; hippo (SOMA_MUT_TEXT_HIPPOGRYPH: Aria's own "lid-jump") fails core-x.
+seed_doc(start=[GRAVE_KEEPER])) fails start; hippo (SOMA_MUT_TEXT_HIPPOGRYPH_MID: the batch's "mid-jump") fails core-x.
 """
 import json
 import os
@@ -58,7 +58,7 @@ import soma_pickups as SP  # noqa: E402
 import sram_trace as T  # noqa: E402
 
 MUT_DEFINES = {"four": "SOMA_MUT_PK_FOUR", "major": "SOMA_MUT_PK_MAJOR", "samus": "SOMA_MUT_PK_SAMUS",
-               "hippo": "SOMA_MUT_TEXT_HIPPOGRYPH"}
+               "hippo": "SOMA_MUT_TEXT_HIPPOGRYPH_MID"}
 S_MP = 0x03006032
 HIDDEN = (45, 102, 4, 6)                 # room, a door of it, the block
 FIRST = (0, 35, 78, 14, 65)              # area, room, a door of it, the block: the deal's first canister

@@ -365,6 +365,44 @@ class TestFrozenPowamps(unittest.TestCase):
         self.assertIn("freeze_rest", L.room_uses(grid(self.NOTCH), False, True)[0])
 
 
+class TestGerons(unittest.TestCase):
+    """Round 6's second small batch (m8-soma-pickups.md 49; the lead, 2026-11-21: "Gerons should be included in
+    logic", "Black Panther: Not kill Gerons"): a Geron makes its column's four blocks solid until his kit kills it."""
+
+    # A corridor two blocks tall (rows 3-4) with a Geron standing on block (5, 4): its column rows 3-6 solid.
+    ROOM = ["##########",
+            "##########",
+            "##########",
+            "#........#",
+            "#........#",
+            "#........#",
+            "#........#",
+            "##########"]
+
+    def test_cells(self):
+        self.assertEqual(L.geron_cells((5, 4, "super")), {(5, 3), (5, 4), (5, 5), (5, 6)})
+
+    def test_each_kind_by_its_killers(self):
+        rm = grid(self.ROOM)
+        for kind, kills, keeps in (("missile", ("geron_missile", "pbomb", "screw"), ("geron_super", "speed")),
+                                   ("super", ("geron_super", "pbomb", "screw"), ("geron_missile", "speed")),
+                                   ("pbomb", ("pbomb", "screw"), ("geron_missile", "geron_super", "speed"))):
+            g = {(5, 4, kind)}
+            self.assertNotIn((8, 6), L.walk(rm, {}, {(1, 6)}, gerons=g), kind)
+            for k in kills:
+                self.assertIn((8, 6), L.walk(rm, {k: True}, {(1, 6)}, gerons=g), (kind, k))
+            for k in keeps:                                          # Black Panther never (the lead)
+                self.assertNotIn((8, 6), L.walk(rm, {k: True}, {(1, 6)}, gerons=g), (kind, k))
+
+    def test_kit(self):
+        self.assertTrue(L.kit_of(set())["geron_missile"])                         # the Winged Skeleton, from New
+        self.assertTrue(L.kit_of({("red soul", 46)})["geron_super"])             # Bomber Armor: a super soul
+        self.assertTrue(L.kit_of({L.SHADOW_KNIGHT})["geron_super"])
+        self.assertFalse(L.kit_of({("blue soul", 4), ("blue soul", 3)})["geron_super"])   # Buer, Black Panther
+        self.assertEqual(len(L.super_souls()), 17)
+        self.assertIn("geron_super", L.room_uses(grid(self.ROOM), False, False, True)[0])
+
+
 class TestBossNeeds(unittest.TestCase):
     """Round 6's playtest batch (m8-soma-pickups.md 45; the lead, 2026-11-21): "Yes, charged swing only" (Mega-X asks
     for the charged swing, not a heavy weapon) and "Dive-kick should be logically required in the rando for BOX and
