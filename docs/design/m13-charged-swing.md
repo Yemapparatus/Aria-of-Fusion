@@ -117,17 +117,19 @@ changed.
 
 ## 5. The strike: weakness and multiplier
 
-- `soma.c` `soma_charged_strike()`: the swing running counts as Fusion's charged beam when it is the charged swing or
-  any heavy weapon's swing (Aria's class 1, as before). `swing_hit` takes `WEAK_CHARGE | WEAK_BEAM` then, `WEAK_BEAM`
-  otherwise: a sprite weak to the charged beam alone (a Space Pirate) takes the charged swing of any weapon.
+- `soma.c` `soma_charged_strike()`: the swing running counts as Fusion's charged beam when it is the charged swing,
+  and only then (since 2026-11-21, section 12; until then any heavy weapon's swing counted too). `swing_hit` takes
+  `WEAK_CHARGE | WEAK_BEAM` then, `WEAK_BEAM` otherwise: a sprite weak to the charged beam alone (a Space Pirate, most
+  bosses) takes the charged swing of any weapon and nothing from a plain one.
 - **The multiplier, 3** (the lead, 2026-11-20: "Let's go with 3x on all"; built first as Fusion's 5, its 10 against 2
   a part, 2): the swing's worth after the elements (lane R's rule) is multiplied by 3 before lane R's scale of his
   swings on a sprite that is no boss and before the scale (`numbers.h` `SOMA_DMG_OUT_K`, a boss's `boss_k`), the
   remainder carried, so the charged hit is three times the ordinary one with no rounding lost. Every sprite, bosses
   included. Figures: section 9.
-- **Heavy weapons stay as built:** their ordinary swing is a charged beam at its own worth, as before; their charged
-  swing is three times it, as every weapon's (the lead: "on all").
-- Mega-X's "any weapon is a charged beam" and the SA-X's Soma's rules are unchanged.
+- **Heavy weapons:** their charged swing is three times their worth, as every weapon's (the lead: "on all"); their
+  plain swing is a plain beam since 2026-11-21 (section 12).
+- Mega-X's "any weapon is a charged beam" ended for swings on 2026-11-21 (section 12); the SA-X's Soma's rules are
+  unchanged.
 - The muzzle flare's extra (2) is not added: it is a second projectile of hers, not a factor.
 
 ## 6. B1: the charged swing as an item
@@ -156,7 +158,13 @@ changed.
 ## 7. For the other lanes
 
 - **Lane S** (the SA-X's monster, hurt only by charged strikes): `u32 soma_charged_strike(void)` in `soma.c`, 1 while
-  his swing running is a charged one (the charged swing or a heavy weapon's), else 0. Its souls are never charged.
+  his swing running is the charged swing, else 0 (a heavy weapon's swing until 2026-11-21). Its souls are never
+  charged.
+- **Lane B** (B.O.X. and X-B.O.X.: a charged swing of an overhead weapon, the lead's note of 2026-11-21): `u32
+  soma_charged_overhead(void)` in `soma.c`, 1 while his swing running is the charged swing of a weapon of Aria's class 1
+  (the heavy class, whose swing is the overhead arc from behind his head to the ground in front: every weapon the lead
+  named, Claymore, Broadsword, Joyeuse, Claimh Solais, Final Sword, Yasutsuna, Kunitsuna, Katana, are class 1). Ask it
+  where `swing_hit` meets the boss's slot, as lane S asks `soma_charged_strike`.
 - **Lane R** (his swings scaled up a little): the charged swing multiplies the worth after the elements by 3; lane R's
   x3/2 on a sprite that is no boss comes after it (agreed), then the remainder and the scale.
 - **Lane I:** rows below for `m3-heroes.md` 6; the new checks' rows are in `tools/README.md`.
@@ -204,8 +212,72 @@ drawn in his own colours or the hurt flash's white (the check holds his invincib
 between the flashes, in a light red at Fusion's four steps (looked at: frame 71, step 2, is clearly red). Not shown to
 the lead.
 
+## 12. The charged swing alone is charge damage (2026-11-21)
+
+The lead, after playing round 6 (`00-lead-directives.md`, the two entries of 2026-11-21):
+
+> No heavy weapon weakness rule for charge beam. Only the charged shot should act as charge damage for charge weak
+> enemies
+
+and, asked whether that reaches Mega-X and the SA-X's monster, "Yes, charged swing only".
+
+Built:
+
+- **`soma_charged_strike()` is the charged swing alone.** A heavy weapon's plain swing is a plain beam: a sprite weak
+  to Fusion's charged beam alone takes nothing from it. That is most of Fusion's bosses (Mega-X and its shields,
+  Nettori, Nightmare's generator, Ridley, Yakuza, B.O.X. 2), Space Pirates, the stabilizers' parasites, and the SA-X's
+  monster (lane S's rule follows by itself). VERIFIED: `soma-charge` `heavyplain` (Claimh Solais's plain swing takes
+  nothing from a Space Pirate), `soma-sax-monster` `mheavy` (three plain Broadsword swings take nothing from the
+  monster, its rule refusing them); mutation `SOMA_CHG_MUT_HEAVY_CHARGED` (heavy swings charged, as before) fails both.
+- **Mega-X's any-weapon rule ends for swings** (`soma.c` `swing_hit`; `boss.c` splits `boss_megax_part` out of
+  `boss_any_weapon`, and `boss_shielded`'s new `SH_SWING` keeps a Mega-X part in front from counting as one a plain
+  swing acts on). Only the charged swing hurts Mega-X and its shields. **Reading (to confirm):** his red souls keep
+  hurting Mega-X, as the lead's own earlier answer of 2026-11-19 has it ("Allow red souls to damage Mega Core X as
+  well"); the new answer named the any-weapon rule and the heavy rule, not the souls. VERIFIED: `soma-fixes-1119c`
+  `megax` (below); mutation `SOMA_CHG_MUT_MEGAX_ANY` (any swing, as before) fails it.
+- **`soma_charged_overhead()` for lane B** (section 7).
+- **The count while B is held.** His count started only on a fresh press of B; the boss checks' bots, holding B from a
+  frame his update did not see as a press, then never charged (measured: count 0 through B.O.X. 2's and Yakuza's
+  fights). Fusion's counter counts while B is held, pressed afresh or not (`SamusCheckShooting`, `gButtonInput &
+  KEY_B`, read), so now his does too; UP+B (the throw's keys) still starts none until UP is let go. VERIFIED: `soma-
+  charge` `uphold`; mutation `SOMA_CHG_MUT_PRESS_ONLY` (only a press starts it, as before) fails it.
+- **Lane P:** the item's name ("Charged Swing", seed kind `special` 0) and its row (the Charge Core-X) do not change;
+  the logic's "charged swing before Mega-X" is lane P's.
+
+The checks that fought charge-weak sprites with plain heavy swings fight them with charged swings now (the change is
+the lead's, the checks follow it):
+
+- `tools/emu_checks/_charged.py` (new, not a check): `charged(t)`, a filter on a bot's keys: his record given the
+  charged swing, B held on every frame, and a frame the bot asks for B with a full charge lets B go (the charged swing
+  starts then). `soma-boss-megax`, `-nettori`, `-yakuza` (both phases), `-nightmare` (the generator and the eye),
+  `-ridley` and `-box2` fight inside it; `soma-sax`'s `corex` step too. Yakuza's phase-1 health is set in charged
+  hits (two of them, where one would now end it). `soma_boss.py`'s mutation `heavy` is now `SOMA_CHG_MUT_PLAIN` (the
+  charged swing a plain beam): `soma-boss-megax` fails with it (no hit in 9,000 frames).
+- `soma-elements` (`-b`, `-c`, each `-mars-demo`): the Space Pirates' steps swing charged (`Rig.swing(charged=True)`:
+  B held 70 frames and let go; the rule's figure x 3, then lane R's scale).
+- `soma-shells` (`-mars-demo`): the stabilizers' parasites, Claimh Solais's charged swing.
+- `soma-fixes-1119c` `box`: B.O.X.'s centre from the side (the cover still hides it) and from above, charged swings.
+  `megax`: the Knife charged while Mega-X forms and let go on it at once (Mega-X 900 -> 878, its stun timer to 16,
+  the Varia Core-X's knockback); recharged during Mega-X's immunity, the charged swing destroys a shield; a plain
+  swing on Mega-X once its immunity is over takes nothing; the red soul hurts it (868), as before; a plain swing on
+  another shield leaves it. (Held against Mega-X for long his keys are withheld some frames and Mega-X does not stay:
+  the steps are kept as short as the old ones, measured.)
+
+Results (VERIFIED, 2026-11-21, on m1 at 90c1df1 merged): `soma-charge`, `soma-charge-mars-demo`,
+`soma-charge-pickup`, `soma-charge-keep`, `soma-sax-monster`, `soma-sax`, `soma-boss-megax`, `-nettori`, `-yakuza`,
+`-nightmare`, `-ridley`, `-box2`, `soma-fixes-1119c`, `soma-elements` (`-b`, `-c`, each `-mars-demo`), `soma-shells`
+(`-mars-demo`) PASS. Mutations, each FAILs its step: `SOMA_CHARGE_MUTATE` `time`, `mul`, `noair`, `nocrouch`,
+`noglow`, `nosound`, `always`, `plain`, `heavy` (`heavyplain`), `press` (`uphold`) on `soma-charge`, `nogive` and
+`always` on `soma-charge-pickup`, `keep` on `soma-charge-keep`; `SOMA_SAX_MUTATE=heavy` on `soma-sax-monster`
+(`mheavy`); `SOMA_FIXES_MUTATE` `anyswing` (the plain swing hurt Mega-X), `megax` and `souls` (the soul part) on
+`soma-fixes-1119c`; `SOMA_BOSS_MUTATE=heavy` on `soma-boss-megax`. The full suite is lane I's for this batch.
+
 ## 11. Open, for the lead
 
 - The glow and the sounds are a first try, judged by the checks against Fusion's frames, not by eye or ear (4).
 - Fusion's charging particle and the muzzle flare are not built (4).
-- Where Vjaya goes once the Charge Core-X gives the charged swing is lane P's or the lead's (6).
+- Where Vjaya goes once the Charge Core-X gives the charged swing is lane P's or the lead's (6); the lead: "It'll be
+  in the rando pool" (2026-11-20).
+- **Reading:** his red souls still hurt Mega-X (12).
+- With only the charged swing hurting most bosses, a boss fight is one charged swing every second or so (Fusion's
+  own pace for her charged shot); the boss checks' fights are slower for it but within their frame limits.

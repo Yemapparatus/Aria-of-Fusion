@@ -21,8 +21,9 @@ Steps:
              timer set: El +0x17); its back toward him: the swing hurts the body.
   arachnus   Arachnus (0x3A), its shell (on its back) toward him: Durandal leaves it as it was, the shell hid it and
              answered; its front toward him (he turns): hurt.
-  stabfan    a stabilizer whose fan faces him (0x2C: open to the right): Claimh Solais (heavy, a charged beam) leaves
-             the parasite as it was, the fan hid it.
+  stabfan    a stabilizer whose fan faces him (0x2C: open to the right): Claimh Solais's charged swing (the parasite is
+             weak to the charged beam alone, which since 2026-11-21 only his charged swing is: lane C, B held 70 frames
+             and let go; a heavy weapon's swing before) leaves the parasite as it was, the fan hid it.
   stabopen   one open toward him (0x2F: open to the left): the parasite is hurt.
   stabdown   one open downward (0x2D), from the side at the parasite's height: the fan and its lower cover together
              hide it (neither alone covers its height).
@@ -52,6 +53,7 @@ import struct
 from . import _common as C
 from . import soma_visitor as V
 from .soma_life import Play, SAVE_ROOM
+from ._charged import REC_CHG
 from .soma_elements import (Rig, SPRITES, EL, W_DURANDAL, W_CLAIMH, R_WEAPON, R_WINV, W_WEAPON, R_RED, R_BLUE, CMB,
                             GUARD, SPEAR0, SOUL_SPEAR, BLUE_BUER, HORNOAD, RIPPER)
 
@@ -326,7 +328,9 @@ def step_stab(r, res):
             continue
         res[tag + "-sprites"] = r.group(s)
         r.health(p, 400)
-        a = r.act("B", 50, (p,))
+        t = r.t
+        t.write(REC_CHG, 8, t.read(REC_CHG, 8) | 1)        # lane C: his charged swing (the item), B held, let go
+        a = r.act("B", 120, (p,), hold_keys=70)
         res[tag] = a
         if hidden:
             r.want(a["took"][p] == 0, "%s: the parasite took %d through the stabilizer", tag, a["took"][p])

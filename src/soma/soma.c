@@ -532,6 +532,13 @@ static u32 acts_at(s32 ysub, s32 xsub)
 /* Lane C, round 6 (charge.c struct Chg +4): this frame's press of B is a full charge let go (the charged swing), which
  * swings whatever else is held: UP does not make it the red soul's throw. */
 #define CHG_GO (*(volatile u8 *)0x03006E64)
+/* boss.c boss_shielded's need: the attack is a swing, so a Mega-X part in front is not one it acts on unless the
+ * charged swing's need says so (lane C, 2026-11-21: Mega-X's any-weapon rule ends for swings, not for red souls) */
+#ifndef SOMA_CHG_MUT_MEGAX_ANY
+#define SH_SWING 0x400
+#else
+#define SH_SWING 0
+#endif
 
 #define BLADE_LAST ((volatile s16 *)0x030066C0)  /* m8 58: the blade's box last gone over (boss.c struct Fx +0xC) */
 
@@ -671,22 +678,33 @@ extern void sc_freeze_slot(u32 slot, u32 sound);        /* combat.c: Fusion's Ic
 extern void soma_snd_hit(u32 n);                        /* sound.c: the hit's element song */
 
 /* Lane C, round 6 (charge.c, docs/design/m13-charged-swing.md): his swing running now counts as Fusion's charged beam:
- * the charged swing (a full charge let go), or any swing of a heavy weapon (Aria's class 1, m8-soma-bosses.md 8.3).
- * Lane S's rule for the SA-X's monster ("only damaged by charged weapon strikes") asks this. */
+ * the charged swing (a full charge let go) alone. Until 2026-11-21 any swing of a heavy weapon (Aria's class 1,
+ * m8-soma-bosses.md 8.3) counted too; the lead then: "No heavy weapon weakness rule for charge beam. Only the charged
+ * shot should act as charge damage for charge weak enemies", and for Mega-X and the SA-X's monster "Yes, charged swing
+ * only" (m13 5). Lane S's rule for the SA-X's monster asks this. */
 u32 soma_charged_strike(void)
 {
     extern u32 soma_chg_on(void);
     if (!W.t)
         return 0;
-#ifndef SOMA_CHG_MUT_PLAIN          /* the soma-charge check's breakage: the charged swing is a plain beam */
-    if (soma_chg_on())
+#ifdef SOMA_CHG_MUT_HEAVY_CHARGED   /* the soma-charge checks' breakage: a heavy weapon's swing is charged, as before */
+    if (W.cls == CLS_HEAVY)
         return 1;
 #endif
-#ifndef SOMA_MUT_HEAVY_BEAM         /* the soma-boss checks' breakage (B5): a heavy weapon is a plain beam, as a sword */
-    return W.cls == CLS_HEAVY;
+#ifndef SOMA_CHG_MUT_PLAIN          /* the soma-charge check's breakage: the charged swing is a plain beam */
+    return soma_chg_on();
 #else
     return 0;
 #endif
+}
+
+/* Lane C, for lane B (2026-11-21, m13 7; the lead: "BOX and XBOX should be hittable with a charged weapon swing (if
+ * it's an overhead swing weapon like Claymore, Broadsword, Joyuse, Claimh, Final Sword, Yatsutsuna, Kunitsuna, Katana
+ * etc)"): his swing running is the charged swing of an overhead weapon. Overhead is Aria's class 1, the heavy class:
+ * the turned picture from behind his head to the ground in front (weapons.c), every weapon the lead named. */
+u32 soma_charged_overhead(void)
+{
+    return soma_charged_strike() && W.cls == CLS_HEAVY;
 }
 
 static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
@@ -729,8 +747,13 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             extern u32 mirror_sax_swing(u32 slot, u32 weak);
             weak = (u8)mirror_sax_swing((u32)i, weak);
         }
-        /* m8-soma-mode.md 58 (boss.c): any weapon is a charged beam to Mega-X and its shields */
+        /* m8-soma-mode.md 58 (boss.c): any weapon was a charged beam to Mega-X and its shields (2026-11-19); since
+         * 2026-11-21 (the lead: "Yes, charged swing only") only the charged swing hurts them, by its own need */
+#ifdef SOMA_CHG_MUT_MEGAX_ANY       /* the soma-fixes-1119c check's breakage: any swing hurts Mega-X, as before */
         any = !(weak & need) && (weak & WEAK_CHARGE) && boss_any_weapon((u32)i);
+#else
+        any = 0;
+#endif
         {   /* lane S (mirror.c, m12-sax-soma.md): every weapon of his hurts the SA-X's Soma on every base (vanilla's SA-X
              * is weak to freezing alone, MARS's to the Charge Beam too) */
             extern u32 mirror_any_weapon(u32 slot);
@@ -753,7 +776,7 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         /* Lane R, round 5 (boss.c): any sprite the swing cannot act on hides it too, the way taken from him (what the
          * swing acts on: its beam weakness, Mega-X's any-weapon rule, Milican's freeze) */
         if (!armour && ((weak & need) || any || fz || sp[0x1D] == 0x74)
-            && boss_shielded((u32)i, l, r, t, b, need | 0x100 | ((el & EL_STONE) ? WEAK_FREEZE : 0)))
+            && boss_shielded((u32)i, l, r, t, b, need | 0x100 | SH_SWING | ((el & EL_STONE) ? WEAK_FREEZE : 0)))
             continue;
         W.hitMask |= 1u << i;
         touched++;

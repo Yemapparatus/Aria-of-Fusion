@@ -37,6 +37,11 @@ soma-charge  vanilla base. Two tracer sessions, each under a minute.
        pirate  a Space Pirate (weak to the charged beam alone): Durandal's ordinary swing takes nothing from it; the
                charged swing takes the rule's figure times the multiplier.
        heavy   Claimh Solais (a heavy weapon) charged on the Hornoad: its figure times the multiplier.
+       heavyplain  (2026-11-21) Claimh Solais's plain swing on the Space Pirate: nothing (a heavy weapon's swing is no
+               charged beam any more: the lead, "Only the charged shot should act as charge damage").
+       uphold  (2026-11-21) UP+B held 30 frames: no count; then B alone held: the count from 0 frame by frame (1 on the
+               first frame UP is let go), full on its 64th frame; let go, one charged swing (Fusion counts while B is
+               held, pressed afresh or not).
 soma-charge-mars-demo  The same on the MARS demo base (Y on `make demo-mars`'s image).
 
 soma-charge-pickup  bare MARS base (the playtest image's), --soma-pickups with a copy of seeds/soma-pickups.json whose
@@ -62,6 +67,8 @@ Mutations (SOMA_CHARGE_MUTATE), each a build define that must make its step fail
   nosound   SOMA_CHG_MUT_NO_SOUND   no sound                          stand, early
   always    SOMA_CHG_MUT_ALWAYS     no item needed                    locked (and soma-charge-pickup's before)
   plain     SOMA_CHG_MUT_PLAIN      the charged swing a plain beam    pirate
+  heavy     SOMA_CHG_MUT_HEAVY_CHARGED  heavy swings charged, as before  heavyplain (and soma-sax-monster's mheavy)
+  press     SOMA_CHG_MUT_PRESS_ONLY only a fresh press counts         uphold
   nogive    SOMA_CHG_MUT_NO_GIVE    the pickup gives nothing          soma-charge-pickup
   keep      ARIA_MUT_CHG_NO_KEEP    the castle forgets it             soma-charge-keep
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -84,7 +91,8 @@ import sram_trace as T  # noqa: E402
 MUT_DEFINES = {"time": "SOMA_CHG_MUT_TIME", "mul": "SOMA_CHG_MUT_MUL", "noair": "SOMA_CHG_MUT_NO_AIR",
                "nocrouch": "SOMA_CHG_MUT_NO_CROUCH", "noglow": "SOMA_CHG_MUT_NO_GLOW",
                "nosound": "SOMA_CHG_MUT_NO_SOUND", "always": "SOMA_CHG_MUT_ALWAYS", "plain": "SOMA_CHG_MUT_PLAIN",
-               "nogive": "SOMA_CHG_MUT_NO_GIVE", "keep": "ARIA_MUT_CHG_NO_KEEP"}
+               "nogive": "SOMA_CHG_MUT_NO_GIVE", "keep": "ARIA_MUT_CHG_NO_KEEP", "heavy": "SOMA_CHG_MUT_HEAVY_CHARGED",
+               "press": "SOMA_CHG_MUT_PRESS_ONLY"}
 
 # Fusion (vanilla addresses; the same on the MARS bases)
 SD, EQ = 0x03001244, 0x03001310          # mf gSamusData, gEquipment
@@ -106,7 +114,7 @@ SOMA_GROUNDED = 0x03006002
 DG_ST8 = 0x0203F2F0 + 0x0F               # src/aria/doppel.c struct Dg +0xF
 GLOW_TO, STEPS = (31, 16, 17), (8, 17, 21, 17)   # charge.c GLOW_TO and the steps (the fit, m13 4)
 HOLD, EARLY = 100, 40
-LEAD_MULT = 3                            # the lead, 2026-11-20: "Let's go with 3x on all" (Fusion's, measured in Y: 5)
+from ._charged import LEAD_MULT          # the lead, 2026-11-20: "Let's go with 3x on all" (Fusion's, measured in Y: 5)
 # Lane R, round 6 (claude/r6-swing-scale-20a0c4): its scale of his swings on a sprite that is no boss, applied in
 # swing_hit after the charged swing's x3 and before the remainder; soma_elements.swung on its branch, x1 without it.
 swung = getattr(E, "swung", lambda d: d)
@@ -429,6 +437,39 @@ def soma_session(img, base, out, want, y, res):
         want(not [h for h in hits if h["f"] < HOLD], "pirate: Durandal's ordinary swing hurt the pirate: %r", hits)
         judge_charge(want, "pirate", rows, hits, y, rl(PIRATE)(W_DURANDAL), mult, HOLD, 1)
         pr["ok"] = True
+
+        # ---- heavyplain (2026-11-21; the lead: "No heavy weapon weakness rule for charge beam. Only the charged shot
+        # should act as charge damage for charge weak enemies"): Claimh Solais's plain swing takes nothing from it
+        t.write(REC + 0x10 + 0x58 + W_CLAIMH, 8, 1)
+        rows, hits = strike(r, "heavyplain", W_CLAIMH, None, 3, hdr)
+        hp_ = res["heavyplain"]
+        hp_["kinds"] = sorted({x["kind"] for x in rows if x["kind"]})
+        want(not hits and hp_["kinds"] == [1] and hp_["swings"] == 0,
+             "heavyplain: a heavy weapon's plain swing hurt the Space Pirate (or did not swing): %r", hp_)
+
+        # ---- uphold: UP+B held (the throw's keys) counts nothing; UP let go with B still held counts from 0, as
+        # Fusion's counter counts while B is held (2026-11-21); full and let go, the charged swing
+        fresh(r, HORNOAD, "uphold")
+        t.write(0x03006040, 8, W_DURANDAL)
+        t.write(REC + 0x10 + 0x0C, 8, W_DURANDAL)
+        for _ in range(40):
+            r.place(400)
+            r.figures()
+            t.run(1)
+        c0, ns = ch(t)["swings"], []
+        for f in range(30 + HOLD + 30):
+            t.keys("UP+B" if f < 30 else "B" if f < 30 + HOLD else "none")
+            r.place(400)
+            t.run(1)
+            c = ch(t)
+            ns.append((c["n"], c["on"]))
+        t.keys("none")
+        up = res["uphold"] = {"n_with_up": max(n for n, _ in ns[:30]), "n_after": [n for n, _ in ns[30:36]],
+                              "full_at": next((f for f, (n, _) in enumerate(ns) if n >= 64), None),
+                              "charged": any(on for _, on in ns[30 + HOLD:]), "swings": ch(t)["swings"] - c0}
+        want(up["n_with_up"] == 0 and up["n_after"] == [1, 2, 3, 4, 5, 6] and up["full_at"] == 30 + 63
+             and up["charged"] and up["swings"] == 1,
+             "uphold: UP+B counted, or B held after it did not count from 0 to full and swing charged: %r", up)
 
         # ---- heavy
         fresh(r, HORNOAD, "heavy")

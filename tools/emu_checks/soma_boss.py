@@ -101,6 +101,11 @@ soma-boss-megax, step place (9.2): tools/soma_logic.py finds a heavy weapon befo
             heavy weapon the logic gathers before Mega-X traded for a sword). Its fight also wants no hit made by the any-weapon rule (m8-soma-mode.md 58): the heavy weapon's
             own rule makes them. Mutation heavy (SOMA_MUT_HEAVY_BEAM: a heavy weapon is a plain beam) fails it, and
             yakuza and nettori.
+Since 2026-11-21 (lane C, m13-charged-swing.md 12; the lead: "Only the charged shot should act as charge damage for
+            charge weak enemies", "Yes, charged swing only") the charge-weak bosses (Mega-X, Yakuza, Nettori,
+            Nightmare's generator and eye, Ridley, B.O.X. 2) take only his charged swing: their fights run inside
+            _charged.py's charged filter (B held, a full charge let go where the bot swings; the item given), Yakuza's
+            phase-1 health in charged hits; mutation heavy is SOMA_CHG_MUT_PLAIN (the charged swing a plain beam).
 Round 5 (m8-soma-bosses.md 10), the same image and set-up, the Broadsword equipped in the castle:
 soma-boss-nightmare  Sector 5 room 20 through door 58; RIGHT: Nightmare rises and opens its generator (set to 480 + one
             hit - 1: his first hit turns its gravity on, Nightmare's pose 0x3B; then to two hits), the eye (three
@@ -130,6 +135,7 @@ import json
 import os
 
 from . import _common as C
+from ._charged import charged, LEAD_MULT   # lane C, 2026-11-21: a charge-weak boss takes only his charged swing
 from . import adventure_play as AP
 from . import heroes_play as H
 from . import samus_mode as SM
@@ -923,7 +929,8 @@ def megax(t, want, r, out):
         if m and m["st"] & 0x8000 == 0:
             break
         t.run(1)
-    took = swing_bot(t, body, 9000)
+    with charged(t):            # (lane C, 2026-11-21: his charged swings; the bot's B lets a full charge go)
+        took = swing_bot(t, body, 9000)
     f = r["fight"] = {"frames": took, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0,
                       "swing_dealt": t.read(0x03006066, 16) - w0, "kills": t.read(0x03006069, 8) - k0,
                       "his_falls": me.get("falls", []), "at": list(pos(t)),
@@ -1294,6 +1301,8 @@ def yakuza(t, want, r, out):
     # under it, a jump, the double jump at its top and a heavy swing over his head. It ends when the health is under
     # half (500) as a mouth closes (mf YakuzaOpeningMouth case 6), so the health is set to two of his hits over that.
     jump_t, cross, cross_r, set1, phase2 = -1, 0, False, False, None
+    chg = charged(t)                # lane C, 2026-11-21: Yakuza is charge-weak: his charged swings (B held, let go)
+    chg.__enter__()
     for i in range(6000):
         soma_hits(t, me)
         y = step_watch(t, YAKUZA, hh, lambda s: yakuza_eye_open(t))
@@ -1304,8 +1313,9 @@ def yakuza(t, want, r, out):
             break
         win = y["pose"] in Y_WINDOW and not y["pr"] & 0x40
         if win and not set1:
-            t.write(SPRITES + y["i"] * 0x38 + 0x14, 16, 500 + 2 * dmg - 1)
-            hh["last"], set1 = 500 + 2 * dmg - 1, True
+            # (lane C, 2026-11-21: his hits are charged swings now, worth LEAD_MULT ordinary ones: two of them)
+            t.write(SPRITES + y["i"] * 0x38 + 0x14, 16, 500 + 2 * dmg * LEAD_MULT - 1)
+            hh["last"], set1 = 500 + 2 * dmg * LEAD_MULT - 1, True
         x = pos(t)[0]
         kk = []
         if t.read(F_POSE, 8) == P_GRABBED_Y:    # caught by its legs after all: wiggle free (step grab's rule)
@@ -1337,7 +1347,9 @@ def yakuza(t, want, r, out):
                 kk.append("LEFT" if y["x"] > x else "RIGHT")
         t.keys("+".join(kk) or "none")
         t.run(1)
+    chg.__exit__()
     t.keys("none")
+    r["phase1_charged"] = {"lets": chg.lets, "count": t.read(0x03006E60, 8), "swings": t.read(0x03006E66, 8)}
     p1 = r["phase1"] = {"frames": phase2, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0,
                         "his_hit": dmg, "his_falls": me.get("falls", [])[:12],
                         "grabs_dropped": ((t.read(SOMA_DROPPED, 16) & 0xFF) - d0) & 0xFF}
@@ -1365,7 +1377,8 @@ def yakuza(t, want, r, out):
             return None
         return s
 
-    took = yakuza2_bot(t, body, 4000)
+    with charged(t):            # (lane C, 2026-11-21: his charged swings; the bot's B lets a full charge go)
+        took = yakuza2_bot(t, body, 4000)
     p2 = r["phase2"] = {"frames": took, "steps": h2["steps"], "boss_hits": t.read(BOSS + 8, 16) - b1,
                         "pose": "%02X" % ((find(t, YAKUZA) or {}).get("pose") or 0)}
     t.shot(os.path.join(out, "yakuza-2-phase2.png"))
@@ -1457,7 +1470,8 @@ def nettori(t, want, r, out):
         s = step_watch(t, NETTORI, hh)
         return None if s is None or s["hp"] == 0 else s
 
-    took = swing_bot(t, body, 3000, reach=200)
+    with charged(t):            # (lane C, 2026-11-21: his charged swings; the bot's B lets a full charge go)
+        took = swing_bot(t, body, 3000, reach=200)
     f = r["fight"] = {"frames": took, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0, "his_hit": dmg,
                       "his_falls": me.get("falls", [])[:12]}
     t.shot(os.path.join(out, "nettori-1-fight.png"))
@@ -1804,7 +1818,8 @@ def nightmare(t, want, r, out):
             hh["last"], st["set2"] = 2 * dmg, True
         return g
 
-    took = under_bot(t, generator, 4000, jump=True)
+    with charged(t):            # (lane C, 2026-11-21: his charged swings; the bot's B lets a full charge go)
+        took = under_bot(t, generator, 4000, jump=True)
     f = r["generator"] = {"frames": took, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0,
                           "his_hit": dmg, "phase2_at_hit": bool(hh["steps"]) and hh["steps"][0].get("reaction"),
                           "his_falls": me.get("falls", [])[:12]}
@@ -1835,7 +1850,8 @@ def nightmare(t, want, r, out):
         e = part_watch(t, NM_PART, NM_EYE, he)
         return None if e is None or e["hp"] == 0 else e
 
-    took = under_bot(t, the_eye, 4000, jump=True)
+    with charged(t):            # (lane C, 2026-11-21: his charged swings; the bot's B lets a full charge go)
+        took = under_bot(t, the_eye, 4000, jump=True)
     f = r["eye"] = {"frames": took, "steps": he["steps"], "boss_hits": t.read(BOSS + 8, 16) - b1,
                     "his_falls": me.get("falls", [])[:12]}
     t.shot(os.path.join(out, "nightmare-2-eye.png"))
@@ -2015,7 +2031,8 @@ def ridley(t, want, r, out):
         s = step_watch(t, RIDLEY, hh)
         return None if s is None or s["hp"] == 0 else s
 
-    took = under_bot(t, body, 2000, side=56, jump=True)      # (measured: 66 frames; the mutation's 3 a hit never)
+    with charged(t):            # (lane C, 2026-11-21: his charged swings; the bot's B lets a full charge go)
+        took = under_bot(t, body, 2000, side=56, jump=True)  # (measured: 66 frames; the mutation's 3 a hit never)
     f = r["fight"] = {"frames": took, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0, "his_hit": dmg,
                       "his_falls": me.get("falls", [])[:12]}
     t.shot(os.path.join(out, "ridley-1-fight.png"))
@@ -2063,7 +2080,9 @@ def box2(t, want, r, out):
             return None
         return dict(s, x=-9999) if s["pr"] & 0x40 else s
 
-    took = under_bot(t, centre, 4000, side=72)
+    with charged(t) as chg:     # (lane C, 2026-11-21: his charged swings; the bot's B lets a full charge go)
+        took = under_bot(t, centre, 4000, side=72)
+    r["fight_charged"] = {"lets": chg.lets, "swings": t.read(0x03006E66, 8)}
     f = r["fight"] = {"frames": took, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0, "his_hit": dmg,
                       "his_falls": me.get("falls", [])[:12]}
     t.shot(os.path.join(out, "box2-1-fight.png"))
@@ -2353,7 +2372,7 @@ def run(check, which, mut_define, pickups=False, base="mars"):
     return not problems, res
 
 
-MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS_R3", "heavy": "SOMA_MUT_HEAVY_BEAM",
+MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS_R3", "heavy": "SOMA_CHG_MUT_PLAIN",
        "red": "SOMA_MUT_RED_OLD", "r4": "SOMA_MUT_BOSS_R4", "corex": "SOMA_MUT_CORE_X_NO_X",
        "grab": "SOMA_MUT_YAKUZA_GRAB_DROP", "r5": "SOMA_MUT_BOSS_R5", "omega": "SOMA_MUT_OMEGA_SWIPE",
        "early": "SOMA_MUT_OMEGA_EARLY", "gravity": "SOMA_MUT_NM_GRAVITY_NONE"}
