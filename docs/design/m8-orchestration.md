@@ -572,3 +572,11 @@ questions of 14.5.
   (VERIFIED: the GitHub API's list of the organisation's public repositories, read 2026-11-20). Its logic (the
   randomizer's own requirements, the Powamps among them) is in none of them, so there was nothing to download; lane P's
   Powamp rule stays as read from Fusion's code. Nothing was downloaded.
+- **The quick batch (the lead, 2026-11-20, 5c35179)** on lane I's branch: C (the charged swing x 3, 8fab40b), E (no red
+  soul thrown from a crouch, as Aria: all 55 checked; 5641fd3), P (a frozen Powamp in the logic, c6f41f2), S (the
+  mirror's Catoblepas petrifies Soma, its Alura Une and Persephone heal the SA-X; f7528a8). At f7528a8: **258 unit tests
+  OK and 354/354 emulator checks PASS in one run**; `make samus-mode` **8bab6808110fb14fd62828f155c56c1e57f45fce**, the
+  image sent to the lead before the suite ended (built by the coordinating session at the same commit; lane I's build
+  after the suite gives the same SHA-1, and lane I confirmed Kicker Skeleton from New, the charged swing at the Charge
+  Core-X and CHG_MUL 3 in it). Not built: the mirror's Giant Ghost reflecting projectiles (about 1 aw, mostly lane O's
+  files; `m12-sax-soma.md` 14.4), for round 7. Round 6 is merged into m1 after the lead plays.
