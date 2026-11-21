@@ -3477,7 +3477,9 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
 - **For the lead** (lane E's `m8-soma-engine-r6.md` 8): after an air throw every key acts on the landing frame, as
   Aria, not the back-dash alone; in a one-block tunnel only Mandragora is thrown from the crouch (other red souls:
   Aria's crouched swing), a question. **Answered** (the lead, 5c35179: only the souls Aria allows): Aria allows none,
-  so the tunnel throw is removed and UP+B there is the crouched swing for every soul (69.10).
+  so the tunnel throw is removed and UP+B there is the crouched swing for every soul (69.10). **Back for Mandragora**
+  in round 6's playtest batch (the lead, 2026-11-21: Mandragora with UP+B in a one-tile gap; lane E, `m8-soma-engine-r6.md`
+  11; 69.11): in a one-tile gap UP+B throws Mandragora from the crouch, and no input uses UP and DOWN together.
 - The suite (`make test JOBS=10`) at 6837307: **243 unit tests OK, 353 of 353 emulator checks PASS** in one run
   (VERIFIED; lanes R, C, O, O2, S and E together). `make samus-mode` SHA-1 **3b146e6223f46809fd737a92e5ea3545088a311f**,
   `make demo` 40bd94f012d6e5b19381e1ad87a7c684ffc81a4c (VERIFIED, built at 6837307).
@@ -3552,7 +3554,7 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
     `m12-sax-soma.md` 13);
   - after an air throw every key acts on the landing frame, not the back-dash alone (kept, the lead, 5c35179); in a
     one-block tunnel only Mandragora was thrown from the crouch (lane E, `m8-soma-engine-r6.md` 8): removed in the
-    quick batch, as Aria throws none from a crouch (69.10);
+    quick batch, as Aria throws none from a crouch (69.10); back for Mandragora alone in the playtest batch (69.11);
   - the Powamps' rule and Mega-X's charged swing in the logic (lane P, `m8-soma-pickups.md` 43).
 - **Open, for round 7:** the mirror's air throw shows pose 22 and goes on after it lands (69.7); a companion and Red
   Minotaur's axe out together not run (69.5); 2/14's and 2/19's white hatches stop the walker (lane P, 42).
@@ -3575,7 +3577,7 @@ after the lead plays (the lead: "After I play").
 - **Lane E:** Aria throws no red soul from a crouch (lane E read the use routine and measured all 55 souls), so the
   tunnel throw of 69.7 is removed (`sc_crouch_throw`, `MD_UP_CROUCH` and the crouched variant of `sc_soul_throw` gone;
   VERIFIED by grep of the merged `src/`); UP+B while he stays crouched is the crouched swing for every soul. 69.7's
-  and 69.9's lines on it are marked.
+  and 69.9's lines on it are marked. (Mandragora's throw in a one-tile gap is back since the playtest batch, 69.11.)
 - **Lane P:** logic only: a frozen Powamp (Cockatrice at rest) is a platform over its notch, an unfrozen one no floor;
   the playtest seed's answer is unchanged. Unit tests 254 -> 258 (`tests/test_soma_logic.py` 38).
 - **Lane S:** the mirror's Catoblepas petrifies him as Aria petrifies its player (state 15: 15 new presses free him, a
