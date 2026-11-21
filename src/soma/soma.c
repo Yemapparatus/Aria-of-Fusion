@@ -2613,6 +2613,16 @@ u32 soma_update(void)
             nw = 0;
         }
     }
+    if (*(volatile u8 *)0x03006FC0) {   /* Lane S, round 6's third batch (mirror.c struct Mx +0, m12-sax-soma.md 16.5):
+                                         * slowed by the SA-X's Soma's Chronomage, his time at half: this update runs on
+                                         * one frame of two (nothing of his moves on the other), a key newly pressed on
+                                         * a skipped frame given to the next */
+        extern u32 mirror_slow_frame(u32 nw);
+        u32 sl = mirror_slow_frame(nw);
+        if (sl & 0x10000)
+            return SPOSE_NONE;
+        nw = (u16)sl;
+    }
 #ifndef SOMA_MUT_OMEGA_SWIPE        /* soma-boss-omega's breakage: no hold, as before round 5 */
     if ((sa_gPoseLock & 0x80) || OM.held || (OM.lowered && !OM.healed)) {
         u32 om = omega_frame(d, nw);    /* round 5, lane B: the Omega Metroid's swipe (above, at struct Om) */
@@ -3501,6 +3511,7 @@ placed:
     return SPOSE_NONE;
 }
 
+extern u32 mirror_knock(void);      /* Lane S, round 6's third batch (mirror.c, m12-sax-soma.md 16.1) */
 void soma_set_pose(u8 pose)
 {
     if (!S.on) {
@@ -3765,7 +3776,11 @@ void soma_set_pose(u8 pose)
             S.knock = 16;
             S.kk = KK_PUSH;
 #ifndef SOMA_MUT_AIR_FLINCH
-        } else if (!S.grounded) {
+        } else if (!S.grounded
+                   || (*(volatile u8 *)0x03006C44 && mirror_knock())) {    /* Lane S, round 6's third batch (mirror.c,
+                                         * m12-sax-soma.md 16.1): a hit of the SA-X's Soma's (struct Mh +4) that cost
+                                         * more than a quarter of his most HP throws him from the ground too (Aria's
+                                         * rule, cvaos sub_08021654) */
             u16 toward = sa_gSamusData.direction & (KEY_RIGHT | KEY_LEFT);
             S.kk = (toward & S.face) ? KK_AIR_BACK : KK_AIR_FWD;
             sa_gSamusData.direction = S.face;
