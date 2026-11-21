@@ -3297,7 +3297,7 @@ PASS in one run; `make samus-mode` SHA-1 65cd5424772d123f00b771c2b5954a83341692e
 | `claude/r6-blue-souls-905f04` 0042bc9 (lane O2) | e018254 | Persephone heals only from sprites with health; Death's seven sickles; Sky Fish's prayer at Aria's MP rate, STR only; Devil, Manticore and Curly (his body as the demon, its rush); the pose hook `SOUL_POSE` in `soma_gfx.c` (for lane E to adopt); the companion drawer chooses a slot again while it has none (`m8-soma-souls.md` 50) |
 | `worktree-agent-aa18a3744709b3b34` bd2fe76 (lane S; it had merged this branch at 0c72e10 and m1's documents to de4fd15) | 82181ab | the SA-X's monster hurt only by his charged strikes (lane C's `soma_charged_strike()`), its Core-X only by his red souls, both on the bosses' scale (`boss.c`, a Reading); the mirror's dive kick (`m12-sax-soma.md` 13) |
 | `m1/crossing-prototype` 2d9603f (documents) | 92a8371 | `m8-orchestration.md` 14.5, the coordinating session's notes for the lead |
-| `worktree-agent-af3558a46e2db4a53` 76f0a46 (lane E; it had merged this branch at 0c72e10 and lane O2's 0042bc9) | 6837307 | a throw ends on landing and the air throw shows Aria's pose 49 (no landing lag after an air throw, as Aria); round 5's ground-throw cancel removed; Mandragora from a crouch, also in a one-block tunnel; lane O2's pose hook adopted; Aria's player-1 songs played on his group 3 (`m8-soma-engine-r6.md`) |
+| `worktree-agent-af3558a46e2db4a53` 76f0a46 (lane E; it had merged this branch at 0c72e10 and lane O2's 0042bc9) | 6837307 | a throw ends on landing and the air throw shows Aria's pose 49 (no landing lag after an air throw, as Aria); round 5's ground-throw cancel removed; Mandragora from a crouch (UP+B stands and throws, as Aria), and in a one-block tunnel (removed in the quick batch, 69.10: Aria throws no red soul from a crouch); lane O2's pose hook adopted; Aria's player-1 songs played on his group 3 (`m8-soma-engine-r6.md`) |
 | `claude/r6-pickups-logic-a83be8` 9ba288d (lane P; it had merged this branch at 0c72e10) | d34c063 | a new Soma starts with Kicker Skeleton (the seed's `start`, with Grave Keeper; lane C's Charge Core-X row kept); the Powamps a wall until Killer Mantle, the Giant Ghost's body or Black Panther's dash; Mega-X's rule takes the charged swing as well as a heavy weapon; the walker to Zazabi's room (`m8-soma-pickups.md` 38-43) |
 
 RAM: each lane takes new IWRAM only from its range in the coordinating session's note (`r6-ram.md` in the shared notes:
@@ -3471,7 +3471,8 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
   `soma-mandragora` T, `soma-reds5e` S and G, `soma-souls-blue`'s mutation list).
 - **For the lead** (lane E's `m8-soma-engine-r6.md` 8): after an air throw every key acts on the landing frame, as
   Aria, not the back-dash alone; in a one-block tunnel only Mandragora is thrown from the crouch (other red souls:
-  Aria's crouched swing), a question.
+  Aria's crouched swing), a question. **Answered** (the lead, 5c35179: only the souls Aria allows): Aria allows none,
+  so the tunnel throw is removed and UP+B there is the crouched swing for every soul (69.10).
 - The suite (`make test JOBS=10`) at 6837307: **243 unit tests OK, 353 of 353 emulator checks PASS** in one run
   (VERIFIED; lanes R, C, O, O2, S and E together). `make samus-mode` SHA-1 **3b146e6223f46809fd737a92e5ea3545088a311f**,
   `make demo` 40bd94f012d6e5b19381e1ad87a7c684ffc81a4c (VERIFIED, built at 6837307).
@@ -3544,8 +3545,9 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
   - Death's seven sickles cost about 32 spare lines on MARS in Sector 1 room 21 (69.5);
   - the SA-X's monster and Core-X on the bosses' scale: his hits, and the monster's touch 89 where it was 13 (lane S,
     `m12-sax-soma.md` 13);
-  - after an air throw every key acts on the landing frame, not the back-dash alone; in a one-block tunnel only
-    Mandragora is thrown from the crouch (lane E, `m8-soma-engine-r6.md` 8);
+  - after an air throw every key acts on the landing frame, not the back-dash alone (kept, the lead, 5c35179); in a
+    one-block tunnel only Mandragora was thrown from the crouch (lane E, `m8-soma-engine-r6.md` 8): removed in the
+    quick batch, as Aria throws none from a crouch (69.10);
   - the Powamps' rule and Mega-X's charged swing in the logic (lane P, `m8-soma-pickups.md` 43).
 - **Open, for round 7:** the mirror's air throw shows pose 22 and goes on after it lands (69.7); a companion and Red
   Minotaur's axe out together not run (69.5); 2/14's and 2/19's white hatches stop the walker (lane P, 42).
