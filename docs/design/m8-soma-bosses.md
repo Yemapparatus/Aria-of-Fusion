@@ -1396,8 +1396,8 @@ damage but also couldn't move and Ridley wouldn't let him go, I had to reset".
 
 ### 12.6 RAM, patch sites, symbols, files
 
-- **RAM:** `struct B6`, IWRAM 0x03006F80-0x03006F95, from lane B's range of the batch 0x03006F80-0x03006F9F (the shared
-  notes' `r6-ram.md`); 0x03006F96-0x03006F9F unused. Lane B's round-5 leftover (0x03006D79, 0x03006D7D-0x03006D7F) not
+- **RAM:** `struct B6`, IWRAM 0x03006F80-0x03006F95 (0x03006F97 since 12.9), from lane B's range of the batch
+  0x03006F80-0x03006F9F (the shared notes' `r6-ram.md`); 0x03006F98-0x03006F9F unused. Lane B's round-5 leftover (0x03006D79, 0x03006D7D-0x03006D7F) not
   taken. Row in `m3-heroes.md` 6. No OBJ tiles, palette rows or OAM matrices.
 - **Patch sites:** none new.
 - **Symbols:** one appended to `src/soma/symbols.txt`: `soma_f_screen_shake_x` (mf `gScreenShakeX`, 0x030000F4, the
@@ -1440,3 +1440,40 @@ On this branch (m1 90c1df1, lane C's 3fe44d2 merged), at 465a31e, VERIFIED, each
    Broadsword swing 13 against X-B.O.X.'s 45) and its touches on him are not the boss rule's. One line would change it.
 5. **Readings, B.O.X.:** the opening's size (the covers' outer edges, from their tops down), "from above" as his feet over
    the centre's top, the kick and the overhead charged swing through it wherever they meet it.
+
+Answered (the lead, 2026-11-21, `00-lead-directives.md` "the playtest batch's questions answered"): 1 "Yakuza grab:
+Match to Fusion" (built: 12.9); 2 "Keep the damage" (289 stays); 4 "Sounds fine for now" (built: 12.9); 3 and 5
+confirmed ("Correct").
+
+### 12.9 The second small batch: Yakuza's grab as Fusion's, B.O.X. on the bosses' scale
+
+Branch as above with lane I's `claude/r6-integration-269128` (683ab2d, which holds this lane's 887b64a) merged first, as
+the coordinating session asked.
+
+- **Yakuza's grab as Fusion's** (the lead: "Yakuza grab: Match to Fusion"; the coordinating session's Reading: the grab's
+  test uses Samus's height for him). Yakuza grabs a hero whose box's top is under its middle
+  (`SPRITE_COLLISION_FLAG_ON_BOTTOM`), so its sweep after the slam caught his 28 px (112 sub-pixels) where it passed over
+  Samus's standing 126 (12.4). Built (`soma.c` `soma_draw_distance`, `boss.c` `boss_yakuza_can_grab`): in the Main Deck,
+  while Yakuza's samusCollision is `SSC_YAKUZA_CAN_GRAB` (0x1C), his box's top is Samus's for the pose he is in
+  (standing 126, in the air 120, crouched 94: mf `sSamusDrawDistanceOffsets` by `sSamusCollisionData`'s hitbox type,
+  read). **Reading:** in those frames every sprite meets that taller box (Yakuza's legs too, as they meet hers); at
+  other times his box is his own. Measured, left alone where the slam threw him: grabbed again 530 frames after the
+  letting go (spike), and not within 317 in the check (Samus 317; before, 83). The first grab of the check's step `grab`
+  (jumping under it) came at the same frame as before (504), and the whole fight passed.
+- **The slam keeps its damage** (the lead: "Keep the damage"): 289, unchanged.
+- **B.O.X. on boss.c's list** (the lead: "Sounds fine for now"): `boss_id` takes 0x62 as it takes X-B.O.X.'s 0x55
+  (`SOMA_MUT_BOX_COMMON` takes it off). Measured: the charged Broadsword's hit on its centre 45 (before 13), the same as
+  X-B.O.X.'s; a cover's touch 79, the boss rule's 2 x 45 - DEF 11 (before 57, the areas' rule); the dive kicks still 30
+  each (`boss_box_kick` does not use the scale), ten killing it.
+- **Checks:**
+  - `soma-boss-yakuza`, step `slam`: after his control is back he is left alone and not grabbed again before frame 317
+    (Samus's), his box having taken her height (struct B6 +0x16 counted; 362 frames in the run). It replaces the step's
+    walk away. **Mutation `reach`** (`SOMA_MUT_YAKUZA_REACH_OWN`): grabbed again 83 frames after; FAIL.
+  - `soma-boss-box`, step `scale` (on both): a cover's touch, walked into, costs the boss rule's 2 x its damage - DEF
+    (B.O.X. 45, X-B.O.X. 90: 79 and 169), and the charged Broadsword's hit is his ATK over the bosses' K times the
+    charged multiplier (45) on both. **Mutation `boxscale`** (`SOMA_MUT_BOX_COMMON`): B.O.X.'s hit 13 and touch 57;
+    FAIL.
+- **Run** (VERIFIED, here, on the final code of this batch): `soma-boss-yakuza`, `soma-boss-box`, `soma-boss-box2`,
+  `soma-fixes-1119c`, `soma-elements`, `-b`, `-c` (each also `-mars-demo`: their stand-in B.O.X. 0x62's figures) all
+  PASS; mutations `reach` and `boxscale` FAIL their steps. **RAM:** struct B6 +0x16 u16 (0x03006F96-0x03006F97); the
+  struct now 0x03006F80-0x03006F97.
