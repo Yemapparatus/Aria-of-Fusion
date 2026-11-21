@@ -727,3 +727,14 @@ did. The lead's questions are 15.1.
   the lead to judge.
 - **The Chaos Ring's effect** (lane P, measured in Aria): worn, his MP is his maximum every frame. The mirror (the
   SA-X's Soma) keeps its own MP rule and ignores the Rune Ring and the Chaos Ring (lane S's code; not built).
+- **The mirror** (lane S, e30c034, `m12-sax-soma.md` 16): its sword hits throw him as Aria's big hits do (a hit over a
+  quarter of his most HP throws him even on the ground, measured); it follows his set mid-fight (checked with a
+  Doppelganger swap; the menu's own close is INFERRED to do the same); every weapon class works for it; its Cockatrice
+  petrifies him; its Chronomage slows him to half speed for 300 frames; the passage to the monster whitens the mirror and
+  fades Fusion's own transformation in; the SA-X's picture in the Omega cutscene was spoilt by his tile transfer, now
+  repaired (and every other SA-X Fusion draws while he is the hero). For the lead:
+  - Is **half** right for the Chronomage slowdown, or milder (2 frames in 3), harsher (1 in 3) or shorter?
+  - Should **Aria's quarter-HP throw** apply to every hit on the station (bosses would then often throw him too), or
+    only the mirror's (as built)?
+  - Should the mirror's Chronomage show **Aria's negative palettes** too (lane O's `sight.c` effect)?
+  - Keep Aria's **short, downward Cockatrice beam** for the mirror (it throws only within about 40 px), or give it reach?
