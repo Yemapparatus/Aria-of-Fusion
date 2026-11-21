@@ -13,6 +13,7 @@ tools/tests/test_soma_logic.py; every mutation must make at least one test fail.
   norest    Cockatrice never freezes a Powamp at rest (powamp_frozen_at_rest False)
   heavyok   (round 6's playtest batch, m8-soma-pickups.md 45) a heavy weapon meets Mega-X's need again
   noboss    the bosses' rooms passed, and their spots taken, without their need (W["boss"] ignored)
+  nobomber  Bomber Armor no Power Bomb source (round 6's first state: Power Bomb blocks only, no bomb blocks: GATE_SOULS)
 
 No ROMs needed; nothing written.
 """
@@ -61,7 +62,8 @@ def _no_boss(W, *a, **k):
 MUTS = {"mantle": ("powamp_killed", _no_mantle), "nowall": ("POWAMP_UP", 0), "above": ("MANTLE_ROWS", (-2, 2)),
         "nocharge": ("CHARGED_SWING", ("special", 99)), "slipfloor": ("_walk", _slip_floor),
         "noplatform": ("_walk", _no_platform), "norest": ("powamp_frozen_at_rest", lambda kit, p, upright: False),
-        "heavyok": ("need_rows", _heavy_ok), "noboss": ("world_reach", _no_boss)}
+        "heavyok": ("need_rows", _heavy_ok), "noboss": ("world_reach", _no_boss),
+        "nobomber": ("GATE_SOULS", dict(L.GATE_SOULS, bomb=[s for s in L.GATE_SOULS["bomb"] if s != ("red soul", 46)]))}
 
 
 def run(name):

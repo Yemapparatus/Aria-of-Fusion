@@ -390,6 +390,14 @@ class TestBossNeeds(unittest.TestCase):
         self.assertFalse(L.kit_of({L.KICKER})["kicker"])
         self.assertTrue(L.kit_of({L.CHARGED_SWING})["charged"])
 
+    def test_bomber_armor_power_bombs(self):
+        # the lead, 2026-11-21: Bomber Armor "another source of Power Bombs" (red soul 46, equipped byte 47): its blast
+        # is Fusion's Power Bomb, which breaks Power Bomb and bomb blocks as Mandragora's does
+        for soul in (("red soul", 46), ("red soul", 37)):
+            kit = L.kit_of({soul})
+            self.assertTrue(kit["pbomb"] and kit["bomb"], soul)
+        self.assertFalse(L.kit_of({("red soul", 45)})["pbomb"])
+
     def test_boss_room_passed_and_its_spot_taken_only_with_its_need(self):
         W = station()
         W["boss"] = {(0, 1): "kicker"}                                       # B as B.O.X.'s room

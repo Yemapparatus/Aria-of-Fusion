@@ -83,7 +83,11 @@ CHARGED_SWING = ("special", 0)               # the seed's ["special", "Charged S
 
 # What breaks which block kind, by the souls of m8-soma-mode.md 3.1 and 4 (as (kind, index) of Aria's lists).
 GATE_SOULS = {"missile": [("red soul", 31)],            # Slime
-              "bomb": [("blue soul", 4), ("red soul", 37)],  # Buer; Mandragora (a power bomb also breaks them)
+              # Buer; Mandragora and Bomber Armor (a power bomb also breaks them: mf block.c, a bomb block's damage
+              # types hold the power bomb's). Bomber Armor (red soul 46, equipped byte 47) is a second Mandragora since
+              # round 6's playtest batch (the lead, 2026-11-21: "Add it to the logic as another source of Power
+              # Bombs"; lane O's 97931ab: its bomb starts Fusion's own Power Bomb explosion)
+              "bomb": [("blue soul", 4), ("red soul", 37), ("red soul", 46)],
               "pbomb": [("red soul", 37), ("red soul", 46)],  # Mandragora; Bomber Armor (2026-11-19, d14ef30)
               "speed": [("blue soul", 3)],              # Black Panther: a Speed Booster block beside him
               "speed_below": [("ability soul", 4)],     # Hippogryph: one struck from straight below (26)
