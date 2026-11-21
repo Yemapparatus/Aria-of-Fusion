@@ -528,3 +528,42 @@ classifier, so it is the lead's to set in Settings.
   - The mirror throwing **Catoblepas**: should it freeze or petrify him, slow him, or only hurt?
   - **Alura Une and Persephone** for the mirror: should the SA-X heal, and on what scale?
   - **Giant Ghost** for the mirror: a picture only, or should its body hurt him?
+- **Lane E (76f0a46, `m8-soma-engine-r6.md`):** measured in Aria: an air throw ends on the landing frame and from that
+  frame every key acts; **Aria has no landing lag after an air throw**. The lag the lead met was the station's (its air
+  throw ran on as a ground throw after landing). Built as Aria: the throw ends on landing, the air throw shows pose 49,
+  round 5's ground-throw cancel removed; Mandragora thrown from the crouch in a one-block tunnel; lane O2's pose hook
+  adopted; Aria's player-1 songs now play (the Gladiator's 0x15F among them; Skull Millione's 0xC9 always played). For
+  the lead:
+  - From the landing frame he can back-dash, and also swing, jump or walk, as in Aria. Did the lead mean only the
+    back-dash should cut what is left of the throw (a rule over Aria's)?
+  - In a one-block tunnel only Mandragora is thrown from the crouch (the soul the lead named); other red souls do Aria's
+    crouched swing there. Every red soul too?
+  - **Readings to judge in play:** in the tunnel he keeps his crouch pose and Mandragora appears 12 px over his feet,
+    not 26; DOWN+UP+B is the crouched swing; player-1 songs share a group with his swing sound and can cut each other;
+    the Gladiator's landing song needs a contact faster than 0.5 px a frame.
+  - Not built: the SA-X's Soma still shows pose 22 for its air throw and throws on after landing (`mirror.c`).
+- **Lane P (9ba288d, `m8-soma-pickups.md` 38-43):** a new Soma starts with Kicker Skeleton (the kick works after a
+  double jump, so in practice after Malphas); Powamps are walls in the logic until Killer Mantle (measured), Giant Ghost
+  or Black Panther (Readings); Mega-X's rule takes a heavy weapon or the charged swing; the walker reached Zazabi's room.
+  With this seed the logic gathers 106 rows before Mega-X, Zazabi among them, the charged swing (row 3) and seven heavy
+  weapons. MARS's own Powamp logic is not in any local clone (reading it needs a download: the lead's to approve). For
+  the lead:
+  - Kicker Skeleton's old spot (Sector 4 room 15) keeps a canister of the other three souls (Reading), and **Vjaya is
+    now given nowhere**: should Vjaya get a spot?
+  - Should the Giant Ghost and Black Panther count as passing Powamps (built as a Reading), and should freezing?
+  - Should Mega-X accept the charged swing as well as a heavy weapon (built as a Reading)?
+  - Sector 2's white hatches in 2/14 and 2/19 stayed shut to the walker though the logic counts them open: what opens
+    them is not read yet (lane P's next step).
+
+### 14.6 Round 6's integration done (2026-11-20)
+
+Lane I's `claude/r6-integration-269128` at **5a47e4d** has all seven lanes (C, R, O, O2, S, E, P): **254 unit tests OK
+and 353/353 emulator checks PASS in one run** (at d34c063; 5a47e4d adds documents only), `make samus-mode`
+**658da293be58e1c2571917625f1cc72b91071f10**, `make demo` 40bd94f0 (lane I, `m8-soma-mode.md` 69). In the image
+(lane I, read from the image's own tables and checked by `soma-mode` and `soma-pickups-major`): a new Soma starts with
+Grave Keeper and Kicker Skeleton (abilities 0x09; the kick acts only after a double jump, so once he has Malphas), and
+the Charge Core-X gives the charged swing. The image was sent to the lead zipped (`build/playtest/`, git-ignored).
+MARS's frame margin about 45-55 scanlines, as at round 5's end. Not yet merged into `m1/crossing-prototype`: that waits
+for the lead's word. Open for round 7: the mirror's air throw (pose 22, throws on after landing); a blue companion and
+Red Minotaur's axe out at once not run; Sector 2's white hatches in rooms 14 and 19 stop the walker; and the lead's
+questions of 14.5.
