@@ -57,6 +57,9 @@ struct Cd {                 /* at 0x03006C00 */
     u8 drain;               /* +0x15 frames toward its next MP (blues_step) */
 };
 #define CD (*(volatile struct Cd *)0x03006C00)
+/* Round 6's playtest batch (cd_draw, m8-soma-souls.md 51.1): the red souls' tiles in place of a slot */
+#define CD_FB (*(volatile u8 *)0x03006EE3)               /* 1 while drawn there this frame (combat.c reads cd_row2) */
+#define CD_FB_CELLS (*(volatile u8 *)0x03006EE4)         /* where CD.copied's cells are: 0 its slot, 1 there */
 
 #define LV_N (*(volatile u8 *)0x0300648A)                /* combat.c struct Lv +0 (the sign shows), +4 (its slot + 1) */
 #define LV_SLOT (*(volatile u8 *)0x0300648E)
@@ -197,6 +200,7 @@ void cd_end(void)
 {
     CD.kind = 0;
     CD.shown = 0;
+    CD_FB = 0;
 }
 
 /* Its scale this frame, 1/4096 (0x1000 full size), and whether it is drawn affine (Aria: through its growth). */
@@ -212,9 +216,9 @@ struct CdPc { s8 x, y; u8 sx, sy, w, h, fl, tile, frame, dup; };
 /* The slot's layout for the frames of `mask`, frame by frame in rising order (so that it depends on the set alone): each
  * part (a 32-tall one as two 16-tall halves) a cell of the sheet; a cell an earlier part uses takes its tiles (dup); new
  * 16-tall cells side by side from column 0, 8-tall ones from column 31 down in the row with more room. */
-static u32 cd_layout(const u8 *sprite, u32 mask, struct CdPc *pc)
+static u32 cd_layout(const u8 *sprite, u32 mask, struct CdPc *pc, u32 cols)
 {
-    u32 np, i, k, m, f, n = 0, col = 0, r0 = 32, r1 = 32;
+    u32 np, i, k, m, f, n = 0, col = 0, r0 = cols, r1 = cols;
     const u8 *frames = rdp(sprite + 4);
     for (f = 0; mask >> f; f++) {
         const u8 *fr, *parts;
@@ -268,6 +272,17 @@ static u32 cd_layout(const u8 *sprite, u32 mask, struct CdPc *pc)
     }
     return n;
 }
+
+/* Round 6's playtest batch (m8-soma-souls.md 51.1; the lead, 2026-11-21: "Creaking Skull wouldn't appear ... in the BOX
+ * fight", "Big Golem soul did not appear", "Blue souls not coming out during XBOX"): in a room whose sprite set takes
+ * all eight of Fusion's sprite graphics slots (the bosses' rooms) no slot is free, and the companion was not drawn.
+ * There it is drawn in the red souls' tiles (0x80-0x9C and 0xA0-0xBC: 29 columns of the slot's 32, so a part with no
+ * room left is not drawn) with its colours in OBJ row 2 (soma_gfx.c's row-2 path, combat.c sc_soul_palette), while no
+ * red soul or anything else of his holds them (combat.c sc_red_tiles_free); its cells are copied again after. */
+#define FB_TILE 0x80
+#define FB_COLS 29
+#define FB_ROW 2
+extern u32 sc_red_tiles_free(void);                      /* combat.c */
 
 /* Its slot can be drawn in: one is free and neither the LEVEL UP sign nor a broken canister holds it now. */
 static u32 cd_slot_ok(void)
@@ -423,7 +438,7 @@ u32 cd_draw(u32 slot, u32 prio)
     struct CdPc pc[CD_PIECES];
     struct CdObj ob;
     const struct CdGfx *g;
-    u32 n, i, j, base, row, aff, mask = 0;
+    u32 n, i, j, base, row, aff, mask = 0, fb = 0;
     s32 hx, hy, bgx, bgy, sx = CD.sx, sy = CD.sy;
     s16 fm[CD_FREE_N];                                  /* the free matrices of this frame, -2 not looked for yet */
     CD.shown = 0;
@@ -442,26 +457,42 @@ u32 cd_draw(u32 slot, u32 prio)
         CD.slotRoom = F_ROOM;
         CD.copied = 0;
     }
-    if (!cd_slot_ok()) {
+    CD_FB = 0;
+    if (!CD.slot) {
+#ifndef BLUES_MUT_NO_FALLBACK   /* the soma-souls-fb check's breakage: with no free slot it is not drawn, as before */
+        if (!sc_red_tiles_free())
+#endif
+        {
+            if (CD_FB_CELLS)
+                CD.copied = 0;                          /* a red soul's tiles there now: copy again after */
+            return slot;
+        }
+        fb = 1;
+    } else if (!cd_slot_ok()) {
         CD.copied = 0;                                  /* the sign's or the canister's tiles there: copy again after */
         return slot;
+    }
+    if (fb != CD_FB_CELLS) {
+        CD.copied = 0;                                  /* its cells to the other place */
+        CD_FB_CELLS = (u8)fb;
     }
     for (j = 0; j < CD_MAX_OBJS && g->obj(j, &ob); j++)
         if (ob.frame < 32)
             mask |= 1u << ob.frame;
     if (!mask)
         return slot;
+    CD_FB = (u8)fb;
     for (j = 0; j < CD_FREE_N; j++)
         fm[j] = -2;
     CD.mask = mask;
-    base = 0x200 + 0x40 * (CD.slot - 1u);
-    row = 8 + CD.slot - 1u;
+    base = fb ? FB_TILE : 0x200 + 0x40 * (CD.slot - 1u);
+    row = fb ? FB_ROW : 8 + CD.slot - 1u;
     bgx = sa_gBg1XPosition >> 2;
     bgy = sa_gBg1YPosition >> 2;
     hx = S_X >> 10;
     hy = S_Y >> 10;
     aff = CD.aff;
-    n = cd_layout(g->sprite, mask, pc);
+    n = cd_layout(g->sprite, mask, pc, fb ? FB_COLS : 32);
     for (j = 0; j < CD_MAX_OBJS && (ob.sc = 0, g->obj(j, &ob)); j++) {
         u32 mir = ob.fl & CD_MIRROR;
         if (ob.fl & CD_ROT) {
@@ -543,10 +574,10 @@ void cd_transfer(void)
         return;
     CD.shown = 0;                                       /* only a frame that drew it copies (not a door's frames) */
     g = &CD_GFX[CD.kind];
-    base = 0x200 + 0x40 * (CD.slot - 1u);
+    base = CD_FB_CELLS ? FB_TILE : 0x200 + 0x40 * (CD.slot - 1u);
     row = 8 + CD.slot - 1u;
     if (CD.copied != CD.mask || CD.area != F_AREA || CD.room != F_ROOM) {
-        n = cd_layout(g->sprite, CD.mask, pc);
+        n = cd_layout(g->sprite, CD.mask, pc, CD_FB_CELLS ? FB_COLS : 32);
         for (i = 0; i < n; i++)
             if (!pc[i].dup)
                 cell_copy(g->sheet, pc[i].sx >> 3, pc[i].sy >> 3, pc[i].w >> 3, pc[i].h >> 3, base + pc[i].tile);
@@ -554,8 +585,16 @@ void cd_transfer(void)
         CD.area = F_AREA;
         CD.room = F_ROOM;
     }
-    for (w = 0; w < 16; w++)
-        OBJ_PAL[16 * row + w] = g->pal[w];
+    if (!CD_FB_CELLS)
+        for (w = 0; w < 16; w++)
+            OBJ_PAL[16 * row + w] = g->pal[w];          /* (in the red souls' tiles: row 2 by soma_gfx.c) */
+}
+
+/* combat.c sc_soul_palette and soma_gfx.c: the colours for OBJ row 2 while the companion is drawn in the red souls'
+ * tiles this frame (0 when not). */
+const u16 *cd_row2(void)
+{
+    return CD_FB && CD.kind && CD.kind < CD_KINDS ? CD_GFX[CD.kind].pal : 0;
 }
 
 /* ==== The companions' own steps (combat.c guard_step calls blues_step while the blue soul he wears is one of
@@ -1529,6 +1568,7 @@ static u32 persephone_step(u32 on)
         if (bx) {
             s32 l = (s8)bx[0], r = (s8)bx[0] + bx[2], t = PE.y + (s8)bx[1], b = PE.y + (s8)bx[1] + bx[3];
             u32 h0 = BAL_HITS, m0 = BLUE_MET, n;
+            (void)h0;                                   /* (BLUES_MUT_PE_FRAME's) */
             if (!PE.right) {                            /* mirrored with it facing left (sub_080415A8) */
                 s32 m = -r;
                 r = -l;
