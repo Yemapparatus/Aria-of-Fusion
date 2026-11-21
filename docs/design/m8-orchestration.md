@@ -611,3 +611,34 @@ the code, each lane from m1 at 8f3fcbc or later, as one batch with one suite (th
 - **Companions in rooms with no free sprite slot** (lane O2, measured in X-B.O.X.'s room): drawn in the red souls'
   tiles while no red soul is out, parts that do not fit left out (Creaking Skull shows 7 of its 8 halves); a red soul
   thrown takes the tiles back.
+- **Mega-X and his red souls** (lane C, Reading): the charged swing alone is charge damage, and Mega-X's "any weapon"
+  rule ends for swings; his red souls keep hurting Mega-X as the lead's 2026-11-19 answer had it (the new answer named
+  the any-weapon and heavy rules, not the souls). Confirm?
+- **Black Panther's box and Witch's bolts** (lane O2, not changed): in Aria Black Panther's hit box is 48 x 48 (12 px
+  behind to 35 in front, 40 up to 7 below) where the station uses his body; Aria's Witch sends a bolt per repelled shot,
+  the station one at a time. As Aria?
+- **Basilisk** (lane O2, not changed): it is left out of his menu's ATT and DEF figures (its effect on his swing and
+  DEF works). Also: the Sector 3 B.O.X. room and Big Golem's room were not visited; INFERRED to be the same no-free-slot
+  rooms as X-B.O.X.'s, which the companions' fallback now covers.
+- **Black Panther and Gerons** (lane R): Fusion's Speed Booster also kills Gerons on touch; the dash kills only
+  Rippers and the other speed/screw-only sprites (Kago, Zoro cocoon, Powamp), as the lead named Rippers. Should the dash
+  kill Gerons too?
+- **A charged swing of a multi-hit weapon** (lane R, for lane C): Cutall, Vjaya, the katanas, the Tallhammer, the
+  Kaiser Knuckle and Mach Punch now hit twice and Gungner three times, at Aria's frames; a charged swing takes x 3 on
+  every hit, where Fusion's charged shot hits once. Charge every hit, or the first only?
+- **Giant Ghost** (lane R, Reading): its touch kills what Fusion's screw attack kills, which includes both Gerons and
+  Arachnus's body (Fusion makes them weak to it).
+- **Demon Lord's shots** (lane O, measured in Aria, not changed): Aria's Demon Lord makes one ball, plus small trail
+  effects from its common sheet that may look like more balls; the trail is one of the common-sheet effects left out
+  for want of a palette row (14.5's question, answered "Fusion's explosion for the blasts" only). Flame Demon is the soul
+  with three or five.
+- **A boss's need gates its whole room** (lane P, Reading): without the dive kick the logic passes neither B.O.X.'s
+  room (3/23) nor X-B.O.X.'s (6/16), nor takes a spot there; Mega-X's room likewise without the charged swing. Or only
+  the boss's reward?
+- **Canisters in rooms whose sprite set fills every slot** (lane P, Reading): Main Deck room 69 (the animals) and
+  Sector 4 room 6 (the Eastern Reservoir) now draw the canister in the second slot of the room's message-box sprite,
+  standing aside while any box is up (ASSUMED: no box there reuses the set's graphics without reloading them). Right?
+- **Hippogryph's text:** Aria's own string says "lid-jump"; it now reads "mid-jump" in the box and the menu. If the
+  lead meant another wording, which?
+- **Gerons in the logic** (lane P): the logic does not model Gerons, so lane R's Geron rule changed nothing there; they
+  could be added as the Powamps were.

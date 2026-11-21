@@ -2796,3 +2796,20 @@ What this fixes:
   committed): Soma as the hero, everything the seed places collected, go mode set, saved at the Operations Deck's save
   room by the station's own save (a commit), checked by Continue: he arrives there and the SA-X fight begins when he
   walks in.
+
+## 2026-11-21: the go-mode save at level 30; go mode without Metroids for both heroes
+
+Lane S found why the SA-X boss did not come: `make samus-mode` is built on the bare MARS base, whose Metroid counts
+(5, 4 required) stay as the base patch has them, and the Soma mode's pickups give no Metroid; it repaired it in the
+playtest images only by pointing MARS's five reads of the required count at a 0 (`m12-sax-soma.md` 15). Asked what the
+go-mode save should give Soma (made at level 1 with New's equipment) and whether the zero requirement should hold for
+Samus too, the lead chose:
+
+> "Level 30, best gear on (Recommended)"
+> "Both heroes (Recommended)"
+
+What this fixes:
+
+- **The go-mode save** gives Soma the experience for level 30 (Aria's own table) and his strongest weapon, armour and
+  accessory equipped; his red, blue and yellow souls are left to the lead.
+- **Go mode needs no Metroid** in the playtest images, for Samus as for Soma.
