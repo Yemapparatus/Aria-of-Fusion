@@ -3,10 +3,11 @@
 While Soma is the hero, the SA-X boss's first phase is a Soma (here "the mirror"): his own body's frames recoloured,
 the set he wears when the fight begins, moving as he moves. Defeated, it kneels and Fusion's own monster and Ice Beam
 Core-X follow, as before. Code: `src/soma/mirror.c`; checks `soma-sax`, `soma-sax-souls`, `soma-sax-slime`,
-`soma-sax-mandragora`, `soma-sax-monster`, `soma-sax-kick`; spikes `tools/spikes/sax-soma/`. Section 12 is the second
+`soma-sax-mandragora`, `soma-sax-monster`, `soma-sax-kick`, `soma-sax-blues`; spikes `tools/spikes/sax-soma/`. Section 12 is the second
 night's work (its Slime and Mandragora, Buer and Flying Armor, its sounds); section 13 is round 6's (the monster hurt
 only by his charged strikes and the Core-X only by his red souls, the lead's rule; the mirror's dive kick; what is left
-for the mirror).
+for the mirror); section 14 the lead's answers for the mirror (its Catoblepas petrifies him, its Alura Une and
+Persephone heal the SA-X).
 
 Claims are tagged VERIFIED (measured or read here, how said), INFERRED or ASSUMED.
 
@@ -610,3 +611,95 @@ no SKIP, no load timeout, so nothing re-run; `soma-boss-charge` and `soma-lag` (
 | Shared files | `soma.c` (swing_hit: one block), `combat.c` (attack_box: one block; sc_red_target, sc_blue_target: one block each), `boss.c` (boss_id: 0xC1, 0xC2) | marked "Lane S, round 6" |
 
 No patch site, OBJ tile, palette row or OAM matrix is new. Lane S's 0x03006CD8-0x03006D3F is still unused.
+
+## 14. The lead's answers for the mirror: Catoblepas, Alura Une and Persephone (2026-11-20, the quick batch)
+
+The lead (`00-lead-directives.md`, "round 6's questions answered; a quick batch before the next playtest"), on 13.4's
+questions: Catoblepas "Freeze Soma"; Alura Une and Persephone heal the SA-X, "Yes"; "Giant Ghost should reflect
+projectiles"; and on 13.2's scale, "Keep that". The coordinating session's Readings: the freeze is Aria's petrified
+player, freed by wiggling, as Yakuza's hold; the heals by Aria's rule on the SA-X's own health, scaled as its damage
+is; the ghost sends his thrown weapons and red souls back at him. This section builds the first two; the ghost is 14.4.
+
+### 14.1 Catoblepas: Soma petrified, as Aria petrifies its player
+
+**Aria, read and measured first.** Read (cvaos `code_080211F0.c`): a hit whose element has the stone bit (and that his
+resistances do not stop) sets his ailments' bit 2 (player block +0x14) and the stone count (+0x1A) to the table's 15
+(0x080E1338 [2]: 15, song 177; the read table's other rows are poison's and curse's 600-frame timers), with song 0x198;
+while the count is not 0, each newly pressed A, B or direction takes 1 off (`sub_08021994`; song 0xB0 on an odd count
+left), and at 0 he is free (song 0xAF, four pieces); a hit on him meanwhile costs twice (`sub_08021654`: the cost x 2
+before its floor of 1); there is no timer. The hurt path puts his player entity in state 15 (+0x0A) with flags +0x10 |
+0x80 (`code_08014548.s` at 0x0801B414). Measured (`tools/spikes/sax-soma/aria_stone.py`, the soma-combat lab's image,
+his ailment and state set as the hurt path sets them; VERIFIED, `build/soma-combat/stone-player-b/rows.json`): in
+state 15 he does not move (RIGHT held 30 frames, A held 20: x and y unchanged), a held key counts once, each new press
+takes 1 off, he is drawn in animation 73 while bit 1 of the count is set and 74 otherwise, and the frame after the
+count reaches 0 he is in state 0 and walks. With the ailment alone (his state not 15) he walks and jumps as ever: the
+hold is the state, not the bit.
+
+**The mirror's Catoblepas** (`mirror.c`, its own copy of `souls.c`'s rules, m8-soma-mode.md 61): on the ground, with him
+12 to 80 px before it and level, one decision in four, it breathes (state MS_BREATH: it stands, Aria's animation 53, 1
+MP every 4 frames); a cloud every 5 frames 16 px before it and 28 px up, moving by `souls.c`'s figures for 25 frames
+(the table's vertical speeds, read from the Aria half); each cloud's 20 x 20 box meeting him hurts him by Aria's blue
+touch (10 + 10 / 8 x INT / 2) through Fusion's path and **petrifies him**. The breath ends once he is petrified, after
+45 frames, or without MP (its clouds end with it, as his); then 90 frames before another. Its clouds are drawn from the
+cloud sprite's animation 0 (by each one's age) out of its sheet, copied to OBJ 0x340-0x34F, 0x360-0x36F, 0x380-0x38F
+and 0x3A0-0x3AF (rows 26-29, columns 0-15) with row 13. INFERRED free in the SA-X's room while the mirror runs: its
+spriteset loads only the SA-X's graphics slot 0; `combat.c`'s free-slot rule gives the LEVEL UP sign and the element
+effects the highest free slot, 7 (0x3C0-0x3FF, row 15); Fusion's own OAM there named nothing above 0x27F (3.1).
+
+**Soma petrified** (`struct Stone`, IWRAM 0x03006C58-0x03006C5F): `soma.c` `soma_update`, after Yakuza's hold: while it
+is on, his keys are withheld (his fall and his hit's knockback go on; a charge is dropped), `mirror_stone_frame` counts
+the new presses of A, B and the directions (Fusion's newly pressed keys) off Aria's 15 and draws him in Aria's 73 or 74
+by the count's bit 1 through lane O2's pose hook (`SOUL_POSE`, IWRAM 0x03006EE0, set only while he is held, as its
+rule asks); on the frame the count reaches 0 he is freed (his keys from the next frame, as Aria's state 15 runs one more
+frame). `life.c` `soma_take_damage`: a hit while petrified costs twice. His songs: 0x198 and 177 when petrified, 0xB0
+on an odd count, 0xAF free (`sound.c` `soma_snd_song`, his groups). It ends at his death or out of Main Deck room 13.
+
+VERIFIED (`soma-sax-blues`): step `stone`, a cloud's hit raw 15, cost 19 (2 x 15 - 11), the count 15, the clouds drawn
+(OBJ 0x340-0x3AF, row 13); `held`, RIGHT held 30 frames: x unchanged, the count 14 (one press), animation 73 at 14;
+`double`, the mirror's spear while he is petrified: raw 19, cost 54 (2 x (2 x 19 - 11)); `wiggle`, 14 more presses of A
+free him on the 14th, then RIGHT moves him.
+
+### 14.2 Alura Une and Persephone heal the SA-X
+
+- **Alura Une** (blue 17): held, as Aria keeps it, while the SA-X's health is under its most (its health when the
+  mirror came, 350) and it has MP; the AI holds it when he is more than 64 px away and lets go nearer than 40 px or when
+  hurt; 1 MP a frame; every 17 frames (its count passes 15: `souls.c`, measured in Aria) Aria's 10 HP, which on the
+  bosses' scale (`BOSS_DMG_OUT_K` 2, as his hits on it take) give the SA-X **5 health**; song 0x140. Its flower is not
+  drawn (as his is not). VERIFIED (`alura`): the SA-X's health set to 300 rose by 5 three times, 17 frames apart.
+- **Persephone** (blue 16): called when he stands 8 to 40 px before it, level, one frame in four while it stands; the
+  maid at its feet (Aria's animation 0: frames 0-3, 8 each), 1 MP every 4 frames, let go after 120 frames, when he is
+  more than 56 px away, when hurt or without MP, then drawn every other frame for 16 frames (`blues.c`'s rules, Aria's).
+  Its frame's box (Aria's, from its first change of frame) meeting him hurts him by Aria's guardian touch (10 + 10 / 8 x
+  INT / 2), once every 21 frames, and gives the SA-X Aria's **5 HP for the hit, on the bosses' scale: 2 or 3 health**
+  (the remainder kept, `struct MBlue` +0xE). Drawn from its sheet in OBJ 0x340 on with row 13 (as the clouds; one blue
+  soul is worn). VERIFIED (`persephone`): raw 15, cost 19, the SA-X's health 300 to 302 (frac 0 + 5 = 5, / 2), its maid
+  drawn from OBJ 0x340-0x3AF with row 13.
+- Neither heals past the SA-X's most, nor at 0 health; both end when the mirror is defeated.
+
+Reading kept from the lead's "Yes": the heals are Aria's HP figures on the SA-X's scale (halved). His own Persephone
+heals him only from sprites with health (the lead's round-6 rule); the mirror's has only him to meet, so the rule holds.
+
+### 14.3 Checks, mutations, resources
+
+| Check | Steps | Mutations (`SOMA_SAX_MUTATE`) |
+|---|---|---|
+| `soma-sax-blues` | appear (Broadsword; blue soul Catoblepas), `stone`, `held`, `double`, `wiggle`; the mirror's blue soul poked to Alura Une, the SA-X's health to 300: `alura`; poked to Persephone: `persephone` | `nostone` (SOMA_MUT_MIRROR_NO_STONE) fails stone (held, double and wiggle are then not reached); `noheal` (SOMA_MUT_MIRROR_NO_HEAL) fails alura and persephone |
+
+| What | Where | When |
+|---|---|---|
+| IWRAM | 0x03006C58-0x03006C5F `struct Stone` (Soma petrified); 0x03006CD8-0x03006CF7 `struct MBlue`, 0x03006CF8-0x03006D33 its five clouds (lane S's leftovers; 0x03006D34-0x03006D3F still unused) | the stone while he is petrified; MBlue from the mirror's coming |
+| OBJ tiles, row | 0x340-0x34F, 0x360-0x36F, 0x380-0x38F, 0x3A0-0x3AF, row 13: the clouds' or the maid's sheet | Main Deck room 13, while the mirror runs and wears Catoblepas or Persephone |
+| Shared files | `soma.c` `soma_update` (one block after Yakuza's hold), `life.c` `soma_take_damage` (one block); lane O2's `SOUL_POSE` written while he is petrified | marked "Lane S, round 6" |
+
+### 14.4 Giant Ghost reflects his projectiles: not built in this batch
+
+The Reading asks the mirror's Giant Ghost (its picture: one 32 x 32 cell, OAM matrix-grown as his, `m8-soma-mode.md` 35)
+to send his thrown weapons and red souls back at him. That needs, besides the ghost itself in `mirror.c`: a reflected
+mark per soul slot and per thrown weapon's shot; each kind's motion turned round (the spear's in `combat.c`,
+each of lane O's kinds in `souls.c` and `reds.c`, which move each its own way, and `weapons.c`'s shots); and their hits
+routed to him (through the owner's hit, as `reds_owner` routes the mirror's) instead of the sprites. About 1 aw
+(ASSUMED), across lane O's files; committed apart so that the image is not held up.
+
+VERIFIED on this code (the batch's runs only, as asked: no full suite): `soma-sax-blues` passes; `nostone` failed
+stone alone and `noheal` alura and persephone alone (`build/sax-mut-*`); `soma-sax`, `soma-sax-souls`, `soma-sax-slime`,
+`soma-sax-mandragora`, `soma-sax-monster` and `soma-sax-kick` pass (`build/sax-fam`).

@@ -2419,6 +2419,17 @@ u32 soma_update(void)
         return yak_held(d, nw);
     }
 #endif
+    if (*(volatile u8 *)0x03006C58) {   /* Lane S, round 6 (mirror.c struct Stone +0, m12-sax-soma.md 14.1): petrified by
+                                         * the SA-X's Soma's Catoblepas, Aria's stone: no control until the presses free
+                                         * him (keys withheld; his fall and his hit's knockback go on) */
+        extern u32 mirror_stone_frame(u32 nw);
+        if (mirror_stone_frame(nw)) {
+            extern void soma_chg_drop(void);
+            soma_chg_drop();
+            in = 0;
+            nw = 0;
+        }
+    }
 #ifndef SOMA_MUT_OMEGA_SWIPE        /* soma-boss-omega's breakage: no hold, as before round 5 */
     if ((sa_gPoseLock & 0x80) || OM.held || (OM.lowered && !OM.healed)) {
         u32 om = omega_frame(d, nw);    /* round 5, lane B: the Omega Metroid's swipe (above, at struct Om) */

@@ -265,6 +265,11 @@ void soma_take_damage(u32 kb, u32 slot, u32 mult)
         if (raw && boss_sprite(slot))
             cost = soma_damage_boss(raw);
     }
+    if (*(volatile u8 *)0x03006C58) {   /* Lane S, round 6 (mirror.c, m12-sax-soma.md 14.1): petrified, a hit costs twice
+                                         * (Aria's sub_08021654) */
+        extern u32 mirror_stone_cost(u32 cost);
+        cost = mirror_stone_cost(cost);
+    }
     {
         extern u32 souls_guard_hit(void);   /* Lane O2 (souls.c, m8-soma-souls.md 18): Final Guard blocks the hit */
         if (raw && souls_guard_hit())
