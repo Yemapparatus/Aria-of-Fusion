@@ -1624,6 +1624,54 @@ static u32 yellow_is(void (*fn)(void))
     return (rd32(soma_a_yellow_souls + e * 12) | 1) == ((u32)fn | 1);
 }
 
+/* Round 6's playtest batch, lane O2 (m8-soma-souls.md 51.5; the lead: "Headhunter and Lubicant don't modify stats
+ * yet?"): section 13 gave their STR and CON to his swing and DEF; his menu's figures and his INT (the souls' worth) left
+ * them out. Aria's rules (SkillLubicantUse 0x08032360, SkillHeadhunterUse 0x080323DC, read in section 13): Lubicant
+ * STR + STR x m / f, CON + (CON x m / f) >> 3, INT + INT x m / f (m his missing HP, f his maximum); Headhunter
+ * + min(souls collected / 16, 32) + 1 on STR, CON and INT. */
+#define YF_INT (*(volatile u8 *)0x03006EE7)              /* the yellow stat soul's INT (souls_bal) */
+#define SOULS_INT_LAST (*(volatile u8 *)0x03006EE8)      /* the INT the souls' worth last used (diagnostic) */
+static u32 yellow_kind_is(u32 e, void (*fn)(void))
+{
+    if (e == 0 || e > YELLOW_SOULS)
+        return 0;
+    return (rd32(soma_a_yellow_souls + e * 12) | 1) == ((u32)fn | 1);
+}
+
+/* amenu.c figures: yellow soul e's Lubicant or Headhunter change to st[0] STR, st[1] CON, st[2] INT. */
+void souls_yellow_more(u32 e, s32 *st)
+{
+#ifdef SOULS_MUT_Y6_MENU        /* the soma-souls-yellow check's breakage: the menu leaves them out, as before */
+    return;
+#endif
+    if (yellow_kind_is(e, soma_a_yellow_lubicant_use)) {
+        st[0] += (s32)lubicant((u32)(st[0] < 0 ? 0 : st[0]));
+        st[1] += (s32)(lubicant((u32)(st[1] < 0 ? 0 : st[1])) >> 3);
+        st[2] += (s32)lubicant((u32)(st[2] < 0 ? 0 : st[2]));
+    } else if (yellow_kind_is(e, soma_a_yellow_headhunter_use)) {
+        u32 n = headhunter();
+        st[0] += (s32)n;
+        st[1] += (s32)n;
+        st[2] += (s32)n;
+    }
+}
+
+/* combat.c blue_worth and red_worth: his INT with the yellow soul's (Aria's currentStats[2]). */
+u32 souls_int(u32 intl)
+{
+    u32 k = YF[0];
+#ifndef SOULS_MUT_Y6_INT        /* the soma-souls-yellow check's breakage: the souls' worth without it, as before */
+    if (k == YK_STAT)
+        intl += YF_INT;
+    else if (k == YK_LUBICANT)
+        intl += lubicant(intl);
+    else if (k == YK_HEADHUNTER)
+        intl += headhunter();
+#endif
+    SOULS_INT_LAST = (u8)intl;
+    return intl;
+}
+
 
 static void give_mp(u32 n)
 {
@@ -1656,7 +1704,8 @@ void souls_bal(s32 con, u32 souls)
     YF_SOULS = (u16)souls;
     YF[1] = (u8)souls_yellow_stat(e, STAT_STR);
     YF[2] = (u8)souls_yellow_stat(e, STAT_CON);
-    if (YF[1] || YF[2])
+    YF_INT = (u8)souls_yellow_stat(e, 2);                /* round 6's batch (51.5): its INT for the souls' worth */
+    if (YF[1] || YF[2] || YF_INT)
         k = YK_STAT;
 #ifndef SOULS_MUT_Y4_NONE       /* the soma-souls-yellow check's breakage: Basilisk does nothing (with the other three) */
     else if (yellow_is(soma_a_yellow_basilisk_use))

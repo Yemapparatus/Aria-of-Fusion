@@ -356,6 +356,10 @@ static void figures(u32 weapon, u32 armour, u32 acc, u32 yellow, s32 out[6])
     }
     for (j = 0; j < 4; j++)
         st[j] += (s32)souls_yellow_stat(yellow, (u32)j);
+    {
+        extern void souls_yellow_more(u32 e, s32 *st);
+        souls_yellow_more(yellow, st);  /* Lane O2, round 6's batch (souls.c, m8-soma-souls.md 51.5): Lubicant, Headhunter */
+    }
     out[0] = a + st[0];
     out[1] = d + st[1] / 2;
     for (j = 0; j < 4; j++)

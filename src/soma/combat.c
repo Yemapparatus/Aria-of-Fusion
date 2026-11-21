@@ -814,7 +814,8 @@ static u32 red_worth(u32 m)
 #endif
     ms = sa_aria_red_souls[SOUL_WINGED_SKELETON * 16 + 10] | sa_aria_red_souls[SOUL_WINGED_SKELETON * 16 + 11] << 8;
     ref = SOMA_RED_AT_STR * ms / 10 + (SOMA_RED_AT_INT >> 2) + ms * 6;
-    return ((u32)(BAL.str + SF_STR) * m / 10 + (BAL.intl >> 2) + m * 4 + m * 2) * (SOMA_RED_MISSILE * SOMA_DMG_OUT_K)
+    extern u32 souls_int(u32 intl);
+    return ((u32)(BAL.str + SF_STR) * m / 10 + (souls_int(BAL.intl) >> 2) + m * 4 + m * 2) * (SOMA_RED_MISSILE * SOMA_DMG_OUT_K)
            / ref;                                   /* (Lane O2, round 6: + Sky Fish's rise) */
 }
 
@@ -867,9 +868,10 @@ u32 sc_gate_behind(volatile u8 *s)
 }
 
 /* A blue soul's worth (kind 6), its base b. */
+extern u32 souls_int(u32 intl);   /* Lane O2, round 6's batch (souls.c, m8-soma-souls.md 51.5): + the yellow soul's INT */
 static u32 blue_worth(u32 b)
 {
-    return b + (b >> 3) * (BAL.intl >> 1);
+    return b + (b >> 3) * (souls_int(BAL.intl) >> 1);
 }
 
 /* One attack's frame against Fusion's sprites in the box l..r, t..b (Fusion sub-pixels): each sprite it meets that a
