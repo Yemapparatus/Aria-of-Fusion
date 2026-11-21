@@ -3579,3 +3579,39 @@ The lead: "Sky Fish didn't have a visible graphic when used", "Alura Une didn't 
   pass unchanged.
 - **Taken:** IWRAM 0x03006EE5 (`AU_T`), 0x03006EE6 (`AU_STARTS`); the drawer's slot (64 tiles) and row while either
   shows; OAM matrix 25 while the flower shows; symbols `soma_a_sf_*`, `soma_a_au_*`.
+
+### 51.4 The blue souls' multi-hits against Aria's
+
+The lead: "do an Audit on multi-hit properties of souls, there seems to be several multi-hits that aren't working"
+(lane O audits the red souls, lane R the weapons; Giant Ghost is lane R's).
+
+**How Aria re-hits** (VERIFIED, read in `ref/cvaos` `code_08040A38.s` by the audit, a subagent of this lane):
+`sub_08042A54(2, N)` stores N at EwramData +0x1307E; a guardian's box (kind 6) that hits an enemy puts kind 6 in the
+enemy's own hit list with a wait of N + 1 (`sub_08041864`), counted down by `sub_080426B0`; `sub_080421AC` skips a kind
+already listed. So: **one hit on one enemy every N + 1 frames while they overlap**, shared by every entity of the soul
+(all its flames, clouds, sickles), and no hit flash in it.
+
+| Soul (blue n) | Aria (frames between hits on one enemy) | How known | Station before | Now |
+|---|---|---|---|---|
+| Black Panther (3) | 61 | read `SkillBlackPantherUse` 0x0802E3DC (wait 60); measured: a zombie held in its box hit on frames 1 and 62 of one dash | Buer's 25 (`BLUE_TOUCH_COOL`) | **61** (`PANTHER_COOL`) |
+| Devil, Manticore, Curly (18-20) | 16 | read 0x0802EFB0 (wait 15); measured 16 | 16, but **17** in effect: the hit's Fusion flash (17 frames for a hit of 4 or more) held it back | **16** |
+| Witch's bolt (5) | 11 | read (wait 10) | 11, 17 in effect (the flash; INFERRED, not measured) | 11 |
+| Bone Pillar (10) | 16 | read 0x0802E730, measured 16 | 16; 17 once its hits reach 4 (the flash) | 16 |
+| Buer (4), Cagnazzo (11), Persephone (16), Catoblepas (9), Shadow Knight (13), Big Golem (12), Creaking Skull (14), Imp (22), Alastor (23), Death (24) | 25, 21, 21, 31, 61, 61 (one a punch), 31, 61, 61, 21 | read; most measured (`build/audit-blue/`, `build/soma-combat/blue-*Z`) | the same | unchanged |
+
+Flying Armor, Giant Bat, Final Guard, Great Armor, Medusa Head, Alura Une and Sky Fish make no kind-6 box in Aria
+(read) and hit nothing on the station either.
+
+- **Built:** `combat.c`: Black Panther's own wait 61 (`PANTHER_COOL`); and in `attack_box` a blue soul's wait (`CD`), as
+  the Slime's (`RW`) already was, is no longer held back by an ordinary Fusion hit flash (5, 9 or 17 frames; the
+  power-bomb stun bit and a flash longer than 17, lane B's bosses' windows, still hold it). This also gives back the
+  guardian hits lost when his swing or a red soul hit the same sprite.
+- **Check** `soma-souls-dv` (both bases, VERIFIED): V's hits now on frames 60 and 76 (16 apart, Aria's); P, Black
+  Panther's dash (RIGHT+R in s1-west-tube) with the Hornoad held in his body: hits on frames 1 and 62 (Aria's
+  measured). Mutations `flash` (`SC_MUT_BLUE_FLASH`: V gives 77) and `panther` (`SC_MUT_PANTHER_25`: 1, 26, 51, 76)
+  recorded failing. The 25 checks that time soul hits pass (VERIFIED, one run: `soma-balance`, `soma-buer`, the three
+  `soma-elements`, `soma-panther`, `soma-slimehits`, `soma-shells`, `soma-swingscale`, `soma-reds6` and every
+  companion's).
+- **For the lead (not changed):** Black Panther's box in Aria is 48 x 48, from 12 px behind him to 35 px in front and from
+  40 px up to 7 px below his feet (read and measured by the audit); the station's is his body (6 px either side, his
+  height). Aria's Witch sends one bolt per shot repelled; the station one at a time.
