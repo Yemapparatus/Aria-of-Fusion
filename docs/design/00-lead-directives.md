@@ -2813,3 +2813,72 @@ What this fixes:
 - **The go-mode save** gives Soma the experience for level 30 (Aria's own table) and his strongest weapon, armour and
   accessory equipped; his red, blue and yellow souls are left to the lead.
 - **Go mode needs no Metroid** in the playtest images, for Samus as for Soma.
+
+## 2026-11-21: the playtest batch's questions answered
+
+Asked the questions of `m8-orchestration.md` 15.1 with the batch's image (lane I's 683ab2d, `make samus-mode` 6b11c12c)
+and its go-mode save, the lead answered:
+
+> Mega X: No, lets go only with charged weapon shots actually
+> Panther: Match hitbox to Aria
+> Witch: Match Aria
+>
+> Go mode save: Give Soma all souls, all equipment, all items, Hundred% save
+>
+> Black Panther: Not kill Gerons
+>
+> Charged multi hits: Only the first hit
+>
+> Giant ghost kills: Correct
+>
+> Bosses: Correct
+>
+> Canisters: Yes, lets try it
+>
+> Hippogryph: That's funny. In that case leave it
+>
+> Gerons should be included in logic
+>
+> Dive kick: Only a double jump after a rebound, no dive kick on a single jump
+>
+> Curry: Make it break after 41 frames instead
+>
+> Yakuza grab: Match to Fusion
+>
+> Keep the damage
+>
+> Sounds fine for now
+>
+> Correct
+>
+> Correct
+
+What this fixes (the second small batch; one suite):
+
+- **Mega-X and its shields take only the charged swing:** his red souls no longer hurt them either (lane C's Reading
+  rejected).
+- **Black Panther's hit box is Aria's** 48 x 48 (12 px behind to 35 in front, 40 up to 7 below), not his body.
+- **Witch sends a bolt per repelled shot**, as Aria's.
+- **The go-mode save** gives Soma every soul, every weapon, armour and accessory, and every item (Aria's whole lists,
+  not only what the seed places), and is a 100% save: **Reading:** every item of the station (every tank, every
+  ability) collected as well, level 30 and his best gear on as before.
+- **Black Panther's dash does not kill Gerons** (as built).
+- **A charged swing of a multi-hit weapon is charged on its first hit only**; the later hits are the swing's ordinary
+  worth.
+- **Giant Ghost's kills** (both Gerons, Arachnus's body: what Fusion's screw attack kills) are **confirmed**.
+- **A boss's need gates its whole room** in the logic: **confirmed**.
+- **Canisters in rooms whose sprite set fills every slot** borrow the message box's slot: **tried** as built.
+- **Hippogryph's text:** Aria's own string says "lid-jump"; the lead: "In that case leave it". **Reading:** the
+  station shows Aria's own text again (the round-6 change to "mid-jump" is undone).
+- **Gerons are modelled in the logic**, as the Powamps are (what passes each kind).
+- **The dive kick needs a double jump, or comes right after a rebound; never on a single jump** (lane E's Reading
+  rejected). **Reading:** "Only a double jump after a rebound" is read as the rule before the playtest batch: the kick
+  after a double jump, and again straight after a rebound; the logic keeps Kicker Skeleton with Malphas.
+- **The curry breaks a block 41 frames after the dish lands** (one of Aria's hit spacings), not 123.
+- **Yakuza's grab as Fusion's:** after the slam he is not grabbed again sooner than Samus would be (**Reading:** the
+  grab's test uses Samus's height for him).
+- **Yakuza's slam keeps its damage** (289 on the boss rule).
+- **B.O.X.:** "Sounds fine for now", **Reading:** B.O.X. goes on `boss.c`'s list as X-B.O.X. is (its hits and touches on
+  the bosses' scale).
+- **"Only red souls" also stops the dive kick hurting a Core-X:** **confirmed**. **The B.O.X. opening** (its size, "from
+  above" as his feet over the centre's top): **confirmed**.
