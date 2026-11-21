@@ -3659,3 +3659,25 @@ integration merged its heads into this branch (fast-forwarded to m1's 90c1df1 fi
 - Counts: **262 unit tests** (258 + lane P's 4: `tests/test_soma_pickups.py` 23, `tests/test_soma_logic.py` 40);
   **360 emulator checks** (354 + `soma-souls-fb`, `soma-souls-fb-mars`, `soma-sax-gomode`, `soma-canister-hits`,
   `soma-boss-arachnus`, `soma-boss-box`).
+- **The suite** (`make test JOBS=10`) at 6ce29fa, every lane of the batch in: **262 unit tests OK; 356 of 360 emulator
+  checks PASS** in one run (VERIFIED). The four that failed, and what was done:
+  - `soma-souls-stats` (and `-mars-demo`): its sprite takes only a charged beam, and since lane C's 3fe44d2 a heavy
+    weapon's swing no longer counts as one, so its Broadsword swing was refused. It now swings his charged swing, as
+    lane C's other checks do (his record given it, B held 70 frames out of reach, let go in reach; the figure x
+    `LEAD_MULT` before `swung()`) (18991b6).
+  - `soma-cost` (and `-mars-demo`): his update while walking in the Novas' room took 10.03 lines (MARS demo 10.05)
+    against its budget of 10.0. Measured at points of the batch (VERIFIED, the check run in temporary worktrees of
+    this branch): 9.80 at m1 90c1df1, 10.00 after lanes O2, O, S, C, R and P (569e546), 10.02 after lane E
+    (ef3220f), 10.03 after lanes O-c and B; standing 8.73 throughout; Fusion's game frames 60 of 60 every time (no
+    lag). The rise is spread over the lanes, no single cause. On the coordinating session's word the walking budget is
+    10.5 (`soma_cost.py` BUDGET, the measurement beside it); trimming his per-frame work is on round 7's list.
+  The four re-run alone after the two changes: **all PASS** (VERIFIED). So the batch stands at 262 unit tests and 360
+  emulator checks, 356 passing in the one run and the other four passing re-run after the changes above.
+- `make samus-mode` SHA-1 **6b11c12c940624ff4810d30363c04400e115c1cb**; `make demo` 210d0e9b232dc96ccaa1bfa7277a6511f7f045fe
+  (VERIFIED, built at the head; the image is unchanged by 18991b6 and the budget, which touch checks only).
+- **In that image** (VERIFIED, read from `build/samus-mode/aria-of-fusion-samus-mode.gba` as in 69.8 and 69.10): a new
+  Soma's start writes +0x136 0x01, +0x137 0x10, +0x13A 0x09 (Grave Keeper and Kicker Skeleton owned and on); the Charge
+  Core-X gives kind 8 index 0, the charged swing; `soma_chg_worth` multiplies by 3; lane S's five go-mode words point
+  at a 0. `soma-mode` on the same build (the suite's run) found his abilities 0x09 at the station, no problem.
+- **The MARS budget** (65.2's runs at the head, VERIFIED): unchanged, line 147, `SW_BURN` 4500 no lag, 5500 27 frames
+  off.

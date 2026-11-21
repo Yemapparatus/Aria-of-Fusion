@@ -27,7 +27,11 @@ from .soma_boss import warp
 
 PROF = 0x030067F0                 # soma.c SOMA_PROF: +0 the update's lines; soma_gfx.c: +0xE his tile copy's most
 FC16 = 0x03000002                 # gFrameCounter16Bit
-BUDGET = {"still": 9.0, "walk": 10.0}      # measured 8.1 and 9.1 (vanilla and MARS demo alike); before round 4: 10.9, 13.1
+BUDGET = {"still": 9.0, "walk": 10.5}      # measured 8.1 and 9.1 (vanilla and MARS demo alike); before round 4: 10.9, 13.1
+# Walk raised 10.0 -> 10.5 at round 6's playtest batch (lane I, the coordinating session's word; m8-soma-mode.md 69.11):
+# measured walking 9.80 at m1 90c1df1, 10.00 after lanes O2/O/S/C/R/P, 10.02 after E, 10.03 (vanilla) and 10.05 (MARS
+# demo) after O-c and B, Fusion's game frames 60 of 60 throughout (no lag); the rise is spread over the lanes, no single
+# cause. Trimming his per-frame work is on round 7's list. Standing: 8.73 throughout (its budget 9.0 kept).
 COPY_LINES = 4                    # round 5: his tile copy's most lines in a frame (by DMA; the CPU's copy took 8)
 MUTATIONS = {"slow": "SOMA_MUT_COST_OLD", "cpu": "SOMA_MUT_CPU_TILES"}
 
