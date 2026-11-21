@@ -3299,6 +3299,11 @@ PASS in one run; `make samus-mode` SHA-1 65cd5424772d123f00b771c2b5954a83341692e
 | `m1/crossing-prototype` 2d9603f (documents) | 92a8371 | `m8-orchestration.md` 14.5, the coordinating session's notes for the lead |
 | `worktree-agent-af3558a46e2db4a53` 76f0a46 (lane E; it had merged this branch at 0c72e10 and lane O2's 0042bc9) | 6837307 | a throw ends on landing and the air throw shows Aria's pose 49 (no landing lag after an air throw, as Aria); round 5's ground-throw cancel removed; Mandragora from a crouch (UP+B stands and throws, as Aria), and in a one-block tunnel (removed in the quick batch, 69.10: Aria throws no red soul from a crouch); lane O2's pose hook adopted; Aria's player-1 songs played on his group 3 (`m8-soma-engine-r6.md`) |
 | `claude/r6-pickups-logic-a83be8` 9ba288d (lane P; it had merged this branch at 0c72e10) | d34c063 | a new Soma starts with Kicker Skeleton (the seed's `start`, with Grave Keeper; lane C's Charge Core-X row kept); the Powamps a wall until Killer Mantle, the Giant Ghost's body or Black Panther's dash; Mega-X's rule takes the charged swing as well as a heavy weapon; the walker to Zazabi's room (`m8-soma-pickups.md` 38-43) |
+| `m1/crossing-prototype` 5c35179 (documents) | 50a308e | the lead's answers to round 6's questions and the quick batch (`00-lead-directives.md`) |
+| `claude/r6-charged-swing-b8a417` 3c6b1b2 (lane C, batch) | 8fab40b, 092f43b | the charged swing x 3 on every sprite and weapon class (`CHG_MUL` 3); `soma_sax.py` takes lane C's multiplier (69.10) |
+| `worktree-agent-af3558a46e2db4a53` cc80a8e (lane E, batch) | 5641fd3 | no red soul thrown from a crouch, as Aria (measured for all 55); the tunnel throw removed (`m8-soma-engine-r6.md` 2.4) |
+| `claude/r6-pickups-logic-a83be8` a88751b (lane P, batch) | c6f41f2 | a frozen Powamp is a platform in the logic, an unfrozen one no floor (`m8-soma-pickups.md` 44) |
+| `worktree-agent-aa18a3744709b3b34` 3c4c350 (lane S, batch) | f7528a8 | the mirror's Catoblepas petrifies Soma (Aria's state 15); its Alura Une and Persephone heal the SA-X (`m12-sax-soma.md` 14) |
 
 RAM: each lane takes new IWRAM only from its range in the coordinating session's note (`r6-ram.md` in the shared notes:
 0x03006E60-0x03006F7F, above the unit's IWRAM code and lane O2d's 0x03006E3F), checked at each merge against the
@@ -3552,3 +3557,52 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
 - **Open, for round 7:** the mirror's air throw shows pose 22 and goes on after it lands (69.7); a companion and Red
   Minotaur's axe out together not run (69.5); 2/14's and 2/19's white hatches stop the walker (lane P, 42).
 - Nobody has played this image.
+
+### 69.10 The quick batch (the lead, 5c35179)
+
+The lead answered round 6's questions after 69.9 and asked: "Implement this real quick and give me a new playtest
+image" (`00-lead-directives.md`, 5c35179). Each lane built its piece on 5a47e4d (or 50a308e, which is 5a47e4d with
+m1's documents), ran its own checks, and the integration merged the four and ran one suite. Round 6 is merged into m1
+after the lead plays (the lead: "After I play").
+
+- **Merges:** m1 5c35179 (documents) as 50a308e; lane C 3c6b1b2 as 8fab40b; lane E cc80a8e as 5641fd3; lane P
+  a88751b as c6f41f2; lane S 3c4c350 as f7528a8. None conflicted.
+- **Lane C (x 3):** `charge.c` `CHG_MUL` 3 on every sprite and weapon class. **Where it met lane S:** `soma_sax.py`
+  held lane C's round-6 multiplier as its own constant 5 (`soma-sax-monster` `mcharged`); with x 3 that step would want
+  5 where the swing takes 3. It now imports `soma_charge.LEAD_MULT` (092f43b); `soma-sax-monster` (`mcharged`: Aria's
+  68 x 3 / 2 = 102 taken, once) and `soma-charge` PASS on 8fab40b with it (VERIFIED). `m12-sax-soma.md` 13.2 and 13.5
+  still say x 5 (lane S's write-up of round 6, before the batch).
+- **Lane E:** Aria throws no red soul from a crouch (lane E read the use routine and measured all 55 souls), so the
+  tunnel throw of 69.7 is removed (`sc_crouch_throw`, `MD_UP_CROUCH` and the crouched variant of `sc_soul_throw` gone;
+  VERIFIED by grep of the merged `src/`); UP+B while he stays crouched is the crouched swing for every soul. 69.7's
+  and 69.9's lines on it are marked.
+- **Lane P:** logic only: a frozen Powamp (Cockatrice at rest) is a platform over its notch, an unfrozen one no floor;
+  the playtest seed's answer is unchanged. Unit tests 254 -> 258 (`tests/test_soma_logic.py` 38).
+- **Lane S:** the mirror's Catoblepas petrifies him as Aria petrifies its player (state 15: 15 new presses free him, a
+  hit meanwhile costs twice, poses 73 and 74 through lane O2's `SOUL_POSE`); its Alura Une and Persephone heal the SA-X
+  on its halved scale, never past 350. **Not built:** its Giant Ghost reflecting projectiles (about 1 aw, mostly in lane
+  O's files): round 7; this image goes out without it. **RAM:** IWRAM 0x03006C58-0x03006C5F and 0x03006CD8-0x03006D33
+  (`struct MBlue`), both lane S's own leftovers (VERIFIED, the diff read). **OBJ:** in the SA-X's room (Main Deck room
+  13) while the mirror is drawn, its clouds and the maid in OBJ 0x340-0x34F, 0x360-, 0x380-, 0x3A0-0x3AF and row 13
+  (Fusion's sprite graphics slots 5 and 6). New check `soma-sax-blues` (+1).
+- **Slots 5 and 6 in the SA-X's room** (the coordinating session's question; VERIFIED by reading the merged code,
+  INFERRED for the running game, not run): every other user of a sprite graphics slot (the blue companions and their
+  re-choice, Shadow Knight, the LEVEL UP sign, the element effects, the bonk pieces) asks `combat.c` `lv_free_slot`,
+  which gives the highest slot the room's set leaves free that the axe does not hold. The set's used slots run from
+  its sprites' first slots by their graphics' length (`gs_set_free`), so with the SA-X's set (one sprite, in slot 0) it
+  gives slot 7 or none, never 5 or 6; the axe takes no slot in that room (`sc_gfx_slot_held` 6); broken canisters pick
+  their own slots, and the seed has no spot in Main Deck room 13. **One edge case:** Red Minotaur's axe keeps its old
+  room's slot until it chooses again at the room change; if a companion chooses first on the frame he enters room 13
+  with the axe in flight in slot 7, it could be given slot 6 for that room. Not fixed (rare: the axe, a companion out
+  and the door at once); a round-7 item if wanted (mark 5 and 6 held in `lv_free_slot` while the mirror's room is on).
+- Counts: **258 unit tests, 354 emulator checks** (353 + `soma-sax-blues`).
+- **The suite** (`make test JOBS=10`) at f7528a8, the four pieces in: **258 unit tests OK, 354 of 354 emulator checks
+  PASS** in one run (VERIFIED). `make samus-mode` SHA-1 **8bab6808110fb14fd62828f155c56c1e57f45fce** (the same as the
+  coordinating session's build of f7528a8, which the lead has); `make demo` 09ce97d799a3b7792e9d47f91e5b729b66f2e685
+  (VERIFIED, built at f7528a8).
+- **In that image** (VERIFIED, read from `build/samus-mode/aria-of-fusion-samus-mode.gba` at the units' symbols, as
+  69.8): a new Soma's start writes +0x136 0x01, +0x137 0x10, +0x13A 0x09 (Grave Keeper and Kicker Skeleton owned and
+  switched on); the Charge Core-X (MARS's major location 2) gives kind 8 index 0, the charged swing; `soma_chg_worth`'s
+  code multiplies by 3 (`movs r3, #3; muls r0, r3`). `soma-mode` ran on the same image (SHA-1 8bab6808): his abilities
+  at the station 0x09, no problem; `soma-charge` judged his charged hits at x 3 and passed. The dive kick acts once he
+  has Malphas (69.8).
