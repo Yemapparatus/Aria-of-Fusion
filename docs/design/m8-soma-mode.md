@@ -3698,6 +3698,7 @@ checks; the integration merged them and ran one suite. Not in m1 until the lead 
 | B 79cdcb8 | f178b7a | Yakuza's grab as Fusion's for Samus; B.O.X. (0x62) on the bosses' scale (`m8-soma-bosses.md` 12.8-12.9) |
 | P c5c5ff7 | caa8a73 | the Gerons in the logic; Hippogryph's text Aria's own again (`make demo` changes) (`m8-soma-pickups.md` 49) |
 | R 32871d6 | 0d8895c | a charged multi-hit is charged on its first hit only (`m11-soma-elements.md` 20) |
+| R ee8a6fc (a check step only) | 6a3e4bd | `soma-swingscale` step `chargedpirate`: a charged Cutall on a Space Pirate lands once, charged (90), its re-hit takes nothing |
 
 - **Conflicts:** documents only (`m3-heroes.md` 6's rows of lanes B and O2; `tools/README.md`'s rows, by the base).
 - **RAM** (VERIFIED, the diffs read, against `r6-ram.md`): O2 0x03006F60-0x03006F77 (the Witch's bolts 1 and 2);
@@ -3708,3 +3709,12 @@ checks; the integration merged them and ran one suite. Not in m1 until the lead 
   B.O.X.) and lane B's `soma-boss-box`. **Not changed:** Black Panther's damage box is Aria's 48 x 48 now, while its
   Ripper kill (lane R's `screw_touch`, lane P's canister break inside it) still uses his body's box.
 - Counts: **265 unit tests** (262 + lane P's 3: `tests/test_soma_logic.py` 43); 360 emulator checks (steps only).
+- **The suite** (`make test JOBS=10`) at 0d8895c, every piece in: **265 unit tests OK, 360 of 360 emulator checks
+  PASS** in one run (VERIFIED). Lane R's ee8a6fc after it (a check step and documents, no `src/` change):
+  `soma-swingscale` and `-mars-demo` PASS run alone (VERIFIED).
+- `make samus-mode` SHA-1 **cb3049717fe3ccc522fb5f6bd1e5c95057867af0** (the suite's own build of it the same);
+  `make demo` 697ccc8686072ebc4e8429f213695ef4f57944c4 (VERIFIED, built at 6a3e4bd).
+- **In that image** (VERIFIED, read as in 69.8): Grave Keeper and Kicker Skeleton owned and on from New (+0x13A 0x09),
+  the Charge Core-X gives the charged swing, `soma_chg_worth` multiplies by 3, lane S's five go-mode words point at a
+  0; the suite's `soma-mode` on it: abilities 0x09 at the station, no problem. The MARS swing margin was not
+  re-measured for this batch (`soma-cost`, `soma-boss-charge`, `soma-lag` pass on both bases).
