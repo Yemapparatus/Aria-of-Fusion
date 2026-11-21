@@ -2758,3 +2758,23 @@ What this fixes (the lanes and their order are set when the lead confirms the li
 - **Multi-hits:** an audit of every weapon's and soul's hits against Aria's (Cutall, the Skeleton, Nightmare named),
   then repairs.
 - The rest as the lead wrote them; Readings are marked where each is built.
+
+## 2026-11-21: the list is complete; the air slide by context; the charged swing alone is charge damage
+
+Asked whether the notes above were complete, how the air slide should be controlled, and whether "only the charged
+shot" reaches Mega-X and the SA-X's monster, the lead chose:
+
+> "Done, start the batch"
+> "Context slide (Recommended)"
+> "Yes, charged swing only"
+
+What this fixes:
+
+- **Round 6 is merged into `m1/crossing-prototype`** (the lead played it: "After I play"), then the notes above go to
+  the lanes owning the code as one fix batch, one suite, a new image.
+- **The air slide by context:** DOWN+A in mid-air slides only when an opening one tile tall is right ahead at his
+  height (the air slide's only use); everywhere else DOWN+A is the dive kick, after a rebound too. No new button.
+  **Reading:** "right ahead" is the slide's own reach from where he is; the lane measures how far that is.
+- **The charged swing alone is charge damage:** Mega-X, its shields and the SA-X's monster take only the charged
+  swing (Mega-X's "any weapon" rule of 2026-11-19 and the heavy weapons' charged rule end); the logic asks for the
+  charged swing before Mega-X instead of a heavy weapon.
