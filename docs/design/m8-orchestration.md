@@ -628,3 +628,7 @@ the code, each lane from m1 at 8f3fcbc or later, as one batch with one suite (th
   every hit, where Fusion's charged shot hits once. Charge every hit, or the first only?
 - **Giant Ghost** (lane R, Reading): its touch kills what Fusion's screw attack kills, which includes both Gerons and
   Arachnus's body (Fusion makes them weak to it).
+- **Demon Lord's shots** (lane O, measured in Aria, not changed): Aria's Demon Lord makes one ball, plus small trail
+  effects from its common sheet that may look like more balls; the trail is one of the common-sheet effects left out
+  for want of a palette row (14.5's question, answered "Fusion's explosion for the blasts" only). Flame Demon is the soul
+  with three or five.
