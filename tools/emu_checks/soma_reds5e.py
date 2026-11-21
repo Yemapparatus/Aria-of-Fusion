@@ -38,7 +38,7 @@ import json
 import os
 
 from . import _common as C
-from .soma_souls_red import keep_on, hold_him, him, s16, s32, SOMA_S, ENEMY, BG1X
+from .soma_souls_red import rehits_ok, keep_on, hold_him, him, s16, s32, SOMA_S, ENEMY, BG1X
 from .soma_reds5 import throw, SINE, songs_started, SND_SRC
 from .soma_reds import sine16
 from .soma_reds5c import track, keep_at, floor_value, Cells, common, wait_still, session as session_c, GFX, SONG
@@ -258,7 +258,8 @@ def part_a(p, img, want):
     m = r["A"]["mtx1"] or [0, 0, 0, 0]
     want(all(abs(a_ - b_) <= abs(b_) / 100 + 1 for a_, b_ in zip(m, DISC_MTX1)),
          "A: its matrix on frame 1 is not Aria's measured (1%%): %r", m)
-    want(len(r["A"]["dealt"]) == 1, "A: the sprite on its arc not hit once: %r", r["A"]["dealt"])
+    want(rehits_ok(r["A"]["dealt"], DISC), "A: the sprite on its arc not hit, again every 11 frames (Aria's rule, round "
+         "6's batch): %r", r["A"]["dealt"])
     wait_still(t, 20)
     return r
 

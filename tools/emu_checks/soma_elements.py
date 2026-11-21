@@ -428,6 +428,10 @@ class Rig:
                         break
         r = self.attack(tag, "UP+B", frames, self.A.red_el(soul), worth=worth, during=during, **kw)
         self.at = None
+        for _ in range(300):                # (round 6's batch: a Power Bomb explosion run out before the next step: with
+            if not t.read(0x03000110, 8):   # the MARS kit's power bombs Fusion's own blast check stuns what it touches)
+                break
+            t.run(1)
         for k in range(6):
             t.write(SPEAR0 + 0x18 * k, 8, 0)
         return r
@@ -583,7 +587,8 @@ def session_c(r):
     area(r, 5, "s5")
     r.swing("s5-laevatain", W_LAEVATAIN)
     r.swing("s5-rahab", W_RAHAB)
-    r.red("s5-bomber", SOUL_BOMBER, frames=140, follow=True)
+    # round 6's playtest batch (m8-soma-souls.md 42.2): Bomber Armor's bomb is Fusion's Power Bomb, Mandragora's 50
+    r.red("s5-bomber", SOUL_BOMBER, frames=140, follow=True, worth=NUM_MD_PB * K)
     bosses(r, ((0xCE, "boss5-nightmare", (W_MYSTLETAIN, W_VJAYA, W_KALADBOLG, W_LAEVATAIN)),))
     area(r, 6, "s6")
     r.swing("s6-mystletain", W_MYSTLETAIN)

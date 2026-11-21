@@ -1375,18 +1375,75 @@ static void spear_hits(u32 k, volatile struct Spear *sp)
  * spear's rule (spear_hits: the two are kept alike). Returns the Fusion damage dealt. Round 3's integration: as the
  * spear's since lane E's E10 (m8-soma-engine-r3 4), ON_MISSILE (the red soul's figure from a boss's sprite as from any
  * other) and E9's attack_box arguments (no wait array: once a throw by the mask). */
+/* Lane O, round 6's playtest batch (the lead, 2026-11-21: "Skeleton doesn't seem to multihit (you may want to do an
+ * Audit on multi-hit properties of souls ...)", "Nightmare was another soul that seemed to be missing multi-hits";
+ * m8-soma-souls.md 42.7): Aria's red souls do not hit once a throw. Each soul's routine sets the red souls' hit wait
+ * (cvaos sub_08042A54(1, N): gEwramData + 0x1307D, read in every Skill*Use routine of code_080211F0.s), and an enemy
+ * met by a red soul is met again by a red soul N + 1 frames later while a box still meets it (measured: Nightmare's 88
+ * every 21 frames on a Minotaur, N 20; the Biphron's every 13, N 12; the spear's every 21, N 20; the Slime's every 16, N
+ * 15). So sc_red_hits meets a sprite through the red souls' wait (RW, as the spear and the Slime) with the soul's N + 1,
+ * by Aria's equipped byte (the main object's N; 0: once a throw, the slot's mask, as before). Once a throw stays for
+ * Skull Millione (the lead, 2026-11-20: "Skull Millione hits once per throw"), the souls with no box (Killer Doll,
+ * Nemesis, Kyoma Demon, Chronomage), and Mandragora's and Bomber Armor's Power Bomb (Fusion's one hit, their own
+ * paths). The spear, the Slime and the Biphron have their own calls with the same figures. */
+u32 sc_red_waiting(void);
+static const u8 RED_WAIT[56] = {
+    0,  20, 15, 30, 30, 15, 10, 30, 30, 30,     /* 0 none, Winged Skeleton, Bat, Skeleton, Merman, Axe Armor, Skull
+                                                 * Archer, Killer Fish, Blue Crow, Zombie Soldier */
+    15, 10, 20, 30, 30, 10, 30, 20, 10, 40,     /* Ghost, Siren, Tiny Devil, Durga, Rock Armor, Student Witch, Arachne,
+                                                 * Fleaman, Evil Butcher, Waiter Skeleton (its resting dish's 40) */
+    30, 30, 60, 12, 20, 20, 15, 20, 20, 20,     /* Altair, Mudman, Cockatrice, Werewolf, Harpy, Une, Needles, Man-Eater,
+                                                 * Ukoback, Fish Head */
+    10, 20, 15, 20, 20, 15, 15, 12, 60, 16,     /* Disc Armor, Nightmare, Slime, Dryad, Ripper (the routine's second
+                                                 * figure: its knife stabs again every 21 frames, measured), Werejaguar,
+                                                 * Weretiger,
+                                                 * Biphron, Mandragora, Beam Skeleton */
+    0,  30, 30, 15,  4, 10, 60, 30, 60, 15,     /* Skull Millione (once: the lead), Giant Skeleton, Gladiator, Demon Lord,
+                                                 * Flame Demon, Lightning Doll, Valkyrie, Bomber Armor, Red Minotaur,
+                                                 * Legion */
+    60,  0,  0, 20,  0,  0,                     /* Balore, Killer Doll, Nemesis, Killer Mantle, Kyoma Demon, Chronomage */
+};
 u32 sc_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
-    u32 d;
+    u32 d, n = C.soul < 56 ? RED_WAIT[C.soul] : 0;
     extern u32 reds_owned(void), reds_owner_hit(u32 k, s32 l, s32 r, s32 t, s32 b, u32 freeze);
     if (reds_owned())                               /* Lane O, round 5 (reds.c reds_owner): another owner's soul */
         return reds_owner_hit(k, l, r, t, b, 0);
     soma_el_set_attack(soma_el_red());             /* Lane R: Zazabi's hit takes the soul's elements */
     boss_attack(&C.hitMask[k], l, r, t, b);
-    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), &C.hitMask[k], 0, 0, soma_el_red());
+#ifdef REDS_MUT_ONCE_A_THROW        /* the soma-reds6 check's breakage: one hit a sprite a throw, as before */
+    n = 0;
+#endif
+    if (n) {
+        u32 i, before = sc_red_waiting();
+        d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), 0, RW, n + 1, soma_el_red());
+        for (i = 0; i < 24; i++)                    /* what it met now: in the slot's mask too, which the souls read as
+                                                     * "it has hit" (it no longer holds a hit back) */
+            if (RW[i] == n + 1 && !(before >> i & 1))
+                C.hitMask[k] |= 1u << i;
+    } else
+        d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), &C.hitMask[k], 0, 0, soma_el_red());
     C.soulDealt += (u16)d;
     return d;
+}
+
+/* reds.c (any_sprite's cost rule): the sprites slot k's next hit cannot meet this frame: its mask when the soul hits
+ * once a throw, else those whose red souls' wait runs. */
+u32 sc_red_skip(u32 k)
+{
+    u32 n = C.soul < 56 ? RED_WAIT[C.soul] : 0, i, m = 0;
+#ifdef REDS_MUT_ONCE_A_THROW
+    n = 0;
+#endif
+    if (!n || k >= 6)
+        return k < 6 ? C.hitMask[k] : 0;
+    if (!RW_LEFT)
+        return 0;
+    for (i = 0; i < 24; i++)
+        if (RW[i])
+            m |= 1u << i;
+    return m;
 }
 
 /* Lane O, round 6 (m8-soma-souls.md 41.5): slot k's box by the red souls' wait (RW, as the Slime's and the spear's), not
@@ -2434,10 +2491,25 @@ void sc_room_moved(s32 ox, s32 oy)
 #define souls_hidden() (sa_gSubGameMode1 != 2)
 #endif
 
+/* Lane O, round 6's playtest batch (m8-soma-souls.md 42.2): whenever Fusion's Power Bomb explosion ends, the stun
+ * (bit 7 of the flash timer) is taken off every sprite, whether or not a blast slot of his still runs. With power bombs
+ * in her kit Fusion's own blast check stuns every sprite it touches, and only a new power bomb clears that in Fusion;
+ * his attacks pass a stunned sprite by (attack_box), so a slot gone before the explosion ended (measured: soma-elements-c
+ * on the MARS demo base, Bomber Armor's blast, then Nightmare met by no swing) left its sprites out of his reach. */
+#define PB_WAS (*(volatile u8 *)0x03006F40)     /* (lane O's playtest batch RAM, r6-ram.md) the explosion ran last frame */
+
 /* Every frame of soma_update: fly the spears. */
 void sc_souls_step(void)
 {
     u32 k, worn, diff;
+    {
+        u32 on = sa_gCurrentPowerBomb[0] != 0;
+#ifndef SC_MUT_PB_STUN_STAYS    /* the soma-reds-thrower check's breakage: the stun stays when the slot went first */
+        if (PB_WAS && !on)
+            md_stun_clear();
+#endif
+        PB_WAS = (u8)on;
+    }
     nums_step();                    /* m8 44: the damage numbers' clock */
     /* m8 48: the blue souls' touch, per sprite slot. The integration of round 3: tested four slots a word (CD is
      * word-aligned), so that a frame with no wait running costs six tests, not 24: with every lane's per-frame work

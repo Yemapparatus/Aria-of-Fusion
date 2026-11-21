@@ -372,8 +372,11 @@ static u32 aria_box(u32 k, s32 x, s32 y, s32 bx, s32 by, s32 w, s32 h, u32 hf, u
     if (blocks)
         missile_box(PX(l), PX(l + w), PX(t), PX(t + h));
 #ifndef REDS_MUT_HITS_ALWAYS    /* (cost measurements only: every box through sc_red_hits, as in round 4) */
-    if (!OWN && !any_sprite(l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3, HIT_MASK[k]))
-        return 0;
+    if (!OWN) {
+        extern u32 sc_red_skip(u32 k);             /* (round 6's batch: the wait's sprites, or the mask) */
+        if (!any_sprite(l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3, sc_red_skip(k)))
+            return 0;
+    }
 #endif
     return sc_red_hits(k, l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3);
 }
