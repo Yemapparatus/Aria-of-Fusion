@@ -146,10 +146,9 @@ def kind_word(kind, n):
 # menu's ids for the rest); the lead's own texts (src/soma/texts.c) take a description's place.
 DESC = {"item": 0x15C, "weapon": 0x17C, "armor": 0x1B7, "red soul": 0x1E4, "blue soul": 0x21B, "yellow soul": 0x234,
         "ability soul": 0x257}
-OVERRIDES = {0x257 + 5: b"Resist the effects of\x06cold and heat\x06",    # the lead, 2026-11-19: Galamoth's text
-             # round 6's playtest batch (the lead: 'Hippogryph description "mid-jump" looks like a typo'): Aria's
-             # "lid-jump" made "mid-jump" (src/soma/texts.c HIPPOGRYPH_DESC, the same bytes)
-             0x257 + 4: b"Perform a high jump by pressing\x06\x0D in mid-jump.\x06"}
+# (Hippogryph's "lid-jump", Aria's own, was made "mid-jump" in round 6's playtest batch and is Aria's own again: the
+# lead, 2026-11-21, "In that case leave it"; m8-soma-pickups.md 49.)
+OVERRIDES = {0x257 + 5: b"Resist the effects of\x06cold and heat\x06"}   # the lead, 2026-11-19: Galamoth's text
 BOX_W = 224                                     # MARS's patcher's MAX_LINE_WIDTH: 28 tiles a line
 CHAR_WIDTH_FN = 0x08079118                      # Fusion's TextGetCharacterWidth: its literal pool holds the table's
                                                 # size (+0x14) and address (+0x18)

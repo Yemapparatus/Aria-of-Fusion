@@ -142,9 +142,10 @@ class TestStart(unittest.TestCase):
 class TestTexts(unittest.TestCase):
     """Round 6's playtest batch (m8-soma-pickups.md 46): the lead's own texts in place of Aria's (no ROM: overrides)."""
 
-    def test_hippogryph_mid_jump(self):
-        # the lead, 2026-11-21: 'Hippogryph description "mid-jump" looks like a typo' (Aria's string: "lid-jump")
-        self.assertEqual(S.thing_desc(None, "ability soul", 4), "Perform a high jump by pressing\nL in mid-jump.")
+    def test_hippogryph_aria_own(self):
+        # the lead, 2026-11-21: Aria's own string reads "lid-jump": "Hippogryph: That's funny. In that case leave it"
+        self.assertNotIn(0x257 + 4, S.OVERRIDES)
+        self.assertEqual(sorted(S.OVERRIDES), [0x257 + 5])                    # Galamoth's alone
 
     def test_galamoth_kept(self):
         self.assertEqual(S.thing_desc(None, "ability soul", 5), "Resist the effects of\ncold and heat")

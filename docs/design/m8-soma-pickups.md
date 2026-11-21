@@ -23,7 +23,8 @@ the drop)**; section 43, the state at the commit; section 44, **a frozen Powamp 
 Round 6's playtest batch (the lead's notes of 2026-11-21): section 45, **the logic: the charged swing alone before
 Mega-X, the dive kick before B.O.X. and X-B.O.X., Bomber Armor's Power Bombs**; section 46, **the texts**; section 47,
 **the canisters: broken by anything that does damage, drawn in the rooms whose set takes every slot, standing aside
-for the box**; section 48, the state. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
+for the box**; section 48, the state. The second small batch: section 49, **the Gerons in the logic; Hippogryph's text
+back to Aria's**. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
 MARS ROM, not relocated).
 
 ## 1. The lead's two moves, and where the Quarantine Bay is
@@ -2606,3 +2607,54 @@ The lead (2026-11-21, `00-lead-directives.md`): "Dice-kick should be logically r
   dd65ca61f2d31bb26b5b2451afa24b5c5b92c545 (texts.c's Hippogryph text is in every image with the hero units).
 - **RAM**: none taken. **For the lead**: the Readings of 45 (a boss's need gates its room) and 47 (the canister in the
   box's second slot where the set takes every slot; no box there keeps the set's graphics).
+
+## 49. Round 6's second small batch: the Gerons in the logic; Hippogryph's text back to Aria's
+
+The lead (2026-11-21, `00-lead-directives.md` "the playtest batch's questions answered"): "Gerons should be included in
+logic"; "Black Panther: Not kill Gerons"; "Giant ghost kills: Correct"; "Hippogryph: That's funny. In that case leave
+it"; "Bosses: Correct" (45's gate kept); "Canisters: Yes, lets try it" (47's slot kept); "Mega X: No, lets go only with
+charged weapon shots actually" (45's charged-swing rule kept).
+
+### 49.1 Read first: the Gerons
+
+- **Where** (`soma_logic.py room_gerons`: every sprite list of every room, mf's sprite ids by name; VERIFIED, read on
+  the MARS base and the vanilla ROM). MARS base: Missile Gerons in Main Deck rooms 35 (two: (14, 5), (12, 57)) and 36
+  ((12, 7)) and Sector 1 room 3 ((37, 6)); Super Missile Gerons in Sector 3 rooms 6 ((20, 9), its first event's list),
+  24 ((20, 9)) and 33 ((13, 8)), Sector 4 room 36 ((20, 7), hidden: an X makes it) and Sector 6 room 3 ((16, 18));
+  Power Bomb Gerons in Main Deck room 18 ((13, 6), MARS's default list; vanilla's only after event 0x3E) and Sector 5
+  rooms 7 and 15 ((6, 16)). Vanilla also has Gerons in Main Deck rooms 12 and 21 and Sector 5 room 8 that MARS's lists
+  do not.
+- **What one is** (mf `missile_geron.c`, `super_missile_geron.c`, `power_bomb_geron.c`, read): it stands on its block's
+  bottom; `GeronSetCollision` makes its column solid clipdata (`CAA_MAKE_SOLID_STOP_ENEMY`) in the four blocks from
+  one above its block to two below it, and clears them when it dies; its touch hurts (`SSC_HURTS_SAMUS_SOLID`); its
+  death is kept (`gMissileGeronsDestroyed` and its kin).
+- **What kills one for him** (lane R's rule, `m11-soma-elements.md` 17, 18, read; the lead's two answers): a Missile
+  Geron any red soul (the Winged Skeleton, red soul 0, is Aria's new game's own: always his); a Super Missile Geron the
+  17 super souls (`combat.c SUPER_SOULS`, read from the source at run time) and Shadow Knight (blue soul 13); both
+  those and a Power Bomb Geron Mandragora's or Bomber Armor's Power Bomb (Fusion makes all three weak to power bombs,
+  mf `sprite_data.c`) and the Giant Ghost's touch (Fusion's screw attack: confirmed); never Black Panther's dash.
+
+### 49.2 Built (`tools/soma_logic.py`)
+
+- `W["gerons"]` (`room_gerons`); in each walk a Geron's four cells are walls (`geron_cells`; standable: solid
+  clipdata) until his kit kills it from a cell beside them (`geron_killed`), then the room is walked again without it
+  (as the Powamps, 39). Kit keys `geron_missile` (always), `geron_super` (`super_souls()` or Shadow Knight), with
+  `pbomb` and `screw`. **Reading** (mine): beside it is the strict place to kill it from (his souls fly further).
+- **The answer for the playtest seed** (VERIFIED, run): unchanged. The rule holds: Mega-X by the charged swing (row 3);
+  X-B.O.X.'s Wave Core-X by Kicker Skeleton from New and Malphas (row 49). 106 rows before Mega-X, 105 before the Wave
+  Core-X, 107 of 123 in the whole game, the same with or without the Gerons (his kit before Mega-X holds Power Bombs
+  and super souls). For round 5's seed (Kicker Skeleton in its canister, no Power Bomb soul before Mega-X) the Power
+  Bomb Gerons cut rows 46 (Main Deck room 57's Yasutsuna) and 117 (Sector 5 room 26) and their rooms: 39 rows before
+  Mega-X, not 41.
+- **Checked:** unit tests (`TestGerons`, 3: the four cells; each kind passed by its killers and kept by the others,
+  Black Panther never; the kit); mutations (`logic_mutations.py`, each fails tests): `nogeron` (no wall),
+  `panthergeron` (Black Panther's dash kills a Geron), `anysuper` (a Super Missile Geron killed by any red soul). 43
+  tests in `tests/test_soma_logic.py`.
+
+### 49.3 Hippogryph's text
+
+Aria's own string reads "Perform a high jump by pressing [L] in lid-jump."; the lead: "That's funny. In that case leave
+it". **Reading** (the coordinating session's): the station shows Aria's own text again. Undone: `texts.c`'s override
+and the model's (`OVERRIDES`: Galamoth's alone); `soma-pickups-playtest` step `core-x` wants Yakuza's box to read
+Aria's own description; its mutation `hippo` is now the batch's "mid-jump" (`SOMA_MUT_TEXT_HIPPOGRYPH_MID`). Unit
+test `TestTexts`: no override for Hippogryph.
