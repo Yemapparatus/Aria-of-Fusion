@@ -2892,16 +2892,20 @@ u32 soma_update(void)
                 }
 #else
                 if (S.move == 1) {
-#ifndef SOMA_MUT_CROUCH_UPB_NONE    /* the soma-bdcancel and soma-mandragora checks' breakage: nothing, as before */
-                    /* Round 6 (m8-soma-engine-r6.md 2; the lead's option 4 for Mandragora while crouched). Still
-                     * crouched here with UP held means DOWN is held too (a keyboard) or a ceiling keeps him down (the
-                     * crouch branch above stood him up otherwise, and UP+B then throws standing, as Aria). Aria's throw
-                     * test needs its crouch flag clear, so there B is the crouched swing (measured with DOWN+UP+B;
-                     * under a ceiling read, cvaos 0x0801C298). Under a ceiling Mandragora is thrown from the crouch
-                     * instead (combat.c sc_crouch_throw), the lead's extension. */
-                    extern u32 sc_crouch_throw(void);
-                    if (!row_solid(x >> 8, (y >> 8) - HEIGHT) || sc_crouch_throw() != 1)
+#ifdef SOMA_MUT_CROUCH_THROW         /* the soma-bdcancel and soma-mandragora checks' breakage: thrown from the crouch */
+                    if (sc_soul_throw(1) == 2)
                         swing_start(2);
+#elif !defined(SOMA_MUT_CROUCH_UPB_NONE)    /* their other breakage: nothing, as before round 6 */
+                    /* Round 6 (m8-soma-engine-r6.md 2; the lead's option 4 for Mandragora while crouched, and
+                     * 2026-11-20 again: "Only the red souls that Aria allows to throw from a crouch (not sure if
+                     * any)"). Still crouched here with UP held means DOWN is held too (a keyboard) or a ceiling keeps
+                     * him down (a one-block tunnel: the crouch branch above stood him up otherwise, and UP+B then
+                     * throws standing, as Aria). Aria throws no red soul from a crouch: its throw test needs the crouch
+                     * flag clear (cvaos 0x0801C298; its other two calls of the soul's use, sub_08019478, are the
+                     * attack state's at 0x0801C494, with the same test, and the Giant Bat's state 8 at 0x0801A00E),
+                     * and every one of its 55 red souls, crouched, does the crouched swing (measured, tools/spikes/
+                     * soma-mode/crouch_throw_all.py). So B is the crouched swing here, in a tunnel too. */
+                    swing_start(2);
 #endif
                 } else if (sc_soul_throw(ground) == 2) {
 #ifndef SOMA_MUT_UPB_NONE   /* the soma-faults check's breakage: UP+B that throws nothing does nothing, as before */

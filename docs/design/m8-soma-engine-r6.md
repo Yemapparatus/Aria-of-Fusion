@@ -94,7 +94,9 @@ Also run after the change, each PASS (vanilla base): `soma-mode`, `soma-carried`
 ## 2. Mandragora from a crouch, as in Aria (the lead's option 4)
 
 The lead (2026-11-20, `m8-orchestration.md` 14.1 4b): "For the crouched mandragora, go with 4, as in Aria": UP+B from a
-crouch stands him and throws in one press, as Aria; also in a one-block tunnel where he cannot stand.
+crouch stands him and throws in one press, as Aria; also in a one-block tunnel where he cannot stand. **Changed the same
+evening** (2.4, the lead: "Only the red souls that Aria allows to throw from a crouch (not sure if any)"): Aria allows
+none, so the tunnel throw built in 2.2 is removed; UP+B in a tunnel is Aria's crouched swing.
 
 ### 2.1 Aria
 
@@ -108,7 +110,7 @@ crouch stands him and throws in one press, as Aria; also in a one-block tunnel w
   read and from DOWN+UP+B measured; no castle tunnel was driven). The station did nothing there, and nothing for
   DOWN+UP+B either.
 
-### 2.2 Built (`soma.c`, `combat.c`)
+### 2.2 Built first (`soma.c`, `combat.c`; the tunnel throw removed by 2.4)
 
 - `soma.c`, the ordinary frame: UP+B while he is still crouched after the crouch branch (DOWN held too, or a ceiling
   over him) is Aria's crouched swing, except that **under a ceiling with Mandragora equipped it throws Mandragora from
@@ -140,6 +142,39 @@ crouch stands him and throws in one press, as Aria; also in a one-block tunnel w
   swung); `crouchswing` (`SOMA_MUT_CROUCH_MD_SWING`, Mandragora swings as any soul there) FAIL, 3 problems (no throw,
   no 23-frame ground throw, no Mandragora) (VERIFIED).
 - Also PASS after it: `soma-faults`, `soma-combat`.
+
+### 2.4 Only the red souls Aria throws from a crouch: none (the lead, 2026-11-20, `00-lead-directives.md` 5c35179)
+
+The lead, answering 8.3 below: "Only the red souls that Aria allows to throw from a crouch (not sure if any)".
+
+**Aria, per soul.**
+- Read (cvaos): a red soul is used only through `sub_08019478` (its use routine, which then picks the soul's own),
+  called from three places: state 0 at 0x0801C298 (UP held, the attack key new, none of the flags 0x540), the attack
+  state at 0x0801C494 (Dead Warrior's throw out of a swing: the same flag test) and the Giant Bat's state 8 at 0x0801A00E
+  (in flight, never crouched). The crouch flag is 0x400, one of 0x540, so no path uses a red soul while it is set,
+  whatever the soul. VERIFIED, read.
+- Measured, every soul (new spike `tools/spikes/soma-mode/crouch_throw_all.py`, the soma-combat lab image in 03-23,
+  souls 1-55 by Aria's equipped byte, MP 400, nothing of a red soul out before each press): crouched (DOWN 14 frames,
+  then DOWN+UP+B; flags 0x08100400, the crouch flag set) **each of the 55 is the crouched swing** (state 1, animation 6),
+  MP unchanged; standing (the control, UP+B) each of the 55 is thrown. VERIFIED, two sessions (souls 1-28, 29-55).
+- So **Aria allows no red soul to be thrown from a crouch.** In a one-block tunnel Aria keeps the crouch flag (INFERRED:
+  he stays drawn crouched there and its stand-up needs the flag cleared; no castle tunnel was driven), so UP+B there is
+  the same crouched swing.
+
+**Built.** `combat.c` `sc_crouch_throw`, `MD_UP_CROUCH` and the crouched variant of `sc_soul_throw` are removed (its
+`grounded` is 0 or 1 again). `soma.c`: UP+B while he stays crouched (DOWN held too, or under a ceiling) is the crouched
+swing, for every soul. UP+B from a crouch with room to stand still stands him and throws, as Aria (2.1).
+
+**Checks** (VERIFIED, this session; only these, the suite is lane I's):
+- `soma-mandragora` (and `-mars-demo`) part T: in the tunnel, UP+B with Mandragora (MP 200) and with the spear's soul:
+  each the crouched swing (kind 3, its animation 6 drawn from the press), nothing thrown, no MP spent, he crouched
+  throughout. PASS on both bases. Mutations: `crouchnone` (`SOMA_MUT_CROUCH_UPB_NONE`, nothing, as before round 6) FAIL,
+  4 problems (no swing, the crouch still drawn); `crouchthrow` (`SOMA_MUT_CROUCH_THROW`, the soul thrown from the
+  crouch) FAIL, Mandragora thrown for 50 MP (and the spear refused while its blast is out).
+- `soma-bdcancel` (and `-mars-demo`): `crouch-throw` and `crouch-up-swing` unchanged, PASS on both bases. Mutations
+  `crouch` FAIL (94 differences) and the new `crouchthrow` FAIL (`crouch-up-swing`: 71 differences, the station throws
+  with 22 where the castle swings with 6).
+- `crouchswing` (`SOMA_MUT_CROUCH_MD_SWING`) is gone with the code it broke.
 
 ## 3. A throw's pose, as in Aria
 
@@ -271,7 +306,8 @@ which his Knife's swing sound also is). VERIFIED with the check's new reading (5
   symbol. `m3-heroes.md` 6: lane O2's row for 0x03006EE0 notes the adoption (4).
 - Defines, each a check's breakage only: `SOMA_MUT_BDC_THROW_ON` (it replaces round 5's `SOMA_MUT_BDC_THROW_NONE`, whose
   behaviour is now the default), `SOMA_MUT_THROW_LAND_ON`, `SOMA_MUT_THROW_AIR_22`, `SOMA_MUT_CROUCH_UPB_NONE`,
-  `SOMA_MUT_CROUCH_MD_SWING`, `SOMA_SND_MUT_PLAYER1_NONE`, `SOMA_SND_MUT_GLAD_ROLL`.
+  `SOMA_MUT_CROUCH_THROW` (2.4; `SOMA_MUT_CROUCH_MD_SWING` went with the tunnel throw), `SOMA_SND_MUT_PLAYER1_NONE`,
+  `SOMA_SND_MUT_GLAD_ROLL`.
 - Code outside lane E's files, each marked "round 6, lane E": `reds.c` `glad_step` (lane O4's Gladiator, 5.2), `blues.c`
   `song()` (lane O2's, 5.2), `soma_gfx.c`'s hook comment (4). Checks outside lane E's: `soma-mandragora` part T (lane O's
   check), `soma_reds5.py`'s shared `throw()` rows and `songs_started()`, `soma-reds5e` S and G (lane O4's),
@@ -293,16 +329,13 @@ test images removed.
 1. **The back-dash after an air throw, as Aria** (1): Aria has no landing lag after a red soul used in mid-air: the
    landing ends the throw on its own frame, and from that frame every key acts, the back-dash among them (measured with
    the spear, the bone and Mandragora). Built so: he can back-dash on the landing frame, and also swing, jump or walk
-   there, as in Aria. If you meant that only the back-dash may cut short what is left of the throw (the other keys
-   waiting for its end), that is a rule over Aria's; say so and it is one condition.
+   there, as in Aria. Answered the same evening (5c35179): "No, as in Aria is correct": it stays as built.
 2. **Round 5's ground-throw cancel is gone** (1): as you said, a red soul thrown on the ground takes no back-dash, as
    Aria.
-3. **Mandragora in a one-block tunnel** (2): built for Mandragora, the soul you named. Any other red soul there does
-   Aria's crouched swing (Aria's own rule under a ceiling, read). Question: should every red soul be thrown from the
-   crouch in a tunnel, or Mandragora alone?
-4. **Readings to judge in play:** in the tunnel he stays in his crouch pose through the throw (Aria has no crouched
-   throw), and the Mandragora is made 12 px above his feet instead of 26 so that it shows inside the tunnel (2.2);
-   DOWN+UP+B while crouched (a keyboard) is now Aria's crouched swing (it did nothing before, 2.1); the songs on Aria's
-   player 1 share his swing's track group (5.2); the Gladiator's landing song needs a contact faster than 0.5 px a frame
-   (5.2).
+3. **Mandragora in a one-block tunnel** (2): answered the same evening ("Only the red souls that Aria allows to throw
+   from a crouch"): Aria allows none (all 55 measured, 2.4), so UP+B in a tunnel is Aria's crouched swing and the
+   tunnel throw is removed.
+4. **Readings to judge in play:** DOWN+UP+B while crouched (a keyboard) is now Aria's crouched swing (it did nothing
+   before, 2.1); the songs on Aria's player 1 share his swing's track group (5.2); the Gladiator's landing song needs a
+   contact faster than 0.5 px a frame (5.2).
 5. **Skull Millione's sound was already playing** (5.1): it is on Aria's player 2; only its check could not see it.

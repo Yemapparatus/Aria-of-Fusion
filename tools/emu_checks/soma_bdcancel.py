@@ -46,7 +46,10 @@ Trials (all facing left, so the back-dash runs right; P the press of B on frame 
   crouch-throw  round 6 (the lead's option 4 for Mandragora while crouched, "as in Aria"; m8-soma-engine-r6.md 2):
                crouched (DOWN 30 frames), then UP+B with DOWN let go: he stands and throws on that frame (state 2, 22)
   crouch-up-swing  crouched, DOWN+UP+B (a keyboard can): the crouched swing, no throw (Aria's throw test needs its
-               crouch flag clear); the station did nothing there before round 6
+               crouch flag clear: no red soul is thrown from a crouch, measured for all 55 with
+               tools/spikes/soma-mode/crouch_throw_all.py; the lead, 2026-11-20, "Only the red souls that Aria allows
+               to throw from a crouch": none, so a one-block tunnel too gives this swing, soma-mandragora T); the
+               station did nothing there before round 6
   out-3        B on frame 3 of a back-dash: the swing starts at once, the back-dash's speed sliding to rest under it
   out-flag-6   B and L on frame 0, L again on frame 6: nothing (a swing begun with a back-dash is not cancelled)
   out-end-26   B on the back-dash's last frame (26), L on frame 30: cancelled (the back-dash had ended)
@@ -62,6 +65,7 @@ Mutations (SOMA_BDC_MUTATE, a build define of the unit; the check must fail):
          air-throw trials: no back-dash on the landing, the throw's pose and attack state after it)
   pose   SOMA_MUT_THROW_AIR_22: the air throw shows the ground throw's 22, as before round 6 (fails the air-throw trials)
   crouch SOMA_MUT_CROUCH_UPB_NONE: UP+B while he stays crouched does nothing, as before round 6 (fails crouch-up-swing)
+  crouchthrow SOMA_MUT_CROUCH_THROW: UP+B while he stays crouched throws the red soul (fails crouch-up-swing)
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -143,7 +147,7 @@ ARIA_THROW_LAND, AN_AIR_THROW, AN_LAND, AN_STAND = 30, 49, 13, 0
 LAND_ANIM = {"air-throw": AN_LAND, "air-throw-l29": AN_LAND, "air-throw-up": AN_STAND}   # the castle's landing frame
 MUTATIONS = {"none": "SOMA_MUT_BDC_NONE", "speed": "SOMA_MUT_BDC_SPEED", "flag": "SOMA_MUT_BDC_FLAG",
              "throw": "SOMA_MUT_BDC_THROW_ON", "land": "SOMA_MUT_THROW_LAND_ON", "pose": "SOMA_MUT_THROW_AIR_22",
-             "crouch": "SOMA_MUT_CROUCH_UPB_NONE"}
+             "crouch": "SOMA_MUT_CROUCH_UPB_NONE", "crouchthrow": "SOMA_MUT_CROUCH_THROW"}
 
 
 def crc16(b):
