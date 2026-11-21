@@ -29,6 +29,12 @@ soma-souls-sf  vanilla base; the soma-life image (hero units, the test unit hero
      +4 cleared (the knockback's own animation).
   C  R held 330 frames with 400 MP (his maximum 400): the prayer counts to 300 (frame 317), the state-4 frame 318
      (no MP after it), the rise 150; MP taken on frames 1 to 318 only.
+  P  (round 6's playtest batch, 51.3) in K, its picture every frame: Aria's frames of its own sprite (animation 1 from
+     frame 1 while he kneels, animation 0 while he prays), each part as the drawer's pieces (a 64-wide part as two
+     32-wide ones), mirrored about his whole pixel and feet; its row Aria's colours.
+  U  (51.3) after the rise: Alura Une worn (combat.c's G.blue 17), his HP 100: R held 30 frames: its flower drawn from
+     the frame after the press, at full size (frames 17-29) Aria's frame 0 16 px behind him and 26 up, mirrored, every
+     entry affine with matrix 25; its row its colours; let go: drawn that frame, gone the next (Aria's).
 soma-souls-sf-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_SF_MUTATE), each must make the check fail:
@@ -37,6 +43,8 @@ Mutations (SOMA_SF_MUTATE), each must make the check fail:
   nolock   BLUES_MUT_SF_NOLOCK: a hit does not end the prayer (H fails).
   nopose   SOMA_GFX_MUT_NO_SOUL_POSE: soma_gfx.c draws no soul's pose (K's drawn animations fail).
   nosongs  BLUES_MUT_NO_SONGS: the blue souls' songs not played (K's songs fail).
+  pic      BLUES_MUT_SF_NOPIC: its picture not drawn, as before (P fails).
+  aupic    BLUES_MUT_AU_NOPIC: Alura Une's flower not drawn, as before (U fails).
 """
 import json
 import os
@@ -47,20 +55,67 @@ from . import soma_visitor as V
 from .soma_life import Play, ENEMY, F_X, F_Y, INVINC, SAVE_ROOM, TO_ROOM21, ROOM21, ANIM, SPRITES
 from .soma_exp import C_spawn, HORNOAD
 from . import frontend_common as F
-from .soma_souls_sk import snd, songs, SND_STARTED, BLUE_INV, BLUE, G_ON, G_BLUE, S_MP, W_FRAC
+from .soma_souls_sk import snd, songs, oam, SND_STARTED, BLUE_INV, BLUE, G_ON, G_BLUE, S_MP, W_FRAC, BG1X, BG1Y
 import layout  # noqa: E402
 
 SKY_FISH = 21
-S_X, S_KNOCK, S_FRAMES = 0x03006004, 0x03006003, 0x0300601C
+S_X, S_Y, S_KNOCK, S_FRAMES = 0x03006004, 0x03006008, 0x03006003, 0x0300601C
 SH_MAXMP = 0x0300612A
 SF = 0x03006C16                   # blues.c struct Sf: +0 state, +1 d, +2 u16 c, +4 prayed, +5 t, +6 stand
 SOUL_POSE, SF_STR = 0x03006EE0, 0x03006EE2
 DK_ON = 0x030065DC                # souls.c struct Dk +4: 4 a soul holds his pose
-MUT_DEFINES = {"none": "BLUES_MUT_NONE", "norise": "BLUES_MUT_SF_NORISE", "nolock": "BLUES_MUT_SF_NOLOCK",
+SF_SPRITE, SF_PAL, AU_SPRITE, AU_PAL = 0x08236868, 0x0820B554, 0x082368A8, 0x0820B578   # vanilla Aria (51.3)
+SOMA_HP, SH_MAXHP, CD = 0x03006030, 0x03006128, 0x03006C00
+MUT_DEFINES = {"pic": "BLUES_MUT_SF_NOPIC", "aupic": "BLUES_MUT_AU_NOPIC",
+               "none": "BLUES_MUT_NONE", "norise": "BLUES_MUT_SF_NORISE", "nolock": "BLUES_MUT_SF_NOLOCK",
                "nopose": "SOMA_GFX_MUT_NO_SOUL_POSE", "nosongs": "BLUES_MUT_NO_SONGS"}
 
 
-def session(img_path, out, want):
+class Spr:
+    """An Aria sprite read from the image (frames +4: 16 B each, +5 parts, +12 parts' 12-byte records; animations +12)."""
+
+    def __init__(self, img, a, delta):
+        self.b, self.d = img, delta
+        self.frames, self.anims = self.u32(a + delta + 4), self.u32(a + delta + 12)
+
+    def u32(self, a):
+        return struct.unpack_from("<I", self.b, a - 0x08000000)[0]
+
+    def anim_frame(self, n, t):
+        p = self.u32(self.anims + 4 * n)
+        cnt = struct.unpack_from("<H", self.b, p - 0x08000000)[0]
+        e = [(self.b[p + 4 + 4 * i - 0x08000000], self.b[p + 5 + 4 * i - 0x08000000]) for i in range(cnt)]
+        for f, dur in e:
+            if t < dur:
+                return f
+            t -= dur
+        return e[-1][0]
+
+    def pieces(self, f):
+        """blues.c cd_layout's pieces of frame f: (x, y, w, h), a part wider than 32 as 32-wide pieces, a 32-tall one
+        as halves, each placed by the part's flips."""
+        fr = self.frames + 16 * f - 0x08000000
+        n, parts, out = self.b[fr + 5], self.u32(self.frames + 16 * f + 12), []
+        for i in range(n):
+            q = self.b[parts - 0x08000000 + 12 * i:parts - 0x08000000 + 12 * i + 12]
+            x, y = struct.unpack("bb", q[0:2])
+            w, h, fl = q[6], q[7], (q[10] >> 1 & 1) | (q[10] & 1) << 1
+            halves, cols = (2 if h == 32 else 1), (w // 32 if w > 32 else 1)
+            pw, hh = w // cols, h // halves
+            for kx in range(cols):
+                for k in range(halves):
+                    out.append((x + ((cols - 1 - kx) if fl & 1 else kx) * pw,
+                                y + ((halves - 1 - k) if fl & 2 else k) * hh, pw, hh))
+        return out
+
+
+def placed(pcs, x0, y0, mirror):
+    return sorted(((-(x + w) if mirror else x) + x0, y + y0, w, h) for x, y, w, h in pcs)
+
+
+def session(img_path, out, want, delta):
+    img = open(img_path, "rb").read()
+    sfs, aus = Spr(img, SF_SPRITE, delta), Spr(img, AU_SPRITE, delta)
     p = Play(img_path, out, "tmp-sf")
     t = p.t
     r = {}
@@ -111,7 +166,11 @@ def session(img_path, out, want):
                    "pose": t.read(SOUL_POSE, 8), "drawn": t.read(ANIM, 8), "dk": t.read(DK_ON, 8),
                    "str": t.read(SF_STR, 8), "mp_before": mp0, "mp": t.read(S_MP, 16), "x": t.read(S_X, 32),
                    "knock": t.read(S_KNOCK, 8), "snd": snd(t), "hp": t.read(ENEMY + 0x14, 16),
-                   "cmb": t.read(0x03006200, 8), "frames": t.read(S_FRAMES, 16)}
+                   "cmb": t.read(0x03006200, 8), "frames": t.read(S_FRAMES, 16),
+                   "slot": t.read(CD + 2, 8), "kind": t.read(CD, 8), "ents": oam(t)[0],
+                   "x0": (t.read(S_X, 32) >> 10) - (t.read(BG1X, 16) >> 2),
+                   "y0": (t.read(S_Y, 32) >> 10) - (t.read(BG1Y, 16) >> 2),
+                   "right": bool(t.read(0x03001244 + 0x12, 16) & 0x10)}
             if hold["hornoad"] is not None:
                 a = hold["hornoad"]
                 row["hh"] = (t.read(a + 0x14, 16), t.read(a, 16), t.read(a + 0x1D, 8), t.read(a + 0x24, 8))
@@ -193,6 +252,20 @@ def session(img_path, out, want):
         r["songs"] = songs(k_rows, n0)
         want(r["songs"] == [(0, 0x99), (17, 0x1A8), (18, 0x95), (78, 0x95)],
              "K: songs %r (0x99 at 0, 0x1A8 at 17, 0x95 at 18 and 78)", r["songs"])
+        # P (51.3): its picture: animation 1 while he kneels (from frame 1), 0 while he prays, Aria's frames
+        row = 8 + k_rows[-1]["slot"] - 1 if k_rows[-1]["slot"] else -1
+        bad = []
+        for i in range(1, 100):
+            x, pv = k_rows[i], k_rows[i - 1]                # (drawn from the frame before's state, as Aria draws it)
+            f = sfs.anim_frame(1, i - 1) if i - 1 < 17 else sfs.anim_frame(0, (i - 1 - 17) % 74)
+            exp = placed(sfs.pieces(f), pv["x0"], pv["y0"], not pv["right"])
+            got = sorted((e["x"], e["y"], e["w"], e["h"]) for e in x["ents"] if e["row"] == row)
+            if got != exp:
+                bad.append((i, f, got[:3], exp[:3]))
+        r["pic_bad"] = bad[:2]
+        want(row >= 0 and not bad, "P: on %d frames its picture is not Aria's frame (first %r)", len(bad), bad[:1])
+        a = SF_PAL + delta - 0x08000000
+        want(row >= 0 and bytes(t.mem(0x05000200 + 32 * row, 32)) == img[a:a + 32], "P: its row does not hold its colours")
         moved = [i for i, x in enumerate(k_rows) if x["x"] != x0]
         want(not moved, "K: he moved on frames %r (no control while he prays)", moved[:5])
         t.shot(os.path.join(out, "K.png"))
@@ -272,6 +345,36 @@ def session(img_path, out, want):
         want(310 <= mpc - at[318]["mp"] <= 318 and at[329]["mp"] >= at[318]["mp"],
              "C: MP %r (318 taken by frame 318, a few back by regeneration; none after)", r["c_mp"])
         t.keys("none")
+        # U (51.3): Alura Une's flower, held with his HP under its maximum
+        idle(250)
+        t.write(G_BLUE, 8, 17)
+        t.write(S_MP, 16, 80)
+        t.write(SOMA_HP, 16, 100)
+        idle(4)
+        u_rows = [frame("R", "U") for _ in range(30)]
+        u_let = frame(None, "U")                        # (Aria still draws it on the let-go frame: blue-17F frame 70)
+        u_off = frame(None, "U")
+        r["u_kind"] = [x["kind"] for x in u_rows[:3]]
+        urow = 8 + u_rows[-1]["slot"] - 1 if u_rows[-1]["slot"] else -1
+        mine = [[e for e in x["ents"] if e["row"] == urow] for x in u_rows]
+        r["u_drawn"] = [len(m) for m in mine]
+        want(not mine[0] and all(mine[1:]), "U: the flower drawn %r (from the frame after the press)", r["u_drawn"])
+        bad = []
+        r["u_pos"] = [(x["x0"], x["y0"], x["right"]) for x in u_rows[14:18]]
+        for i in range(17, 30):
+            pv = u_rows[i - 1]
+            exp = placed(aus.pieces(0), pv["x0"] + (-16 if pv["right"] else 16), pv["y0"] - 26, not pv["right"])
+            got = sorted((e["x"], e["y"], e["w"], e["h"]) for e in mine[i])
+            if got != exp or not all(e["affine"] and e["mtx"] == 25 for e in mine[i]):
+                bad.append((i, got[:2], exp[:2]))
+        r["u_bad"] = bad[:2]
+        want(not bad, "U: on %d full-size frames the flower is not Aria's frame 0 behind him, affine (first %r)",
+             len(bad), bad[:1])
+        a = AU_PAL + delta - 0x08000000
+        want(urow >= 0 and bytes(t.mem(0x05000200 + 32 * urow, 32)) == img[a:a + 32], "U: its row lacks its colours")
+        want([e for e in u_let["ents"] if e["row"] == urow] and not [e for e in u_off["ents"] if e["row"] == urow]
+             and u_off["kind"] == 0, "U: the flower not drawn on the let-go frame and gone the next (Aria's 70, 71)")
+        t.keys("none")
     finally:
         t.close()
     return r
@@ -292,7 +395,7 @@ def soma_souls_sf(check="soma-souls-sf", base=None):
         if not cond:
             problems.append(msg % a if a else msg)
 
-    res["run"] = session(img, out, want)
+    res["run"] = session(img, out, want, layout.load().aria_delta)
     res["problems"] = problems
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

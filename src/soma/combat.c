@@ -2603,7 +2603,8 @@ u32 sc_spear_active(void)
     return G.on != 0 && G.blue != SOUL_GIANT_BAT    /* m8 24: or Buer's wheels (row 2's colours, the tiles); the */
         && G.blue != SOUL_SHADOW_KNIGHT             /* bat (m8 29) is drawn from his own frames; Lane O2: the knight
                                                      * from its own slot and row (souls.c) */
-        && !(G.blue < 32 && (BLUES_BUILT >> G.blue & 1));   /* and round 5's companions (blues.c's drawer) */
+        && !(G.blue < 32 && ((BLUES_BUILT | 1u << SOUL_ALURA_UNE) >> G.blue & 1));   /* and round 5's companions
+                                                     * (blues.c's drawer; Alura Une's flower since round 6's batch) */
 }
 
 /* m8 35: the Giant Ghost's picture is out (growing, out, or shrinking away). */

@@ -1930,6 +1930,10 @@ void souls_held_step(u32 blue)
     }
     if (blue != SOUL_ALURA_UNE)
         return;
+    {
+        extern void blues_au_frame(void);
+        blues_au_frame();                               /* round 6's playtest batch (blues.c): its flower */
+    }
     if (AU_ST != G_STARTS) {
         AU_ST = G_STARTS;
         AU_N = 0;

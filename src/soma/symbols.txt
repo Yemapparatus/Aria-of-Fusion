@@ -338,3 +338,9 @@ sa_gMusicInfo                  0x030019D0  data   fusion   # mf gMusicInfo (+0x2
 sa_f_MusicContinue             0x08003338  thumb  fusion   # mf unk_3338(isInterrupting): lets them go on (ResetMusicVolume's)
 sa_f_ParticleSet               0x080730E4  thumb  fusion   # mf ParticleSet(y, x, effect): the blasts' explosions (reds.c th_step); first 0x60 bytes equal on every base (VERIFIED)
 soma_a_red_minotaur_use        0x080269BC  thumb  aria     # cvaos SkillRedMinotaurUse (Red Minotaur's record +0; round 6, 41.8)
+soma_a_sf_sheet                0x081DD954  data   aria     # Sky Fish's sheet after its 4-byte header (SkillSkyFishUse 0x0802F1A4; round 6's playtest batch, m8-soma-souls.md 51.3)
+soma_a_sf_palette              0x0820B554  data   aria     # its 16 colours after their header
+soma_a_sf_sprite               0x08236868  data   aria     # its sprite: frames +4 (0 the light: four 64 x 32 parts; 1-5, 7), animations +12 (0 the prayer, 1 the kneel)
+soma_a_au_sheet                0x081DE158  data   aria     # Alura Une's sheet after its header (SkillAluraUneUse 0x0802E960; 51.3)
+soma_a_au_palette              0x0820B578  data   aria     # its 16 colours after their header (measured: the entries' row)
+soma_a_au_sprite               0x082368A8  data   aria     # its sprite: frames +4 (0 the flower: two 64 x 32 parts), animations +12 (0)

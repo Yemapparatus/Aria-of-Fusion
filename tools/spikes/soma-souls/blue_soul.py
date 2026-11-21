@@ -48,6 +48,7 @@ def main():
     ap.add_argument("--settle", type=int, default=30, help="(lane O2d) frames still after the walk")
     ap.add_argument("--late", action="store_true", help="(lane O2d) the soul and MP written again after the walk")
     ap.add_argument("--mem", default="", help="(lane O2d) ADDR:LEN,... of memory to keep each frame (hex)")
+    ap.add_argument("--hp", type=int, default=None, help="(round 6) his HP written before the plan (Alura Une)")
     a = ap.parse_args()
     lab = L.Lab("blue-%d%s" % (a.index, a.tag), None, variant="lab-spear")
     t = lab.t
@@ -75,6 +76,9 @@ def main():
             t.write(A_BLUE, 8, i)
             t.write(L.A_MP, 16, a.mp)
             t.run(2)
+        if a.hp is not None:
+            t.write(L.A_HP, 16, a.hp)
+            t.run(1)
         r0 = lab.aria_row()
         before = {e[0] for e in r0["ents"]}
         out["before"] = {"x": r0["x"], "y": r0["y"], "mp": r0["mp"], "slots": sorted(before)}
