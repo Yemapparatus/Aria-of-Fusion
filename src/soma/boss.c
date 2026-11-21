@@ -440,16 +440,15 @@ void boss_turned(u32 slot)
  * ProjecileDealDamage a hit of more than 3 sets the stun timer 17, on whose 16 Mega-X (mf mega_x.c MegaX, poses 0x39
  * and 0x3A) plays its hurt sound, turns immune for 60 frames and sets the Varia Core-X's speeds for the knockback away
  * from the hero; a shield (1 health) is destroyed as by her charged shot. */
-/* Lane C, 2026-11-21 (the lead: "Yes, charged swing only"; m13-charged-swing.md 5): the any-weapon rule ends for his
- * swings, which hurt Mega-X and its shields only when charged (soma.c swing_hit's need); his red souls keep it (the lead,
- * 2026-11-19: "Allow red souls to damage Mega Core X as well", combat.c). boss_megax_part: slot is Mega-X or a shield
- * of the Varia Core-X; boss_any_weapon: that, or the SA-X's Soma (lane S), as the souls ask. */
+/* Lane C, 2026-11-21 (m13-charged-swing.md 12-13): Mega-X and its shields take only his charged swing (the lead: "Yes,
+ * charged swing only"; then "Mega X: No, lets go only with charged weapon shots actually": his red souls no longer
+ * either). The any-weapon rule of 2026-11-19 is kept only in the two check builds that put it back, for his swings
+ * (SOMA_CHG_MUT_MEGAX_ANY) or his red souls (SOMA_CHG_MUT_MEGAX_SOULS, combat.c). boss_megax_part: slot is Mega-X or a
+ * shield of the Varia Core-X; boss_any_weapon: the SA-X's Soma (lane S: every weapon and soul of his hurts it), and
+ * Mega-X's parts in those builds only. */
 u32 boss_megax_part(u32 slot)
 {
     volatile u8 *s = SPR(slot);
-#ifdef SOMA_MUT_MEGAX_HEAVY_ONLY    /* the soma-fixes-1119c check's breakage: no rule for Mega-X (and no souls) */
-    return 0;
-#endif
     if (!(s[0x34] & SP_SECONDARY) || (s[0x1D] != 0x78 && s[0x1D] != 0x4A))
         return 0;
     return SPR(s[0x23] < 24 ? s[0x23] : 0)[0x1D] == 0x46;
@@ -462,7 +461,11 @@ u32 boss_any_weapon(u32 slot)
         if (*(volatile u8 *)0x03006C41 && mirror_any_weapon(slot))     /* (mirror.c Mh +1: the mirror on) */
             return 1;
     }
+#if defined(SOMA_CHG_MUT_MEGAX_ANY) || defined(SOMA_CHG_MUT_MEGAX_SOULS)
     return boss_megax_part(slot);
+#else
+    return 0;
+#endif
 }
 
 void boss_any_weapon_hit(void)

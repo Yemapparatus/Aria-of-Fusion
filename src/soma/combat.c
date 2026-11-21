@@ -1011,9 +1011,11 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         if (sw && (wk & 0x3F) == WEAK_SPEED_SCREW && !(weak & ON_SCREW))
             sw = 0;
 #endif
-#ifndef SOMA_MUT_MEGAX_NO_SOULS     /* the soma-fixes-1119c check's breakage: his souls do not hurt Mega-X, as before */
-        /* the lead, 2026-11-19 ("Allow red souls to damage Mega Core X as well"): a red soul hurts Mega-X and its
-         * shields (boss.c boss_any_weapon), charge-beam-only to Fusion, by its own figure on the boss scale */
+#ifdef SOMA_CHG_MUT_MEGAX_SOULS     /* the soma-fixes-1119c check's breakage: his red souls hurt Mega-X, as before */
+        /* the lead, 2026-11-19 ("Allow red souls to damage Mega Core X as well"): a red soul hurt Mega-X and its
+         * shields (boss.c boss_any_weapon), charge-beam-only to Fusion, by its own figure on the boss scale; ended
+         * 2026-11-21 ("Mega X: No, lets go only with charged weapon shots actually"; lane C, m13-charged-swing.md 13):
+         * they take only his charged swing (soma.c swing_hit) */
         if (!sw && (weak & ON_MISSILE) && !(s[0x34] & ((1 << 3) | (1 << 6))) && boss_any_weapon(i))
             sw = 1;
 #endif
