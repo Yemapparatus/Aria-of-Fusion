@@ -339,10 +339,12 @@ def station_room(t, img, delta, header, out, want, spot, things, names, castle_r
          tag, touched, closed)
     ht1 = bytes(t.mem(HT, 16))
     r["hit"] = {"takes": (ht1[4] - ht0[4]) & 0xFF, "by": ht1[7], "caa": ht1[0xC]}
-    want(r["hit"]["takes"] == 1 and (r["hit"]["by"] in (1, 2) if how == "swing" else r["hit"] == dict(r["hit"], by=2,
-                                                                                                     caa=8)),
-         "%s: not taken by his %s (struct Ht: by 1 his swing's box, 2 a block test of his, action 8 a missile's) %r",
-         tag, how, r["hit"])
+    # (round 6's playtest batch, m8-soma-pickups.md 47: a soul's box strikes a canister too, by 3, which the spear's
+    # box may do before its missile's block test, by 2 with action 8)
+    want(r["hit"]["takes"] == 1 and (r["hit"]["by"] in (1, 2) if how == "swing"
+                                     else r["hit"] in (dict(r["hit"], by=2, caa=8), dict(r["hit"], by=3, caa=0))),
+         "%s: not taken by his %s (struct Ht: by 1 his swing's box, 2 a block test of his, action 8 a missile's, 3 a "
+         "soul's box) %r", tag, how, r["hit"])
     if not rows:
         return r
     cbm = bytes(t.mem(CB, 0xE5C))

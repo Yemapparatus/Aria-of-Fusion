@@ -146,7 +146,10 @@ def kind_word(kind, n):
 # menu's ids for the rest); the lead's own texts (src/soma/texts.c) take a description's place.
 DESC = {"item": 0x15C, "weapon": 0x17C, "armor": 0x1B7, "red soul": 0x1E4, "blue soul": 0x21B, "yellow soul": 0x234,
         "ability soul": 0x257}
-OVERRIDES = {0x257 + 5: b"Resist the effects of\x06cold and heat\x06"}   # the lead, 2026-11-19: Galamoth's text
+OVERRIDES = {0x257 + 5: b"Resist the effects of\x06cold and heat\x06",    # the lead, 2026-11-19: Galamoth's text
+             # round 6's playtest batch (the lead: 'Hippogryph description "mid-jump" looks like a typo'): Aria's
+             # "lid-jump" made "mid-jump" (src/soma/texts.c HIPPOGRYPH_DESC, the same bytes)
+             0x257 + 4: b"Perform a high jump by pressing\x06\x0D in mid-jump.\x06"}
 BOX_W = 224                                     # MARS's patcher's MAX_LINE_WIDTH: 28 tiles a line
 CHAR_WIDTH_FN = 0x08079118                      # Fusion's TextGetCharacterWidth: its literal pool holds the table's
                                                 # size (+0x14) and address (+0x18)
@@ -275,8 +278,9 @@ def small_lines(rom, page):
     kind, lines = page
     if kind == 1:
         return {1: None, 2: small_rows(rom, lines[1], 2)}
-    rows = small_rows(rom, ", ".join(x for x in lines if x), 4)
-    return {1: rows[:2], 2: rows[2:]}
+    # round 6's playtest batch (m8-soma-pickups.md 46): a canister's names line by line (each its own half of them),
+    # not wrapped from line 1 on (which filled line 1 and left line 2 empty: "bad text", the lead)
+    return {1: small_rows(rom, lines[0], 2), 2: small_rows(rom, lines[1], 2)}
 
 
 def small_pixels(rom, rows):

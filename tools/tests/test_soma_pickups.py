@@ -139,6 +139,17 @@ class TestStart(unittest.TestCase):
         self.assertEqual(self.writes(S.START), [(0x136, 0x01), (0x137, 0x10), (0x13A, 0x09)])
 
 
+class TestTexts(unittest.TestCase):
+    """Round 6's playtest batch (m8-soma-pickups.md 46): the lead's own texts in place of Aria's (no ROM: overrides)."""
+
+    def test_hippogryph_mid_jump(self):
+        # the lead, 2026-11-21: 'Hippogryph description "mid-jump" looks like a typo' (Aria's string: "lid-jump")
+        self.assertEqual(S.thing_desc(None, "ability soul", 4), "Perform a high jump by pressing\nL in mid-jump.")
+
+    def test_galamoth_kept(self):
+        self.assertEqual(S.thing_desc(None, "ability soul", 5), "Resist the effects of\ncold and heat")
+
+
 class TestKickerFromNew(unittest.TestCase):
     """The lead's decision of 2026-11-20: Kicker Skeleton out of its canister (Sector 4 room 15), owned from New."""
 

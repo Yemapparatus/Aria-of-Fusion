@@ -6,7 +6,8 @@ soma-fixes-1118  The playtest image (as soma-ledge builds it). One tracer sessio
             place for it: a hop there boards the ship).
   recharge  First (the pokes below are near its pad): HP 100, MP 20; he walks to the energy-and-ammunition pad (block
             11) and stops; its box (banner type 16, Samus without missiles) reads "HP and MP refilled" (src/soma/
-            pickups.c soma_pk_render), and his HP and MP are his maxima. Then he walks back to block 8.
+            pickups.c soma_pk_render), centred (round 6's batch: its MARS tag is (224 - its width) / 2 by Fusion's
+            glyph widths), and his HP and MP are his maxima. Then he walks back to block 8.
   swing     src/soma/soma.c swing_clip sets Fusion's action before each of its three points when he is crouched
             (ClipdataProcess clears it each call, so before only the top point acted): a shot block (clip 0x50) put
             one block ahead at floor
@@ -49,6 +50,7 @@ Mutations (SOMA_FIXES_MUTATE, each a define of the unit; each must make the chec
   roff      SOMA_MUT_BUER_R_OFF: R in a crouch hops with the wheels out: hop fails.
   wet       SOMA_MUT_WET_SOULS: the bat and the panther work in water: wet fails.
   oneline   SOMA_MUT_RECHARGE_ONE_LINE: the recharge text on one line: recharge fails.
+  left      SOMA_MUT_RECHARGE_LEFT: the recharge text 8 px from the left, as before round 6's batch: recharge fails.
   pillar    SOMA_MUT_BUER_NO_PILLAR: the wheels leave pillars alone: pillar fails.
   panther   SOMA_MUT_PANTHER_SHORT: the dash's probe 1 px past his edge: panther fails.
   skula     SOMA_MUT_PANTHER_NO_SKULA: Skula does not free the panther in water (round 5): wet fails.
@@ -69,7 +71,7 @@ import sram_trace as T  # noqa: E402
 
 MUT_DEFINES = {"caa": "SOMA_MUT_SWING_CAA_ONCE", "hop": "SOMA_MUT_NO_HOP", "sound": "SOMA_SND_MUT_BUER",
                "recharge": "SOMA_MUT_RECHARGE_TEXT", "top": "SOMA_MUT_SWING_TOP_ONLY", "roff": "SOMA_MUT_BUER_R_OFF",
-               "wet": "SOMA_MUT_WET_SOULS", "oneline": "SOMA_MUT_RECHARGE_ONE_LINE",
+               "wet": "SOMA_MUT_WET_SOULS", "oneline": "SOMA_MUT_RECHARGE_ONE_LINE", "left": "SOMA_MUT_RECHARGE_LEFT",
                "pillar": "SOMA_MUT_BUER_NO_PILLAR", "panther": "SOMA_MUT_PANTHER_SHORT",
                "skula": "SOMA_MUT_PANTHER_NO_SKULA", "menusnd": "SOMA_MUT_MENU_SND_GROUP2",
                "slide": "SOMA_MUT_SLIDE_NO_BLOCKS"}
@@ -543,6 +545,13 @@ def recharge(t, out, want):
     want(r["room"] == "0/8" and seen is not None, "recharge: no recharge box in 0/8: %r", r)
     want(len(r["text"]) == 2 and r["text"][0] == "HP and MP refilled" and not r["text"][1].strip(),
          "recharge: the box does not read 'HP and MP refilled' over a blank line: %r", r)
+    # round 6's playtest batch (m8-soma-pickups.md 46; the lead, 2026-11-21: "The recharge room text is off center"):
+    # its line's MARS tag (0x80nn: nn px on) centres it in the box's 224 px by Fusion's glyph widths
+    import soma_pickups as SP
+    w = SP.text_width(SP.char_widths(rom), "HP and MP refilled")
+    r["tag"], r["tag_wanted"] = hex(t.read(0x0201AE80, 16)), hex(0x8000 | (224 - w) // 2)
+    want(r["tag"] == r["tag_wanted"], "recharge: the line is not centred (its tag %s, %s wanted)", r["tag"],
+         r["tag_wanted"])
     return r
 
 
