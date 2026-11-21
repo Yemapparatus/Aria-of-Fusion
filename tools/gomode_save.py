@@ -2,7 +2,8 @@
 """A go-mode save for an image of the Soma playtest mode (docs/design/m12-sax-soma.md 15; the lead, 2026-11-21: "can you
 provide me a save file that's set to Go-mode so I can test the final sequence?").
 
-    python3 tools/gomode_save.py [IMAGE] [--seed SEED] [--out SAV] [--level N] [--equip best|new|W,A,X] [--no-check]
+    python3 tools/gomode_save.py [IMAGE] [--seed SEED] [--out SAV] [--level N] [--equip best|new|W,A,X] [--seed-only]
+                                 [--no-check]
     python3 tools/gomode_save.py --probe [IMAGE]      # the Main Deck rooms next to the Operations Deck: their save pads
 
 IMAGE defaults to build/samus-mode/aria-of-fusion-samus-mode.gba (make samus-mode); SEED to seeds/soma-pickups.json,
@@ -16,6 +17,12 @@ Session M (one tracer session from a blank chip, mGBA through tools/sram_trace.p
      soul switched on; the seed's `start` souls are the new game's own already), and the seed's "special" thing (the
      charged swing) into the castle's copy of his record's status byte (src/aria/doppel.c struct Dg +0xF); then
      Mina's question, Yes, the station: his record is built from both (as the round-3 checks give a weapon).
+  2a. The full save (the default; the lead, 2026-11-21: "Go mode save: Give Soma all souls, all equipment, all items,
+     Hundred% save"; --seed-only gives what the seed places alone): besides the seed's, every soul of Aria's lists owned
+     (red 0-54, blue 1-24, yellow 0-34, ability 0-5: each nibble at least 1), the six ability souls switched on, every
+     weapon (59), armour and accessory (45) at least once, every item of Aria's list at Aria's maximum (FULL_ITEMS: 9,
+     the count Aria's pickup code stops at and the unit's give() keeps, for the 25 consumables; 1 for the seven
+     key items, the Skull Key, the three Ancient Books and the three castle maps, of which Aria has one each).
   2b. His level (the lead, 2026-11-21: "Level 30, best gear on"; --level N, default 30): Aria's experience for it, f(N)
      = N (N + 1) (3N + 8) (cvaos sub_08033CAC: level L rises while the experience reaches f(L + 1)), and the figures
      Aria's level-up gives on the way from New's (maximum HP + 12 a level; maximum MP, STR and CON from Aria's tables by
@@ -29,13 +36,15 @@ Session M (one tracer session from a blank chip, mGBA through tools/sram_trace.p
   3. Fusion's side as the seed's spots leave it once taken (pickups.c: MARS's own call runs at each spot, and what it
      gave Samus is put back): every MARS major location's bit (MiscProgress +8: the bosses and their Core-X, the data
      rooms, the security rooms, the three consoles, whose story flags +0xC go with them), every minor location the
-     seed names collected (TanksCollected), and every security level (gEquipment +0xD, MARS's bits). Go mode is the
+     seed names collected (TanksCollected; with the full save every one of MARS's 103 minor locations,
+     MinorLocations_Len, whatever the seed names), and every security level (gEquipment +0xD, MARS's bits). Go mode is the
      image's own (m12 15: the playtest images need no infant Metroid); no infant Metroid is given.
   4. His HP and MP at their maxima, the Operations Deck's save room (Main Deck room 44) by its door, onto the pad, standing still until
      the pad takes him, A at "Save data?": the station's own save (the kernel's commit, src/kernel).
   5. The chip is read and written to SAV.
 Session C (unless --no-check): a fresh session with SAV, Continue on the new/continue screen: he arrives in that save
-room (Fusion's loading pose, then play), as Soma, with his record as saved (what he holds, the charged swing, his
+room (Fusion's loading pose, then play), as Soma, with his record as saved (what he holds, with the full save every soul,
+weapon, armour and accessory and every item at 2a's count, the charged swing, his
 level, experience, maxima and stats as 2b gave them, his equipment), and the unit's figures from them (combat.c struct
 Bal: ATK, DEF, STR, INT as sc_bal's rule gives them for that level and gear); he walks RIGHT through its door,
 the recharge room (81) and into the Operations Deck (13) by its bottom-left door: the SA-X boss waits there; put on the
@@ -126,6 +135,52 @@ LV_TABLES = {"str": 0x080E1DCC, "con": 0x080E1DE0, "int": 0x080E1DF4, "mp": 0x08
 PB_LEVEL, PB_HP, PB_MP, PB_MAXHP, PB_MAXMP, PB_STATS, PB_EXP = 0x1D, 0x1E, 0x20, 0x22, 0x24, 0x26, 0x30
 PB_WEAPON, PB_ARMOUR, PB_ACCESSORY = 0x0C, 0x10, 0x11
 ARMOURS = 25                            # Aria's armour list: 0-24 body armour, 25-44 accessories
+
+
+ITEM_MAX, KEY_ITEMS = 9, range(25, 32)  # Aria's item list: 0-24 consumables, 25-31 the key, the books, the maps
+MINOR_LOCATIONS = 103                   # MARS MinorLocations_Len (inc/structs.inc)
+FULL_SOULS = {4: (0xC0, range(55)), 5: (0xF8, range(24)), 6: (0x112, range(35)), 7: (0x136, range(6))}
+
+
+def full_item(i):
+    return 1 if i in KEY_ITEMS else ITEM_MAX
+
+
+def give_full(t):
+    """2a: every soul owned (nibble at least 1), the ability souls on, every weapon, armour and accessory at least once,
+    every item at Aria's maximum (key items one)."""
+    for kind, (off, rng) in FULL_SOULS.items():
+        for i in rng:
+            if not nib(t, off, i):
+                a = ARIA_PLAYER + off + i // 2
+                t.write(a, 8, t.read(a, 8) | (0x10 if i & 1 else 0x01))
+    t.write(ARIA_PLAYER + ABIL_ON, 8, t.read(ARIA_PLAYER + ABIL_ON, 8) | 0x3F)
+    for off, n in ((0x58, 59), (0x93, 45)):
+        for i in range(n):
+            if not t.read(ARIA_PLAYER + off + i, 8):
+                t.write(ARIA_PLAYER + off + i, 8, 1)
+    for i in range(32):
+        t.write(ARIA_PLAYER + 0x38 + i, 8, full_item(i))
+
+
+def full_ok(b):
+    """2a on a record's player block bytes b (0x190): what is wrong, [] when all is there."""
+    bad = []
+    nb = lambda o, i: (b[o + i // 2] >> (4 if i & 1 else 0)) & 0xF
+    for kind, (off, rng) in FULL_SOULS.items():
+        miss = [i for i in rng if not nb(off, i)]
+        if miss:
+            bad.append(("souls", kind, miss[:8]))
+    if b[ABIL_ON] & 0x3F != 0x3F:
+        bad.append(("ability_on", b[ABIL_ON]))
+    for name, off, n in (("weapons", 0x58, 59), ("armour", 0x93, 45)):
+        miss = [i for i in range(n) if not b[off + i]]
+        if miss:
+            bad.append((name, miss[:8]))
+    wrong = [(i, b[0x38 + i]) for i in range(32) if b[0x38 + i] != full_item(i)]
+    if wrong:
+        bad.append(("items", wrong[:8]))
+    return bad
 
 
 def exp_for(n):
@@ -278,14 +333,14 @@ def onto_pad(t, p, r, maxf=900):
     return True
 
 
-def make(img, seed_path, sav, level=30, equip="best"):
+def make(img, seed_path, sav, level=30, equip="best", full=True):
     P, r = [], {"image": img, "image_sha1": hashlib.sha1(open(img, "rb").read()).hexdigest(), "seed": seed_path}
     seed = SP.load(seed_path)
     arom = SP.aria_rom()
     frm = fusion_base.rom("mars")
     things = seed_things(seed, arom)
     entries, _ = SP.minor_table(frm, seed, arom)
-    minors = [i for i, _, k in entries if k is not None]
+    minors = list(range(MINOR_LOCATIONS)) if full else [i for i, _, k in entries if k is not None]
     os.makedirs(os.path.dirname(sav), exist_ok=True)
     t = T.Tracer(img, os.path.join(ROOT, OUT, "tmp-make"), timeout=170)
     p = AP.Play(t, P)
@@ -297,6 +352,9 @@ def make(img, seed_path, sav, level=30, equip="best"):
         if 0 in rec["special"]:
             t.write(DG_ST8, 8, t.read(DG_ST8, 8) | 1)  # the charged swing: in the castle's copy, carried by the trip
         r["given"] = len(things)
+        r["full"] = full
+        if full:
+            give_full(t)                            # 2a
         # his level: Aria's experience and level-up figures (2b)
         f0 = (t.read(ARIA_PLAYER + PB_LEVEL, 8), t.read(ARIA_PLAYER + PB_MAXHP, 16), t.read(ARIA_PLAYER + PB_MAXMP, 16)) \
             + tuple(t.read(ARIA_PLAYER + PB_STATS + 2 * k, 16) for k in range(4))
@@ -335,6 +393,7 @@ def make(img, seed_path, sav, level=30, equip="best"):
             raise SystemExit("gomode_save: not at the station as Soma: %r" % r["release"])
         r["charged_swing_at_station"] = t.read(REC + R_CHG, 8) & 1
         r["record"] = owned(t, REC + 0x10)
+        r["full_missing"] = full_ok(bytes(t.mem(REC + 0x10, 0x190))) if full else None
         t.write(MISC + 8, 32, t.read(MISC + 8, 32) | ((1 << MAJORS) - 1))
         t.write(MISC + 0xC, 16, t.read(MISC + 0xC, 16) | STORY_CONSOLES)
         for i in minors:
@@ -385,6 +444,8 @@ def check(img, sav, r):
         c["soma"] = t.read(SOMA_ON, 8)
         c["charged_swing"] = t.read(REC + R_CHG, 8) & 1
         c["record"] = owned(t, REC + 0x10)
+        c["full_missing"] = full_ok(bytes(t.mem(REC + 0x10, 0x190))) if r.get("full") else None
+        c["items"] = list(t.mem(REC + 0x10 + 0x38, 32))
         pb = REC + 0x10
         c["level"] = {"level": t.read(pb + PB_LEVEL, 8), "exp": t.read(pb + PB_EXP, 32),
                       "max_hp": t.read(pb + PB_MAXHP, 16), "max_mp": t.read(pb + PB_MAXMP, 16),
@@ -395,17 +456,37 @@ def check(img, sav, r):
         c["infants"] = t.read(0x0300003B + 3, 8)
         # RIGHT through the save room's door, the recharge room, into the Operations Deck (its bottom-left door)
         entered, rooms = None, [room_of(t)]
-        for i in range(1500):
-            t.keys("RIGHT+B" if i % 12 < 2 else "RIGHT")      # (his swing opens the hatches on the way)
+        last, still, swing, trace, moved = None, 0, 0, [], False
+        for i in range(2400):
+            # he walks RIGHT; stopped against a shut hatch he swings at it, RIGHT held (not on the way: a long swing
+            # would stand him on the recharge room's pad, which takes a hero that stands still)
+            x = t.read(B.F_X, 16)
+            still = still + 1 if x == last else 0
+            if last is not None and x != last:
+                moved = True            # (he swings at a hatch only once he has walked to it)
+            last = x
+            if swing:
+                swing -= 1
+                kk = "RIGHT+B" if swing > 46 else "RIGHT"
+            elif still >= 10 and moved:
+                swing, still = 50, 0        # (RIGHT kept held: he stays against the hatch while his blade meets it)
+                kk = "RIGHT+B"
+            else:
+                kk = "RIGHT"
+            t.keys(kk)
             t.write(SOMA_HP, 16, 9999)
             t.run(1)
+            if i % 60 == 0:
+                trace.append((i, room_of(t), x, t.read(B.F_Y, 16)))
             if room_of(t) != rooms[-1]:
                 rooms.append(room_of(t))
+                moved, last = False, None
             if room_of(t) == [0, OPS_DECK]:
                 entered = i
                 break
         t.keys("none")
         c["rooms"] = rooms
+        c["walk"] = trace[:40]
         c["entered_ops_deck"] = entered
         sax = None
         for i in range(60):
@@ -440,6 +521,7 @@ def check(img, sav, r):
     c["bal_ok"] = c["bal"] == r.get("expect_bal")
     c["ok"] = (c["room"] == [0, SAVE_ROOM] and c["soma"] and c["charged_swing"] == r.get("charged_swing")
                and c["record"] == r.get("record") and c["level_ok"] and c["equip_ok"] and c["bal_ok"]
+               and not c["full_missing"]
                and c["rooms"] == [[0, SAVE_ROOM], [0, PATH[0]], [0, PATH[1]]] and sax is not None
                and woke is not None)
     return c
@@ -453,6 +535,7 @@ def main(argv):
     ap.add_argument("--no-check", action="store_true")
     ap.add_argument("--level", type=int, default=30)
     ap.add_argument("--equip", default="best", help="best (the default), new (New's), or W,A,X Aria's indexes")
+    ap.add_argument("--seed-only", action="store_true", help="what the seed places alone, not the full save (2a)")
     ap.add_argument("--probe", action="store_true")
     a = ap.parse_args(argv)
     img = os.path.abspath(a.image)
@@ -461,7 +544,7 @@ def main(argv):
         return 0
     sha = hashlib.sha1(open(img, "rb").read()).hexdigest()
     sav = os.path.abspath(a.out or os.path.join(ROOT, OUT, sha[:12] + ".sav"))
-    r = make(img, a.seed, sav, a.level, a.equip)
+    r = make(img, a.seed, sav, a.level, a.equip, not a.seed_only)
     if not a.no_check:
         r["check"] = check(img, sav, r)
     with open(os.path.join(ROOT, OUT, "result.json"), "w") as f:
