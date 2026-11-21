@@ -71,12 +71,23 @@ GATE_SPRITE = "PSPRITE_GATE"                 # mf sprites_AI/gate.c; its switch'
 # Round 6 (the lead, 2026-11-20, variant B1: the charged swing where MARS places the Charge Beam; m8-soma-pickups.md 40):
 # his charge beam is now also the charged swing (`special` 0, tools/soma_pickups.py SPECIAL), which any weapon swings;
 # **Reading:** Mega-X, the Charge Beam's boss, asks for either.
-NEEDS = {"Mega Core-X": "heavy weapon or the charged swing"}
+# Round 6's playtest batch (00-lead-directives.md 2026-11-21; m8-soma-pickups.md 45): "Yes, charged swing only" (Mega-X
+# and its shields take only the charged swing: the logic asks for it, not a heavy weapon), and "Dive-kick should be
+# logically required in the rando for BOX and XBOX". A need is a kit key: `charged` (the charged swing owned), `kicker`
+# (Kicker Skeleton and Malphas's double jump: the dive kick as an attack). NEEDS: the spots checked; the bosses' rooms
+# (station(): W["boss"]) are passed, and their spots taken, only with their need.
+NEEDS = {"Mega Core-X": "charged", "Wave Core-X": "kicker"}
+NEED_WORDS = {"charged": "the charged swing", "kicker": "the dive kick (Kicker Skeleton and Malphas's double jump)"}
+BOX_SPRITES = ("PSPRITE_BOX", "PSPRITE_BOX_2")   # B.O.X. (Sector 3 room 23) and X-B.O.X. (Sector 6 room 16): "kicker"
 CHARGED_SWING = ("special", 0)               # the seed's ["special", "Charged Swing"] (src/soma/charge.c)
 
 # What breaks which block kind, by the souls of m8-soma-mode.md 3.1 and 4 (as (kind, index) of Aria's lists).
 GATE_SOULS = {"missile": [("red soul", 31)],            # Slime
-              "bomb": [("blue soul", 4), ("red soul", 37)],  # Buer; Mandragora (a power bomb also breaks them)
+              # Buer; Mandragora and Bomber Armor (a power bomb also breaks them: mf block.c, a bomb block's damage
+              # types hold the power bomb's). Bomber Armor (red soul 46, equipped byte 47) is a second Mandragora since
+              # round 6's playtest batch (the lead, 2026-11-21: "Add it to the logic as another source of Power
+              # Bombs"; lane O's 97931ab: its bomb starts Fusion's own Power Bomb explosion)
+              "bomb": [("blue soul", 4), ("red soul", 37), ("red soul", 46)],
               "pbomb": [("red soul", 37), ("red soul", 46)],  # Mandragora; Bomber Armor (2026-11-19, d14ef30)
               "speed": [("blue soul", 3)],              # Black Panther: a Speed Booster block beside him
               "speed_below": [("ability soul", 4)],     # Hippogryph: one struck from straight below (26)
@@ -510,12 +521,23 @@ def room_sprites(rom, sprite):
     return out
 
 
+def boss_rooms(rom):
+    """{(area, room): need}: the rooms of the bosses the logic asks a need of (round 6's playtest batch): Mega-X's (the
+    Mega Core-X's spot, MARS's major location list as tools/soma_pickups.py MAJOR_IDS has it) the charged swing; the
+    rooms whose sprite lists hold B.O.X. or X-B.O.X. (BOX_SPRITES, read) the dive kick."""
+    out = {(a, r): "charged" for m in SP.MAJOR_IDS if m and m[2] == "Mega Core-X" for a, r in [m[:2]]}
+    for name in BOX_SPRITES:
+        for room in room_sprites(rom, name):
+            out[room] = "kicker"
+    return out
+
+
 def station(rom):
     """The model of the whole station: rooms, door lists (each with its hatch level and whether it is an elevator's),
     area connections, gates, Powamps and elevator platforms."""
     W = {"rooms": rooms(rom), "doors": {a: fusion_doors.doors(rom, a) for a in range(7)},
          "conn": area_connections(rom), "gates": room_gates(rom), "powamps": room_sprites(rom, POWAMP_SPRITE),
-         "plat": {}}
+         "plat": {}, "boss": boss_rooms(rom)}
     W["uses"] = {}
     for (a, r), rm in W["rooms"].items():
         w = rm["w"]
@@ -581,8 +603,9 @@ def world_reach(W, kit, start, stop_rooms=(), cache=None):
             if cache is not None:
                 cache[ck] = got
         cells.setdefault((a, r), set()).update(got)
-        if (a, r) in stop_rooms:
-            continue
+        need = W.get("boss", {}).get((a, r))
+        if (a, r) in stop_rooms or (need and not kit.get(need)):
+            continue                             # a boss not yet beaten (or not beatable with this kit)
         for o in W["doors"][a]:
             if o["room"] != r or not opens(kit, o["level"]):
                 continue
@@ -641,6 +664,8 @@ def kit_of(owned, levels=(), wave=frozenset(), kick_breaks=None, slide_breaks=No
     kit["slide_breaks"] = (SLIDE_BREAKS if slide_breaks is None else slide_breaks) and SLIDER in owned
     kit["wave"] = any(x in owned for x in wave)
     kit["levels"] = frozenset(levels)
+    kit["charged"] = CHARGED_SWING in owned           # round 6's playtest batch: the bosses' needs (NEEDS)
+    kit["kicker"] = KICKER in owned and MALPHAS in owned
     return kit
 
 
@@ -656,7 +681,8 @@ def gather(W, spots, gets, start_things, start, levels_at, wave=frozenset(), ski
         cells, prev = world_reach(W, kit, start, stop_rooms, cache)
         more = False
         for k, s in enumerate(spots):
-            if k not in rows and k not in skip and spot_reached(s, cells):
+            need = W.get("boss", {}).get((s["area"], s["room"]))
+            if k not in rows and k not in skip and spot_reached(s, cells) and (not need or kit.get(need)):
                 rows.add(k)
                 owned |= set(gets[k])
                 more = True
@@ -717,13 +743,21 @@ def meets(spots, gets, heavy, rows, room_ok):
     return [(k, n) for k in rows for kind, n in gets[k] if kind == "weapon" and n in heavy and room_ok(k)]
 
 
-def charge_rows(spots, gets, heavy, rows, room_ok=lambda k: True):
-    """Mega-X's rule (NEEDS; round 6): the rows of `rows` whose place he reaches (room_ok) and that give him his
-    charge beam: a heavy weapon (an index of `heavy`) or the charged swing (CHARGED_SWING). [(row index, thing)], the
-    thing ("weapon", index) or CHARGED_SWING, by row."""
-    out = [(k, ("weapon", n)) for k, n in meets(spots, gets, heavy, rows, room_ok)]
-    out += [(k, CHARGED_SWING) for k in rows if CHARGED_SWING in gets[k] and room_ok(k)]
-    return sorted(out)
+def need_rows(need, gets, rows, start=()):
+    """The rows of `rows` (and "New", None, for what he owns from New: `start`) that give a need of NEEDS: `charged`
+    the charged swing; `kicker` Kicker Skeleton and Malphas, both wanted (an empty list unless both are given).
+    [(row index or None, thing)] by row."""
+    if need == "charged":
+        return [(k, CHARGED_SWING) for k in sorted(rows) if CHARGED_SWING in gets[k]]
+    if need == "kicker":
+        out = []
+        for thing in (KICKER, MALPHAS):
+            got = [(None, thing)] if thing in start else [(k, thing) for k in sorted(rows) if thing in gets[k]]
+            if not got:
+                return []
+            out += got[:1]
+        return out
+    raise LogicError("no such need %r" % need)
 
 
 def heavy_weapons(aria):
@@ -751,25 +785,26 @@ def before(W, seed, aria, spot, wave=None, kick_breaks=None, slide_breaks=None):
 
 
 def check(seed=None, fusion=None, aria=None, W=None):
-    """The rule against the seed: for each spot of NEEDS, a heavy weapon or the charged swing (round 6) at a row he
-    reaches from his start through the rooms with what he gathers on the way, before the spot. Returns {spot: (kit,
-    [(row number, weapon name or "Charged Swing", where)])}; LogicError if a rule is not met."""
+    """The rule against the seed: for each spot of NEEDS, its need (round 6's playtest batch: the charged swing for
+    Mega-X, the dive kick for X-B.O.X.'s Wave Core-X; B.O.X.'s room is passed only with the kick) given at rows he
+    reaches from his start through the rooms with what he gathers on the way, before the spot (or from New). Returns
+    {spot: (kit, [(row number, 0 for New, thing's name, where)])}; LogicError if a rule is not met."""
     seed = seed or SP.load()
     aria = aria or SP.aria_rom()
     W = W or station(fusion or fusion_base.rom("mars"))
-    heavy = heavy_weapons(aria)
     nm = SP.names(aria)
     spots = seed["spots"]
+    start = SP.resolve_start(seed, aria)
     out = {}
     for spot, need in NEEDS.items():
         (rows, owned, levels, cells, prev), gets = before(W, seed, aria, spot)
         kit = kit_of(owned, levels, wave_souls(aria))
-        ok = charge_rows(spots, gets, heavy, sorted(rows))
+        ok = need_rows(need, gets, rows, start)
         if not ok:
-            raise LogicError("%s needs a %s before it: none is placed where he reaches before it through the rooms "
-                             "(%d rows reached; kit %r)" % (spot, need, len(rows), kit))
-        out[spot] = (kit, [(k + 1, nm["weapon"][t[1]] if t[0] == "weapon" else SP.SPECIAL[t[1]][0],
-                            SP.where(spots[k])) for k, t in ok])
+            raise LogicError("%s needs %s before it: not given where he reaches before it through the rooms (%d rows "
+                             "reached; kit %r)" % (spot, NEED_WORDS[need], len(rows), kit))
+        out[spot] = (kit, [(0 if k is None else k + 1, SP.SPECIAL[t[1]][0] if t[0] == "special" else nm[t[0]][t[1]],
+                            "from New" if k is None else SP.where(spots[k])) for k, t in ok])
     return out
 
 
@@ -824,7 +859,7 @@ def main(argv):
         print("FAIL", e)
         return 1
     for spot, (kit, rows) in res.items():
-        print("OK %s needs a %s; the kit gathered before it: %s" % (spot, NEEDS[spot], kit))
+        print("OK %s needs %s; the kit gathered before it: %s" % (spot, NEED_WORDS[NEEDS[spot]], kit))
         for r in rows:
             print("   row %d %s (%s)" % r)
     return 0

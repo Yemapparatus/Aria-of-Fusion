@@ -929,6 +929,12 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
      * Mega-X's any-weapon rule for a red soul, his Screw Attack */
     u32 need = (weak & 0x3F) | ((weak & ON_FREEZE) ? WEAK_FREEZE : 0) | ((weak & ON_MISSILE) ? 0x100 : 0)
                | ((weak & ON_SCREW) ? 0x200 : 0);
+#ifdef SOMA_PICKUPS
+    {   /* Lane P, round 6's playtest batch (pickups.c soma_pk_box): every soul's box breaks a standing canister */
+        extern void soma_pk_box(s32 l, s32 r, s32 t, s32 b, u32 by);
+        soma_pk_box(l, r, t, b, 3);
+    }
+#endif
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -1151,6 +1157,12 @@ u32 sc_kick_box(s32 l, s32 r, s32 t, s32 b, volatile u32 *mask)
 {
     extern u32 souls_yellow_stat(u32 e, u32 stat);
     u32 before = *mask, str = BAL.str + SF_STR + souls_yellow_stat(WTR[0], 0);   /* (round 6: + Sky Fish's rise) */
+#ifdef SOMA_PICKUPS
+    {   /* Lane P, round 6's playtest batch (pickups.c soma_pk_box): the dive kick breaks a standing canister */
+        extern void soma_pk_box(s32 l, s32 r, s32 t, s32 b, u32 by);
+        soma_pk_box(l, r, t, b, 4);
+    }
+#endif
     attack_box(l, r, t, b, str * sa_aria_attack_kinds[2] / 16, WEAK_ANY, mask, 0, 0, 0);
     return *mask & ~before;
 }
@@ -1775,6 +1787,12 @@ static void screw_at(s32 ysub, s32 xsub)
 static void screw_touch(s32 l, s32 r, s32 t, s32 b, volatile u8 *count, u32 any)
 {
     u32 i, wk;
+#ifdef SOMA_PICKUPS
+    {   /* Lane P, round 6's playtest batch (pickups.c soma_pk_box): the Giant Ghost's body and Black Panther's dash */
+        extern void soma_pk_box(s32 l, s32 r, s32 t, s32 b, u32 by);
+        soma_pk_box(l, r, t, b, 6);
+    }
+#endif
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -2432,6 +2450,12 @@ extern volatile u8 sa_gTilemapAndClipPointers[];
 #define CAA_BEAM 6
 void sc_slide_blocks(s32 xs, s32 y, s32 h)
 {
+#ifdef SOMA_PICKUPS
+    {   /* Lane P, round 6's playtest batch (pickups.c soma_pk_box): the slide's front at his feet breaks a canister */
+        extern void soma_pk_box(s32 l, s32 r, s32 t, s32 b, u32 by);
+        soma_pk_box(xs - 4, xs + 4, y - h, y, 5);
+    }
+#endif
 #ifndef SOMA_MUT_SLIDE_NO_BLOCKS        /* the soma-fixes-1118 check's breakage: the slide breaks nothing, as before */
     volatile u16 *clip = *(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18);
     const u16 *beh = *(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8);

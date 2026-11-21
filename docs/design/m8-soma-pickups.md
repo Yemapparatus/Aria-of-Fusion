@@ -19,7 +19,11 @@ once built, the Sector 4-5 tube's ends); section 30 (P11), **the walker on the l
 Zazabi, by owner**; section 31, the state at the commit. Round 6 (lane P): section 38, **a new Soma starts with Kicker
 Skeleton**; section 39, **the Powamps in the logic, passed by Killer Mantle**; section 40, **the charged swing in the
 logic**; section 41, the logic's answer for the playtest seed; section 42, **the walker on toward Zazabi (the kick,
-the drop)**; section 43, the state at the commit. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
+the drop)**; section 43, the state at the commit; section 44, **a frozen Powamp in the logic** (the quick batch).
+Round 6's playtest batch (the lead's notes of 2026-11-21): section 45, **the logic: the charged swing alone before
+Mega-X, the dive kick before B.O.X. and X-B.O.X., Bomber Armor's Power Bombs**; section 46, **the texts**; section 47,
+**the canisters: broken by anything that does damage, drawn in the rooms whose set takes every slot, standing aside
+for the box**; section 48, the state. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
 MARS ROM, not relocated).
 
 ## 1. The lead's two moves, and where the Quarantine Bay is
@@ -2485,3 +2489,120 @@ Panther pass Powamps **as built** (39.2's Reading confirmed); **freezing them co
   `soma-boss-megax`: PASS (VERIFIED, run at this change). The full suite is lane I's (one for the batch).
 - **MARS's logic for the Powamps:** the lead approved downloading it (relayed by the coordinating session, recorded in
   the directives); not downloaded in this piece (see the lane's report).
+
+## 45. Round 6's playtest batch: the logic (the charged swing alone, the dive kick for B.O.X., Bomber Armor)
+
+The lead (2026-11-21, `00-lead-directives.md`): "Dice-kick should be logically required in the rando for BOX and XBOX";
+"Add Bomber Armor as an alternate Mandragora. Add it to the logic as another source of Power Bombs"; asked whether
+"only the charged shot" reaches Mega-X: "Yes, charged swing only".
+
+- **Built** (`tools/soma_logic.py`): a need is a kit key: `charged` (the charged swing owned) and `kicker` (Kicker
+  Skeleton and Malphas's double jump: the dive kick as an attack, whether or not it breaks blocks). `NEEDS` (the spots
+  `check` holds a seed to): Mega-X's spot the charged swing (no longer "a heavy weapon or the charged swing", 40), and
+  X-B.O.X.'s Wave Core-X the dive kick. The bosses' rooms (`boss_rooms`, `W["boss"]`): Mega-X's (the Mega Core-X's
+  room) needs the charged swing; the rooms whose sprite lists hold B.O.X. (`PSPRITE_BOX`: Sector 3 room 23) or X-B.O.X.
+  (`PSPRITE_BOX_2`: Sector 6 room 16) need the kick (read on the MARS base, VERIFIED). Such a room is reached but not
+  passed, and no spot in it is taken, without its need (`world_reach`, `gather`). **Reading** (mine): a boss's need
+  gates its room as its fight does (the room is passed once the boss is beaten). `need_rows` lists what gives a need
+  (or "from New").
+- **Bomber Armor** (red soul 46, equipped byte 47; lane O's 97931ab: its bomb starts Fusion's own Power Bomb explosion)
+  counted for Power Bomb blocks since d14ef30, now for bomb blocks too (a Power Bomb breaks them: mf block.c, a bomb
+  block's damage types hold the power bomb's). MARS's event 0x42 (Power Bombs owned: Sector 5 room 24's Kagos gone, 34)
+  answers to Bomber Armor too (`pickups.c soma_pk_event_kago`).
+- **Geron gates** (lane R's 1d5fec1: the Giant Ghost's touch kills Super Missile and Power Bomb Gerons): the model does
+  not hold Gerons (no sprite gate but Fusion's gates and the Powamps), so nothing changed; the walker spears them. A
+  Geron gate in the model would be read as the Powamps are (`room_sprites`), its killers the Geron's weapon souls and the
+  Giant Ghost: for a later round.
+- **`soma-boss-megax` step `place`** (lane B's file, `heavy_spot`): it wants the logic to find the charged swing before
+  Mega-X, only at the Charge Core-X's spot (its taking is `soma-charge-pickup`'s); its mutation `place` trades every
+  charged swing the walk gathers for Vjaya. (Until now it took a heavy weapon at its tank spot.) Lane C builds the
+  fight's rule (the charged swing alone); the fight's own steps are lane C's and B's.
+- **The answer for the playtest seed** (VERIFIED, run): the rule holds. Mega-X: the charged swing, row 3 (the Charge
+  Core-X); 106 rows before Mega-X, levels 1-4, Zazabi. The Wave Core-X (X-B.O.X.): Kicker Skeleton from New and Malphas
+  (row 49, the Quarantine Bay); 105 rows before it. B.O.X.'s room is passed (the kick from New and Malphas early);
+  the Wide Core-X has 93 rows before it. The seven heavy weapons are still placed before Mega-X (rows 13, 46, 53, 55,
+  60, 63, 120); the rule no longer asks for them. Whole game: 107 of 123 rows, as in 41.
+- **Checked:** unit tests (`tests/test_soma_logic.py`, 40: `TestBossNeeds`, 4: the charged swing alone, the kick wants
+  both souls, a boss room passed and its spot taken only with its need, Bomber Armor's Power Bombs); mutations
+  (`logic_mutations.py`, each fails tests): `heavyok` (a heavy weapon meets Mega-X's need again), `noboss` (the bosses'
+  rooms passed without their need), `nobomber` (Bomber Armor no Power Bomb source for bomb blocks), `nocharge`.
+  `soma-kago` step `pb_bomber` (Bomber Armor alone: room 24's second data, no Kago): PASS; mutation `bomber`
+  (`SOMA_MUT_PK_KAGO_NO_BOMBER`): FAIL (one Kago). `soma-boss-megax`: PASS; mutation `place`: FAIL ("does not find
+  the charged swing at the Charge Core-X"). VERIFIED, run.
+
+## 46. Round 6's playtest batch: the texts
+
+- **The pickup texts, audited** (`tools/spikes/soma-pickups/text_audit.py`, VERIFIED, run): every soul's box (120) and
+  every canister's (26) as `tools/soma_pickups.py box_pages` lays them out from the user's Aria ROM (the unit's text
+  matches it: `soma-pickup-box`, `soma-canisters-a`, `-b`, `soma-pickups-playtest`). No description is cut at the
+  unit's 96 characters, none holds a byte the unit drops, no line in Fusion's font is wider than the box; 55 souls'
+  descriptions are drawn small (36); the button codes read as the station's buttons (Dead Warrior "Up + B", Grave Keeper
+  "L", Skeleton Blaze and Kicker Skeleton "Down + A", Hippogryph "L"). One canister is drawn small: Sector 3 room 35's
+  (Giant Skeleton, Quezlcoatl, Gladiator, Manticore, Demon Lord; "Quezlcoatl" is Aria's own spelling, read).
+- **"The Giant Skeleton, Quetzacotl etc pickup message has bad text"**: seen (`box_look.py`, a picture): its five names
+  wrapped from the box's first line on filled that line's two small rows nearly to the box's edges ("Giant Skeleton,
+  Quezlcoatl, Gladiator, Manticore," / "Demon Lord") and left the second line empty, where section 36 meant each line
+  its own half of them. **Built** (`pickups.c small_line`, `soma_pickups.py small_lines`): each line draws its own
+  names (TX's lines: "Giant Skeleton, Quezlcoatl, Gladiator" / "Manticore, Demon Lord"), one row in its middle.
+  `soma-pickup-box` step `five` (every pixel of both lines against the model): PASS; mutation `joined`
+  (`SOMA_MUT_PK_SMALL_JOINED`, as before): FAIL (1,382 pixels of line 1 differ).
+- **Hippogryph's "mid-jump"**: Aria's own string reads "Perform a high jump by pressing [L] in lid-jump." (the user's
+  ROM, read). The lead's text (`src/soma/texts.c`, his box and his menu; the model's `OVERRIDES`): "... in mid-jump.",
+  Aria's line break and button code kept. `soma-pickups-playtest` step `core-x` takes Yakuza's Core-X too (sprite
+  0x47, MARS number 14): its box reads "Hippogryph" / "Perform a high jump by pressing L in mid-jump.": PASS; mutation
+  `hippo` (`SOMA_MUT_TEXT_HIPPOGRYPH`): FAIL ("lid-jump"). Unit test `TestTexts` (no ROM: the overrides).
+- **"The recharge room text is off center"**: "HP and MP refilled" went out with MARS's tag 0x8008 (8 px from the
+  left); now centred as his boxes' lines are (`emit`: (224 - its width) / 2 by Fusion's glyph widths, 0x8030).
+  `soma-fixes-1118` step `recharge` wants the tag: PASS; mutation `left` (`SOMA_MUT_RECHARGE_LEFT`): FAIL.
+- **"Elfin Robe label has the wrong color"**: a canister's, not the text's: 47.
+
+## 47. Round 6's playtest batch: the canisters
+
+- **Broken by anything that does damage** (the lead: "Canisters should be breakable via slide, divekick, and any other
+  ability that has the capacity to do damage"; "Panther should also break canisters as should all blue souls").
+  **Built** (`pickups.c soma_pk_box`): a box of his over a standing canister (its 16 x 32 px) strikes it as his swing's
+  box does, from `combat.c attack_box` (every red and blue soul's hit: the familiars and guardians, Catoblepas's
+  clouds, Buer's wheels, Black Panther's touch; struct Ht `by` 3), `sc_kick_box` (the dive kick, 4), `sc_slide_blocks`
+  (the slide's front at his feet, 5) and `screw_touch` (the Giant Ghost's body and Black Panther's dash, 6). Round 5's
+  Reading that his body's souls do not break a canister is replaced by the lead's words. The Winged Skeleton's spear
+  now strikes by its box (3) before its missile's block test (2): `soma-canister-break` takes either.
+- **"Elfin Robe label has the wrong color"** (measured, `tools/spikes/soma-pickups/can_slots.py`): in Sector 4 room 38
+  the canister of row 86 holds sprite graphics slot 6, the slot MARS's tank box takes (mf
+  `SPRITE_GFX_SLOT_SPECIAL`), and wrote its colours over the box's row every frame (its colour 15 0x7FFF: the box white
+  with orange text) and its tiles every 16 frames. **Built** (`cn_box_over`): while a message box (sprite 0x21) is up
+  over the canister's slot (its two slots), the canister stands aside (not drawn, nothing written) and puts its tiles
+  again after. Measured after: the box Fusion's own (colour 15 0x3C08, a picture).
+- **"The soul canister in animals had a broken graphic"**, **"The canister at the bottom middle of Eastern Reservoir of
+  upper sector 4 is graphically wrong"**: Main Deck room 69 (the Habitation Deck's animals) and Sector 4 room 6
+  (MARS's "Reservoir East", its hidden Power Bomb tank) are two of the three rooms whose set takes every sprite
+  graphics slot (with Sector 4 room 28; `soma-canisters`' counts), where round 4 left P6's picture: half a canister in
+  the icons' colours. Those sets hold the message box (sprite 0x21, slots 2 and 3). **Built** (`cn_prep`): the
+  canister takes the box's second slot there and stands aside while any box is up (above); the box loads its graphics
+  and colours anew when it comes (mf `MessageBannerGfxInit`). **Reading** (mine): no box comes there without loading
+  its graphics (the boxes that keep the set's, mf `MessageBannerInit`'s room slots 18-20, belong to pads these rooms
+  do not hold; ASSUMED, not read room by room). Pictures: the canister drawn whole in both rooms.
+- **Checked: the new check `soma-canister-hits`** (VERIFIED, run; about 40 s): `hits`: Main Deck room 73's canister
+  taken four times (MARS's collected bit cleared and the room loaded again each time) by the slide (`by` 5), the dive
+  kick (4), Black Panther's dash (its touch, 3) and Catoblepas's clouds (3); `box`: in Sector 4 room 38 the canister
+  in slot 6 not held on any frame of Elfin Robe's box from its third, the box's colour 15 never the canister's;
+  `full`: Main Deck room 69 and Sector 4 room 6 (its hidden spot revealed): the canister in slot 3 (the set's box's
+  second), five entries drawn. PASS. **Mutations**, each FAIL at its step: `nohits` (`SOMA_MUT_PK_BOX_HITS`: none of
+  the four takes it), `overbox` (`SOMA_MUT_PK_CAN_OVER_BOX`: held on 136 box frames, colour 15 the canister's),
+  `nobanner` (`SOMA_MUT_PK_CAN_NO_BANNER_SLOT`: slot 0xFE in both rooms). `soma-canisters-a`, `-b`,
+  `soma-canister-break` (its mutation `touch` still FAIL), `soma-pickup-pictures`, `soma-pickup-reveal`,
+  `soma-pickups`: PASS.
+
+## 48. Round 6's playtest batch: lane P's state
+
+- **Commits** on `claude/r6-pickups-logic-a83be8` (m1 90c1df1 merged, a fast-forward): 1893f8c (the boss needs, the
+  Kagos and Bomber Armor, `soma-boss-megax`'s `place`), 3ffed6f (Bomber Armor's bomb blocks), and the batch's code and
+  these sections (the texts, the canisters, `soma-canister-hits`).
+- **Checks run** (VERIFIED; the full suite is lane I's): `soma-kago`, `soma-boss-megax`, `soma-pickup-box`,
+  `soma-pickups-playtest`, `soma-fixes-1118`, `soma-canisters-a`, `-b`, `soma-canister-break`, `soma-pickup-pictures`,
+  `soma-pickup-reveal`, `soma-pickups`, `soma-canister-hits`: PASS; the unit tests: 262 OK (m1's 258, and test_soma_logic.py
+  38 -> 40, test_soma_pickups.py 21 -> 23). The
+  mutations named in 45-47: each FAIL.
+- **Images** (built here, VERIFIED): `make samus-mode` 2b45b9f3d673cd5ac3e1273c9aaad1d7892bb850; `make demo`
+  dd65ca61f2d31bb26b5b2451afa24b5c5b92c545 (texts.c's Hippogryph text is in every image with the hero units).
+- **RAM**: none taken. **For the lead**: the Readings of 45 (a boss's need gates its room) and 47 (the canister in the
+  box's second slot where the set takes every slot; no box there keeps the set's graphics).

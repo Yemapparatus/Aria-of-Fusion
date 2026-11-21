@@ -35,6 +35,9 @@ get it to work":
     glyphs in colour 2 and their shadows in 3 on the fill); its tag is 0; malphas's fits and stays in Fusion's font
     (small 0). A fifth spot, five: Sector 3 room 35's canister of five souls, whose names Fusion's font cut to four
     and " +1": all five over both lines in the small font (small 2), every pixel of both lines as modelled.
+    Round 6's playtest batch (m8-soma-pickups.md 46; the lead: "The Giant Skeleton, Quetzacotl etc pickup message
+    has bad text"): each line draws its own names ("Giant Skeleton, Quezlcoatl, Gladiator" / "Manticore, Demon
+    Lord"), one row in its middle, where round 5 wrapped all five from line 1 on (two rows there, line 2 empty).
   - malphas, canister and five are canisters: three frames on the spot (the touch must not take them), then beside
     it, facing it, B;
   - galamoth: once the Core-X's box has closed and before his page is ever opened, Galamoth's flag (soma.c struct
@@ -42,7 +45,8 @@ get it to work":
 Mutations (SOMA_BOX_MUTATE): box (SOMA_MUT_PK_BOX: the name alone, no description, Fusion's colour) fails malphas,
 ring, galamoth and canister's colour; galamoth (SOMA_MUT_TEXT_GALAMOTH: Aria's own text for Galamoth) fails galamoth and
 menu; two (SOMA_MUT_PK_TWO_BANNERS: a second page, names cut, as before round 5) fails ring, galamoth and five; late
-(SOMA_MUT_PK_GALAMOTH_LATE: Galamoth's flag only from his page, as before round 5) fails galamoth's heat.
+(SOMA_MUT_PK_GALAMOTH_LATE: Galamoth's flag only from his page, as before round 5) fails galamoth's heat; joined
+(SOMA_MUT_PK_SMALL_JOINED: the names wrapped from line 1 on, as before round 6's batch) fails five.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -65,7 +69,7 @@ import soma_pickups as SP  # noqa: E402
 import sram_trace as T  # noqa: E402
 
 MUT_DEFINES = {"box": "SOMA_MUT_PK_BOX", "galamoth": "SOMA_MUT_TEXT_GALAMOTH", "two": "SOMA_MUT_PK_TWO_BANNERS",
-               "late": "SOMA_MUT_PK_GALAMOTH_LATE"}
+               "late": "SOMA_MUT_PK_GALAMOTH_LATE", "joined": "SOMA_MUT_PK_SMALL_JOINED"}
 GALAMOTH_ON = 0x03006391                  # soma.c struct Water +1: Galamoth owned and switched on (combat.c)
 HEAT = (3, 0x7000)                        # the room's damaging effect and line for heat (soma_hazard.py HAZARDS)
 TX = 0x0201AE80

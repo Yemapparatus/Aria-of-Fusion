@@ -94,11 +94,11 @@ soma-boss-yakuza, step grab (9.10; the lead: "Hold, wiggle free"), before phase 
 soma-boss-charge, step xspawn (9.3): once the Core-X forms, his Knife at its shell (which it cannot hurt) sends out an
             X parasite where the shell is, as each shot of Samus's beam does (measured). Mutation corex
             (SOMA_MUT_CORE_X_NO_X).
-soma-boss-megax, step place (9.2): tools/soma_logic.py finds a heavy weapon before Mega-X (the lead: "Require a
-            heavy weapon before Mega X"; since round 5 through the rooms from his start, m8-soma-pickups.md 29); he
-            takes one at its spot (Sector 2 room 9's Broadsword when the logic finds it, else the first tank row it
-            finds): the box, his count +1, heavy by Aria's table. Mutation place (an image from a seed with every
-            heavy weapon the logic gathers before Mega-X traded for a sword). Its fight also wants no hit made by the any-weapon rule (m8-soma-mode.md 58): the heavy weapon's
+soma-boss-megax, step place (9.2; since round 6's playtest batch, m8-soma-pickups.md 45, the lead: "Yes, charged
+            swing only"): tools/soma_logic.py finds the charged swing before Mega-X (through the rooms from his start)
+            and only at the Charge Core-X's spot, whose seed row gives it; nothing is taken here (its taking:
+            soma-charge-pickup). Mutation place (an image from a seed with every charged swing the logic gathers
+            before Mega-X traded for Vjaya). (Until then the step took a heavy weapon.) Its fight also wants no hit made by the any-weapon rule (m8-soma-mode.md 58): the heavy weapon's
             own rule makes them. Mutation heavy (SOMA_MUT_HEAVY_BEAM: a heavy weapon is a plain beam) fails it, and
             yakuza and nettori.
 Since 2026-11-21 (lane C, m13-charged-swing.md 12; the lead: "Only the charged shot should act as charge damage for
@@ -825,23 +825,17 @@ def swing_bot(t, target, frames, reach=1024):
     return None
 
 
-HEAVY_SPOT = ("weapon", "Broadsword")      # round 4: the heavy weapon the placement gives before Mega-X (row 63)
-PLACE_SWORD = ("weapon", "Whip Sword")      # the `place` mutation's stand-in at its spot: a sword (class 0)
 
 
 def heavy_spot(t, want, out):
-    """Round 4 (m8-soma-bosses.md 9.2; the lead, 2026-11-19: "Require a heavy weapon before Mega X"). tools/soma_logic.py
-    finds a heavy weapon before Mega-X (round 5: through the rooms from his start, m8-soma-pickups.md 29); the row he
-    takes is Sector 2 room 9's (HEAVY_SPOT, round 4's) when the logic finds it, else the first tank row it finds (in
-    round 5 2/9's spot asks for flight, which comes after Zazabi, whose way asks for the dive kick's beam blocks). In
-    the playtest image he takes it at its tank spot (its room loaded through one of its doors, his position written
-    into the block, as soma-pickups-playtest takes its canisters): the box names it, his record's count of it grows by
-    one, and Aria's weapon table says it is heavy (class 1: his charged beam, the swing that hurts Mega-X below)."""
+    """Round 6's playtest batch (m8-soma-pickups.md 45; the lead, 2026-11-21: "Yes, charged swing only"): Mega-X takes
+    only the charged swing, so tools/soma_logic.py asks for it, not a heavy weapon (round 4's rule, "Require a heavy
+    weapon before Mega X", and round 5's walk through the rooms, m8-soma-pickups.md 29). The step wants the logic to
+    find the charged swing before Mega-X and only there: at the Charge Core-X's spot, whose seed row gives
+    ["special", "Charged Swing"] (B1, where MARS places the Charge Beam). Its taking there is soma-charge-pickup's (lane
+    C); nothing is taken here (until round 6 this step took a heavy weapon at its tank spot)."""
     import soma_logic as SL
     import soma_pickups as SP
-    from . import soma_pickups_playtest as PT
-    from . import soma_quarantine_bay as Q
-    import fusion_doors
     seed = SP.load(os.environ.get("SOMA_BOSS_SEED") or PK_SEED)
     aria = SP.aria_rom()
     gets = SP.resolve_gets(seed, aria)
@@ -851,36 +845,10 @@ def heavy_spot(t, want, out):
         res["logic"] = [list(x) for x in logic["Mega Core-X"][1]]
     except SL.LogicError as e:
         res["logic"] = str(e)
-    rows = [x[0] - 1 for x in res["logic"] if "x" in seed["spots"][x[0] - 1]] if isinstance(res["logic"], list) else []
-    want(rows, "place: tools/soma_logic.py finds no heavy weapon at a tank spot before Mega-X: %r", res["logic"])
-    if not rows:
-        return res
-    k = next((r for r in rows if (seed["spots"][r]["area"], seed["spots"][r]["room"]) == (2, 9)), rows[0])
-    sp, (kind, n) = seed["spots"][k], gets[k][0]
-    name = SP.names(aria)["weapon"].get(n) if kind == "weapon" else None
-    heavy = SL.heavy_weapons(aria)
-    res.update(row=k + 1, where=SP.where(sp), thing=[kind, name], heavy=kind == "weapon" and n in heavy)
-    import fusion_base
-    door = next(d["index"] for d in fusion_doors.doors(fusion_base.rom("mars"), sp["area"]) if d["room"] == sp["room"])
-    res["loaded"] = Q.load_room_from(t, sp["area"], door)
-    rec0 = PT.rec(t)
-    for _ in range(3):
-        t.write(F_X, 16, sp["x"] * 64 + 32)
-        t.write(F_Y, 16, (sp["y"] + 1) * 64 - 1)
-        t.run(1)
-    res["touched"], res["closed"], text = PT.take(t, 120, lambda f: "none", os.path.join(out, "megax-0-place.png"))
-    t.run(10)
-    res["text"] = (text or [])[:2]
-    res["record"] = PT.diff(rec0, PT.rec(t))
-    cnt = "+0x%X" % (0x58 + n) if kind == "weapon" else None
-    # the box's first page: lane P's model since round 4 (its name and Aria's description, m8-soma-pickups.md 23; the
-    # kind word "Weapon" before it). Round 4's integration, m8-soma-mode.md 65.8
-    from . import soma_pickups as PKS
-    res["box_model"] = PKS.box_model([(kind, n)])[0][:2]
-    want(res["touched"] is not None and res["text"] == res["box_model"] and cnt in res["record"]
-         and res["record"][cnt][-2:] == "%02x" % (int(res["record"][cnt][:2], 16) + 1),
-         "place: the spot did not give him its weapon: %r", res)
-    want(res["heavy"], "place: %s's weapon is not a heavy one (Aria's class 1): %r", res.get("where"), res)
+    rows = [x[0] - 1 for x in res["logic"]] if isinstance(res["logic"], list) else []
+    res["spots"] = [seed["spots"][k].get("spot") for k in rows]
+    want(rows and res["spots"] == ["Charge Core-X"] and gets[rows[0]] == [SL.CHARGED_SWING],
+         "place: tools/soma_logic.py does not find the charged swing at the Charge Core-X before Mega-X: %r", res)
     return res
 
 
@@ -1606,23 +1574,20 @@ def absorb_jump(t, cx, away):
 
 
 def place_mutation(out):
-    """The `place` mutation (round 4): the seed with every heavy weapon before Mega-X traded for a sword (class 0;
-    Sector 2 room 9's for PLACE_SWORD, the others for the Knife's name): the rule of tools/soma_logic.py broken. Round
-    5: the rows the logic's walk gathers before Mega-X (a sword for a heavy weapon changes nothing he reaches), and
-    those of the story's deal. Written into the check's folder; its path."""
+    """The `place` mutation (round 6's playtest batch): the seed with every charged swing the logic's walk gathers before
+    Mega-X (and the story's deal) traded for Vjaya (the Charge Core-X's thing before B1): the rule of tools/soma_logic.py
+    ("charged swing only") broken. Written into the check's folder; its path."""
     import fusion_base
     import soma_logic as SL
     import soma_pickups as SP
     seed = SP.load(PK_SEED)
     aria = SP.aria_rom()
-    heavy, gets = SL.heavy_weapons(aria), SP.resolve_gets(seed, aria)
+    gets = SP.resolve_gets(seed, aria)
     (walked, _, _, _, _), _ = SL.before(SL.station(fusion_base.rom("mars")), seed, aria, "Mega Core-X")
     for k in sorted(set(SL.story_before(seed["spots"], "Mega Core-X")) | walked):
-        sp = seed["spots"][k]
-        if any(kind == "weapon" and n in heavy for kind, n in gets[k]):
-            swap = PLACE_SWORD if (sp["area"], sp["room"]) == (2, 9) else ("weapon", "Knife")
-            sp["gets"] = [list(swap) if kind == "weapon" and n in heavy else g
-                          for (kind, n), g in zip(gets[k], sp["gets"])]
+        if SL.CHARGED_SWING in gets[k]:
+            sp = seed["spots"][k]
+            sp["gets"] = [["weapon", "Vjaya"] if g[0] == "special" else g for g in sp["gets"]]
     path = os.path.join(out, "seed-place.json")
     with open(path, "w") as f:
         json.dump(seed, f, indent=1)

@@ -16,11 +16,21 @@ typedef unsigned u32;
  * 30 characters (the menu's field is 22 tiles). */
 static const u8 GALAMOTH_DESC[] = "Resist the effects of\x06" "cold and heat\x06\x0A";
 
+/* Round 6's playtest batch (m8-soma-pickups.md 46; the lead, 2026-11-21: 'Hippogryph description "mid-jump" looks like
+ * a typo'): Aria's own string reads "Perform a high jump by pressing / [L] in lid-jump." (the user's ROM, read); the
+ * same with "mid-jump", Aria's line break and its button code (0x0D, L on the station) kept. */
+#define HIPPOGRYPH 4                                 /* ability soul 4 */
+static const u8 HIPPOGRYPH_DESC[] = "Perform a high jump by pressing\x06\x0D in mid-jump.\x06\x0A";
+
 /* The text to show for Aria's string `id`, or 0 for Aria's own. */
 const u8 *soma_text_override(u32 id)
 {
 #ifdef SOMA_MUT_TEXT_GALAMOTH           /* the soma-pickup-box check's breakage: Aria's own text, as before */
     return 0;
+#endif
+#ifndef SOMA_MUT_TEXT_HIPPOGRYPH        /* the soma-pickups-playtest check's breakage: Aria's own "lid-jump" */
+    if (id == DESC_ABILITY + HIPPOGRYPH)
+        return HIPPOGRYPH_DESC;
 #endif
     return id == DESC_ABILITY + GALAMOTH ? GALAMOTH_DESC : 0;
 }
