@@ -426,6 +426,7 @@ ABIL_OWN, ABIL_ON = 0x02013392, 0x02013396         # Aria's player block: abilit
 
 CLIP = (0x0300009C, 0x030000A0)                    # mf gBackgroundsData.pClipDecomp, .clipdataWidth
 F_DIR = 0x03001256                                 # gSamusData.direction (0x10 right)
+DK_KICKS = 0x030065DF                              # souls.c struct Dk +7: dive kicks begun
 
 
 def air_slide(p, opening=False):
@@ -462,7 +463,7 @@ def air_slide(p, opening=False):
                     t.write(base + 2 * (xy[1] * w + xy[0]), 16, floor)
         else:
             rec["not_laid"] = True
-    n0 = t.read(AIR_SLIDES, 8)
+    n0, k0 = t.read(AIR_SLIDES, 8), t.read(DK_KICKS, 8)
     jump(True)
     air = []
     for _ in range(10):
@@ -474,7 +475,8 @@ def air_slide(p, opening=False):
         base, w = t.read(CLIP[0], 32), t.read(CLIP[1], 16)
         for xy, v in laid.items():
             t.write(base + 2 * (xy[1] * w + xy[0]), 16, v)
-    rec.update(started=t.read(AIR_SLIDES, 8) - n0, airborne_slide_frames=sum(1 for m, g in air if m == 2 and not g))
+    rec.update(started=t.read(AIR_SLIDES, 8) - n0, airborne_slide_frames=sum(1 for m, g in air if m == 2 and not g),
+               kicks=t.read(DK_KICKS, 8) - k0)
     return rec
 
 
@@ -688,8 +690,8 @@ def soma_mode(check="soma-mode", base="mars"):
     want(asl.get("started") == 1 and asl.get("airborne_slide_frames", 0) >= 3 and not asl.get("not_laid"),
          "moves: DOWN+A in the air with Skeleton Blaze before a one-tile opening did not slide in the air: %r", asl)
     aso = ag.get("air_slide_open", {})
-    want(aso.get("started") == 0, "moves: DOWN+A in open air slid (round 6's batch: only before a one-tile opening, "
-         "the context slide): %r", aso)
+    want(aso.get("started") == 0 and aso.get("kicks") == 0, "moves: DOWN+A in open air on a single jump slid or "
+         "kicked (round 6's batches: the slide only before a one-tile opening, no kick on a single jump): %r", aso)
     m3 = ag.get("moves_off", {})
     ab = ag.get("abil_menu", {})
     want(ab.get("page") == 4 and ab.get("on_before", 0) & 2 and not ab.get("on_after", 2) & 2 and ab.get("mode") == 1
