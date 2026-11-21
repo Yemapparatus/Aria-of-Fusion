@@ -12,7 +12,8 @@ soma-reds5b      vanilla base; the soma-life image (hero units, the test unit he
      begins on frame 70, as Aria's picture goes; no hit while it screams; one hit of exactly 50 (Fusion's power bomb's)
      once Fusion's explosion has begun, on the first frame its box (gCurrentPowerBomb's place and hitbox of the frame
      before) meets the sprite's, and none from Fusion's own check; after every frame the sprite's flash timer has no
-     bit 7 (the stun Fusion's check sees is taken off again, so his attacks meet it). P2: the sprite kept in the
+     bit 7 (the stun Fusion's check sees is taken off again, so his attacks meet it). P2 (round 6's playtest batch: the
+     scream hurts nothing, m8-soma-souls.md 42.1): the sprite kept in the
      scream's box (at the Mandragora's middle): one hit of 50 in the scream, and none from the blast, his or Fusion's
      (one hit a sprite a Mandragora).
   S  The shared thrower's later songs and Cockatrice's looped one, as Aria plays them (40.3; Aria measured with
@@ -183,8 +184,9 @@ def part_p(p, img, want):
     t.write(EQUIP_WEAPONS, 8, w0)
     dealt = [(q["f"], q["hit"]) for q in rows if q["hit"]]
     r["P2_dealt"] = dealt
-    want(len(dealt) == 1 and dealt[0][1] == 50 and dealt[0][0] < 28 and any(q["on"] == MD_BLAST for q in rows),
-         "P2: the sprite in its scream's box was not hit once for 50 in the scream (and not by its blast): %r", dealt)
+    # round 6's playtest batch (m8-soma-souls.md 42.1): the scream hurts nothing; the blast hits it once, for 50
+    want(len(dealt) == 1 and dealt[0][1] == 50 and dealt[0][0] >= 70 and any(q["on"] == MD_BLAST for q in rows),
+         "P2: the sprite in its scream's box was not hit once for 50 by its blast alone (none in the scream): %r", dealt)
     wait_still(t)
     return r
 

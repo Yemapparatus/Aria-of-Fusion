@@ -2137,6 +2137,14 @@ static void mandragora_step(u32 k, volatile struct Spear *sp)
     sp->dy = sp->y;
     if (sp->age > MD_SCREAM)
         return;
+    /* Lane O, round 6's playtest batch (the lead, 2026-11-21: "Mandragora breaks blocks twice, once on the initial Flash
+     * and again on the Power Bomb animation. Have only the single Power Bomb animation do damage, as it does in
+     * Fusion"; m8-soma-souls.md 42.1): the scream hurts nothing and breaks nothing; its Power Bomb explosion
+     * (md_blast_step: Fusion's own blast breaks the blocks, his hit over its box once a sprite) does both. */
+#ifndef SC_MUT_MD_SCREAM_HITS       /* the soma-mandragora check's breakage: the scream hurts and breaks, as before */
+    (void)cx; (void)cy; (void)bx; (void)by; (void)w; (void)h; (void)clip;
+    return;
+#endif
     md_hit(k, cx - MD_HALF * 4, cx + MD_HALF * 4, cy - MD_HALF * 4, cy + MD_HALF * 4);
     if ((sp->age - 1) % 4)
         return;
