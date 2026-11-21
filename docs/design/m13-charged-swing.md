@@ -272,12 +272,30 @@ Results (VERIFIED, 2026-11-21, on m1 at 90c1df1 merged): `soma-charge`, `soma-ch
 (`mheavy`); `SOMA_FIXES_MUTATE` `anyswing` (the plain swing hurt Mega-X), `megax` and `souls` (the soul part) on
 `soma-fixes-1119c`; `SOMA_BOSS_MUTATE=heavy` on `soma-boss-megax`. The full suite is lane I's for this batch.
 
+## 13. Mega-X: his red souls no longer either (2026-11-21, the second small batch)
+
+The lead, asked whether his red souls should keep hurting Mega-X (section 12's Reading): "Mega X: No, lets go only
+with charged weapon shots actually" (`00-lead-directives.md`, "the playtest batch's questions answered", defa4f9).
+
+- Mega-X and its shields take only his charged swing. `boss.c` `boss_any_weapon` answers for Mega-X's parts only in
+  the two check builds that put the old rules back (`SOMA_CHG_MUT_MEGAX_ANY` for swings, `SOMA_CHG_MUT_MEGAX_SOULS`
+  for red souls); `combat.c`'s red-soul line for Mega-X is compiled only in the second. So a red soul that meets Mega-X
+  is turned as Samus's missile is (its stun timer 2, `boss_turned`), and seeking souls and familiars no longer take
+  Mega-X's parts as targets. The SA-X's Soma's rules (lane S) are unchanged.
+- Lane P's logic asks for the charged swing alone before Mega-X already: no change (red souls were never its rule).
+- Check: `soma-fixes-1119c` `megax`'s soul part: thrown beside Mega-X, it takes nothing (878 kept), Mega-X answers
+  (its stun timer 1-2, not a hit's 16; elements.c's turned count up). Mutation `souls` is now
+  `SOMA_CHG_MUT_MEGAX_SOULS` (fails it: 878 -> 868); the two breakages of before (`SOMA_MUT_MEGAX_HEAVY_ONLY`,
+  `SOMA_MUT_MEGAX_NO_SOULS`) are what is built now and are gone. `soma-boss-megax` PASS. VERIFIED, 2026-11-21, on lane
+  I's 683ab2d merged.
+- Lane R makes a charged multi-hit charge its first hit only ("Charged multi hits: Only the first hit"); the order in
+  `swing_hit` is agreed with it (`lane-C-r6.md`).
+
 ## 11. Open, for the lead
 
 - The glow and the sounds are a first try, judged by the checks against Fusion's frames, not by eye or ear (4).
 - Fusion's charging particle and the muzzle flare are not built (4).
 - Where Vjaya goes once the Charge Core-X gives the charged swing is lane P's or the lead's (6); the lead: "It'll be
   in the rando pool" (2026-11-20).
-- **Reading:** his red souls still hurt Mega-X (12).
 - With only the charged swing hurting most bosses, a boss fight is one charged swing every second or so (Fusion's
   own pace for her charged shot); the boss checks' fights are slower for it but within their frame limits.
