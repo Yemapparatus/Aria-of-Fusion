@@ -1202,3 +1202,127 @@ other lanes' checks, and the merge with lane E passes.
 **With lane E merged** (the scratch copy: this branch plus lane E's c5b3af3, as lane I will merge them), `make test
 JOBS=6` in one run, VERIFIED: 222 unit tests OK, all 289 emulator checks PASS (`soma-boss-charge`, `soma-x-red`,
 `soma-lag` and `soma-boss-nightmare-gravity` among them).
+
+## 12. Round 6's playtest batch: the lead's boss notes of 2026-11-21
+
+Lane B of the batch (`m8-orchestration.md` 15; the lead's notes in `00-lead-directives.md`, the two entries of
+2026-11-21). Branch from m1 at 90c1df1 with lane C's 3fe44d2 merged (the charged swing alone is charge damage; the
+coordinating session asked for it before B.O.X.'s overhead rule). Each boss measured first with Samus (`HERO=samus`),
+then with him, before and after, in the playtest image as `make samus-mode` builds it. Spike
+`tools/spikes/soma-bosses/r6.py` (scenarios `ledge`, `corex SOUL`, `box AREA`, `slam [AFTER MODE]`, `ridley MODE`;
+outputs in `build/soma-bosses/r6-<tag>/`, removed with the lane's images). Every figure below not tagged otherwise is
+VERIFIED by those runs or by the checks named.
+
+### 12.1 Arachnus's rumble knocks him off a ledge (as Samus)
+
+The lead: "When Arachnus rolls into the wall, the rumble should knock Soma off the ledge grab".
+
+- **Fusion (read).** `SamusHangingOnLedge` (mf `samus.c`) first asks the horizontal screen shake: with
+  `gScreenShakeX.timer` at 30 or more (half a second) she lets go (her mid-air request). Arachnus's bonk starts a shake
+  of 40 (`ArachnusRolling`: `ScreenShakeStartHorizontal(40, 0x81)`); so do a power bomb (120) and a super missile's
+  explosion (40). Arachnus rolls at a hero hanging on a ledge (`ArachnusDetermineAttack`:
+  `SpriteUtilCheckSamusHangingOnLedge`, which reads her pose 0x18) once its own count (work1, from 100) has run down:
+  stopped at the arena's left wall it counts once every 41 frames, about 4,100 frames in all.
+- **Samus (measured, Main Deck room 38).** Arachnus's arena has no ledge but the notch one block deep in each side
+  wall at row 24; she hangs in the left one (3102, 1739), pose 0x18. With Arachnus's count put to 1 (spike only) it
+  rolls, bonks 68 frames later (the shake's timer 39 that frame), and she lets go the frame after and lands 25 frames
+  later.
+- **Soma before.** His ledge grab (`soma.c` `ledge_grab`) held him in the same notch, but Fusion's pose read 0x04
+  (mid-air), so Arachnus never rolled at him (with its count at 0 it idled at the wall); and nothing of his read the
+  shake.
+- **Built** (`soma.c`): Fusion's pose reads 0x18 while he hangs on a ledge (struct Ladder kind 4), for the sprites that
+  ask it; and before his ledge frame (and before his attack on a ledge could keep him there) a shake of 30 or more
+  lets him go (`lad_let(8)`: struct Ladder +6 why 8; struct B6 +0 counts it). After: Arachnus rolls at him, bonks, he
+  lets go the frame after and lands 26 frames later (spike, its count put to 1).
+- **Check `soma-boss-arachnus`** (new, `soma_boss.py` `arachnus`; the playtest image, MARS only, about 20 s): room 38
+  through door 88, put beside the notch with LEFT held: he hangs (Fusion's pose 0x18), Arachnus forms (390 frames
+  after), rolls at him by its own count (3,443 frames after), bonks (3,505; the shake's timer 39), he is off the ledge 1
+  frame after the bonk (why 8) and on the floor 27 frames after it. **Mutation `rumble`** (`SOMA_MUT_LEDGE_RUMBLE_OLD`:
+  the shake leaves him hanging): still on the ledge 90 frames after the bonk; FAIL.
+
+### 12.2 The Core-X takes his red souls only
+
+The lead: "Buer and Mandragora (as bomb analogs) should not be able to damage Core-X. Only red souls".
+
+- **Fusion (read, mf `sprite_data.c`).** Every Core-X's shell and eye with health is weak to missiles alone: the beam
+  Core-X's eyes (0x29, 0x55, 0x57, 0x59, 0x76), the ability Core-X's shells (0x5D-0x63) and Arachnus's (0x1B); the beam
+  Core-X's shells have no weakness. Samus's bombs and power bombs do nothing to one (`ProjectileBombHitSprite`,
+  `ProjectilePowerBombHitSprite`).
+- **Before (measured, the Charge Core-X, Sector 1 room 40, the core sitting on him).** Buer's wheels (a blue soul's
+  touch takes any of Samus's weapons' weaknesses, `combat.c` `blue_touch`'s `WEAK_ANY`) killed the eye: 33, 25, 16,
+  8, dead in 593 frames. Mandragora (thrown three times there) took nothing: its scream and blast carry the power
+  bomb's weakness alone (11 shell meetings counted, the eye's health kept). The Winged Skeleton's spear: 10 a throw.
+- **Built** (`boss.c` `boss_core_x_soul`, asked by `combat.c` `attack_box` for a sprite the attack would hurt): a
+  Core-X's shell or eye takes a hit only when it is a red soul's carrying the missiles' weakness and not Bomber Armor's
+  (equipped byte 47: a power bomb's analog, which lane O makes a second Mandragora in this batch). Every other attack
+  `attack_box` makes (blue souls, Mandragora's scream and blast, the dive kick) is refused there, counted (struct B6
+  +0xA, +0xC) and treated as a sprite it cannot hurt (a shell then sends out its X, as at Samus's bomb: mf
+  `ProjectileSetIsftForSolid`). His weapons were already refused by the eye's weakness, as her beam. **Reading:** "only
+  red souls" also takes the dive kick away from a Core-X (its hit counted as a weapon of Samus's, as the blue souls').
+- **Check `soma-boss-charge`, step `souls`** (before `xspawn`): with the core on him, Buer's wheels out 300 frames,
+  then Mandragora thrown three times (240 frames apart: its life and its blast): the eye's 33 kept, 6 refusals
+  counted; the spears then take 30 in three as before. **Mutation `souls`** (`SOMA_MUT_COREX_ANY_SOUL`): the wheels
+  took the eye to 16 in the 300 frames; FAIL.
+
+### 12.4 Yakuza's slam: Fusion's damage, Samus's throw and control
+
+The lead: "The Yakuza slam didn't seem to do damage, also I kinda got stunlocked and instantly got grabbed again after
+being slammed. I don't know if the slam needs to throw Soma further or he needs more i-frames maybe? Compare to Fusion".
+
+Measured with both, held and left alone (Main Deck room 86), from the frame Yakuza let go:
+
+| | Samus | Soma before | Soma after |
+|---|---|---|---|
+| The slam's cost | 150 energy (mf `SpriteUtilTakeDamageFromYakuzaSlamming`: 5 x its 30); 63 drained before | 45 to 48 HP (the drain's rule on the area's scale, with the hold's drain); its legs' touch costs him 119, its body's 49 | 289 HP (the boss rule, 2 x 150 - DEF 11) |
+| Thrown | 27 px (her hurt pose), on the floor 35 frames after | 34 px (Aria's air knockback), on the floor 22 frames after | 25 px, on the floor 22 frames after |
+| Control back | 19 frames (her hurt pose's end: 0.2 s and falling) | 56 frames (the knockback 22, the landing 34) | 19 to 20 frames |
+| Invincibility | 48, held through the hurt pose: 47 at frame 19, 0 at 66 | 49 from the letting go, 0 at 56 | 47 at frame 19, 0 at 66 |
+| Left alone | grabbed again 317 frames after | grabbed again 83 frames after (still in his landing, invincible 30) | grabbed again 83 frames after |
+| Walking away once possible | RIGHT: not grabbed in 400 frames; LEFT: grabbed 318 after | (no control before 56) | RIGHT or LEFT: not grabbed in 400 frames |
+
+Yakuza is the same for both: letting go (0x2F, 0x30) by frame 6, down (9, 0xA) by 30, able to grab again (pose 1,
+samusCollision 0x1C) from 53, then its sweep (pose 0x18: 8 sub-pixels across and 3 up a frame). Invincibility does not
+stop its grab (mf `SSC_YAKUZA_CAN_GRAB`, read).
+
+- **Built** (`soma.c` `soma_set_pose`, `knock_bosses`; `boss.c` `boss_yakuza_slamming`; `life.c` `soma_damage_boss` made
+  public). The slam (the hurt request that ends Yakuza's hold while Yakuza is in its slamming pose 0x2E) costs him the
+  boss rule's figure for Fusion's own 5 x Yakuza's damage, as Yakuza's touch and fire do (`m8-soma-mode.md` 49);
+  **Reading:** it is Yakuza's hit, so the boss rule, not the drain's. Its knockback then ends as her hurt pose does:
+  after 19 frames, or when he lands if that is sooner (no landing lock), and Fusion's invincibility is then at least 48.
+  So the throw stays (his 25 px against her 27) and his control and invincibility are hers. A level-1 Soma (320 HP)
+  survives one slam (289) and the hold's drain only just: the boss scale is the lead's (`numbers.h` `BOSS_DMG_IN`).
+- **Not matched, for the lead:** left standing where the slam threw him, he is grabbed again 83 frames after (Samus 317).
+  Yakuza's sweep asks that its middle be over the hero's head (`SPRITE_COLLISION_FLAG_ON_BOTTOM`): it comes over his 28 px
+  body as it passes and never over her taller one (INFERRED from the boxes logged in the spike: its middle 2 px over his
+  head on the grab frame). Moving either way once his control is back, he is not grabbed (measured).
+- **Check `soma-boss-yakuza`, step `slam`** (after `grab`'s slam): the slam's raw 150, its cost 2 x 150 - DEF (289 at
+  DEF 11) and his HP's fall at least that; his control back by frame 21 (measured 20) with Fusion's invincibility 45 or
+  more (47); then RIGHT 60 frames away from Yakuza and no grab in 200 frames. **Mutation `slam`**
+  (`SOMA_MUT_YAKUZA_SLAM_OLD`): the slam cost 45, his control back at 57, and walking away he was grabbed again 26
+  frames on; FAIL.
+
+### 12.5 Ridley's claw no longer holds him for ever in a knockback
+
+The lead: "I had a softlock when Ridley grabbed Soma, he got like grabbed in a flinching animation and wasn't taking
+damage but also couldn't move and Ridley wouldn't let him go, I had to reset".
+
+- **Fusion (read, mf `ridley.c`, `sprite_util.c`).** The claw holds the hero while Ridley's samusCollision reads
+  `SSC_RIDLEY_CLAW_GRABBED` (0x1B), writing her place under it each frame; it hurts her when her invincibility is 0 and
+  sets it to 30. Ridley lets go when it screams (`RidleyScreamingInit`, a hurt request) after 500 damage since the last
+  scream (`gBossWork5`), or when it dies.
+- **Reproduced** (spike `ridley flinch`): his air knockback begun on the grab's first frame (as if hit the frame before).
+  Held 1,500 frames, his HP 9,999 untouched, SomaState +3 at 0xFE (in the air) throughout, Fusion's invincibility at 1
+  or 2. Cause: Aria's air knockback lasts until he lands, and the lead's rule of 2026-11-19 keeps his invincibility up
+  until then; under the claw he never lands, so it never ends: no control, no attack, no damage, and Ridley, unhurt,
+  never screams. Without the knockback (a plain grab) the claw hurts him 49 every 30 frames (her 30 on his scale).
+- **Samus** (her hurt pose set at the grab, 48 frames of invincibility): the pose ends 16 frames in (0.2 s and falling,
+  `SamusGettingHurtGfx`), her invincibility runs out, and the claw takes 30 every 30 frames until she died.
+- **Built** (`soma.c` `knock_bosses`, `boss.c` `boss_ridley_holds`): in Sector 1, while the claw holds him, his air
+  knockback ends after 16 frames, as her hurt pose. After: the knockback ends at 16, the claw hurts him 49 at frames 31,
+  61, 91; he can attack while held.
+- **Check `soma-boss-ridley`, step `flinch`** (before the fight): jumps until the claw takes him (498 frames), his air
+  knockback begun on that frame; the knockback over by frame 18 (16), held 100 of 120 frames or more (120) and hurt at
+  least twice (three times, 49 each); then, with Ridley's count since its last scream set to 499 (standing for the
+  damage his hits would add up), his charged swing while held hurts Ridley (4,500 to 4,445), it screams and drops him
+  (67 frames in). **Mutation `ridley`** (`SOMA_MUT_RIDLEY_FLINCH_HOLD`): held 120 frames, never hurt, never let go;
+  FAIL.

@@ -350,6 +350,7 @@ def charge(t, want, r, out):
     want(formed is not None, "ball: the statue did not become the Charge Beam Core-X: %r", sprites(t))
     t.run(150)
     t.write(SOMA_HP, 16, 9999)      # m8 49: the fight measures his damage on the boss scale, not his survival
+    r["souls"] = core_x_souls(t, want)
     r["xspawn"] = x_from_shell(t, want, CHARGE_CORE, CHARGE_SHELL)
     to_x(t, 1100, hop=True)         # round 5: onto the flat floor (out of the pit where the ball broke), where
                                     # range_bot fights (CHARGE_FLOOR)
@@ -398,6 +399,132 @@ def charge(t, want, r, out):
     r["beam_status"] = [beam0, t.read(EQUIP + 0xA, 8)]
     t.shot(os.path.join(out, "charge-2-absorbed.png"))
     want(r["beam_status"][1] & 1 and not beam0 & 1, "absorb: the Charge Beam bit was not set: %r", r["beam_status"])
+
+
+ARACHNUS = 0x3A                         # mf PSPRITE_ARACHNUS
+A_ROLLING, A_BONKING = 0x3A, 0x3C       # mf ARACHNUS_POSE_ROLLING, _BONKING
+NOTCH = (3100, 1690)                    # Main Deck room 38: in the air beside the left wall's notch (block 47, row 24)
+SHAKE_X = 0x030000F4                    # mf gScreenShakeX (+0 timer)
+LAD = 0x030061E0                        # soma.c struct Ladder: +0 kind (4 a ledge), +6 why he last let go (8 a shake)
+P_HANGING = 0x18                        # mf SPOSE_HANGING_ON_LEDGE
+
+
+def arachnus(t, want, r, out):
+    """Step rumble (round 6's batch, m8-soma-bosses.md 12.1; the lead, 2026-11-21: "When Arachnus rolls into the wall,
+    the rumble should knock Soma off the ledge grab"). Arachnus's arena (Main Deck room 38, loaded through door 88); he
+    is put in the air beside the left wall's notch with LEFT held and grabs its ledge. Measured with Samus there:
+    Arachnus forms, rolls at a hero hanging on a ledge (mf ArachnusDetermineAttack, once its own count has run down:
+    about 4,100 frames), bonks on the wall (ScreenShakeStartHorizontal(40, 0x81)) and she lets go the frame after
+    (SamusHangingOnLedge: the shake's timer 30 or more), falling to the floor. Wanted the same of him: Fusion's pose
+    0x18 while he hangs (what Arachnus asks), the roll and the bonk, him off the ledge (struct Ladder +6 why 8) within
+    2 frames of the bonk, and on the floor within 60. Mutation rumble (SOMA_MUT_LEDGE_RUMBLE_OLD): he stays on the
+    ledge through the shake."""
+    from .soma_fixes_1119b import door_to
+    r["room"] = warp(t, 0, door_to(0, 38))
+    want(r["room"] == [0, 38], "the warp did not reach Main Deck room 38: %r", r["room"])
+    t.write(F_X, 16, NOTCH[0])
+    t.write(F_Y, 16, NOTCH[1])
+    t.write(SOMA_S + 4, 32, NOTCH[0] << 8)
+    t.write(SOMA_S + 8, 32, NOTCH[1] << 8)
+    t.write(SOMA_S + 0x10, 32, 0)
+    t.write(SOMA_S + 2, 8, 0)
+    a = {"hang": None, "pose": None, "formed": None, "rolled": None, "bonk": None, "let": None, "floor": None}
+    t.keys("LEFT")
+    for i in range(6000):
+        t.write(SOMA_HP, 16, 9999)
+        t.run(1)
+        lad, fp = t.read(LAD, 8), t.read(F_POSE, 8)
+        if a["hang"] is None and lad == 4:
+            a["hang"], a["pose"] = i, fp
+        ar = find(t, ARACHNUS)
+        if ar and a["formed"] is None:
+            a["formed"] = i
+        if ar and ar["pose"] == A_ROLLING and a["rolled"] is None:
+            a["rolled"] = i
+            a["hanging_at_roll"] = [lad, "%02X" % fp]
+        if ar and ar["pose"] == A_BONKING and a["bonk"] is None:
+            a["bonk"], a["shake"] = i, t.read(SHAKE_X, 8)
+        if a["bonk"] is not None and a["let"] is None and lad != 4:
+            a["let"], a["why"] = i - a["bonk"], t.read(LAD + 6, 8)
+        if a["let"] is not None and t.read(0x03006002, 8):
+            a["floor"] = i - a["bonk"]
+            break
+        if a["bonk"] is not None and i - a["bonk"] > 90:
+            break
+        if a["hang"] is None and i > 120:
+            break
+    t.keys("none")
+    a["b6"] = t.read(B6, 8)
+    r["rumble"] = a
+    t.shot(os.path.join(out, "arachnus-1-rumble.png"))
+    want(a["hang"] is not None and a["pose"] == P_HANGING,
+         "rumble: he did not grab the notch's ledge (with Fusion's pose 0x18, as Samus's): %r", a)
+    want(a["rolled"] is not None and a["bonk"] is not None and a.get("shake", 0) >= 30,
+         "rumble: Arachnus did not roll at him on the ledge and bonk (the shake's timer 30 or more): %r", a)
+    want(a["let"] is not None and a["let"] <= 2 and a.get("why") == 8 and a["floor"] is not None and a["floor"] <= 60,
+         "rumble: the shake did not knock him off the ledge as Samus (the frame after) onto the floor: %r", a)
+
+
+CMB_SOUL = 0x03006205                   # combat.c struct Cmb +5: the red soul equipped (Aria's equipped byte)
+CMB_THROWN = 0x03006209                 # combat.c struct Cmb +9: souls thrown
+BLUE_BUER, RED_MANDRAGORA = 4, 38       # Aria's equipped bytes: Buer (blue), Mandragora (red)
+
+
+def core_x_souls(t, want):
+    """Step souls (round 6's batch, m8-soma-bosses.md 12.2; the lead, 2026-11-21: "Buer and Mandragora (as bomb analogs)
+    should not be able to damage Core-X. Only red souls"). With the Charge Core-X on him (its eye 33, weak to missiles
+    only): Buer equipped, its wheels out (R once) for 300 frames, then Mandragora thrown three times (UP+B, 240 frames
+    apart: its life and its blast); his MP kept
+    up. The eye's health unchanged and boss.c's refusals counted (struct B6 +0xA); the red soul's spears then take it in
+    the fight below (step eye). Measured before the repair: Buer's wheels killed the eye in 593 frames (8 or 9 a touch);
+    Mandragora took nothing (the power bomb's weakness alone). Mutation souls (SOMA_MUT_COREX_ANY_SOUL): every soul hurts
+    a Core-X, as before: the wheels hurt the eye."""
+    keep = {"red": t.read(REC + 0x10 + 0x0D, 8), "soul": t.read(CMB_SOUL, 8), "blue": t.read(REC + 0x10 + 0x0E, 8),
+            "guard": t.read(GUARD + 1, 8), "own": t.read(REC + 0x10 + 0xF8 + BLUE_BUER // 2, 8)}
+    eye = find(t, CHARGE_EYE, True)
+    s = {"eye0": eye and eye["hp"], "refused0": t.read(B6 + 0xA, 16), "kept": keep}
+    t.write(REC + 0x10 + 0xF8 + BLUE_BUER // 2, 8, keep["own"] | (1 << (4 * (BLUE_BUER & 1))))
+    t.write(REC + 0x10 + 0x0E, 8, BLUE_BUER)
+    t.write(GUARD + 1, 8, BLUE_BUER)
+    t.write(GUARD, 8, 0)
+    on = 0
+    for i in range(300):
+        t.write(SOMA_MP, 16, 80)
+        t.keys("R" if i < 2 else "none")
+        t.run(1)
+        on += t.read(GUARD, 8) == 1
+    t.keys("R")
+    t.run(2)
+    t.keys("none")
+    t.run(20)
+    e = find(t, CHARGE_EYE, True)
+    s.update(wheels_frames=on, eye_buer=e and e["hp"], refused_buer=t.read(B6 + 0xA, 16) - s["refused0"])
+    t.write(REC + 0x10 + 0x0D, 8, RED_MANDRAGORA)
+    t.write(CMB_SOUL, 8, RED_MANDRAGORA)
+    th0 = t.read(CMB_THROWN, 8)
+    for i in range(3):
+        for k in range(20):         # (pressed again until it goes: the core's touch may have him in a knockback)
+            n = t.read(CMB_THROWN, 8)
+            t.write(SOMA_MP, 16, 80)
+            hold(t, "UP+B", 2)
+            t.run(10)
+            if t.read(CMB_THROWN, 8) != n:
+                break
+        t.run(240)                  # (its life and Fusion's Power Bomb explosion after it: one out at a time)
+    e = find(t, CHARGE_EYE, True)
+    s.update(thrown=(t.read(CMB_THROWN, 8) - th0) & 0xFF, eye_mandragora=e and e["hp"],
+             refused=t.read(B6 + 0xA, 16) - s["refused0"])
+    t.write(REC + 0x10 + 0x0D, 8, keep["red"])
+    t.write(CMB_SOUL, 8, keep["soul"])
+    t.write(REC + 0x10 + 0x0E, 8, keep["blue"])
+    t.write(GUARD + 1, 8, keep["guard"])
+    t.write(REC + 0x10 + 0xF8 + BLUE_BUER // 2, 8, keep["own"])
+    t.write(SOMA_MP, 16, 80)
+    want(s["wheels_frames"] >= 250 and s["eye_buer"] == s["eye0"] and s["refused_buer"] > 0,
+         "souls: Buer's wheels hurt the Core-X's eye (or never met it): %r", s)
+    want(s["thrown"] >= 2 and s["eye_mandragora"] == s["eye0"],
+         "souls: Mandragora hurt the Core-X's eye (or was not thrown): %r", s)
+    return s
 
 
 def zazabi(t, want, r, out):
@@ -1266,6 +1393,58 @@ def yakuza_grab(t, want, r):
          "grab: the slam did not hurt him at the floor: %r", s)
     want(yg[1] - g["yg0"][1] == 2 and yg[2] - g["yg0"][2] == 1 and yg[3] - g["yg0"][3] == 1 and yg[0] == 0,
          "grab: soma.c struct Yg does not read two grabs, one wiggle, one slam: %r", g)
+    if s["freed_at"] is not None:
+        yakuza_slam(t, want, g, s)
+
+
+SOMA_S = 0x03006000                     # soma.c struct SomaState
+B6 = 0x03006F80                         # boss.c struct B6 (round 6's batch): +3 slamT, +4 slams, +5 control given back,
+                                        # +6 u16 the slam's cost, +8 u16 its raw energy
+SOMA_KNOCK, SOMA_KK = 0x03006003, 0x0300603E     # SomaState +3 (0xFF, 0xFE: an air knockback), +0x3E (4: its landing)
+BAL_DEF = 0x030064D6                    # combat.c struct Bal +2: his DEF
+YAKUZA_SLAM = 5 * 30                    # mf SpriteUtilTakeDamageFromYakuzaSlamming: 5 x Yakuza's damage (30); Samus 150
+SLAM_HURT = 19                          # measured (Samus): Yakuza's letting go to her mid-air pose (her control)
+
+
+def yakuza_slam(t, want, g, s):
+    """Step slam (round 6's batch, m8-soma-bosses.md 12.4; the lead, 2026-11-21: "The Yakuza slam didn't seem to do
+    damage, also I kinda got stunlocked and instantly got grabbed again after being slammed ... Compare to Fusion").
+    Measured with Samus: the slam takes 150 energy (5 x Yakuza's 30, against 30 for its touch), her hurt pose throws
+    her 27 px and her control comes back 19 frames after Yakuza lets go, her invincibility then 47 (48 held through the
+    pose). Here, from yakuza_hold's frame after the letting go: his cost of the slam is the boss rule's for 150 (2 x 150
+    - DEF, as Yakuza's touch and fire), his knockback ends (his control) by frame 21 with no landing lock, Fusion's
+    invincibility then 45 or more; then he walks away from Yakuza (as Samus may) and is not grabbed in 200 frames.
+    Mutation slam (SOMA_MUT_YAKUZA_SLAM_OLD): the slam on the drain's rule (about 48) and Aria's knockback (control
+    back 56 frames after, measured)."""
+    b6 = list(t.mem(B6, 0x0A))
+    sl = g["slam_r6"] = {"b6": b6, "cost": b6[6] | b6[7] << 8, "raw": b6[8] | b6[9] << 8, "def": t.read(BAL_DEF, 16),
+                         "hp_fall": (s.get("hp_before") or 0) - s.get("hp_at", 0)}
+    sl["rule"] = 2 * YAKUZA_SLAM - sl["def"]
+    ctl = None
+    for i in range(2, 80):              # (yakuza_hold returned one frame after the letting go)
+        if t.read(SOMA_KNOCK, 8) == 0:
+            ctl = i
+            break
+        t.run(1)
+    sl.update(control_at=ctl, inv=t.read(F_INV, 8), kk=t.read(SOMA_KK, 8), at=list(pos(t)))
+    want(sl["raw"] == YAKUZA_SLAM and sl["cost"] == sl["rule"] and sl["hp_fall"] >= sl["rule"],
+         "slam: it did not cost him the boss rule's 2 x 150 - DEF (as Yakuza's other hits): %r", sl)
+    want(ctl is not None and ctl <= SLAM_HURT + 2 and sl["inv"] >= 45,
+         "slam: his control did not come back as Samus's (19 frames after, 48 frames of invincibility): %r", sl)
+    y = find(t, YAKUZA)
+    away = "RIGHT" if not y or y["x"] <= pos(t)[0] else "LEFT"
+    regrab = None
+    for i in range(200):
+        t.keys(away if i < 60 else "none")
+        t.run(1)
+        if t.read(F_POSE, 8) == P_GRABBED_Y:
+            regrab = i
+            break
+    t.keys("none")
+    sl.update(away=away, regrabbed=regrab, at_end=list(pos(t)))
+    want(regrab is None, "slam: walking away after it he was grabbed again %r frames on: %r", regrab, sl)
+    if regrab is not None:              # (wiggle free, so that the steps after this one start as before)
+        yakuza_hold(t, wiggle, 200)
 
 
 def yakuza(t, want, r, out):
@@ -2019,6 +2198,8 @@ def ridley(t, want, r, out):
     want(came is not None, "start: Ridley did not come: %r", sprites(t))
     if came is None:
         return
+    ridley_flinch(t, want, r)
+    t.write(SOMA_HP, 16, 9999)
     dmg = his_hit(t)
     rd = find(t, RIDLEY)
     # Samus: her missile 10 a hit, the stun timer 16 after (measured). Ridley rises from where it formed, then flies;
@@ -2045,6 +2226,79 @@ def ridley(t, want, r, out):
 
 
 ridley.weapon = BROADSWORD
+
+SSC_CLAW_GRABBED = 0x1B                 # mf SSC_RIDLEY_CLAW_GRABBED: Ridley's samusCollision while its claw holds the hero
+BOSS_WORK5 = 0x030007F6                 # mf gBossWork5 (u16): Ridley's damage since its last scream; over 500 it screams
+RIDLEY_HURT = 16                        # measured (Samus): her hurt pose begun at the grab, to her mid-air pose
+
+
+def ridley_claw(t):
+    rd = find(t, RIDLEY)
+    return rd and t.read(SPRITES + rd["i"] * 0x38 + 0x25, 8) == SSC_CLAW_GRABBED
+
+
+def ridley_flinch(t, want, r):
+    """Step flinch (round 6's batch, m8-soma-bosses.md 12.5; the lead, 2026-11-21: "I had a softlock when Ridley grabbed
+    Soma, he got like grabbed in a flinching animation and wasn't taking damage but also couldn't move and Ridley
+    wouldn't let him go"). A jump every 45 frames until Ridley's claw holds him; on the grab's first frame his air
+    knockback begins as if a hit had come the frame before (SomaState +3 0xFF, +0x3E 2, not grounded; Fusion's
+    invincibility 30). Samus (measured, her hurt pose set at the grab): the pose ends 16 frames in and the claw hurts
+    her every 30 frames. Wanted: his knockback ends by frame 18 under the claw, the claw then hurts him twice in 120
+    frames, and his way out is hers: with Ridley's count since its last scream set to 499 (gBossWork5, standing for the
+    500 his hits would add), his charged swing while held hurts Ridley, it screams and drops him within 600 frames.
+    Mutation ridley (SOMA_MUT_RIDLEY_FLINCH_HOLD): held without damage or control, as the lead found (measured: 1,500
+    frames, his HP untouched)."""
+    f = r["flinch"] = {}
+    grab = None
+    for i in range(1500):
+        t.write(SOMA_HP, 16, 9999)
+        t.keys("A" if i % 45 < 20 else "none")
+        t.run(1)
+        if ridley_claw(t):
+            grab = i
+            break
+    t.keys("none")
+    f["grab_after"] = grab
+    want(grab is not None, "flinch: Ridley's claw did not take him in 1,500 frames of jumps: %r", find(t, RIDLEY))
+    if grab is None:
+        return
+    t.write(SOMA_S + 3, 8, 0xFF)
+    t.write(SOMA_S + 0x3E, 8, 2)
+    t.write(SOMA_S + 2, 8, 0)
+    t.write(F_INV, 8, 30)
+    hp, end, falls, held = t.read(SOMA_HP, 16), None, [], 0
+    for i in range(120):
+        t.run(1)
+        held += bool(ridley_claw(t))
+        if end is None and t.read(SOMA_KNOCK, 8) == 0:
+            end = i + 1
+        h = t.read(SOMA_HP, 16)
+        if h < hp:
+            falls.append([i + 1, hp - h])
+        hp = h
+    f.update(knock_end=end, falls=falls, held=held, b6=list(t.mem(B6, 3)))
+    want(end is not None and end <= RIDLEY_HURT + 2 and held >= 100,
+         "flinch: under the claw his knockback did not end as Samus's hurt pose (16 frames): %r", f)
+    want(len(falls) >= 2, "flinch: the claw did not hurt him every 30 frames once the knockback ended: %r", f)
+    rd = find(t, RIDLEY)
+    hp0, freed = rd and rd["hp"], None
+    t.write(BOSS_WORK5, 16, 499)
+    with charged(t):
+        for i in range(600):
+            t.write(SOMA_HP, 16, 9999)
+            rd = find(t, RIDLEY)
+            x = pos(t)[0]
+            t.keys(("RIGHT" if rd and rd["x"] > x else "LEFT") + "+B")
+            t.run(1)
+            if not ridley_claw(t):
+                freed = i
+                break
+    t.keys("none")
+    rd = find(t, RIDLEY)
+    f.update(freed_after=freed, ridley_hp=[hp0, rd and rd["hp"]])
+    want(freed is not None and rd and hp0 and rd["hp"] < hp0,
+         "flinch: held, his charged swing did not hurt Ridley into its scream, which drops him: %r", f)
+    t.run(90)
 
 
 def box2(t, want, r, out):
@@ -2375,7 +2629,10 @@ def run(check, which, mut_define, pickups=False, base="mars"):
 MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS_R3", "heavy": "SOMA_CHG_MUT_PLAIN",
        "red": "SOMA_MUT_RED_OLD", "r4": "SOMA_MUT_BOSS_R4", "corex": "SOMA_MUT_CORE_X_NO_X",
        "grab": "SOMA_MUT_YAKUZA_GRAB_DROP", "r5": "SOMA_MUT_BOSS_R5", "omega": "SOMA_MUT_OMEGA_SWIPE",
-       "early": "SOMA_MUT_OMEGA_EARLY", "gravity": "SOMA_MUT_NM_GRAVITY_NONE"}
+       "early": "SOMA_MUT_OMEGA_EARLY", "gravity": "SOMA_MUT_NM_GRAVITY_NONE",
+       # round 6's batch (m8-soma-bosses.md 12)
+       "rumble": "SOMA_MUT_LEDGE_RUMBLE_OLD", "souls": "SOMA_MUT_COREX_ANY_SOUL", "slam": "SOMA_MUT_YAKUZA_SLAM_OLD",
+       "ridley": "SOMA_MUT_RIDLEY_FLINCH_HOLD", "box": "SOMA_MUT_BOX_OLD"}
 
 
 def soma_boss_charge(check="soma-boss-charge"):
@@ -2430,10 +2687,14 @@ def soma_boss_omega_vanilla(check="soma-boss-omega-vanilla"):
     return run(check, omega, MUT, base="vanilla")
 
 
+def soma_boss_arachnus(check="soma-boss-arachnus"):
+    return run(check, arachnus, MUT)
+
+
 CHECKS = {"soma-boss-charge": soma_boss_charge, "soma-boss-zazabi": soma_boss_zazabi,
           "soma-boss-serris": soma_boss_serris, "soma-boss-megax": soma_boss_megax,
           "soma-boss-wide": soma_boss_wide, "soma-boss-yakuza": soma_boss_yakuza,
           "soma-boss-nettori": soma_boss_nettori, "soma-boss-nightmare": soma_boss_nightmare,
           "soma-boss-ridley": soma_boss_ridley, "soma-boss-box2": soma_boss_box2, "soma-boss-omega": soma_boss_omega,
           "soma-boss-omega-vanilla": soma_boss_omega_vanilla,
-          "soma-boss-nightmare-gravity": soma_boss_nightmare_gravity}
+          "soma-boss-nightmare-gravity": soma_boss_nightmare_gravity, "soma-boss-arachnus": soma_boss_arachnus}

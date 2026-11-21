@@ -238,8 +238,11 @@ YAKUZA = 0x51
 
 def yak(t):
     y = B.find(t, YAKUZA)
-    return y and ("%02X" % y["pose"], y["x"], y["y"], t.read(B.SPRITES + y["i"] * 0x38 + 0x25, 8),
-                  t.read(B.SPRITES + y["i"] * 0x38 + 0x26, 8))
+    if not y:
+        return None
+    top = t.read(SD + 0x24, 16)
+    return ("%02X" % y["pose"], y["x"], y["y"], t.read(B.SPRITES + y["i"] * 0x38 + 0x25, 8),
+            t.read(B.SPRITES + y["i"] * 0x38 + 0x26, 8), B.hitbox(t, y), top - 0x10000 if top & 0x8000 else top)
 
 
 def slam(t, out, after="600", mode="none"):
@@ -274,6 +277,8 @@ def slam(t, out, after="600", mode="none"):
         if hp0 is None:
             hp0 = t.read(EQ, 16) if samus else t.read(B.SOMA_HP, 16)
         kk = "none"
+        if rel is not None and mode in ("right", "left") and t.read(SOMA_S + 3, 8) == 0 and i > rel + 2:
+            kk = mode.upper()
         if rel is not None and mode == "under":
             y = B.find(t, YAKUZA)
             x = B.pos(t)[0]
