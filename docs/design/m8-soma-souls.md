@@ -3542,7 +3542,7 @@ bytes equal on vanilla, mars and mars-demo, VERIFIED): Samus cannot pause during
 goes through the same routine (`amenu.c`), so the station already has Fusion's rule. **For the lead:** keep it (as
 Fusion), or let his menu open during the blast (unlike Fusion).
 
-### 42.4 Waiter Skeleton's curry and blocks (not built: see 42.9)
+### 42.4 Waiter Skeleton's curry and blocks (not built: 42.9)
 
 ### 42.5 Chronomage: every chosen sprite stands (built)
 
@@ -3556,7 +3556,19 @@ VERIFIED: `soma-sight` B (both bases): a sprite forming from an X (pose 0x59) ke
 `stopexempt` (`SIGHT_MUT_STOP_EXEMPT`) fails it. **Not exercised:** a sprite touching him (Fusion sets its touch flag
 only while he can be hurt; the check holds his invincibility); its rule is in the code (INFERRED).
 
-### 42.6 Gladiator against Aria (not built: see 42.9)
+### 42.6 Gladiator against Aria: its halves clipped as it rolled (built)
+
+The lead: "Gladiator seems to have slightly broken behavior and graphics". **Compared with Aria frame by frame**
+(`build/soma-combat/red-gladiator/red.json` against the station's wheel thrown left on a whole floor, 150 frames; a
+one-off probe, not kept): its place across Aria's to 0.01 px on every frame, its matrix Aria's on every frame, its
+height Aria's in the air and within 0.5 px while it rolls (its bounce on the floor's sub-pixels has another phase:
+Aria's falls 1/8 px a frame between snaps, the station's 1/8, 1/4, 3/8; not changed, **a Reading** that it is not what
+the lead saw). **The fault:** the station draws the 32 x 32 wheel as two 32 x 16 affine halves (the souls' tiles are two
+rows tall), each in its own 32 x 16 box, not double size at scale 1, so what turned out of the box was cut off (at a
+quarter turn a half needs 16 x 32); Aria's single 32 x 32 entry never loses anything (a disc stays in its box). Now
+every turned half is drawn double size (`reds.c` `o4_rot32`: the Gladiator's wheel, Disc Armor's disc and its chain;
+and the Red Minotaur's axe), as the Axe Armor's always were. VERIFIED: `soma-reds5e` G (both bases): all 78 turned
+row-2 entries it draws on frames 5-40 are double size; mutation `rotclip` (`REDS_MUT_ROT_CLIPPED`) fails it.
 
 ### 42.7 Demon Lord's shots: one ball, as Aria's (nothing changed)
 
@@ -3603,7 +3615,11 @@ to be several multi-hits that aren't working)", "Nightmare was another soul that
 
 ### 42.9 What lane O leaves (the batch, so far)
 
-- **Built:** 42.1, 42.2, 42.5, 42.8; 42.3 and 42.7 are Fusion's and Aria's own (nothing to change).
-- **Not built yet:** the curry's blocks (42.4: "Curry should break breakable blocks when it lands on them ... there's a
-  delay on the breakage"; Aria's delay to be measured first) and the Gladiator's behaviour and pictures against Aria
-  frame by frame (42.6).
+- **Built:** 42.1, 42.2, 42.5, 42.6, 42.8; 42.3 and 42.7 are Fusion's and Aria's own (nothing to change).
+- **Not built:** the curry's blocks (42.4: "Curry should break breakable blocks when it lands on them (compare to Aria
+  behavior, there's a delay on the breakage, as if the plate is so hot it breaks the blocks via heat.)"). Known, read:
+  the Waiter Skeleton's dish is the thrower's variant 1 (flag 0x400), rests 200 frames, and its routine sets the red
+  souls' hit wait to 40 while it rests (`sub_08042A54(1, 0x28)`, 42.8: its box meets a thing again every 41 frames).
+  Aria's delay is not measured: it needs a castle room where the dish lands on a breakable block (Aria's breakable
+  walls and floors), and which of Fusion's blocks it should break (a red soul's missile action today, souls.c's rule)
+  is the lead's word or Aria's. Handed over (`lane-O-r6.md`).
