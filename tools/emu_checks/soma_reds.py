@@ -57,7 +57,7 @@ from . import _common as C
 from . import soma_visitor as V
 from .soma_life import Play, INVINC, TO_ROOM21, SAVE_ROOM, ROOM21
 from . import frontend_common as F
-from .soma_souls_red import (record, oam_row2, keep_on, hold_him, clear_slots, him, clip_addr, s32, s16, gfx_entry,
+from .soma_souls_red import (rehits_ok, record, oam_row2, keep_on, hold_him, clear_slots, him, clip_addr, s32, s16, gfx_entry,
                              pin_phase,
                              SOMA_S, SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y, MISSILE_BLOCK, RED_SOULS, SOUL_GFX)
 
@@ -352,8 +352,8 @@ def part_a(p, img, want):
          (r.get("tiles_ok"), r.get("palette_ok")))
     hits = [(row["f"], row["hit"]) for row in rows if row["hit"]]
     r["hits"], r["dealt"] = hits, t.read(CMB + 0x0E, 16) - d0
-    want(len(hits) == 1 and hits[0][1] == r["dealt"] > 0, "A: the sprite on the axe is not hit once by what combat.c "
-         "dealt: %r, dealt %d", hits, r["dealt"])
+    want(rehits_ok(hits, 5) and sum(h for _, h in hits) == r["dealt"] > 0, "A: the sprite on the axe is not hit by what "
+         "combat.c dealt, again every 16 frames (Aria's rule, round 6's batch): %r, dealt %d", hits, r["dealt"])
     if cell_free:
         broke = next((row["f"] for row in rows if row["cell"] == 0), None)
         r["block_broke"] = broke

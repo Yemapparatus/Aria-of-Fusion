@@ -19,12 +19,14 @@ soma-reds-thrower  vanilla base; the soma-life image, the session of soma-reds (
      100; gone on 101. (Each throw's broken blocks are put back: a blast breaks the floor's missile blocks.)
   1  Waiter Skeleton (byte 19): lands (its floor probe 6 px below it, the second table) and stays there, across and
      down; gone on frame 201; shown on every frame until its count is 16 and then every other frame.
-  2  Bomber Armor (byte 47): its animation 2 (entry 0's frames 11 and 12) as Aria's; lands and stays; blast on 80,
-     gone on 101. The lead, 2026-11-19 ("it's box, but also any power bomb blocks on screen"): its blast's 56 x 40
-     box hits the sprite put beside it once, on frame 80; two Power Bomb blocks (0x57, a Power Bomb block by the
-     room's behaviour table, read) put on the screen far from it, one put 3 blocks above the screen and a bomb block (0x55)
-     on it: on frame 79 all four stand; after the blast the two on the screen are broken (Fusion's ClipdataProcess with
-     the power bomb's action), the one off the screen and the bomb block stand.
+  2  Bomber Armor (byte 47): its animation 2 (entry 0's frames 11 and 12) as Aria's; lands and stays to frame 79.
+     Round 6's playtest batch (the lead, 2026-11-21: an alternate Mandragora; m8-soma-souls.md 42.2): on frame 80 it is
+     Fusion's own Power Bomb explosion (gCurrentPowerBomb started at the bomb's place, the slot its blast, kind 5), which
+     hits the sprite put beside the bomb once; two Power Bomb blocks (0x57, by the room's behaviour table, read) put on
+     the screen far from it, one 3 blocks above the screen and a bomb block (0x55) on the screen: on frame 79 all four
+     stand; after the blast the two Power Bomb blocks and the bomb block on the screen are broken (Fusion's blast).
+     Again with her kit given power bombs and his slots cleared on frame 85: no power-bomb stun (bit 7 of the flash
+     timer) is left on the sprite once the explosion has ended.
   4  Giant Skeleton (byte 41): through the floor (no test), off the screen by 48 px and gone the frame after; its
      skull two 32 x 16 affine halves of one matrix whose middle is its place, Aria's matrix measured on frames 1-5.
 soma-reds-thrower-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
@@ -33,8 +35,9 @@ Mutations (SOMA_REDS_THROWER_MUTATE), each must make the check fail:
   none      REDS_MUT_NONE: not built.
   bounce    REDS_MUT_TH_NO_BOUNCE: the grenade never bounces.
   flat      REDS_MUT_TH_FLAT: the skull is not turned.
-  nobox     REDS_MUT_BOMBER_NO_BOX: Bomber Armor's blast keeps no box.
-  nopb      REDS_MUT_BOMBER_NO_PB: Bomber Armor's blast breaks no Power Bomb block.
+  oldblast  REDS_MUT_BOMBER_OLD_BLAST: Bomber Armor's own blast, as before round 6's playtest batch (2 fails).
+  pbstun    SC_MUT_PB_STUN_STAYS: the power-bomb stun stays when the blast's slot went first (2 fails). (Round
+            4's nobox and nopb now act only when Fusion's explosion cannot start, which the check does not make.)
 """
 import json
 import os
@@ -49,6 +52,9 @@ from .soma_reds import sprite_frames, drawn, anim_at
 K_THROW = 0x18
 TILEMAP_CLIP = 0x03004DDC         # Fusion gTilemapAndClipPointers (+8 the clip values' behaviours)
 PB_BLOCK, BOMB_BLOCK = 0x57, 0x55
+POWER_BOMB = 0x03000110           # mf gCurrentPowerBomb: +0 animationState, +4 x, +6 y (sub-pixels)
+EQUIP_WEAPONS, MBF_POWER_BOMBS = 0x03001310 + 0x0B, 0x20     # mf gEquipment.weaponsStatus, its power-bomb bit
+MD_BLAST = 5                      # combat.c: a slot that is a Power Bomb explosion's blast
 THROWER = 0x084F12C8              # vanilla Aria: the thrower's variants, 24 B
 PROBE, PROBE_REST = 0x084F1388, 0x084F139C
 SOULS = {0: 14, 1: 19, 2: 47, 4: 41, 5: 9}
@@ -61,7 +67,7 @@ ARIA = {0: [(-8.0, -26.0), (-9.0, -28.125), (-10.0, -30.125), (-11.0, -32.0), (-
 GIANT_MTX = [[-254, 28, 28, 254], [-249, 56, 56, 249], [-242, 83, 83, 242], [-231, 109, 109, 231],
              [-217, 134, 134, 217]]
 MUTS = {"none": "REDS_MUT_NONE", "bounce": "REDS_MUT_TH_NO_BOUNCE", "flat": "REDS_MUT_TH_FLAT",
-        "nobox": "REDS_MUT_BOMBER_NO_BOX", "nopb": "REDS_MUT_BOMBER_NO_PB"}
+        "oldblast": "REDS_MUT_BOMBER_OLD_BLAST", "pbstun": "SC_MUT_PB_STUN_STAYS"}
 
 
 def variant(img, delta, v):
@@ -117,7 +123,9 @@ def throw(p, img, vnum, frames, want, place_sprite=None, tag=""):
         t.run(1)
         sp = bytes(t.mem(SPEAR0, 0x18))
         w = int.from_bytes(sp[0xC:0x10], "little")
-        rows.append({"mtx31": matrix(t, 31), "f": f, "on": sp[0], "age": sp[2], "x": s32(int.from_bytes(sp[4:8], "little")) / 1024 - hx,
+        rows.append({"pb": t.read(POWER_BOMB, 8), "pbxy": (t.read(POWER_BOMB + 4, 16), t.read(POWER_BOMB + 6, 16)),
+                     "sx": s32(int.from_bytes(sp[4:8], "little")) >> 8, "sy": s32(int.from_bytes(sp[8:12], "little")) >> 8,
+                     "mtx31": matrix(t, 31), "f": f, "on": sp[0], "age": sp[2], "x": s32(int.from_bytes(sp[4:8], "little")) / 1024 - hx,
                      "y": s32(int.from_bytes(sp[8:12], "little")) / 1024 - hy, "vy": s16(w & 0xFFFF) / 256,
                      "d": w >> 16 & 0xFF, "st": w >> 24 & 7, "mp": t.read(SOMA_MP, 16),
                      "hit": h_before - t.read(ENEMY + 0x14, 16), "oam": oam_row2(t),
@@ -337,20 +345,26 @@ def session(img_path, out, want):
         want(r2.get("cells_at", {}).get(79) == {"pb_top": PB_BLOCK, "pb_left": PB_BLOCK, "pb_off": PB_BLOCK,
                                                 "bomb": BOMB_BLOCK},
              "2: a block went before the blast (frame 79): %r", r2.get("cells_at", {}).get(79))
-        want(after.get("pb_top") == 0 and after.get("pb_left") == 0, "2: the blast did not break the Power Bomb blocks "
-             "on the screen: %r", after)
-        want(after.get("pb_off") == PB_BLOCK and after.get("bomb") == BOMB_BLOCK, "2: the blast broke a block off the "
-             "screen or a bomb block (only the screen's Power Bomb blocks break): %r", after)
+        # round 6's playtest batch (the lead, 2026-11-21: "Add Bomber Armor as an alternate Mandragora ... make the bomb
+        # animation match the Power Bomb animation, screen wipe, damage, destroy all blocks etc."; m8-soma-souls.md
+        # 42.2): on frame 80 the bomb is Fusion's own Power Bomb explosion at its place, the slot its blast
+        r2["pb"] = [(r["f"], r["pb"], r["on"]) for r in rows[78:83]]
+        want(rows[79]["pb"] == 0 and rows[80]["pb"] and rows[80]["on"] == MD_BLAST
+             and rows[80]["pbxy"] == (rows[79]["sx"] & 0xFFFF, rows[79]["sy"] & 0xFFFF),
+             "2: Fusion's Power Bomb explosion did not start at the bomb's place on frame 80: %r",
+             (r2["pb"], rows[80]["pbxy"], (rows[79]["sx"], rows[79]["sy"])))
+        want(after.get("pb_top") == 0 and after.get("pb_left") == 0 and after.get("bomb") == 0,
+             "2: Fusion's explosion did not break the Power Bomb and bomb blocks on the screen: %r", after)
         hits = [(r["f"], r["hit"]) for r in rows if r["hit"]]
         r2["hits"], r2["dealt"] = hits, dealt
-        want(len(hits) == 1 and hits[0][0] == 80 and hits[0][1] == dealt > 0, "2: the blast's box does not hit the "
-             "sprite beside it once, on frame 80: %r", hits)
+        want(len(hits) == 1 and hits[0][0] >= 80 and hits[0][1] == dealt > 0, "2: the blast does not hit the sprite "
+             "beside the bomb once: %r", hits)
         for c in cells.values():
             if c:
                 t.write(clip_addr(t, *c), 16, 0)
         restore()
         life = [r["f"] for r in rows if r["on"] == K_THROW]
-        want(life == list(range(101)), "2: the bomb is not out to frame 100 (gone on 101): %r", life[-1:])
+        want(life == list(range(80)), "2: the bomb is not out to frame 79 (its blast from 80): %r", life[-1:])
         parts, anim = sprite_frames(img, d, V[2]["gfx"])
         badp = []
         for r in rows[1:20]:
@@ -366,9 +380,38 @@ def session(img_path, out, want):
         if hit_f:
             rest = {(r["x"], int(hy + r["y"] // 1)) for r in rows[hit_f + 1:100]}
             want(len(rest) == 1, "2: the bomb does not stay where it landed: %r", sorted(rest)[:3])
-        r2["states"] = [(r["f"], r["st"], r["d"]) for r in rows[78:86]]
-        want([r["st"] for r in rows[79:85]] == [1, 2, 2, 2, 4, 4], "2: the blast's states are not Aria's: %r",
-             r2["states"])
+        for _ in range(240):                            # (Fusion's explosion runs out before the next step)
+            if not t.read(POWER_BOMB, 8):
+                break
+            hold_him(t)
+            t.run(1)
+        for _ in range(4):
+            hold_him(t)
+            t.run(1)
+        # the stun left by Fusion's own blast check (her kit given power bombs) is taken off when the explosion ends,
+        # even when the blast's slot is gone before (his slots cleared on frame 85; combat.c sc_souls_step, 42.2)
+        w0 = t.read(EQUIP_WEAPONS, 8)
+        t.write(EQUIP_WEAPONS, 8, w0 | MBF_POWER_BOMBS)
+
+        def gone_early(f, hx_, hy_):
+            bomb_beside(f, hx_, hy_)
+            if f == 85:
+                clear_slots(t)
+        rows, _, _, _ = throw(p, img, 2, 90, want, gone_early, tag="s")
+        stun_mid = t.read(ENEMY + 0x2C, 8) & 0x80
+        for _ in range(240):
+            if not t.read(POWER_BOMB, 8):
+                break
+            hold_him(t)
+            t.run(1)
+        for _ in range(3):
+            hold_him(t)
+            t.run(1)
+        t.write(EQUIP_WEAPONS, 8, w0)
+        r2["stun"] = (stun_mid, t.read(ENEMY + 0x2C, 8))
+        want(not (t.read(ENEMY + 0x2C, 8) & 0x80), "2: the power-bomb stun stayed on the sprite after the explosion (its "
+             "slot gone first): %r", r2["stun"])
+        restore()
         res["2"] = r2
 
         # 4 Giant Skeleton: through the floor, off the screen, its matrix

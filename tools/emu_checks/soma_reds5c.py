@@ -53,7 +53,7 @@ import os
 from . import _common as C
 from .soma_life import Play, TO_ROOM21, SAVE_ROOM, ROOM21
 from . import frontend_common as F
-from .soma_souls_red import (record, keep_on, hold_him, clear_slots, him, s16, gfx_entry, clip_addr, SOMA_S, SOMA_MP,
+from .soma_souls_red import (rehits_ok, record, keep_on, hold_him, clear_slots, him, s16, gfx_entry, clip_addr, SOMA_S, SOMA_MP,
                              CMB, SPEAR0, ENEMY, BG1X, BG1Y, RED_SOULS)
 from .soma_reds5 import GHOST, throw, oam_all
 
@@ -177,7 +177,8 @@ def part_w(p, img, want):
          "W: the rule is not Aria's measured places")
     dealt = [(q["f"], q["hit"]) for q in rows if q["hit"]]
     r["W"]["dealt"] = dealt
-    want(len(dealt) == 1, "W: the sprite at its place was not hit once: %r", dealt)
+    want(rehits_ok(dealt, WEREWOLF), "W: the sprite at its place was not hit, again every 13 frames (Aria's rule, round "
+         "6's batch): %r", dealt)
     wait_still(t, 20)
     # a wall a little before it at its height: it is held where its side probe (5 px out, 7 up) meets the wall
     wc = ((hx - 26) // 16 - 1, (fy - 7) // 16)

@@ -11,7 +11,8 @@ soma-mandragora      vanilla base; the soma-life image (hero units, the test uni
   inside the box (the lead, 2026-11-18: every red soul breaks missile blocks). UP+B.
   Compared with Aria (SkillMandragoraUse, read; tools/spikes/soma-mode/mandragora.py, measured): it stands 16 px ahead
   and 26 px up; its picture is gone by frame 70 (Aria: 70), and a second UP+B meanwhile makes nothing (one at a time);
-  the three blocks inside its box are broken within its scream (28 frames), the one outside is not (frame 60).
+  the three blocks inside its box were broken within its scream (28 frames) until round 6's playtest batch; since then
+  (m8-soma-souls.md 42.1) the scream breaks none (frame 60) and Fusion's blast breaks all four, from frame 70.
   The lead's notes of 2026-11-20: MP 200 to 150 (50, not the table's 110). As the picture goes, Fusion's own Power
   Bomb explosion starts at the Mandragora's place (gCurrentPowerBomb's state set, its place the Mandragora's, the haze
   Fusion's Power Bomb expanding (8) then retracting (9), the slot's kind the blast's, 5); the block outside the box is
@@ -28,7 +29,8 @@ soma-mandragora      vanilla base; the soma-life image (hero units, the test uni
 soma-mandragora-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_MANDRAGORA_MUTATE), each must make the check fail:
-  noblocks  SC_MUT_MANDRAGORA_NO_BLOCKS: it breaks nothing.
+  screamhits SC_MUT_MD_SCREAM_HITS: the scream hurts and breaks blocks, as before round 6's playtest batch (round 3's
+            noblocks, SC_MUT_MANDRAGORA_NO_BLOCKS, has nothing left to break since then).
   cost      SC_MUT_MD_COST: its record's 110.
   noblast   SC_MUT_MD_NO_BLAST: it ends with no Power Bomb explosion.
   crouchnone   SOMA_MUT_CROUCH_UPB_NONE: UP+B while he stays crouched does nothing, as before round 6 (T fails).
@@ -51,7 +53,7 @@ POWER_BOMB = 0x03000110           # mf gCurrentPowerBomb: +0 animationState, +4 
 HAZE = 0x03000043                 # mf gCurrentHazeValue (8 Power Bomb expanding, 9 retracting)
 SPRITES = 0x03000140              # mf gSpriteData, 0x38 each: +0 status, +0x2C invincibilityStunFlashTimer
 MD_ON, MD_BLAST = 4, 5
-MUTS = {"noblocks": "SC_MUT_MANDRAGORA_NO_BLOCKS", "cost": "SC_MUT_MD_COST", "noblast": "SC_MUT_MD_NO_BLAST",
+MUTS = {"screamhits": "SC_MUT_MD_SCREAM_HITS", "cost": "SC_MUT_MD_COST", "noblast": "SC_MUT_MD_NO_BLAST",
         "crouchnone": "SOMA_MUT_CROUCH_UPB_NONE", "crouchthrow": "SOMA_MUT_CROUCH_THROW"}
 SOMA_S = 0x03006000               # soma.c struct SomaState: +2 grounded, +0x23 move (1 crouched)
 ANIM = 0x03006070                 # soma_gfx.c struct Anim: +0 the animation drawn
@@ -229,10 +231,14 @@ def session(img, out, want):
              pos)
         want(r["gone_at"] is not None and 68 <= r["gone_at"] <= 71, "its picture did not go at frame 70: %r",
              r["gone_at"])
-        want(cells60 is not None and cells60[:2] == [0, 0] and cells60[2] == PB_BLOCK and cells60[3] == 0
-             and broke is not None and broke < 28,
-             "the blocks in its box were not broken in its scream, or the one outside was by frame 60: %r -> %r (at %r)",
+        # round 6's playtest batch (the lead, 2026-11-21: "Have only the single Power Bomb animation do damage, as it
+        # does in Fusion"; m8-soma-souls.md 42.1): the scream breaks nothing; Fusion's blast breaks what a power bomb
+        # breaks: all four (the missile block too: measured, it shows Fusion's breaking tile, 0x8006)
+        want(cells60 is not None and cells60 == r["cells_poked"] and broke is not None and broke >= 70,
+             "the scream broke a block (only the Power Bomb explosion may, from frame 70): %r -> %r (at %r)",
              r["cells_poked"], cells60, broke)
+        want(all(a != b for a, b in zip(r["cells_after"], r["cells_poked"])),
+             "Fusion's blast did not break every block in its reach: %r -> %r", r["cells_poked"], r["cells_after"])
         want(r.get("pb_at") is not None and r["gone_at"] is not None and r["pb_at"] == r["gone_at"]
              and r["kind_after"] == MD_BLAST,
              "Fusion's Power Bomb explosion did not start as its picture went: %r", (r.get("pb_at"), r["gone_at"],

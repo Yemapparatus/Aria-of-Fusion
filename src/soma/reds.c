@@ -372,8 +372,11 @@ static u32 aria_box(u32 k, s32 x, s32 y, s32 bx, s32 by, s32 w, s32 h, u32 hf, u
     if (blocks)
         missile_box(PX(l), PX(l + w), PX(t), PX(t + h));
 #ifndef REDS_MUT_HITS_ALWAYS    /* (cost measurements only: every box through sc_red_hits, as in round 4) */
-    if (!OWN && !any_sprite(l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3, HIT_MASK[k]))
-        return 0;
+    if (!OWN) {
+        extern u32 sc_red_skip(u32 k);             /* (round 6's batch: the wait's sprites, or the mask) */
+        if (!any_sprite(l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3, sc_red_skip(k)))
+            return 0;
+    }
 #endif
     return sc_red_hits(k, l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3);
 }
@@ -1000,6 +1003,15 @@ static void th_step(u32 k, volatile struct Spear *sp)
         d = (fl & 0x60) ? TH_BLAST_WAIT : (fl & 0x400) ? TH_REST : 0;
     } else if (st == 1) {
         if ((fl & 0x60) && --d == 0) {
+#ifndef REDS_MUT_BOMBER_OLD_BLAST   /* the soma-reds-thrower check's breakage: Bomber Armor's own blast, as before */
+            /* Lane O, round 6's playtest batch (42.2): Bomber Armor's bomb (flag 0x20) is a Power Bomb, Fusion's own
+             * (combat.c sc_pb_blast: the slot becomes its blast); its own blast below only when that does not start */
+            if ((fl & 0x20) && !OWN) {
+                extern u32 sc_pb_blast(u32 k);
+                if (sc_pb_blast(k))
+                    return;
+            }
+#endif
             st = 2;                                 /* the blast: its box from now */
             d = 2;
             th_song(SND_TH_BLAST);
@@ -4343,7 +4355,16 @@ static void kd_step(u32 k, volatile struct Spear *sp)
 static u32 o4_rot32(struct Plan *pl, const u8 *spr, u32 f, s32 x, s32 y, s32 a, s32 sx, s32 sy, u32 left, u32 idx,
                     u32 slot, u32 prio)
 {
+    /* Round 6's playtest batch (the lead: "Gladiator seems to have slightly broken behavior and graphics"; m8-soma-
+     * souls.md 42.6): each half is drawn double size whenever it turns. A turned 32 x 16 half in its own 32 x 16 box
+     * loses what turns out of it (at a quarter turn it needs 16 x 32); Aria's one 32 x 32 wheel never does (a disc
+     * stays in its box). Measured before: the station's wheel had Aria's places and matrices on every frame and lost
+     * its corners as it rolled. */
+#ifdef REDS_MUT_ROT_CLIPPED         /* the soma-reds5e check's breakage: double size only when scaled up, as before */
     u32 np, h, dbl = sx > 0x10000 || sy > 0x10000;
+#else
+    u32 np, h, dbl = 1;
+#endif
     const u8 *part = frame_parts(spr, f, &np);
     u32 t0 = cell_tile(pl, part[4] >> 3, part[5] >> 3, 4, 2), t1 = cell_tile(pl, part[4] >> 3, (part[5] >> 3) + 2, 4, 2);
     s32 c = sine16(a + 0x4000), sn = sine16(a), qx, qy, px = (signed char)part[0] + 16, py = (signed char)part[1] + 16;
@@ -5089,7 +5110,11 @@ static u32 mino_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 
         if (sc <= 0)
             return slot;
         q = (sc >> 8) > 0 ? 0x10000 / (sc >> 8) : 32767;
+#ifdef REDS_MUT_ROT_CLIPPED
         dbl = sc > 0x10000;
+#else
+        dbl = 1;                                    /* (round 6's batch: turned halves double size, as o4_rot32) */
+#endif
         sa_gOamData[(idx * 4 + 0) * 4 + 3] = (u16)(left ? -(O4_T16(c * q)) : O4_T16(c * q));
         sa_gOamData[(idx * 4 + 1) * 4 + 3] = (u16)(left ? -(O4_T16(sn * q)) : O4_T16(sn * q));
         sa_gOamData[(idx * 4 + 2) * 4 + 3] = (u16)-(O4_T16(sn * q));

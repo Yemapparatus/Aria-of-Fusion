@@ -30,6 +30,8 @@ Mutations (SOMA_REDS5E_MUTATE), each must make the check fail:
   milone      REDS_MUT_MIL_ONE: Skull Millione leaves one skull (S fails).
   mantlenobox REDS_MUT_MANTLE_NO_BOX: the Killer Mantle meets nothing (T fails).
   kdfloat     REDS_MUT_KD_FLOAT: the Killer Doll meets no floor (K fails).
+  rotclip     REDS_MUT_ROT_CLIPPED: turned halves double size only when scaled up, as before round 6's playtest batch
+              (G fails: its halves clipped as it rolls).
   p1none      SOMA_SND_MUT_PLAYER1_NONE: sound.c gives Aria's player 1 no group, as before round 6 (G fails: its 0x15F).
   gladroll    SOMA_SND_MUT_GLAD_ROLL: 0x15F at every floor contact while it rolls (G fails: heard every 2-4 frames).
   redsilent   SOMA_SND_MUT_REDS: the red souls' songs not played (S fails: its 0xC9; and every song checked).
@@ -38,15 +40,16 @@ import json
 import os
 
 from . import _common as C
-from .soma_souls_red import keep_on, hold_him, him, s16, s32, SOMA_S, ENEMY, BG1X
-from .soma_reds5 import throw, SINE, songs_started, SND_SRC
+from .soma_souls_red import rehits_ok, keep_on, hold_him, him, s16, s32, SOMA_S, ENEMY, BG1X
+from .soma_reds5 import throw, SINE, slots, songs_started, SND_SRC
 from .soma_reds import sine16
 from .soma_reds5c import track, keep_at, floor_value, Cells, common, wait_still, session as session_c, GFX, SONG
 
 SND_MIL, SND_GLAD_HIT = 0xC9, 0x15F              # (src/soma/reds.c: Skull Millione's song; the Gladiator's landing)
 MUTS = {"p1none": "SOMA_SND_MUT_PLAYER1_NONE", "gladroll": "SOMA_SND_MUT_GLAD_ROLL",
         "redsilent": "SOMA_SND_MUT_REDS", "fdone": "REDS_MUT_FD_ONE", "gladendless": "REDS_MUT_GLAD_ENDLESS", "discstill": "REDS_MUT_DISC_STILL",
-        "milone": "REDS_MUT_MIL_ONE", "mantlenobox": "REDS_MUT_MANTLE_NO_BOX", "kdfloat": "REDS_MUT_KD_FLOAT"}
+        "milone": "REDS_MUT_MIL_ONE", "mantlenobox": "REDS_MUT_MANTLE_NO_BOX", "kdfloat": "REDS_MUT_KD_FLOAT",
+        "rotclip": "REDS_MUT_ROT_CLIPPED"}
 MILLIONE, FLAMED, MANTLE, GLAD, DISC = 40, 44, 53, 42, 30
 K_MILLIONE, K_FLAMED, K_MANTLE, K_GLAD, K_DISC = 0x34, 0x35, 0x36, 0x37, 0x38
 GFX.update({MILLIONE: 7, FLAMED: 17, MANTLE: 26, GLAD: 24, DISC: 7})
@@ -207,6 +210,40 @@ def part_g(p, img, want):
          "while it rolls): frames %r", SND_GLAD_HIT, land, hits)
     want(r["G"]["mtx1"] == GLAD_MTX1, "G: its matrix on frame 1 is not Aria's measured: %r", r["G"]["mtx1"])
     wait_still(t, 20)
+    # round 6's playtest batch (the lead: "Gladiator seems to have slightly broken behavior and graphics"; m8-soma-
+    # souls.md 42.6): compared with Aria frame by frame, its places and matrices were Aria's on every frame; its two
+    # 32 x 16 halves turned in their own 32 x 16 boxes and lost what turned out of them. Each is double size now: every
+    # affine entry of row 2 it draws on frames 5-40 has OAM attr0 bit 9
+    from .soma_souls_red import clear_slots, CMB, SOMA_MP
+    clear_slots(t)
+    t.write(CMB + 5, 8, GLAD)
+    t.write(SOMA_MP, 16, 120)
+    for _ in range(4):
+        hold_him(t)
+        t.run(1)
+    t.keys("UP+B")
+    dbl = []
+    for f in range(44):
+        if f == 2:
+            t.keys("none")
+        hold_him(t)
+        keep_at(t, 100, -100)()
+        t.run(1)
+        if f >= 5:
+            oam = bytes(t.mem(0x07000000, 1024))
+            for i in range(128):
+                a0, a2 = int.from_bytes(oam[8 * i:8 * i + 2], "little"), int.from_bytes(oam[8 * i + 4:8 * i + 6], "little")
+                if (a0 >> 8) & 1 and (a2 >> 12) == 2:
+                    dbl.append((f, bool(a0 & 0x200)))
+    r["G"]["double"] = (len(dbl), sum(1 for _, d in dbl if d))
+    want(dbl and all(d for _, d in dbl), "G: its turned halves not drawn double size (clipped as they turn): %r",
+         r["G"]["double"])
+    for _ in range(200):
+        if not any(s["on"] == K_GLAD for s in slots(t)):
+            break
+        hold_him(t)
+        t.run(1)
+    wait_still(t, 20)
     wc = ((hx - 130) // 16, frow - 1)
     cells.put([wc], fv)
     _, _, _, rows = throw(p, GLAD, 120, 100, keep_at(t, 100, -100))
@@ -258,7 +295,8 @@ def part_a(p, img, want):
     m = r["A"]["mtx1"] or [0, 0, 0, 0]
     want(all(abs(a_ - b_) <= abs(b_) / 100 + 1 for a_, b_ in zip(m, DISC_MTX1)),
          "A: its matrix on frame 1 is not Aria's measured (1%%): %r", m)
-    want(len(r["A"]["dealt"]) == 1, "A: the sprite on its arc not hit once: %r", r["A"]["dealt"])
+    want(rehits_ok(r["A"]["dealt"], DISC), "A: the sprite on its arc not hit, again every 11 frames (Aria's rule, round "
+         "6's batch): %r", r["A"]["dealt"])
     wait_still(t, 20)
     return r
 
