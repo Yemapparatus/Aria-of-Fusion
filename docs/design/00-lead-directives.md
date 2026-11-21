@@ -2674,3 +2674,87 @@ What this fixes:
   **approves downloading MARS's logic** to read its Powamp rule (CLAUDE.md: downloads need the lead's approval; this is
   it, for MARS's logic data only).
 - **A quick batch:** these changes go in at once and a new playtest image follows; one suite for the batch.
+
+## 2026-11-21: the lead's notes from playing round 6's quick-batch image
+
+The lead played `make samus-mode` 8bab6808 (round 6 with the quick batch, lane I's f7528a8) and wrote, in two messages:
+
+> * Main Deck banner colors messed up when I killed a zombie with it still on screen
+> * When Arachnus rolls into the wall, the rumble should knock Soma off the ledge grab
+> * The recharge room text is off center
+> * Dive Kick has the slow hard fall on landing for any dive-kick. Compare to Aria behavior, there should be no hard
+>   fall when dive-kicking from low-height, and using giant bat should instantly cancel any end-lag from a hard fall.
+> * Buer and Mandragora (as bomb analogs) should not be able to damage Core-X. Only red souls
+> * Curry should break  breakable blocks when it lands on them (compare to Aria behavior, there's a delay on the
+>   breakage, as if the plate is so hot it breaks the blocks via heat.)
+> * Skeleton doesn't seem to multihit (you may want to do an Audit on multi-hit properties of souls, there seems to be
+>   several multi-hits that aren't working)
+> * Canisters should be breakable via slide, divekick, and any other ability that has the capacity to do damage.
+> * Creaking Skull wouldn't appear when I tried to use it in the BOX fight. This happened with Creaking Skull and other
+>   familiar souls in multiple rooms
+> * The BOX and XBOX fights are super annoying right now as Soma doesn't have much native ability to attack straight
+>   downwards. Widen the opening for the hitbox from above, and make a special case for Dive-Kick. Dice-kick should be
+>   logically required in the rando for BOX and XBOX, and I need you to make it so 10 Divekicks kill them (don't make
+>   dive-kick way stronger in general, I only want the extra damage specifically on BOX and XBOX.
+> * Buer damages Super Missile Gerons and it shouldn't
+> * The Rush souls seem to have improperly colored graphics when summoned
+> * Sky Fish didn't have a visible graphic when used
+> * Alura Une didn't have a visible graphic when used
+> * Headhunter and Lubicant don't modify stats yet?
+
+> * Mandragora breaks blocks twice, once on the initial Flash and again on the Power Bomb animation. Have only the
+>   single Power Bomb animation do damage, as it does in Fusion
+> * The Yakuza slam didn't seem to do damage, also I kinda got stunlocked and instantly got grabbed again after being
+>   slammed. I don't know if the slam needs to throw Soma further or he needs more i-frames maybe? Compare to Fusion
+> * Hippogryph description "mid-jump" looks like a typo
+> * The Auxillary Power station banner turned a weird color when I did a Hippogryph bonk while it was on screen
+> * Multi hits don't work with weapons (tested with Cutall), do a multihit audit
+> * I still wasn't able to deploy Mandragora when crouched with Up + B (down was not needed to hold because this
+>   ability is specific to when Soma is stuck in 1 tile tall gaps). UP + Down is impossible, so never consider that a
+>   valid input
+> * The soul canister in animals had a broken graphic
+> * Air slide is kinda interfering with the Dive-kick/backdash chain movement. Discuss new ways to keep that ability
+>   but with a better control scheme?
+> * Soma fell through the surface of the water with Undine equipped
+> * You shouldn't be able to hippogryph underwater without Skula equipped
+> * Chronomage didn't fully freeze enemies, I still had some Space Pirates moving, and their projectile beams didn't
+>   freeze
+> * Giant Bat doesn't work underwater even with skula equipped - it should
+> * The Buer bounce doesn't work underwater with skula? - it should
+> * Elfin Robe label has the wrong color
+> * The canister at the bottom middle of Eastern Reservoir of upper sector 4 is graphically wrong
+> * Big Golem soul did not appear
+> * Panther should also break canisters as should all blue souls
+> * Add Bomber Armor as an alternate Mandragora. Add it to the logic as another source of Power Bombs, and make the
+>   bomb animation match the Power Bomb animation, screen wipe, damage, destroy all blocks etc.
+> * BOX and XBOX should be hittable with a charged weapon swing (if it's an overhead swing weapon like Claymore,
+>   Broadsword, Joyuse, Claimh, Final Sword, Yatsutsuna, Kunitsuna, Katana etc)
+> * Unable to pause while PB explosion is on screen
+> * Blue souls not coming out during XBOX
+> * No heavy weapon weakness rule for charge beam. Only the charged shot should act as charge damage for charge weak
+>   enemies
+> * Nightmare was another soul that seemed to be missing multi-hits
+> * I had a softlock when Ridley grabbed Soma, he got like grabbed in a flinching animation and wasn't taking damage
+>   but also couldn't move and Ridley wouldn't let him go, I had to reset
+> * Giant Ghost should break all the same blocks that Screw-Attack can, Giant Ghost also isn't reliably breaking blocks
+>   on contact
+> * Giant Ghost should insta kill any enemy that Soma touches while it's on
+> * The Giant Skeleton, Quetzacotl etc pickup message has bad text
+> * Gladiator seems to have slightly broken behavior and graphics
+> * Demon Lord shoots only one ball? Shouldn't it be 3? Compare to Aria
+
+What this fixes (the lanes and their order are set when the lead confirms the list; `m8-orchestration.md` 15):
+
+- **Corrections of round 6:**
+  - **Mandragora in a one-block gap:** UP+B there throws Mandragora from the crouch (DOWN not held: the move is for a
+    hero stuck in a gap one tile tall), as the lead's option 4 of 2026-11-20 said. The quick batch removed it on the
+    lead's answer that only souls Aria allows may be thrown from a crouch; **Reading:** that answer was about the other
+    red souls, so Mandragora's gap throw comes back and the others stay as Aria. **UP and DOWN together are never an
+    input** (the round-6 DOWN+UP+B case is removed).
+  - **Only the charged swing is charge damage:** a heavy weapon's swing no longer counts as Fusion's charged beam
+    against a charge-weak sprite. **Reading** (to confirm): this also reaches Mega-X (whose "any weapon" rule of
+    2026-11-19 and heavy-weapon logic rule would give way to the charged swing alone) and the SA-X's monster (charged
+    swing only).
+- **Multi-hits:** an audit of every weapon's and soul's hits against Aria's (Cutall, the Skeleton, Nightmare named),
+  then repairs.
+- The rest as the lead wrote them; Readings are marked where each is built.
