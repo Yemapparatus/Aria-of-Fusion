@@ -796,3 +796,26 @@ as built). So the tool now also (options `--level N`, default 30, and `--equip b
   70**, as `sc_bal`'s rule gives them for that level and gear). VERIFIED on `make samus-mode` 746204325dff: all hold,
   and the SA-X's coming as before (the mirror 93 frames after the ledge). The .sav's SHA-1 for that image is now
   b77620888ae8defead5666fe13da8d0a1af5c514.
+
+### 15.5 The full save (the lead's answer, 2026-11-21, defa4f9: "Go mode save: Give Soma all souls, all equipment, all items, Hundred% save")
+
+`tools/gomode_save.py` now makes the full save by default (`--seed-only` gives what the seed places alone, 15.3-15.4):
+
+- **Every soul** of Aria's lists owned (red 0-54, blue 1-24, yellow 0-34, ability 0-5: each owned nibble at least 1, the
+  Doppelganger's second set left alone), **the six ability souls switched on**; his red, blue and yellow souls equipped
+  stay New's, for the lead to choose.
+- **Every weapon (59), armour (25) and accessory (20)** of Aria's lists at least once.
+- **Every item of Aria's list (32) at Aria's maximum**, used rather than a 100% file's counts (which depend on play):
+  9 for the 25 consumables (the count Aria's pickup code and the unit's `give()` stop at), 1 for the seven key items
+  (the Skull Key, the three Ancient Books, the three castle maps: Aria has one of each).
+- **A 100% station:** every one of MARS's 103 minor locations collected (MinorLocations_Len, every tank whatever the seed
+  names), every major location's bit (every ability spot, boss and console), every security level, as before.
+- **Level 30 and the best gear he holds**, now chosen among all of it by the same rule (15.4): **Death's Sickle** (ATK +
+  STR 130), **Demon's Mail** (58), **Satan's Ring** (9); his figures on the station then ATK 200, DEF 84, STR 70, INT 57.
+
+The check session now also confirms every soul, weapon, armour and accessory owned, the ability souls on and each item
+at its count (`full_ok`). Its walk to the Operations Deck swings at a shut hatch only when he stands against it, RIGHT
+held (VERIFIED needed: a swing on the way stood him on the recharge room's pad with Death's Sickle's long swing, and a
+swing with RIGHT let go left the blade short of the hatch). VERIFIED on `make samus-mode` 6b11c12c (this worktree's build
+at 683ab2d, the same SHA-1 as lane I's batch image): all hold, the mirror 93 frames after the ledge; the full save's
+SHA-1 for that image is e3db6920f7171d82daee5a46198224b8ca8ee894.
