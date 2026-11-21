@@ -691,8 +691,10 @@ static u32 blue_drain(u32 blue)
  * live, every enemy shot (Fusion's secondary sprites below, a list by id: the station's spits, beams and fireballs; not
  * the SA-X's, lane S's) whose hit box meets it is removed and a bolt made at the middle of where they met, flying away
  * from his x, 16 px over his feet, at 4 px a frame; the bolt hurts what it meets through combat.c sc_blue_box (base 30,
- * a sprite once every 11 frames: Buer's wait 24 measured as a hit every 25), until 24 px off the screen. One bolt at a
- * time (a second shot repelled while one flies takes its place: ASSUMED rare). Not drawn: the bolt (its sparkles). */
+ * a sprite once every 11 frames: Buer's wait 24 measured as a hit every 25), until 24 px off the screen. Round 6's
+ * second batch (the lead, "Witch: Match Aria"; m8-soma-souls.md 51.7): a bolt for each shot repelled, as Aria makes one
+ * entity a shot, up to three flying at once (a fourth takes the first's place: Aria's pool not read). Not drawn: the
+ * bolts (their sparkles). */
 #define WI_GROW 8
 #define WI_BASE 30
 #define WI_COOL 11
@@ -713,14 +715,23 @@ struct Wi {                 /* struct Cd +0x16 (0x03006C16) */
     u8 t;                   /* +1 frames since it was called (its animation) */
     u8 scale;               /* +2 eighths of its size */
     u8 pad;
-    u8 bolt;                /* +4 a bolt flies */
+    u8 bolt;                /* +4 the bolts flying, bit k bolt k (round 6's second batch: three) */
     u8 repelled;            /* +5 shots repelled (diagnostic) */
     u8 starts;              /* +6 combat.c's G.starts when it was called */
     u8 right;               /* +7 facing right this frame */
-    s32 bx, by;             /* +8 +C the bolt's place, 1/256 px */
+    s32 bx, by;             /* +8 +C bolt 0's place, 1/256 px */
     s16 vx, vy;             /* +0x10 +0x12 its speed, 1/256 px a frame */
 };
 #define WI (*(volatile struct Wi *)OWN)
+struct WiBolt { s32 x, y; s16 vx, vy; } __attribute__((packed));   /* as struct Wi +8..+0x13, which is not
+                                                         * word-aligned (0x03006C1E): byte accesses */
+#ifndef BLUES_MUT_WI_ONEBOLT    /* the soma-souls-witch check's breakage: one bolt at a time, as before */
+#define WI_BOLTS 3
+#else
+#define WI_BOLTS 1
+#endif
+/* bolt 0 in struct Wi, bolts 1 and 2 in round 6's batch range (r6-ram.md: 0x03006F60-0x03006F77, word-aligned) */
+#define WI_B(k) ((volatile struct WiBolt *)((k) ? 0x03006F60u + 12u * ((k) - 1u) : OWN + 8u))
 
 static u32 isqrt(u32 v)
 {
@@ -797,39 +808,55 @@ static void wi_repel(void)
         mr = mr < r ? mr : r;
         mt = mt > t ? mt : t;
         mb = mb < b ? mb : b;
-        WI.bx = ((ml + mr) >> 1) << 6;
-        WI.by = ((mt + mb) >> 1) << 6;
-        dx = (WI.bx >> 8) - (S_X >> 10);
-        dy = (WI.by >> 8) - ((S_Y >> 10) - 16);
-        d = isqrt((u32)(dx * dx + dy * dy));
-        if (!d) {
-            dx = WI.right ? 1 : -1;
-            d = 1;
+        {
+            u32 k;
+            volatile struct WiBolt *b;
+            for (k = 0; k < WI_BOLTS && (WI.bolt >> k & 1); k++)
+                ;
+            if (k == WI_BOLTS)
+                k = 0;                                  /* (all flying: the first's place) */
+            b = WI_B(k);
+            b->x = ((ml + mr) >> 1) << 6;
+            b->y = ((mt + mb) >> 1) << 6;
+            dx = (b->x >> 8) - (S_X >> 10);
+            dy = (b->y >> 8) - ((S_Y >> 10) - 16);
+            d = isqrt((u32)(dx * dx + dy * dy));
+            if (!d) {
+                dx = WI.right ? 1 : -1;
+                d = 1;
+            }
+            b->vx = (s16)(dx * WI_SPEED * 256 / (s32)d);
+            b->vy = (s16)(dy * WI_SPEED * 256 / (s32)d);
+            WI.bolt = (u8)(WI.bolt | 1u << k);
         }
-        WI.vx = (s16)(dx * WI_SPEED * 256 / (s32)d);
-        WI.vy = (s16)(dy * WI_SPEED * 256 / (s32)d);
-        WI.bolt = 1;
         WI.repelled++;
         song(WI_BOLT_SONG);
 #endif
     }
 }
 
-/* One frame of the bolt: it moves, hurts what it meets, and ends 24 px off the screen. */
+/* One frame of the bolts: each moves, hurts what it meets (the soul's one wait per sprite: Aria's kind 6 is shared by
+ * all its entities), and ends 24 px off the screen. */
 static void wi_bolt(void)
 {
-    s32 x, y, sx, sy;
-    WI.bx += WI.vx;
-    WI.by += WI.vy;
-    x = WI.bx >> 8;
-    y = WI.by >> 8;
-    sx = x - (sa_gBg1XPosition >> 2);
-    sy = y - (sa_gBg1YPosition >> 2);
-    if (sx < -WI_MARGIN || sx > 240 + WI_MARGIN || sy < -WI_MARGIN || sy > 160 + WI_MARGIN) {
-        WI.bolt = 0;
-        return;
+    u32 k;
+    for (k = 0; k < WI_BOLTS; k++) {
+        volatile struct WiBolt *b = WI_B(k);
+        s32 x, y, sx, sy;
+        if (!(WI.bolt >> k & 1))
+            continue;
+        b->x += b->vx;
+        b->y += b->vy;
+        x = b->x >> 8;
+        y = b->y >> 8;
+        sx = x - (sa_gBg1XPosition >> 2);
+        sy = y - (sa_gBg1YPosition >> 2);
+        if (sx < -WI_MARGIN || sx > 240 + WI_MARGIN || sy < -WI_MARGIN || sy > 160 + WI_MARGIN) {
+            WI.bolt = (u8)(WI.bolt & ~(1u << k));
+            continue;
+        }
+        sc_blue_box((x - 4) << 2, (x + 4) << 2, (y - 4) << 2, (y + 4) << 2, WI_BASE, WI_COOL);
     }
-    sc_blue_box((x - 4) << 2, (x + 4) << 2, (y - 4) << 2, (y + 4) << 2, WI_BASE, WI_COOL);
 }
 
 static u32 wi_obj(u32 i, struct CdObj *o)

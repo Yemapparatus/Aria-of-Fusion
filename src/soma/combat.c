@@ -2465,8 +2465,20 @@ void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded)
 {
     s32 d;
     /* m8 48: his dashing body hurts a sprite it meets, as her boosting body does (Aria: 8 + 1 x INT / 2, measured) */
+    /* Lane O2, round 6's second batch (the lead: "Panther: Match hitbox to Aria"; m8-soma-souls.md 51.7): Aria's 48 x
+     * 48 box (SkillBlackPantherUse, read and measured by the audit, 51.4): 12 px behind him to 36 in front, 40 px up to
+     * 8 below his feet, in place of his body (x, y: his place in Fusion sub-pixels; xs is ahead of him) */
+#ifndef SC_MUT_PANTHER_BODY         /* the soma-souls-dv check's breakage: his body's box, as before */
+    if (xs >= x)
+        blue_touch(x - 12 * 4, x + 36 * 4, y - 40 * 4, y + 8 * 4, PANTHER_BASE, WEAK_SPEED_SCREW, PANTHER_COOL,
+                   soma_el_blue(SOUL_BLACK_PANTHER));
+    else
+        blue_touch(x - 36 * 4, x + 12 * 4, y - 40 * 4, y + 8 * 4, PANTHER_BASE, WEAK_SPEED_SCREW, PANTHER_COOL,
+                   soma_el_blue(SOUL_BLACK_PANTHER));
+#else
     blue_touch(x - 6 * 4, x + 6 * 4, y - h, y, PANTHER_BASE, WEAK_SPEED_SCREW, PANTHER_COOL,
                soma_el_blue(SOUL_BLACK_PANTHER));
+#endif
 #ifndef SOMA_MUT_PANTHER_NO_RIPPER  /* the soma-swingscale check's breakage (panther): the dash kills no Ripper */
     /* Lane R, round 6 (the lead, 2026-11-20: "Panther can kill a Ripper"; m11-soma-elements.md 14): his dashing body
      * kills a Ripper on touch as her boosting body does (screw_touch, above); every other sprite keeps the touch above */
