@@ -38,8 +38,9 @@ soma-sax   His red soul is the start's (the Winged Skeleton's spear: the mirror'
   kneel     At 0 health the sprite's pose becomes 0x51-0x54 (Fusion's kneel and transformation), struct Mh +1 is 2, the
             mirror is drawn crouched (Aria's 9, then 2) with gSaXData.screenFlag 0.
   monster   Within 600 frames the SA-X monster (0xC1) is a primary sprite and the SA-X sprite is gone; struct Mh +1 is 0.
-  corex     The monster's health set to one of his swings; he swings at it until it is 0; within 1,200 frames it is the
-            Ice Beam Core-X (0xC2): Fusion's own phase 2 and core, as before.
+  corex     The monster's health set to one of his swings; he swings at it until it is 0 (charged swings since
+            2026-11-21: lane C, tools/emu_checks/_charged.py; the monster takes only those, lane S's rule); within
+            1,200 frames it is the Ice Beam Core-X (0xC2): Fusion's own phase 2 and core, as before.
   canary    EWRAM 0x02019E00-0x02019FFF unchanged.
 soma-sax-souls   The same start with his red soul poked to the Skeleton (byte 3, combat.c Cmb +5) and his blue soul to
             Black Panther (byte 3, combat.c struct Guard +1) before the fight, and he is put at the arena's left end
@@ -86,6 +87,7 @@ from . import _common as C
 from . import adventure_play as AP
 from . import soma_boss as B
 from . import soma_elements as E
+from ._charged import charged       # lane C, 2026-11-21: his charged swing for a bot (B held, let go when full)
 
 import sram_trace as T  # noqa: E402
 
@@ -636,6 +638,8 @@ def corex(t, want, r, out):
     t.write(B.SPRITES + 0x38 * mon["i"] + 0x14, 16, one)
     t.write(SOMA_HP, 16, 9999)
     done = None
+    chg = charged(t)                    # lane C, 2026-11-21: the monster takes only his charged swing (lane S's rule):
+    chg.__enter__()                     # B held, a full charge let go where the bot swings
     for i in range(1200):
         if B.find(t, ICE_CORE):
             done = i
@@ -652,6 +656,7 @@ def corex(t, want, r, out):
                 kk = "B" if i % 16 < 2 else "none"
         t.keys(kk)
         t.run(1)
+    chg.__exit__()
     t.keys("none")
     r["corex_after"] = done
     t.run(30)
@@ -661,6 +666,8 @@ def corex(t, want, r, out):
 
 # ---- Round 6 (m12-sax-soma.md 13): the monster and its Core-X with Soma (soma-sax-monster) ----
 DURANDAL = 12                           # Aria's weapon 12: a sword (class 0), no heavy weapon
+W_WEAPON = 0x03006040                   # soma.c WeapState +0: the weapon he swings
+REC_WEAPON, REC_OWNS = 0x0203E800 + 0x10 + 0x0C, 0x0203E800 + 0x10 + 0x58   # his record: worn weapon, weapon counts
 HOME = FLOOR                            # m12 13: where he stands for the Core-X's steps
 MIDDLE = FLOOR[0]                       # the arena's middle (its floor runs from about x 400 to past the SA-X's 1696)
 ICE_SHELL, ICE_EYE = 0x75, 0x76         # mf SSPRITE_ICE_BEAM_CORE_X_SHELL, _EYE
@@ -677,6 +684,7 @@ MMUT = {"rule": "SOMA_MUT_SAX_RULE_OLD", "swing": "SOMA_MUT_SAX_ANY_SWING", "sca
         "nored": "SOMA_MUT_SAX_CORE_NO_RED"}
 MUT.update(MMUT)
 MUT["kick"] = "SOMA_MUT_MIRROR_NO_KICK"
+MUT["heavy"] = "SOMA_CHG_MUT_HEAVY_CHARGED"     # lane C, 2026-11-21: heavy swings charged, as before (fails mheavy)
 # m12 13.3: the mirror's dive kick (Kicker Skeleton), souls.c's numbers (Aria's, m8-soma-souls.md 10)
 ABIL_DOUBLE, ABIL_KICK = 4, 8           # soma.c SomaState +0x22: Malphas's double jump, Kicker Skeleton's kick
 MS_KICK = 6                             # mirror.c's state while it kicks
@@ -803,6 +811,22 @@ def monster_steps(t, want, r, out):
          and r["mcharged"]["taken"] == 1 and r["mcharged"]["charged_swings"] == 1,
          "mcharged: the charged swing did not take Aria's figure x %d / %d (%d) once: %r", CHARGED_MUL, k, expect,
          r["mcharged"])
+    # mheavy (lane C, 2026-11-21; the lead: "No heavy weapon weakness rule for charge beam ... Yes, charged swing only"):
+    # three plain swings of the Broadsword (heavy, class 1), which counted as charged before: nothing taken, refused
+    for a, v in ((W_WEAPON, BROADSWORD), (REC_WEAPON, BROADSWORD), (REC_OWNS + BROADSWORD, 1)):
+        t.write(a, 8, v)
+    h0, s0 = hp_of(t, mon), srule(t)
+    falls = []
+    for _ in range(3):
+        rig = near()
+        wait_hittable(t, mon, 120, rig)
+        falls += strike(t, rig, ["B"] * 2 + ["none"] * 40, mon)
+    s1 = srule(t)
+    r["mheavy"] = {"hp": [h0, hp_of(t, mon)], "falls": falls, "refused": s1["swingRefused"] - s0["swingRefused"]}
+    for a, v in ((W_WEAPON, DURANDAL), (REC_WEAPON, DURANDAL)):
+        t.write(a, 8, v)
+    want(h0 is not None and not falls and r["mheavy"]["refused"] >= 1,
+         "mheavy: a heavy weapon's plain swing took health from the monster, or never met it: %r", r["mheavy"])
     # mred: his spear thrown at it from 60 px: nothing taken (Fusion's monster takes no missile; the rule: no soul)
     met, falls, tries = 0, [], 0
     while not met and tries < 4:

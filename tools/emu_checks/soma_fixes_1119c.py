@@ -19,17 +19,21 @@ soma-fixes-1119c  The playtest image (as soma-fixes-1118 builds it). One tracer 
   stun      A blue X held in front of him, one swing: it is stopped (pose 8, BLUE_X_POSE_STUNNED) and stays where it is
             for 60 frames once let go (Fusion's beam does this through ProjectileSetIsftForSolid; src/soma/boss.c
             boss_not_weak).
-  Sector 3 room 23, gEventCounter poked to EVENT_TRIGGERED_BOX_RUMBLE (39): B.O.X. comes out. The Broadsword (18,
-  heavy: a charged beam to Fusion; his ATK poked to 100), each swing held in the air beside its parts frame by frame
-  (the blade's box placed by its offsets measured in a first swing):
+  Sector 3 room 23, gEventCounter poked to EVENT_TRIGGERED_BOX_RUMBLE (39): B.O.X. comes out. The Broadsword (18;
+  his ATK poked to 100), each swing his charged swing (lane C, 2026-11-21: B.O.X.'s centre is weak to Fusion's
+  charged beam, which only his charged swing is now; B held 70 frames and let go), held in the air beside its parts
+  frame by frame (the blade's box placed by its offsets measured in a first swing):
   box       side: the blade over B.O.X.'s left front leg cover (immune) and into its centre (SSPRITE_BOX_PART 6, the
             weak point) from the left: the centre takes nothing and boss.c's shield counter (struct Fx +0) goes up;
             above: the blade meets only the centre's top (nothing armoured nearer): the centre takes the hit.
   Sector 6 room 13 (door 25): the Varia Core-X comes when he is near; Mega-X forms. The Knife (a sword: a plain beam to
   Fusion), the swing held on Mega-X, then on one of its shields:
-  megax     Mega-X loses health, its stun timer reaches 16 (mf mega_x.c: its hurt sound, 60 frames immune, the knockback)
+  megax     (lane C, 2026-11-21; the lead: "Yes, charged swing only") the Knife charged while Mega-X forms (B held, the
+            item given) and let go on it: Mega-X (its health set to 900) loses health, its stun timer reaches 16 (mf mega_x.c: its hurt sound, 60 frames immune, the knockback)
             and the Varia Core-X's knockback speeds (work2, work3 0x50) are set; the shield the blade meets is
-            destroyed (1 health), as by Samus's charged shot. Then his red soul (UP+B, held 35 px to its left): Mega-X
+            destroyed (1 health) by the charged swing, as by Samus's charged shot, and another is left by a plain
+            swing; once its immunity is over a plain swing takes nothing from Mega-X (its any-weapon rule of
+            2026-11-19 ended for swings). Then his red soul (UP+B, held 35 px to its left): Mega-X
             loses health with the same reaction (the lead, 2026-11-19: red souls hurt it too; combat.c attack_box).
 
 Mutations (SOMA_FIXES_MUTATE, each a define of the unit; each must make the check fail):
@@ -38,11 +42,14 @@ Mutations (SOMA_FIXES_MUTATE, each a define of the unit; each must make the chec
   drain     SOMA_MUT_DRAIN_OLD: the old measure: drain fails.
   stun      SOMA_MUT_BLUEX_NO_STUN: the blue X goes on: stun fails.
   shield    SOMA_MUT_NO_SHIELD: the blade meets what lies behind: box fails.
-  megax     SOMA_MUT_MEGAX_HEAVY_ONLY: heavy weapons only (and no souls): megax fails.
+  megax     SOMA_MUT_MEGAX_HEAVY_ONLY: no rule for Mega-X (its souls part): megax fails.
+  anyswing  SOMA_CHG_MUT_MEGAX_ANY: any swing hurts Mega-X, as before 2026-11-21: megax fails (its plain part).
   souls     SOMA_MUT_MEGAX_NO_SOULS: his weapons hurt it, his red souls do not: megax fails (its soul part).
 """
 import json
 import os
+
+from ._charged import CH, REC_CHG
 
 from . import _common as C
 from . import adventure_play as AP
@@ -57,6 +64,7 @@ import sram_trace as T  # noqa: E402
 
 MUT_DEFINES = {"blade": "SOMA_MUT_SWING_BLADE_OFF", "dmg": "SOMA_MUT_DMG_IN_OLD", "drain": "SOMA_MUT_DRAIN_OLD",
                "stun": "SOMA_MUT_BLUEX_NO_STUN", "shield": "SOMA_MUT_NO_SHIELD", "megax": "SOMA_MUT_MEGAX_HEAVY_ONLY",
+               "anyswing": "SOMA_CHG_MUT_MEGAX_ANY",
                "souls": "SOMA_MUT_MEGAX_NO_SOULS"}
 EN = 0x03001310                         # gEquipment.currentEnergy
 WS = 0x03006588                         # weapons.c struct Ws: +0 live, +1 row, +4 l, r, t, b, +0x10 his x, y
@@ -318,13 +326,24 @@ def blade_offsets(t, want):
     return off
 
 
-def held_swing(t, off, aim, frames=46):
+def held_swing(t, off, aim, frames=46, charged=False):
     """A swing held in the air: each frame he is put so that the box of the next row lies where aim(offsets) says
     (aim returns his x, y, or None to leave him). Returns the rows the box was live on and the centre's health and
-    immunity seen."""
+    immunity seen. charged (lane C, 2026-11-21): his charged swing (the item given, B held 70 frames where the first
+    row's aim puts him, let go: the swing starts then), which alone hurts B.O.X.'s centre (weak to Fusion's charged
+    beam)."""
     seen = []
     row = min(off)
-    t.keys("B")
+    if charged:
+        t.write(REC_CHG, 8, t.read(REC_CHG, 8) | 1)
+        t.keys("B")
+        for f in range(70):
+            p = aim(off[row])
+            if p:
+                put(t, *p)
+            t.write(INV, 8, 50)
+            t.run(1)
+    t.keys("none" if charged else "B")
     for f in range(frames):
         o = off.get(row) or off[min(off, key=lambda k: abs(k - row))]
         p = aim(o)
@@ -390,7 +409,7 @@ def box(t, out, want):
         tries = []
         for k in range(4):
             sh0 = t.read(FX, 16)
-            seen = held_swing(t, off, aim)
+            seen = held_swing(t, off, aim, charged=True)
             hps = [s[2] for s in seen if s[2] is not None]
             immune = any(s[3] is not None and s[3] & 0x40 for s in seen)
             e = {"took": (hps[0] - hps[-1]) if hps else None, "immune_seen": immune,
@@ -427,6 +446,11 @@ def megax(t, out, want):
         return r
     v = v[0]
     m = None
+    # Lane C, 2026-11-21 (the lead: "Yes, charged swing only"): his charged swing alone hurts Mega-X and its shields.
+    # He charges while Mega-X forms (B held, the item given), so the first swing on it is charged, as the old step's
+    # first swing hit it at once (held near Mega-X for long, his keys are withheld some frames and it moves on: measured)
+    t.write(REC_CHG, 8, t.read(REC_CHG, 8) | 1)
+    t.keys("B")
     for f in range(600):                    # beside it it comes (within 4 blocks), Mega-X grows and turns hittable
         put(t, v["x"] - 128, v["y"] + 64)
         t.write(INV, 8, 50)
@@ -438,8 +462,16 @@ def megax(t, out, want):
     r["formed_at"] = f
     want(m is not None, "megax: Mega-X did not form: %r", find(t, VARIA, False))
     if m is None:
+        t.keys("none")
         return r
-    face(t, "RIGHT")
+    t.keys("RIGHT+B")                       # he faces it, B still held
+    t.run(1)
+    t.keys("B")
+    for f in range(80):                     # (until full)
+        if t.read(CH, 8) >= 64:
+            break
+        t.write(INV, 8, 50)
+        t.run(1)
 
     def on(target_id, rs=None):
         def aim():
@@ -450,52 +482,81 @@ def megax(t, out, want):
             return s["x"] - 60, s["y"] + 112         # the Knife's box (x + 12..107, y - 128..-97) on its middle
         return aim
 
-    hp0, any0 = m["hp"], t.read(FX + 2, 16)
-    isfts, works, xs = [], [], []
-    aim = on(MEGA_X)
-    t.keys("B")
-    for f in range(40):
-        p = aim()
-        if p:
-            put(t, *p)
-        t.write(INV, 8, 50)
-        t.run(1)
-        if f == 1:
-            t.keys("none")
-        mm = find(t, MEGA_X, True)
-        vv = find(t, VARIA, False)
-        if mm:
-            isfts.append(mm[0]["isft"] & 0x7F)
-        if vv:
-            works.append((vv[0]["work2"], vv[0]["work3"]))
-            xs.append(vv[0]["x"])
-    mm = find(t, MEGA_X, True)
-    r["mega"] = {"hp0": hp0, "hp": mm[0]["hp"] if mm else None, "isft": sorted(set(isfts)),
-                 "knock": (0x50, 0x50) in works, "any_weapon": t.read(FX + 2, 16) - any0}
-    # a shield: the swing put on it
-    shields0 = [s for s in find(t, MEGA_SHIELD, True) if s["hp"]]
-    killed = None
-    if shields0:
-        target = shields0[0]["slot"]
-        t.run(70)                           # Mega-X's 60 frames of immunity out of the way
-        t.keys("B")
-        for f in range(40):
-            s = spr(t, target)
-            if s["st"] & 1 and s["id"] == MEGA_SHIELD:
-                put(t, s["x"] - 60, s["y"] + 112)
+    def swing_on(aim, charged, frames=40, until=None):
+        """One Knife swing held on aim(): plain (B pressed afresh), or charged (a full charge already held: B let go
+        on the spot). Returns Mega-X's stun timers and the Varia Core-X's speeds seen; until(f) ends it."""
+        isfts, works = [], []
+        if charged:
+            r.setdefault("counts", []).append(t.read(CH, 8))
+        t.keys("none" if charged else "B")
+        for f in range(frames):
+            p = aim()
+            if p:
+                put(t, *p)
             t.write(INV, 8, 50)
             t.run(1)
             if f == 1:
                 t.keys("none")
-            s = spr(t, target)
-            if not (s["st"] & 1 and s["id"] == MEGA_SHIELD and s["hp"]):
-                killed = f
+            mm = find(t, MEGA_X, True)
+            vv = find(t, VARIA, False)
+            if mm:
+                isfts.append(mm[0]["isft"] & 0x7F)
+            if vv:
+                works.append((vv[0]["work2"], vv[0]["work3"]))
+            if until and until(f):
                 break
-    r["shield"] = {"before": len(shields0), "killed_at": killed,
-                   "after": len([s for s in find(t, MEGA_SHIELD, True) if s["hp"]])}
+        t.keys("none")
+        return isfts, works
+
+    def wait(n, charge):
+        """n frames where he is (Mega-X's immunity out of the way), B held if charge (the next swing charged)."""
+        t.keys("B" if charge else "none")
+        for f in range(n):
+            t.write(INV, 8, 50)
+            t.run(1)
+        if not charge:
+            t.keys("none")
+
+    aim = on(MEGA_X)
+    # charged: his charged swing hurts it, with the charged shot's reaction (its health raised first: a charged hit is
+    # worth three plain ones and could end it, leaving nothing for the steps below)
+    t.write(SPRITES + m["slot"] * 0x38 + 0x14, 16, 900)
+    hp0, any0 = 900, t.read(FX + 2, 16)
+    isfts, works = swing_on(aim, True)
+    mm = find(t, MEGA_X, True)
+    r["mega"] = {"hp0": hp0, "hp": mm[0]["hp"] if mm else None, "isft": sorted(set(isfts)),
+                 "knock": (0x50, 0x50) in works, "any_weapon": t.read(FX + 2, 16) - any0}
+    # a shield: the charged swing put on it destroys it; another shield: a plain swing put on it leaves it
+    shields0 = [s for s in find(t, MEGA_SHIELD, True) if s["hp"]]
+    killed, kept = None, None
+    if shields0:
+        wait(70, True)                      # Mega-X's 60 frames of immunity out of the way; charged again meanwhile
+
+        def on_slot(k):
+            def aim_k():
+                s = spr(t, k)
+                return (s["x"] - 60, s["y"] + 112) if s["st"] & 1 and s["id"] == MEGA_SHIELD else None
+            return aim_k
+
+        def alive(k):
+            s = spr(t, k)
+            return bool(s["st"] & 1 and s["id"] == MEGA_SHIELD and s["hp"])
+        target = shields0[0]["slot"]
+        hits = []
+        swing_on(on_slot(target), True, until=lambda f: not alive(target) and not hits.append(f))
+        killed = hits[0] if hits else None
+    wait(30, False)                         # the charged swing's own frames over (its blade would meet more)
+    # plain: his plain swing on Mega-X, its immunity over, takes nothing (the any-weapon rule ended for swings)
+    mm = find(t, MEGA_X, True)
+    hp0, any0 = (mm[0]["hp"] if mm else None), t.read(FX + 2, 16)
+    isfts, works = swing_on(aim, False)
+    mm = find(t, MEGA_X, True)
+    r["plain"] = {"hp0": hp0, "hp": mm[0]["hp"] if mm else None, "isft": sorted(set(isfts)),
+                  "knock": (0x50, 0x50) in works, "any_weapon": t.read(FX + 2, 16) - any0}
     # his red soul (the lead, 2026-11-19: "Allow red souls to damage Mega Core X as well"): a throw from beside it
     t.write(SOMA_MP, 16, 80)
-    for f in range(70):                     # its 60 frames of immunity after the last hit
+    for f in range(12):                     # (its 60 frames of immunity after the charged hit are long over; Mega-X
+                                            # does not stay long: the steps above are kept short)
         p = aim()
         if p:
             put(t, p[0] - 140, p[1])
@@ -525,11 +586,27 @@ def megax(t, out, want):
     mm = find(t, MEGA_X, True)
     r["soul"] = {"hp_before": hp1, "hp": mm[0]["hp"] if mm else None, "isft": sorted(set(isfts2)),
                  "mp": t.read(SOMA_MP, 16), "thrown_on_try": throws}
+    # plain on a shield (after the soul: a shield left whole may lie in the soul's way): another shield, a plain swing
+    # put on it: it is left (1 health)
+    if shields0:
+        wait(30, False)
+        rest = [q["slot"] for q in find(t, MEGA_SHIELD, True) if q["hp"]]
+        if rest:
+            swing_on(on_slot(rest[0]), False)
+            kept = alive(rest[0])
+    r["shield"] = {"before": len(shields0), "killed_at": killed, "plain_kept": kept,
+                   "after": len([q for q in find(t, MEGA_SHIELD, True) if q["hp"]])}
     t.shot(os.path.join(out, "M-megax.png"))
+    pl = r["plain"]
+    want(pl["hp"] is not None and pl["hp0"] is not None and pl["hp"] == pl["hp0"] and pl["any_weapon"] == 0,
+         "megax: the Knife's plain swing hurt Mega-X (only the charged swing may, since 2026-11-21): %r", pl)
     g = r["mega"]
-    want(g["hp"] is not None and g["hp"] < hp0, "megax: the Knife's swing did not hurt Mega-X: %r", g)
+    want(g["hp"] is not None and g["hp0"] is not None and g["hp"] < g["hp0"],
+         "megax: the Knife's charged swing did not hurt Mega-X: %r", g)
     want(16 in g["isft"] and g["knock"], "megax: no charged-shot reaction (stun 16, the knockback 0x50): %r", g)
-    want(r["shield"]["killed_at"] is not None, "megax: the swing did not destroy the shield it met: %r", r["shield"])
+    want(r["shield"]["killed_at"] is not None and r["shield"]["plain_kept"],
+         "megax: the charged swing did not destroy the shield it met, or a plain swing destroyed another: %r",
+         r["shield"])
     so = r["soul"]
     want(so["thrown_on_try"], "megax: his red soul was not thrown (MP unchanged): %r", so)
     want(so["hp_before"] is not None and so["hp"] is not None and so["hp"] < so["hp_before"] and 16 in so["isft"],
