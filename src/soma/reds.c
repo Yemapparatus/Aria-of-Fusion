@@ -4355,7 +4355,16 @@ static void kd_step(u32 k, volatile struct Spear *sp)
 static u32 o4_rot32(struct Plan *pl, const u8 *spr, u32 f, s32 x, s32 y, s32 a, s32 sx, s32 sy, u32 left, u32 idx,
                     u32 slot, u32 prio)
 {
+    /* Round 6's playtest batch (the lead: "Gladiator seems to have slightly broken behavior and graphics"; m8-soma-
+     * souls.md 42.6): each half is drawn double size whenever it turns. A turned 32 x 16 half in its own 32 x 16 box
+     * loses what turns out of it (at a quarter turn it needs 16 x 32); Aria's one 32 x 32 wheel never does (a disc
+     * stays in its box). Measured before: the station's wheel had Aria's places and matrices on every frame and lost
+     * its corners as it rolled. */
+#ifdef REDS_MUT_ROT_CLIPPED         /* the soma-reds5e check's breakage: double size only when scaled up, as before */
     u32 np, h, dbl = sx > 0x10000 || sy > 0x10000;
+#else
+    u32 np, h, dbl = 1;
+#endif
     const u8 *part = frame_parts(spr, f, &np);
     u32 t0 = cell_tile(pl, part[4] >> 3, part[5] >> 3, 4, 2), t1 = cell_tile(pl, part[4] >> 3, (part[5] >> 3) + 2, 4, 2);
     s32 c = sine16(a + 0x4000), sn = sine16(a), qx, qy, px = (signed char)part[0] + 16, py = (signed char)part[1] + 16;
@@ -5101,7 +5110,11 @@ static u32 mino_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 
         if (sc <= 0)
             return slot;
         q = (sc >> 8) > 0 ? 0x10000 / (sc >> 8) : 32767;
+#ifdef REDS_MUT_ROT_CLIPPED
         dbl = sc > 0x10000;
+#else
+        dbl = 1;                                    /* (round 6's batch: turned halves double size, as o4_rot32) */
+#endif
         sa_gOamData[(idx * 4 + 0) * 4 + 3] = (u16)(left ? -(O4_T16(c * q)) : O4_T16(c * q));
         sa_gOamData[(idx * 4 + 1) * 4 + 3] = (u16)(left ? -(O4_T16(sn * q)) : O4_T16(sn * q));
         sa_gOamData[(idx * 4 + 2) * 4 + 3] = (u16)-(O4_T16(sn * q));
