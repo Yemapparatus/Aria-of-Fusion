@@ -200,6 +200,56 @@
       "bases": ["mars"],
       "guards": {"mars": {"len": 8, "sha1": "21e5daceb1d2547857eda62b5bc700d162beb988"}},
       "why": "Lane P of the Soma mode, round 4 (docs/design/m8-soma-pickups.md 21; src/fusion/tank_index.c). MARS bases only. MARS's RevealTank (randomizer/tank-majors.s, MARS address 0x08104D04) takes the room tank slot of a revealed hidden tank from its clip behaviour (mvns r1, r0; lsls r1, r1, #30; lsrs r1, r1, #31; eors r0, r1 at 0x08104D10), which on the bare MARS base names the vanilla kind of tank, not the spot's slot: Sector 5 room 12's hidden Energy Tank, its room's slot 0, was drawn from slot 1, empty (the lead's missing Mind Up). fusion_hook_mars_reveal_slot asks MARS's GetItemIndex for the block and goes on at 0x08104D18 (movs r5, r0) with the slot that holds that index; MARS's slot when none does. The same eight bytes on mars-demo (one guard), where the patcher's clip values already name the slot."
+    },
+    {
+      "name": "fusion-mars-req-metroids-event",
+      "at": "0x08087B98",
+      "kind": "word",
+      "symbol": "fusion_required_metroids_none",
+      "bases": ["mars"],
+      "group": "samus-mode",
+      "guards": {"mars": {"len": 4, "sha1": "d44735dcd0e4fef4fd2232195456340d8d06a331"}},
+      "why": "Lane S, round 6's playtest batch (docs/design/m12-sax-soma.md 15; src/fusion/gomode.c). The playtest images only (group samus-mode), MARS bases. A literal-pool word holding the address of MARS's RequiredMetroidCount (the bare base's 4), read by CheckEvent's case 0x63 (nonlinear/room-states.s: the Operations Deck's go-mode room state S0-0D => S0-55 and the event's spritesets); pointed at fusion_required_metroids_none (0), as a seed with no Metroid requirement has it, so that go mode comes with no infant Metroid: Soma's pickups place none. The same four bytes on mars and mars-demo (one guard; mars-demo's own count is 0 already)."
+    },
+    {
+      "name": "fusion-mars-req-metroids-sax",
+      "at": "0x08081544",
+      "kind": "word",
+      "symbol": "fusion_required_metroids_none",
+      "bases": ["mars"],
+      "group": "samus-mode",
+      "guards": {"mars": {"len": 4, "sha1": "d44735dcd0e4fef4fd2232195456340d8d06a331"}},
+      "why": "Lane S, round 6's playtest batch (docs/design/m12-sax-soma.md 15; src/fusion/gomode.c). The playtest images only (group samus-mode), MARS bases. A literal-pool word holding the address of MARS's RequiredMetroidCount (the bare base's 4), read by @CheckSaxShouldSpawn (nonlinear/bosses.s, called at MARS address 0x0801A916: the SA-X boss wakes only in go mode); pointed at fusion_required_metroids_none (0), as a seed with no Metroid requirement has it, so that go mode comes with no infant Metroid: Soma's pickups place none. The same four bytes on mars and mars-demo (one guard; mars-demo's own count is 0 already)."
+    },
+    {
+      "name": "fusion-mars-req-metroids-message",
+      "at": "0x08083DD0",
+      "kind": "word",
+      "symbol": "fusion_required_metroids_none",
+      "bases": ["mars"],
+      "group": "samus-mode",
+      "guards": {"mars": {"len": 4, "sha1": "d44735dcd0e4fef4fd2232195456340d8d06a331"}},
+      "why": "Lane S, round 6's playtest batch (docs/design/m12-sax-soma.md 15; src/fusion/gomode.c). The playtest images only (group samus-mode), MARS bases. A literal-pool word holding the address of MARS's RequiredMetroidCount (the bare base's 4), read by the infant Metroid pickup's message (nonlinear/common.s: needed, remaining or sufficient); pointed at fusion_required_metroids_none (0), as a seed with no Metroid requirement has it, so that go mode comes with no infant Metroid: Soma's pickups place none. The same four bytes on mars and mars-demo (one guard; mars-demo's own count is 0 already)."
+    },
+    {
+      "name": "fusion-mars-req-metroids-messages",
+      "at": "0x08079718",
+      "kind": "word",
+      "symbol": "fusion_required_metroids_none",
+      "bases": ["mars"],
+      "group": "samus-mode",
+      "guards": {"mars": {"len": 4, "sha1": "d44735dcd0e4fef4fd2232195456340d8d06a331"}},
+      "why": "Lane S, round 6's playtest batch (docs/design/m12-sax-soma.md 15; src/fusion/gomode.c). The playtest images only (group samus-mode), MARS bases. A literal-pool word holding the address of MARS's RequiredMetroidCount (the bare base's 4), read by messages.s; pointed at fusion_required_metroids_none (0), as a seed with no Metroid requirement has it, so that go mode comes with no infant Metroid: Soma's pickups place none. The same four bytes on mars and mars-demo (one guard; mars-demo's own count is 0 already)."
+    },
+    {
+      "name": "fusion-mars-req-metroids-status",
+      "at": "0x0807E700",
+      "kind": "word",
+      "symbol": "fusion_required_metroids_none",
+      "bases": ["mars"],
+      "group": "samus-mode",
+      "guards": {"mars": {"len": 4, "sha1": "d44735dcd0e4fef4fd2232195456340d8d06a331"}},
+      "why": "Lane S, round 6's playtest batch (docs/design/m12-sax-soma.md 15; src/fusion/gomode.c). The playtest images only (group samus-mode), MARS bases. A literal-pool word holding the address of MARS's RequiredMetroidCount (the bare base's 4), read by item-select.s (the pause screen's count); pointed at fusion_required_metroids_none (0), as a seed with no Metroid requirement has it, so that go mode comes with no infant Metroid: Soma's pickups place none. The same four bytes on mars and mars-demo (one guard; mars-demo's own count is 0 already)."
     }
   ]
 }

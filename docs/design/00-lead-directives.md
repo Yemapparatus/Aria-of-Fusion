@@ -2778,3 +2778,21 @@ What this fixes:
 - **The charged swing alone is charge damage:** Mega-X, its shields and the SA-X's monster take only the charged
   swing (Mega-X's "any weapon" rule of 2026-11-19 and the heavy weapons' charged rule end); the logic asks for the
   charged swing before Mega-X instead of a heavy weapon.
+
+## 2026-11-21: a go-mode save for the final sequence
+
+> Also, I ended the playtest at the Operations Deck where the SA-X fight is supposed to start. I had collected
+> everything, but since it was a MARS build with no Metroids or Metroid requirement, the final boss wouldn't spawn. I
+> saved at the operations deck save room. Along with the next playtest image, can you provide me a save file that's set
+> to Go-mode so I can test the final sequence?
+
+What this fixes:
+
+- **Why the SA-X boss did not come** in the playtest image is found and repaired: MARS spawns it only with the
+  required infant Metroids held (`@CheckSaxShouldSpawn`, MARS address 0x0801A916, read in round 5); the playtest seed
+  places no Metroids. **Reading:** a seed with no Metroid requirement reaches go mode without any (the requirement's
+  count 0, or what else MARS needs set), so the final sequence can be reached in play.
+- **With the next playtest image, a save file for it** (lane S, made through the tracer from that image, never
+  committed): Soma as the hero, everything the seed places collected, go mode set, saved at the Operations Deck's save
+  room by the station's own save (a commit), checked by Continue: he arrives there and the SA-X fight begins when he
+  walks in.
