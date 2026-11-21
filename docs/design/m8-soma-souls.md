@@ -3615,3 +3615,31 @@ Flying Armor, Giant Bat, Final Guard, Great Armor, Medusa Head, Alura Une and Sk
 - **For the lead (not changed):** Black Panther's box in Aria is 48 x 48, from 12 px behind him to 35 px in front and from
   40 px up to 7 px below his feet (read and measured by the audit); the station's is his body (6 px either side, his
   height). Aria's Witch sends one bolt per shot repelled; the station one at a time.
+
+### 51.5 Lubicant and Headhunter: his menu's figures and his INT
+
+The lead: "Headhunter and Lubicant don't modify stats yet?"
+
+- **What the station did** (VERIFIED by reading and by the mutations below): section 13 gave their STR and CON to his
+  swing's ATK and his DEF, so his fighting changed; but **his menu's figures** (`amenu.c figures`) added only the stat
+  souls, so its STR, CON, INT, ATT and DEF stayed at his own (measured: 10, 12, 11, 15, 11 with either worn), and his
+  **INT** (the red and blue souls' worth) took nothing from any yellow soul (the INT stat souls neither).
+- **Built** (Aria's rules, section 13: Lubicant STR + STR x m / f, CON + (CON x m / f) >> 3, INT + INT x m / f;
+  Headhunter + min(souls / 16, 32) + 1 on all three): `souls.c souls_yellow_more` for the menu's figures of any yellow
+  soul it shows (worn or chosen), and `souls_int` for the souls' worth (`combat.c blue_worth`, `red_worth`), which also
+  adds an INT stat soul's INT (`YF_INT`, IWRAM 0x03006EE7, set in `souls_bal`).
+- **Check** `soma-souls-yellow` step Y (both bases, VERIFIED; none, Lubicant at HP 160 of 320, Headhunter with 48
+  souls): his menu's main page shows STR, CON, INT, ATT, DEF equal to Aria's own with the soul read in the castle
+  (Lubicant 15, 12, 16, 20, 11; Headhunter 14, 16, 15, 19, 13; none 10, 12, 11, 15, 11), and a red soul's worth used
+  Aria's INT (16, 15, 11; `SOULS_INT_LAST`, IWRAM 0x03006EE8, a diagnostic). Mutations `menu` (`SOULS_MUT_Y6_MENU`)
+  and `int` (`SOULS_MUT_Y6_INT`) recorded failing. `soma-souls-stats`, `soma-menu`, `soma-menu-r5`, `soma-balance`,
+  the red souls' and the companions' damage checks pass unchanged (VERIFIED, one run of 12).
+- **Found, not changed (for the lead):** Basilisk's ATK - ATK / 2 and DEF + DEF / 4 (section 11) reach his fighting but
+  not his menu's ATT and DEF either (the same `figures`). Headhunter's count is read when `sc_bal` runs (an arrival,
+  his menu, a level: section 13).
+
+### 51.6 What round 6's playtest batch leaves (lane O2)
+
+Built: 51.1 to 51.5. Not built or for the lead: the B.O.X. room in Sector 3 and Big Golem's room were not visited
+(INFERRED the same cause as 51.1); Black Panther's box (51.4); the Witch's one bolt at a time (51.4); Basilisk in the
+menu (51.5); Sky Fish's sparkles and Aria's flower matrices while growing (51.3).
