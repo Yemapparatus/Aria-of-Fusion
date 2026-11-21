@@ -346,3 +346,5 @@ soma_a_au_palette              0x0820B578  data   aria     # its 16 colours afte
 soma_a_au_sprite               0x082368A8  data   aria     # its sprite: frames +4 (0 the flower: two 64 x 32 parts), animations +12 (0)
 # ---- Lane B, round 6's batch (m8-soma-bosses.md 12.1): the ledge let go at a shake, as Samus's SamusHangingOnLedge ----
 soma_f_screen_shake_x          0x030000F4  data   fusion   # mf gScreenShakeX (linker.ld; struct ScreenShake, +0 timer); MARS's mf_u.sym the same
+# ---- Lane B, third playtest batch (m8-soma-bosses.md 13.3): the escape's slot ----
+sa_EventCheckOn_Escape         0x08060EEC  thumb  fusion   # mf event_checks.c EventCheckOn_Escape (brief 60eec): the escape on (0 none); MARS replaces its body in place (open-escape.s .org 08060EECh: events 0x69-0x6C), the same entry on every base
