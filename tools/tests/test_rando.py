@@ -13,6 +13,10 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
   tanks_to_drops       the needed tanks put at drops                -> test_surplus_tanks_at_drops
   crossings_ignored    the fill sees no crossings, the check does   -> test_default_crossings_beatable_from_both_starts
   two_way_neighbours   a linked Aria end's way back assumed         -> test_one_way_neighbours
+  souls_kept           Soma keeps his souls after the mimic fight   -> test_mimic_route_without_souls_refused (and
+                                                                       test_rando_logic's souls test)
+  mimic_swap           a swap at the mimic's fight                  -> test_rando_logic's
+                                                                       test_mimic_fighter_fights_the_omega
 """
 import ast
 import collections
@@ -78,6 +82,34 @@ class TestBeatable(unittest.TestCase):
             self.assertTrue(set(FINALE) <= finale)
             self.assertEqual([l for l in r.needed_locs if l in finale], [], seed)
             self.assertTrue(all(x["finale_progression"] == [] for x in r.report.values()))
+
+
+class TestMimicRoute(unittest.TestCase):
+    def test_mimic_route_without_souls_refused(self):
+        """R2 (lane GF, m14-goal-station.md 7; lane SX's SO-X ending: Soma's red, blue and yellow souls taken at the end
+        of the mimic fight, until the Omega): a seed whose only way from the mimic fight to the Omega needs one of them
+        is refused. Soma alone (swap rule never, his start), and a world whose way from the fight to the Flight Controls
+        also asks for the Missiles (his red soul 0x520): the generator raises; the same seed with the repository's world
+        is made."""
+        from rando.logic import expr as X
+        from rando.logic import world as WM
+        self.assertTrue(gen(SOMA_ALONE, 0).report["soma"]["beatable"])
+        real = core.world_for
+
+        def needs_red(*a, **kw):
+            W = real(*a, **kw)
+            for e in W.edges:
+                if e["from"] == WM.SAX and e["to"] == WM.CONTROLS:
+                    e["req"] = X.all_of(e["req"], X.res("fusion.Missiles"))
+            W._deps = {}
+            return W
+        core.world_for = needs_red
+        try:
+            with self.assertRaises(Exception) as cm:
+                core.generate(SOMA_ALONE, 0, DATA)
+            self.assertIn("soma", str(cm.exception))
+        finally:
+            core.world_for = real
 
 
 class TestHeroes(unittest.TestCase):

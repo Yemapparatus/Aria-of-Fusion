@@ -289,7 +289,8 @@ def samus_mode(check="samus-mode", base="mars"):
     img, _ = C.build_variant("samus-mode" + ("-mut-" + mut if mut else ""), units="all", front_end=True,
                              hero_screen=True, hero_units=True, links=sm["links"], **opts)
     model = crossings.resolve(crossings.load(links=sm["links"]), C.layout.load())
-    return_id = crossings.parse_arrival(sm["return_arrival"], model)
+    ship = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["ship"]   # R2: the way back's arrival
+    return_id = crossings.parse_arrival(ship["return_arrival"], model)
     res, P = {"mutation": mut or None, "base": base, "return_arrival": "0x%04X" % return_id}, []
 
     def want(cond, msg, *a):
@@ -587,7 +588,8 @@ def soma_mode(check="soma-mode", base="mars"):
     img, _ = C.build_variant("samus-mode" + ("-mut-" + mut if mut else ""), units="all", front_end=True,
                              hero_screen=True, hero_units=True, links=sm["links"], **opts)
     model = crossings.resolve(crossings.load(links=sm["links"]), C.layout.load())
-    return_id = crossings.parse_arrival(sm["return_arrival"], model)
+    ship = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["ship"]   # R2: the way back's arrival
+    return_id = crossings.parse_arrival(ship["return_arrival"], model)
     res, P = {"mutation": mut or None, "base": base, "return_arrival": "0x%04X" % return_id}, []
 
     def want(cond, msg, *a):

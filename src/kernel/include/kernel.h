@@ -191,6 +191,37 @@ unsigned kernel_hero_write(unsigned engine, unsigned hero, const void *buf) __at
  * copy are written, before the hand-over that re-enters the engine with KERNEL_LOCAL_RESUME. */
 unsigned kernel_hero_set_active(unsigned engine, unsigned hero) __attribute__((long_call));
 
+/* ---- The world flags (round R2, the shared notes' R2-ram.md; docs/design/m14-goal-station.md 3) ----
+ * Byte 0 of the shared block's world row (version 3, images built with --one-pool only): the finale's milestones,
+ * which both engines read. Joined to the checkpoint as the records are (a commit keeps them, a death or Continue
+ * returns the checkpoint's, New clears them). Same rules as kernel_hero_write (engine code, not every frame). */
+#define KERNEL_WORLD_GRAHAM 0x01u      /* Graham defeated with the seed's souls (lane GA sets it, in the castle) */
+#define KERNEL_WORLD_DESTRUCT 0x02u    /* the station's destruct sequence has begun (lane GF, at its banner) */
+#define KERNEL_WORLD_FLOWN 0x04u       /* the ship has flown to the castle after the Omega (lane GF, at the flight) */
+#define KERNEL_WORLD_MIMIC 0x08u       /* the mimic (SA-X or SO-X) is beaten (lane GF): no swap until the Omega */
+
+/* The world flags of the active file, from the copy the hero calls read (live if valid, else committed); 0 with no
+ * block, or in an image without the world row.
+ * kernel_world_set: OR `bits` into the active file's live block (made whole first, as kernel_hero_write does); `engine`
+ * is the caller. Returns 1, or 0 for an unknown engine or an image without the world row.
+ * Only --one-pool images have the row; in every other image both are inline answers (0) and the kernel holds no code
+ * for them, so callers need no test of their own. */
+#if AOF_ONE_POOL
+unsigned kernel_world_flags(void) __attribute__((long_call));
+unsigned kernel_world_set(unsigned engine, unsigned bits) __attribute__((long_call));
+#else
+static inline unsigned kernel_world_flags(void)
+{
+    return 0;
+}
+static inline unsigned kernel_world_set(unsigned engine, unsigned bits)
+{
+    (void)engine;
+    (void)bits;
+    return 0;
+}
+#endif
+
 /* The seed's swap rule (src/kernel/swap.c; docs/design/m14-swap.md 4): KERNEL_SWAP_NEVER, or KERNEL_SWAP_SAVE_ROOMS
  * (a save room's dialogue offers the swap; the default). Ask it, never the byte: the patcher may move the byte. */
 #define KERNEL_SWAP_NEVER 0u

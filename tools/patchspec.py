@@ -42,7 +42,8 @@ Kinds (KINDS below; add one with @kind("name") and a function (patch, ctx, site)
                -> ldr reg, =to ; bx reg (8 bytes in Thumb at a 4-aligned site, 10 otherwise; 12 in ARM). Clobbers
                reg. A jump, not a call: lr is untouched, so the target either returns for the patched function
                (replacing it) or re-does the displaced instructions and jumps back.
-Symbols: the unit's own globals, its symbols.txt (engine addresses, translated) and the kernel's globals.
+Symbols: the unit's own globals, its symbols.txt (engine addresses, translated) and the kernel's globals; in a build,
+also the seed region's table and field addresses (AOF_SEED_<TABLE>, AOF_SEED_<TABLE>_<FIELD>; tools/build_combined.py).
 """
 import hashlib
 import json

@@ -67,6 +67,13 @@ extern volatile u8 gEventCounter, gPauseScreenFlag;
 extern volatile u16 gChangedInput;
 extern volatile u8 gCurrentSprite[];
 extern volatile u8 gSpriteData[];
+#if AOF_GOAL_FUSION
+extern void fusion_goal_banner(u32 id);                  /* gomode.c: the destruct sequence's banner (R2, lane GF) */
+extern u32 fusion_goal_swap_locked(void);                /* gomode.c 5: from the mimic's defeat to the Omega's */
+#define SWAP_OFFERED() (kernel_swap_rule() == KERNEL_SWAP_SAVE_ROOMS && !fusion_goal_swap_locked())
+#else
+#define SWAP_OFFERED() (kernel_swap_rule() == KERNEL_SWAP_SAVE_ROOMS)
+#endif
 #if AOF_SHIP_DEPART
 extern u32 fusion_ship_depart(void);                     /* crossing.c: 1 = the departure has begun */
 extern u32 fusion_ship_departing(void);                  /* crossing.c: 1 while it runs */
@@ -254,7 +261,7 @@ static u32 escape_window(void)
 
 static u32 prompt_kind(void)
 {
-    u32 swap = kernel_swap_rule() == KERNEL_SWAP_SAVE_ROOMS;
+    u32 swap = SWAP_OFFERED();             /* R2 (lane GF): and not between the mimic and the Omega (gomode.c 5) */
 
 #ifdef FUSION_MUT_PROMPT_VANILLA
     return K_VANILLA;
@@ -280,6 +287,12 @@ u32 fusion_prompt_text(u32 id, u32 slot, u32 stage)
     (void)slot;
     id &= 0xFF;
     stage &= 0xFF;
+#if AOF_GOAL_FUSION
+#ifndef FUSION_MUT_DESTRUCT_EVERY_STAGE
+    if (stage == 7)
+#endif
+        fusion_goal_banner(id);                        /* R2: world flag bit 1 at the destruct sequence's banner */
+#endif
     if (id != MSG_SAVE)
         return 0;
     if (stage == 7)
@@ -394,7 +407,7 @@ u32 fusion_station_answer(u32 a)
     a &= 0xFF;
     if (a == A_SAVE)
         return STATION_SAVE;
-    if (a == A_SWAP && kernel_swap_rule() == KERNEL_SWAP_SAVE_ROOMS) {
+    if (a == A_SWAP && SWAP_OFFERED()) {
         fusion_station_swap();
         return STATION_SWAP;
     }
@@ -439,7 +452,7 @@ void fusion_gunship_save_prompt(void)
         SP_POSE(g) = GUNSHIP_SAVED_PROMPT;
         return;
     }
-    if (a == A_SWAP && kernel_swap_rule() == KERNEL_SWAP_SAVE_ROOMS && !escape_window()) {
+    if (a == A_SWAP && SWAP_OFFERED() && !escape_window()) {
         fusion_station_swap();
         return;
     }

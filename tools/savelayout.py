@@ -94,7 +94,9 @@ class SaveLayout:
         # also holds the foreign record (id 2 to the kernel, valid bit FOREIGN_FLAG_VALID). The model of such an
         # image is load(one_pool=True); every other image's is the default.
         # Round R2 (lane D, R2-ram.md): version 3 adds two rows without a valid flag (all zero = nothing): drops_taken
-        # (a bit per drop slot, docs/design/m14-drops.md) and world (lanes GA and GF's flags).
+        # (a bit per drop slot, docs/design/m14-drops.md) and world (lanes GA and GF's flags; byte 0: bit 0 Graham
+        # defeated, bit 1 the destruct sequence begun, bit 2 the ship has flown to the castle after the Omega, bit 3
+        # the mimic beaten; kernel_world_flags / kernel_world_set). One copy kept by the integration (R2 batch 1).
         op = sb.get("one_pool")
         self.sb_one_pool = None if op is None else (int(op["version"]), _int(op["used"]),
                                                     (_int(op["foreign"][0]), _int(op["foreign"][1])))
@@ -379,6 +381,29 @@ class SaveLayout:
             if p:
                 out[k] = block[p[0]:p[0] + p[1]]
         return out
+
+    def world_flags(self, chip, f):
+        """World flags byte 0 of file f as kernel_world_flags reads it (the block hero_view picks), or 0 with no block
+        or no world row (images without --one-pool)."""
+        if not self.sb_world:
+            return 0
+        v = self.hero_view(chip, f)
+        if v["source"] == "none":
+            return 0
+        a = self.shared_row(f, v["source"] == "live")
+        return self.unpack_shared(chip[a:a + self.sb_used])["world"][0]
+
+    def set_world_flags(self, chip, f, bits):
+        """A copy of chip with bits ORed into file f's live block's world byte 0 and the block resealed (its CRC), as
+        kernel_world_set leaves it when the live block is already valid; for checks that stand in for another lane's
+        writer. Needs a valid live block."""
+        chip = bytearray(chip)
+        a = self.shared_row(f, True)
+        if not self.sb_world or self.unpack_shared(chip[a:a + self.sb_used]) is None:
+            raise ValueError("no valid live block with a world row in file %d" % (f + 1))
+        chip[a + self.sb_world[0]] |= bits & 0xFF
+        chip[a:a + 4] = struct.pack("<I", zlib.crc32(bytes(chip[a + 4:a + self.sb_used])) & 0xFFFFFFFF)
+        return bytes(chip)
 
     def hero_view(self, chip, f, default_hero=0):
         """What the kernel's hero calls read for file f (src/kernel/save.c sb_source): the live block if directory
