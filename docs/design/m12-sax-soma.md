@@ -5,13 +5,15 @@ the set he wears when the fight begins, moving as he moves. Defeated, it kneels 
 Core-X follow, as before. Code: `src/soma/mirror.c`; checks `soma-sax`, `soma-sax-souls`, `soma-sax-slime`,
 `soma-sax-mandragora`, `soma-sax-monster`, `soma-sax-kick`, `soma-sax-blues`, `soma-sax-gomode`, and round 6's third batch's
 `soma-sax-knock`, `soma-sax-swap`, `soma-sax-weapons`, `soma-sax-time`, `soma-sax-morph`, `soma-sax-omega`
-(`tools/emu_checks/soma_sax6c.py`); spikes `tools/spikes/sax-soma/`. Section 12 is the second
+(`tools/emu_checks/soma_sax6c.py`), and the final playtest batch's `soma-sax-air` (`tools/emu_checks/soma_sax6d.py`);
+spikes `tools/spikes/sax-soma/`. Section 12 is the second
 night's work (its Slime and Mandragora, Buer and Flying Armor, its sounds); section 13 is round 6's (the monster hurt
 only by his charged strikes and the Core-X only by his red souls, the lead's rule; the mirror's dive kick; what is left
 for the mirror); section 14 the lead's answers for the mirror (its Catoblepas petrifies him, its Alura Une and
 Persephone heal the SA-X); section 15 go mode in the playtest images and a go-mode save; section 16 the lead's notes
 from playing the second batch's image (its knockback, its set mid-fight, every weapon class, its Cockatrice and
-Chronomage, its passage to the monster, the SA-X's picture in the Omega's cutscene).
+Chronomage, its passage to the monster, the SA-X's picture in the Omega's cutscene); section 17 the final playtest
+note on the mirror (it stays on the screen, and its attacks from above are shown first).
 
 Claims are tagged VERIFIED (measured or read here, how said), INFERRED or ASSUMED.
 
@@ -1046,3 +1048,138 @@ each a step and a mutation of `soma-sax-time` (branch on lane I's bc4727f, which
 Checks run on this code: `soma-sax-time` (with the steps above), `soma-sax-souls`, `soma-sax-swap`, `soma-stone`,
 `soma-sight`: PASS. Mutations on `soma-sax-time`: `noneg` fails `chrono_neg`; `cocknear` fails `cockatrice_far`; `cock`
 fails `cockatrice` and `cockatrice_far`; `chrono` fails `chrono` (its later step `chrono_neg` is then not reached).
+
+## 17. It stays on the screen; its attacks from above are shown first (the final playtest batch, 2026-11-21)
+
+The lead (`00-lead-directives.md`, "2026-11-21: final playtest notes"): "Mimic Soma has a habit of flying up really high
+offscreen and then dropping directly on the player with an attack without warning, doing pretty unavoidable damage.
+Curb this behavior please". The directives' **Reading**: it stays on the screen (its jumps and flights capped so it is
+seen), and an attack from above is shown before it lands, as his own air attacks are, so it can be avoided. Code:
+`mirror.c` alone (no shared file); RAM `struct Ma` (17.5); check `soma-sax-air` (`tools/emu_checks/soma_sax6d.py`).
+
+### 17.1 Measured first: where it went, and what came down
+
+`tools/spikes/sax-soma/air_reach.py` (new): `soma-sax`'s start, with what the lead's full save gives (15.5) and the
+mirror copies: all five ability souls on (the back-dash, the slide, Malphas, Kicker Skeleton, the Hippogryph) and
+Death's Sickle (Aria's 39) or the Broadsword (18); his HP and the SA-X's health kept up; every frame the camera
+(`gBg1YPosition`), his place, its place, state and counters. Its scenarios are in its docstring. The old behaviour is
+also the mutation `SOMA_MUT_MIRROR_AIR_OLD` (17.2): every new test is behind it and the random numbers are drawn in the
+same order, and its `hippo` run gives what the same scenario gave on 524d0d5's code before the change, frame for frame
+(VERIFIED: 4 Hippogryphs, the same frames and heights). VERIFIED (run here):
+
+- **The arena** (Main Deck room 13, its clipdata dumped): the floor at y 1855 (row 29); two platforms at row 18, 176 px
+  over the floor (blocks 11-14 and 19-22); a column, blocks 23-26, open from the floor to the ceiling (row 5, 384 px
+  over the floor). With him on the floor the camera rests at `gBg1YPosition` 1408: **the screen's top is 111.75 px over
+  his feet**, and the platforms are then over the screen.
+- **Its body**: the top row of its picture (OBJ 0x200-0x23F) stands 31-36 px over its feet (36 in the kick and the
+  take-off; `AIR_PICS=1`).
+- **Its rises** (a Python model of `move_y`, soma.c's and Aria's numbers: INFERRED; the double jump's top checked in
+  the emulator at 79.75 px): its jump 46-52 px (A held 14-29 frames); with Malphas's second jump 79-85 px; then the
+  Hippogryph, Aria's fixed rise of about 216 px, to 294-300 px.
+- **What it did** (the old behaviour):
+
+| Scenario | What took it up | Measured |
+|---|---|---|
+| `hippo` (the Broadsword; he jumps, double-jumps and takes his Hippogryph when it is near, his invincibility held) | its Hippogryph after its double jump, taken whenever he was 24 px or more over its feet | 4 in 1,500 frames; its feet up to 127, 184, 154 and 140 px over the screen's top; its whole body off the screen 55-76 frames each time (the screen followed him down while it was still rising) |
+| `kick` (Death's Sickle; `soma-sax-kick`'s rig) | its kick plan: a jump toward him, its double jump at the top | 7 kicks, each begun with its feet 32-37 px under the top (its head at the top edge, -4 to +1 px) and 74-79 px over his feet, its whole body on the screen 0 frames before; each met him 7-8 frames after it began |
+| the same | coming down from its double jump | 10 air swings begun with its feet over his head, after 10-223 frames in view and with nothing first; those that hit met him 4-43 frames after they began; Death's Sickle's swing cost him 269 (a new Soma's DEF; about 316 of 668 at the lead's level 30, 16.1) |
+| `soma-sax-air`'s `hover` (he the Giant Bat, still; Death's Sickle) | its Hippogryph | its head 24 px over the screen's top (its feet 12.25 px under it), 38 frames over it |
+
+His own dive kick (`air_reach.py hiskick`, the mirror frozen): from the top of his double jump, 68 and 77 px over the
+floor, he lands **12 and 13 frames** after the kick begins (VERIFIED).
+
+**The cause** (INFERRED from the above): (1) its Hippogryph, a fixed rise of about 216 px (Aria lets no release of A
+cut it), taken whenever he is still over it at the top of its double jump; the screen shows 111.75 px over the floor,
+so the rise takes it out at the top, and when he comes down the screen leaves it there; it comes back at up to 6 px a
+frame and swings as soon as he is in its weapon's box. (2) Its kick plan's double jump to the top edge, and from there a
+kick of 7-8 frames, under a player's reaction time (ASSUMED: the usual 0.2-0.25 s, 12-15 frames) and shorter than his
+own kick. (3) Nothing waited for it to be seen. The Giant Bat is not built for the mirror (13.4) and plays no part.
+
+### 17.2 The curb, as built
+
+In `mirror.c` (`screen_frame`, `seen_ok`, `room`, `tell_begin`, `tell_frame`, and `move_y`, `decide_ground`,
+`decide_air`):
+
+1. **The line.** Its feet never rise over the screen's top plus `BODY_TOP` 36 px (its tallest picture) plus `CAP_MARGIN`
+   4 px: its whole body stays on the screen, its head at least 4 px under the top. A jump with A held is let go of at the
+   line (Aria's cut, as he lets go of A for a lower jump); a rise it cannot let go of (the Hippogryph, a kick's rebound,
+   a knockback) stops at the line as at a ceiling (its speed 0, the Hippogryph's rise over). Malphas's second jump is
+   taken only with `DJ_ROOM` 16 px of room under the line, the Hippogryph with `HIPPO_ROOM` 48 px and not while he comes
+   down (his vertical speed over 0: the screen would follow him faster than its rise can be seen). The line applies from
+   its first landing (its coming is Fusion's SA-X showing itself with his jump, whole: `soma-sax`'s `moves`). With him on
+   the floor its feet now rise at most 71.75 px: its jump (46-52) as before, its double jump (79-85) let go of at 71.75,
+   no Hippogryph there.
+2. **Seen first.** It begins no attack (a swing on the ground or in the air, a throw, Mandragora, Cockatrice,
+   Catoblepas's breath, the dive kick) until its whole body (its head under the screen's top, its feet over the bottom,
+   its middle between the sides) has been on the screen `SEEN_MIN` 16 frames running. Buer's wheels, Persephone's maid
+   and Alura Une are as they were.
+3. **The tell.** An attack from above, its dive kick or an air swing begun with its feet over his head, is shown first:
+   it holds still in the air `TELL_T` 16 frames in the attack's first picture (the kick: Aria's 38, its leg out; the
+   swing: its first frame, the weapon's row 0 drawn), the kick's side chosen when the tell begins; then the attack goes
+   as Aria's (the kick 4 px a frame across and 4.875 down, the swing's rows). A hit during the tell ends it (its flinch
+   or knockback, as before). An air swing level with him is not held back (as his own).
+
+**The figures, and why** (a Reading, for the lead to judge in play):
+
+- **The line 40 px under the top** (`BODY_TOP` + `CAP_MARGIN`): "it is seen" read as its whole body. A looser line (its
+  feet 16 px under the top: half its body) would let its double jump go whole with him on the floor (85 px against
+  95.75): 17.6.
+- **`SEEN_MIN` 16 frames** (0.27 s): about a player's reaction time to something coming into view (ASSUMED: the usual
+  0.2-0.25 s).
+- **`TELL_T` 16 frames**: his own kick from the top of his double jump lands in 12-13 frames; the mirror's, from the
+  line, now meets him 5-6 frames after it begins, so from its first still frame to the hit it is 21-24 frames
+  (0.35-0.4 s), about twice his own kick's flight: one reaction time, then time to step away or jump (his back-dash
+  moves him about 19 px in 6 frames, the kick's box is 20 px wide: INFERRED from soma.c's numbers).
+- **`DJ_ROOM` 16 px, `HIPPO_ROOM` 48 px**: with less room the move would be stopped almost at once and look like a twitch
+  (INFERRED).
+
+### 17.3 Measured after
+
+VERIFIED (run here, on this code):
+
+- `soma-sax-air` `hover` (he the Giant Bat, still, 147 px over the floor; the camera still at 884): 2 Hippogryphs, each
+  stopped exactly at the line (its feet 40 px under the top; in the spike's `bat` run, 5 of them, each begun 149-153 px
+  under the top); no frame with its head over the top. `kick`: its kick began after its 16 still frames in Aria's 38, its feet 40.5 px under the top, its
+  body seen 147 frames before; it met him 6 frames later, 22 frames from its first still frame; an air swing from above
+  came after its tell. In a 2,000-frame run of the same step with the Broadsword (the check's first form): 12 kicks, every
+  one after its tell, 21-24 frames from the first still frame to the hit; 13 jumps let go of at the line.
+- `air_reach.py` on this code: `kick` (Death's Sickle): 7 kicks, each begun with its feet 45-50 px under the top (61-66
+  px over his feet; 74-79 before), after 76 frames or more in view and its 16-frame tell, meeting him 5-6 frames later;
+  8 air swings from above, each after its tell, those that hit 15-16 frames after the swing began (31-32 after its first
+  still frame). `hippo` (the Broadsword): 1 Hippogryph instead of 4, begun from under the screen's bottom (none refused
+  for room, `struct Ma` +9 0; INFERRED: the others not taken while he was coming down); an air attack it chose held back on 22
+  frames for not having been seen long enough (`struct Ma` +8).
+- **What remains.** In that `hippo` run he flies to the ceiling and drops; the screen follows him at up to 6 px a frame
+  while the mirror, its rise stopped at the line, starts its fall from rest: its feet were up to 76 px over the top for
+  43 frames. It is over the top because the screen left it, not by a rise of its own, and it attacks only after 16
+  frames in view (from above, after its tell). The same holds while it stands on a platform over the screen and he is
+  on the floor. INFERRED: no rule of its own can keep it on a screen that moves faster than Aria's fall (17.6).
+- The `soma-sax` family, the 15 checks together (`--jobs 8`): all PASS (`build/sax-fam`).
+
+### 17.4 Check and mutation
+
+| Check | Steps | Mutation (`SOMA_SAX_MUTATE`) |
+|---|---|---|
+| `soma-sax-air` | `appear` (his five ability souls on, Death's Sickle, the Giant Bat); `hover` (he hovers as the bat in the arena's column, the camera still: at least one Hippogryph; every frame its whole body on the screen, every rise under the line, a Hippogryph stopped at the line); `kick` (on the floor, `soma-sax-kick`'s rig: each kick and each air swing from above after 16 still frames, before them 16 frames on the screen; the kick then Aria's; its jumps let go of at the line and no rise over it; the warning time recorded) | `air` (`SOMA_MUT_MIRROR_AIR_OLD`) fails `hover` and `kick` |
+
+VERIFIED: `soma-sax-air` passes (about 16 s); `SOMA_SAX_MUTATE=air` fails `hover` (its head 24 px over the top, its
+Hippogryph not stopped at the line) and `kick` (a kick without its tell, an air swing from above without one and seen 0
+frames, no jump let go of, rises over the line), and nothing else.
+
+### 17.5 Resources (also in `m3-heroes.md` 6)
+
+| What | Where | When |
+|---|---|---|
+| IWRAM | 0x03006D34-0x03006D3F `struct Ma` (lane S's leftover after `struct MBlue`; Fusion's start-up clears it; `begin()` clears it for each fight): +0 frames its whole body has been on the screen, +1 the tell's frames left, +2 what follows (1 the kick left, 2 right, 3 the air swing), +3 the line applies, +4 u16 frames a rise was stopped at the line, +6 tells, +7 jumps let go of at the line, +8 air attacks held back (not seen long enough), +9 second jumps and Hippogryphs refused for room, +0xA u16 the line (Fusion sub-pixels) | while the mirror runs the SA-X sprite |
+
+No patch site, OBJ tile, palette row, OAM matrix or shared file. 0x03006FDC-0x03006FDF is still unused. Frame time: a few
+loads and compares a frame (INFERRED small; not measured).
+
+### 17.6 Questions for the lead
+
+- **The line**: its whole body kept on the screen (as built), which also cuts its double jump short while he is on the
+  floor; or only half its body, which leaves that jump whole?
+- **The tell**: 16 frames still in the air in the attack's first picture. Longer or shorter, or a flash with it?
+- **What remains**: after his own flight to the ceiling the screen can leave it over the top for about 40 frames as it
+  falls (it attacks only once seen). Is that acceptable, or should the mirror not follow him up with its Hippogryph at
+  all?

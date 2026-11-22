@@ -25,7 +25,8 @@
  * Flying Armor's armour) in the SA-X's beam tiles 0x240-0x247, 0x260-0x267 with its beam row 9, its sounds on Fusion's
  * track group 5 (the SA-X's own). Round 6's third batch (m12 16): IWRAM 0x03006FC0-0x03006FDB (struct Mx: its
  * knockback's count, its set followed mid-fight, its gun, its Chronomage's slowdown of him, its hand-over to Fusion's
- * transformation), and the SA-X's own frames and colours copied for it while he is the hero (mirror_sax_frames).
+ * transformation), and the SA-X's own frames and colours copied for it while he is the hero (mirror_sax_frames). The
+ * final playtest batch (m12 17): IWRAM 0x03006D34-0x03006D3F (struct Ma: its place against the screen, its tell).
  *
  * The red-soul interface (agreed with lane O, shared notes lane-S-sax-soma.md): the mirror's red soul is thrown with
  * lane O's entry points (souls.c souls_red_kind, _begin, _step, _draw, _transfer, _palette) on the mirror's own
@@ -71,6 +72,8 @@ typedef unsigned u32;
  * SOMA_MUT_SAX_OMEGA_OLD    the SA-X's own frames are not copied while Soma is the hero (the Omega's cutscene, 16.7)
  * SOMA_MUT_MIRROR_COCK_NEAR  its Cockatrice beam Aria's own (not aimed at him) and thrown only within 40 px (16.10)
  * SOMA_MUT_MIRROR_CHRONO_NO_NEG  its Chronomage's clock shows no negative palettes (16.10)
+ * The final playtest batch (m12-sax-soma.md 17):
+ * SOMA_MUT_MIRROR_AIR_OLD   its rises are not kept under the screen's top, it attacks unseen, no tell before a dive
  * MIRROR_PROF               the frame's scanlines (VCOUNT at the end of the mirror's step and its draw) in struct Mir */
 
 struct Spear {              /* combat.c struct Spear, 0x18 bytes */
@@ -258,6 +261,25 @@ struct Mx {                 /* at 0x03006FC0 */
 typedef char mx_size[sizeof(struct Mx) == 0x20 ? 1 : -1];
 #define MX (*(volatile struct Mx *)0x03006FC0)
 
+/* The final playtest batch (m12-sax-soma.md 17): its place against the screen, and its tell before an attack from
+ * above. IWRAM 0x03006D34-0x03006D3F (lane S's leftover after struct MBlue; Fusion's start-up clears it; begin()
+ * clears it for each fight). */
+struct Ma {                 /* at 0x03006D34 */
+    u8 seen;                /* +0 frames its whole body has been on the screen, running (to 255) */
+    u8 tell;                /* +1 frames of the tell left (0 none) */
+    u8 tellKind;            /* +2 what follows the tell: 1 the dive kick to the left, 2 to the right, 3 the air swing */
+    u8 lineOn;              /* +3 the line applies: from its first landing (its coming, Fusion's SA-X showing itself
+                             * with his jump, is his jump whole: soma-sax's step moves) */
+    u16 capped;             /* +4 frames a rise of its was stopped at the line (the screen's top less its body) */
+    u8 tells;               /* +6 tells shown */
+    u8 cuts;                /* +7 jumps it let go of early at the line (Aria's cut, as he lets go of A) */
+    u8 held;                /* +8 air attacks it chose and did not begin: not on the screen long enough */
+    u8 noRoom;              /* +9 Hippogryphs and second jumps not taken: no room under the line */
+    u16 lineY;              /* +A the line this frame: the highest its feet may rise to (Fusion sub-pixels) */
+};
+typedef char ma_size[sizeof(struct Ma) == 12 ? 1 : -1];
+#define MA (*(volatile struct Ma *)0x03006D34)
+
 /* ---- Fusion ---- */
 extern volatile u8 sa_gCurrentSprite[];
 extern volatile u8 sa_gSpriteData[];
@@ -305,6 +327,7 @@ extern u32 sa_ClipdataProcessForSamus(u16 y, u16 x);
 #define S_Y (*(volatile s32 *)0x03006008)
 #define S_ABIL (*(volatile u8 *)0x03006022)
 #define S_FRAMES (*(volatile u16 *)0x0300601C)
+#define S_VY (*(volatile s32 *)0x03006010)      /* soma.c SomaState +0x10: his vertical speed (the final batch, m12 17) */
 #define S_DYING (*(volatile u8 *)0x03006039)
 #define W_WEAPON (*(volatile u8 *)0x03006040)
 #define RED_SOUL (*(volatile u8 *)0x03006205)       /* combat.c Cmb +5 */
@@ -484,7 +507,37 @@ enum { AN_STAND = 0, AN_WALK = 1, AN_CROUCH = 2, AN_JUMP_MOVING = 11, AN_RISE = 
        AN_STOP = 25, AN_START = 26, AN_TAKEOFF = 50, AN_CROUCH_DOWN = 9, AN_STAND_UP = 10 };
 
 /* AI states */
-enum { MS_GROUND = 0, MS_AIR = 1, MS_ATTACK = 2, MS_BACKDASH = 3, MS_HURT = 4, MS_FROZEN = 5, MS_KICK = 6 };
+enum { MS_GROUND = 0, MS_AIR = 1, MS_ATTACK = 2, MS_BACKDASH = 3, MS_HURT = 4, MS_FROZEN = 5, MS_KICK = 6,
+       MS_TELL = 8 };           /* (7 is MS_BREATH, round 6) MS_TELL: the final playtest batch's tell (m12 17) */
+
+/* ---- The final playtest batch (m12-sax-soma.md 17): it stays on the screen, and its attacks from above show first ----
+ * The lead, 2026-11-21: "Mimic Soma has a habit of flying up really high offscreen and then dropping directly on the
+ * player with an attack without warning, doing pretty unavoidable damage. Curb this behavior please". Measured
+ * (tools/spikes/sax-soma/air_reach.py): with him on the arena's floor the screen's top is 111.75 px over his feet; its
+ * Hippogryph after its double jump rose ~216 px and left it up to 189 px over the screen's top for 55-76 frames; its
+ * kick plan's jump and double jump (79-85 px) put its head at the top edge, from where its kick met him 7-8 frames
+ * later; its air swing began as it fell onto him whenever he came into its box. So:
+ * - the line: its feet never rise above the screen's top (gBg1YPosition) plus its body (BODY_TOP, its tallest picture
+ *   over its feet, measured 36 px) plus CAP_MARGIN: a jump is let go of there (Aria's cut, as he lets go of A), a rise it
+ *   cannot let go of (the Hippogryph, a kick's rebound, a knockback) stops there as at a ceiling (move_y);
+ * - its double jump and Hippogryph only with room under the line (DJ_ROOM, HIPPO_ROOM);
+ * - it begins no attack until its whole body has been on the screen SEEN_MIN frames running;
+ * - an attack from above (its dive kick; an air swing begun with its feet over his head) is shown first: it holds still in
+ *   the air for TELL_T frames in the attack's first picture (the kick's leg out, the swing's weapon raised), its kick's
+ *   side chosen then, and then the attack goes as Aria's. */
+#define BODY_TOP (36 * 4)       /* its tallest picture over its feet (sub-px; measured, the kick's and the rise's) */
+#define CAP_MARGIN (4 * 4)      /* its head kept at least this far under the screen's top */
+#define SCREEN_W (240 * 4)
+#define SCREEN_H (160 * 4)
+#define SEEN_MIN 16             /* frames its whole body is on the screen before it may begin an attack */
+#define TELL_T 16               /* frames it holds still before an attack from above (his own kick lands in 12-13) */
+#define DJ_ROOM (16 * 4)        /* its second jump only with this much room under the line */
+#define HIPPO_ROOM (48 * 4)     /* its Hippogryph only with this much room under the line */
+#ifdef SOMA_MUT_MIRROR_AIR_OLD
+#define AIR_CURB 0
+#else
+#define AIR_CURB 1
+#endif
 
 #define VRAM_OBJ ((volatile u32 *)0x06010000)
 #define PAL_OBJ ((volatile u16 *)0x05000200)
@@ -883,6 +936,11 @@ static void begin(void)
         MB.maxHp = CS16(0x14);
     }
     snd(SONG_JUMP);                     /* m12 12: it comes in with his jump, and its song */
+    {                                   /* the final playtest batch (m12 17): struct Ma */
+        volatile u8 *q = (volatile u8 *)&MA;
+        for (i = 0; i < sizeof(struct Ma); i++)
+            q[i] = 0;
+    }
     recolour();
     w_reach();
     MH.copied = 0xFF;
@@ -2108,6 +2166,15 @@ static void move_y(void)
     ny = M.y + M.vy;
     ys = ny >> 8;
     if (M.vy < 0) {
+        if (AIR_CURB && MA.lineOn && ys < (s32)MA.lineY) {
+            /* the final playtest batch (m12 17): the line is its ceiling. A rise it cannot let go of (the Hippogryph,
+             * a kick's rebound, a knockback) stops there; already over it (the screen moved down), it rises no more */
+            ny = (M.y >> 8) < (s32)MA.lineY ? M.y : (s32)MA.lineY << 8;
+            ys = ny >> 8;
+            M.vy = 0;
+            M.hippoT = 0;
+            MA.capped++;
+        }
         if (solid(ys - HEIGHT, xs - HALF_W + 1) || solid(ys - HEIGHT, xs + HALF_W - 1)) {
             ys = (((ys - HEIGHT) >> 6) + 1) * 64 + HEIGHT;
             ny = ys << 8;
@@ -2257,6 +2324,78 @@ static void kick_after(void)
     }
 }
 
+/* ---- The final playtest batch (m12-sax-soma.md 17): the screen ---- */
+/* Each frame: the line (the highest its feet may rise to: the screen's top plus its body and the margin) and how long
+ * its whole body has been on the screen (its head under the top, its feet over the bottom, its middle between the
+ * sides). The line applies from its first landing. */
+static void screen_frame(void)
+{
+    s32 top = (s32)sa_gBg1YPosition, left = (s32)sa_gBg1XPosition, feet = M.y >> 8, x = M.x >> 8;
+    MA.lineY = (u16)(top + BODY_TOP + CAP_MARGIN);
+    if (M.grounded)
+        MA.lineOn = 1;
+    if (feet - BODY_TOP >= top && feet <= top + SCREEN_H && x >= left && x <= left + SCREEN_W) {
+        if (MA.seen < 255)
+            MA.seen++;
+    } else {
+        MA.seen = 0;
+    }
+}
+
+/* It may begin an attack: its whole body on the screen SEEN_MIN frames running. */
+static u32 seen_ok(void)
+{
+    return !AIR_CURB || MA.seen >= SEEN_MIN;
+}
+
+/* Room under the line for a rise (sub-pixels; a great deal when the line does not apply). */
+static s32 room(void)
+{
+    return AIR_CURB && MA.lineOn ? (M.y >> 8) - (s32)MA.lineY : 0x7FFF;
+}
+
+/* An attack from above shown first: it holds still in the air in the attack's first picture for TELL_T frames (kind 1
+ * the kick to the left, 2 to the right: its leg out; 3 the air swing: the swing's first picture, the weapon's row 0
+ * drawn), then the attack goes as Aria's (tell_frame). */
+static void tell_begin(u32 kind)
+{
+    M.state = MS_TELL;
+    MA.tell = TELL_T;
+    MA.tellKind = (u8)kind;
+    if (MA.tells < 255)
+        MA.tells++;
+    M.vx = 0;
+    M.vy = 0;
+    M.ay = 0;
+    M.aHeld = 0;
+    M.holdA = 0;
+    if (kind == 3) {
+        M.kind = 2;
+        M.t = 1;
+        M.n = 1;
+        M.boxOn = 0;
+        play(sw_anim_of(1));
+    } else {
+        M.right = (u8)(kind == 2);
+        play(AN_KICK_FAST);
+    }
+}
+
+static void tell_frame(void)
+{
+    M.vx = 0;
+    M.vy = 0;
+    M.ay = 0;
+    M.entry = 0;                        /* (the first picture held) */
+    M.timer = 0;
+    if (MA.tell && --MA.tell)
+        return;
+    if (MA.tellKind == 3)
+        attack_begin(2);
+    else
+        kick_begin(MA.tellKind == 2);
+}
+
 static void decide_ground(void)
 {
     s32 hx = HERO_X, hy = HERO_Y, mx = M.x >> 8, my = M.y >> 8, dx = hx - mx, adx = dx < 0 ? -dx : dx;
@@ -2282,14 +2421,14 @@ static void decide_ground(void)
         }
         return;
     }
-    if (breath_wanted(dx, dy))
+    if (seen_ok() && breath_wanted(dx, dy))     /* (the final playtest batch, m12 17: no attack unseen) */
         return;                         /* round 6 (m12 14.1): Catoblepas */
     if (M.red == SOUL_MANDRAGORA && M.mp >= MD_COST && (rnd() & 3) == 0) {
         /* m12 12: Mandragora when he stands in its scream's reach (made 16 px in front, 26 px above its feet) */
         s32 cx = mx + (M.right ? 16 * 4 : -16 * 4), cy = my - 26 * 4, l, r, t, b;
         md_area(cx, cy, &l, &r, &t, &b);
         if (hx + HERO_DR >= l + 8 * 4 && hx + HERO_DL <= r - 8 * 4 && hy + HERO_DB >= t && hy + HERO_DT <= b
-            && throw_soul()) {
+            && seen_ok() && throw_soul()) {
             attack_begin(4);
             M.vx = 0;
             return;
@@ -2297,10 +2436,10 @@ static void decide_ground(void)
     }
 #ifdef SOMA_MUT_MIRROR_COCK_NEAR
     if (M.red == SOUL_COCKATRICE && (dx > 0) == (M.right != 0) && adx <= 40 * 4 && dy > -16 * 4 && dy < 16 * 4
-        && (rnd() & 3) == 0 && throw_soul()) {
+        && (rnd() & 3) == 0 && seen_ok() && throw_soul()) {
 #else
     if (M.red == SOUL_COCKATRICE && (dx > 0) == (M.right != 0) && (rnd() & 3) == 0 && cock_lined_up()
-        && throw_soul()) {
+        && seen_ok() && throw_soul()) {
 #endif
         /* round 6's third batch (m12 16.4): Cockatrice's beam (souls.c: from 8 px before it and 26 up, 56 to 45 degrees
          * down) meets a body level with it only up to about 45 px before it: thrown at him there. The lead's answers
@@ -2309,7 +2448,7 @@ static void decide_ground(void)
         M.vx = 0;
         return;
     }
-    if (inReach) {
+    if (inReach && seen_ok()) {
         attack_begin(1);
         M.vx = 0;
         return;
@@ -2363,7 +2502,7 @@ static void decide_ground(void)
 #endif
     if (M.red != SOUL_MANDRAGORA && M.red != SOUL_COCKATRICE  /* (Cockatrice: its own test above, m12 16.10) */
         && adx > M.reach - 8 && adx < 150 * 4 && dy > -24 * 4 && dy < 24 * 4
-        && (rnd() & 7) == 0 && throw_soul()) {
+        && (rnd() & 7) == 0 && seen_ok() && throw_soul()) {
         attack_begin(4);
         M.vx = 0;
         return;
@@ -2410,8 +2549,19 @@ static void decide_air(void)
         M.holdA--;
     else if (!M.hippoT)
         M.aHeld = 0;
-    /* Malphas: the second jump near the top when he is still above */
-    if ((M.abil & ABIL_DOUBLE) && !M.djUsed && M.vy >= -512 && (hy + HERO_DB < my - 8 * 4 || M.kickPlan)) {
+    if (M.aHeld && !M.hippoT && M.vy < 0 && room() < 0x7FFF && ((M.y + M.vy) >> 8) < (s32)MA.lineY) {
+        M.aHeld = 0;                    /* the final playtest batch (m12 17): at the line it lets go of A (Aria's cut,
+                                         * as he does for a lower jump) */
+        M.holdA = 0;
+        if (MA.cuts < 255)
+            MA.cuts++;
+    }
+    /* Malphas: the second jump near the top when he is still above (the final playtest batch: with room for it) */
+    if ((M.abil & ABIL_DOUBLE) && !M.djUsed && M.vy >= -512 && (hy + HERO_DB < my - 8 * 4 || M.kickPlan)
+        && room() < DJ_ROOM && MA.noRoom < 255)
+        MA.noRoom++;
+    if ((M.abil & ABIL_DOUBLE) && !M.djUsed && M.vy >= -512 && (hy + HERO_DB < my - 8 * 4 || M.kickPlan)
+        && room() >= DJ_ROOM) {
         M.vy = DJ_VY;
         M.ay = 0;
         M.djUsed = 1;
@@ -2424,7 +2574,11 @@ static void decide_air(void)
     }
     /* the Hippogryph (UP+L in the air): a rise of 10 px a frame, once a flight, when he is still well above */
     if ((M.abil & ABIL_HIPPO) && !M.hippoUsed && (M.djUsed || !(M.abil & ABIL_DOUBLE)) && M.vy >= -512
-        && hy + HERO_DB < my - 24 * 4) {
+        && hy + HERO_DB < my - 24 * 4 && room() < HIPPO_ROOM && MA.noRoom < 255)
+        MA.noRoom++;                    /* (the final playtest batch, m12 17: no room under the line for its rise) */
+    if ((M.abil & ABIL_HIPPO) && !M.hippoUsed && (M.djUsed || !(M.abil & ABIL_DOUBLE)) && M.vy >= -512
+        && hy + HERO_DB < my - 24 * 4 && room() >= HIPPO_ROOM && (!AIR_CURB || S_VY <= 0)) {
+        /* (the final playtest batch: not while he comes down: the screen follows him and would leave it above) */
         M.vy = HIPPO_VY;
         M.ay = 0;
         M.hippoUsed = 1;
@@ -2446,15 +2600,31 @@ static void decide_air(void)
     /* round 6 (m12 13.3): Kicker Skeleton's dive kick, after its double jump, when its path meets him below */
     if ((M.abil & ABIL_KICK) && M.dkMay && M.vy >= -512 && kick_lines_up(dx, hy + HERO_DT / 2 - my)
         && (rnd() & 1) == 0) {
-        kick_begin(dx > 0);
-        return;
+        if (!seen_ok()) {
+            if (MA.held < 255)
+                MA.held++;              /* (the final playtest batch, m12 17: not seen long enough) */
+        } else if (AIR_CURB) {
+            tell_begin(dx > 0 ? 2 : 1); /* the final playtest batch (m12 17): a dive is shown first */
+            return;
+        } else {
+            kick_begin(dx > 0);
+            return;
+        }
     }
 #endif
     if (adx <= M.reach - 4 && hy + HERO_DT <= my + M.bot + 16 && hy + HERO_DB >= my + M.top - 16 && !M.wait
         && (rnd() & 3) == 0) {
-        face_hero();
-        attack_begin(2);
-        return;
+        if (!seen_ok()) {
+            if (MA.held < 255)
+                MA.held++;
+        } else {
+            face_hero();
+            if (AIR_CURB && my < hy + HERO_DT)
+                tell_begin(3);          /* its feet over his head: an attack from above, shown first (m12 17) */
+            else
+                attack_begin(2);
+            return;
+        }
     }
     if (M.wait)
         M.wait--;
@@ -2474,6 +2644,7 @@ static void hit_taken(void)
     snd(SONG_HIT);                      /* m12 12: the hit's song (not his voice) */
     if (MB.brOn)
         cato_end();                     /* round 6: a hit ends the breath and its clouds (as his) */
+    MA.tell = 0;                        /* the final playtest batch (m12 17): and a tell */
     M.kind = 0;
     M.t = 0;
     M.boxOn = 0;
@@ -2568,6 +2739,7 @@ static void ai_frame(void)
 {
     u32 isft = CS[0x2C] & 0x7F, hp = CS16(0x14);
     M.frames++;
+    screen_frame();                     /* the final playtest batch (m12 17) */
     take_set();                         /* round 6's third batch (m12 16.2) */
     M.dashWas = M.dashNow;
     M.dashNow = 0;
@@ -2659,6 +2831,9 @@ static void ai_frame(void)
     case MS_KICK:
         play(M.vx > DK_FAST || M.vx < -DK_FAST ? AN_KICK_FAST : AN_KICK_SLOW);
         break;
+    case MS_TELL:
+        tell_frame();                   /* the final playtest batch (m12 17) */
+        break;
     case MS_BREATH:
         breath_frame();                 /* round 6 (m12 14.1) */
         break;
@@ -2695,8 +2870,10 @@ static void ai_frame(void)
             M.aHeld = 0;
     }
     blue_frame();                       /* m12 12: Buer, Flying Armor */
-    move_x();
-    move_y();
+    if (M.state != MS_TELL) {           /* (the final playtest batch, m12 17: still in the air for its tell) */
+        move_x();
+        move_y();
+    }
     if (M.state == MS_KICK)
         kick_after();                   /* round 6 (m12 13.3) */
     if (M.state == MS_AIR && M.grounded) {
