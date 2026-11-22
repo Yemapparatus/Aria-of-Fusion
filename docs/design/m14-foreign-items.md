@@ -265,6 +265,47 @@ the castle's for her, exist but no check reaches those paths: section 9.)
 - **Lane I:** `--one-pool` is off in every Makefile target; the two checks build their own image. CLAUDE.md's counts:
   273 unit tests, two more emulator checks.
 
-## 11. Measured state at the commit
+## 11. The lead's later decisions (2026-11-21, relayed by the coordinating session; `00-lead-directives.md` on m1)
 
-`make test JOBS=6` in this worktree: see the commit message and `lane-F-R1.md` (the shared notes).
+**Shared items.** Keycards, Metroids and books are shared: whoever takes one, both heroes have it. They are not
+foreign items, and their box names the item alone, with no "Samus: " or "Soma: ".
+
+- *Metroids:* already so. A castle Metroid goes to the station's count (the foreign record's station part, drained at
+  every start of Fusion whoever is the hero), never to her kit, and its box is "Infant Metroid"; a station Metroid is
+  MARS's own count and box for either hero (`fg_samus_box` names none). VERIFIED for the castle (section 6); the
+  station INFERRED (MARS's path, not run).
+- *Keycards:* on the station already so: a security level is MARS's own for either hero (no seed row; its byte,
+  gEquipment +0x0D, is the world's, which `native_apply` leaves alone), with MARS's box (`fg_samus_box` names none).
+  INFERRED from the code, not run. **In the castle not built:** the castle table has no keycard. It would be the
+  Metroid's way: MARS's ids 1, 5, 9, 12, 19 accepted by `tools/samus_pickups.py` with `--one-pool`, drawn with their
+  item graphics, a station byte of the foreign record (the levels' bits) set by either hero, OR-ed into gEquipment
+  +0x0D at every start of Fusion; the box the level's name. Small (INFERRED: the Metroid's code path, about half a
+  day).
+- *Books:* not in the pool yet (Graham's books and their text are round R2's, `m14-randomizer.md` 6). The rule for
+  them: world state of the castle (Aria's own pickup flag and the goal's check), never a hero's inventory. A book on
+  the station would go into a castle byte of the foreign record drained at every castle boot whoever is the hero,
+  as the Metroids are drained into the station.
+
+**Drops.** Samus's kills in the castle give drops, souls included, and a soul she collects goes to Soma as a foreign
+item; every enemy's drop can hold any item of either game, at Aria's drop rate.
+
+- *Already so:* her kills run Aria's own kill path (experience, the soul roll, the item roll: cvaos's enemy death code
+  around 0x08068466-0x080685FC, read, which calls `sub_0804459C` for a soul and `sub_08044054(x, y, 0xFF, ..., 0)` for
+  an item), and a soul or item she takes from a drop goes into Aria's player block, his castle state (VERIFIED in
+  stage 4: "a Merman's soul from a kill", `m3-heroes.md` 1), which `--one-pool` now writes into his record at her
+  next store (section 5). An Aria thing in any drop slot is therefore Aria data the patcher writes into the enemies'
+  drop table (as Fuse's randomizer does); no code.
+- *Not built:* a **Samus item in a drop slot**, and the "Soma: " box for what she takes there (the same gap as section
+  9's). What it would take: (1) SeedSpec's drop slots per enemy (lane G's `aria/drop/...` locations) and a generated
+  table by enemy and slot; (2) a gate at the kill code's two calls (two guarded Aria sites, the enemy's entity in a
+  register there), which makes our Fusion-item entity instead when the slot holds one of hers, as `sm_pk_create` does
+  for a room pickup; (3) a rule the lead should decide: a drop of hers is taken once (a bit per drop slot in the
+  foreign record or Aria's flags), or a Missile Tank on a common enemy is endless capacity; (4) her items then go
+  through the same `pk_foreign_take` / her own take. INFERRED about one agent-week with checks, after lane G's drop
+  locations exist.
+
+## 12. Measured state at the commit
+
+`make test JOBS=6` in this worktree on 01f08da (the code of this commit; only this document changed after it): 273 unit
+tests OK, 372 of 372 emulator checks PASS (the 370 of m1 53cb484 and `foreign-station`, `foreign-castle`), none
+skipped; 44 minutes, the laptop shared with the other lanes' runs. VERIFIED (run).
