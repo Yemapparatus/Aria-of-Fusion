@@ -2921,3 +2921,33 @@ What this fixes:
 - **The final sequence:** the Omega's swipe that takes him to 1 HP ends in a natural fall (**Reading:** his own hurt
   pose and knockback, not a slide across the room); the Omega's regular slashes do 100 HP each; the escape timer's
   picture is repaired; the ship's warp tunnel picture is repaired.
+
+## 2026-11-21: the third batch's questions answered
+
+Asked the questions of `m8-orchestration.md` 15.4 (lanes P, S and B of the third batch), the lead answered:
+
+> * I didn't see those items in that save
+> * Yes
+>
+> Half speed is good
+> No, only the Mimic
+> Yes
+> More reach
+>
+> Kneel at once
+> Correct
+> That's acceptable
+> Correct
+
+What this fixes:
+
+- **The nine items (Aria's Hard Mode and Boss Rush items and the Chaos Ring) did not show in the 100% save the lead
+  played**, though the save gives every weapon, armour and accessory: a fault to find and repair (in the save or in his
+  menu), so that the next save shows them.
+- **The pool's rule is confirmed:** the Chaos Ring in 1 seed in 32, the nine in the surplus MP items' spots.
+- **The mirror:** its Chronomage's **half speed is confirmed**; **Aria's quarter-HP throw stays the mirror's alone**;
+  its Chronomage **also shows Aria's negative palettes**; its **Cockatrice gets more reach** (**Reading:** it throws from
+  further off than Aria's short downward beam allows, the beam aimed at him).
+- **The final sequence:** after the Omega's throw he **kneels the moment he lands**, as Samus does; **100 HP a slash
+  whatever his defence**, the **missing pictures during the escape**, and **the gunship's beam as the "warp tunnel"**
+  are confirmed.
