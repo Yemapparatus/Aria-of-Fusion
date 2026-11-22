@@ -392,7 +392,8 @@ tool and check here finds records by name.
 - Full suite (`make test JOBS=10`) at commit 78135cd: **PASS** (VERIFIED, 2026-11-22): 340 unit tests OK (one
   expected failure), the rebuild, and 405 of 405 emulator checks, none skipped (the run stopped after 362 checks when
   the shared disk filled; the 43 it had not reached were re-run on the same tree and passed).
-- Full suite at this branch's head (after 8.8): RESULT_PLACEHOLDER
+- Full suite (`make test JOBS=10`) at commit d56ac98 (8.8; only documents changed since): **PASS** (VERIFIED,
+  2026-11-22): 340 unit tests OK (one expected failure), the rebuild, and 407 of 407 emulator checks, none skipped.
 
 ### 8.7 Questions for the lead (round R2)
 
