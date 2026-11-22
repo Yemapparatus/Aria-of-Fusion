@@ -50,8 +50,9 @@ mGBA only):
   still Soma (new code in place of Samus's update, drawn from the Aria half of the image). The hero's own state
   crosses with the hero through a record the kernel keeps on the save chip. The hero is chosen at New. **In the
   castle, a save statue now offers "Save, or swap characters?"** (round R1, `docs/design/m14-swap.md`): Swap makes the
-  other hero the one standing there, with his or her own figures, and saves nothing. Fusion's save stations and the
-  ship do not offer the swap yet. Built with `--hero-units` (`src/samus`, `src/soma`).
+  other hero the one standing there, facing the same way, with his or her own figures, and saves nothing. Fusion's
+  save stations have the swap underneath (round R1 batch 2), but their three-answer prompt and the ship's are not
+  built yet, so a player cannot choose it there. Built with `--hero-units` (`src/samus`, `src/soma`).
 - **A demo world both heroes can roam** (stage 4). `make demo` and `make demo-mars` build it: Sector 1's elevator,
   ridden up, is the castle's hall `00-04`, and that hall's left door rides down into Sector 1. Each side has a save
   point two rooms from the boundary (a station pad, a castle statue). Samus starts on the station, Soma in the

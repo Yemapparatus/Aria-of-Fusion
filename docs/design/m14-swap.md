@@ -201,7 +201,7 @@ Files: `src/aria/swap.c` (the dialogue), `src/aria/swap_hooks.s` (the three entr
     the dialogue.
   - The patcher of R2 may move the byte into its seed tables by changing `src/kernel/swap.c` alone.
 
-## 5. Designed for the next round: Fusion, the ship, the escape
+## 5. Designed for the next round: Fusion, the ship, the escape (batch 2 built part of it: section 9)
 
 ### 5.1 Fusion's resume entry (no patch site)
 
@@ -343,7 +343,7 @@ Not covered:
 
 No OBJ tile, no OBJ palette row, no save-chip row and no kernel RAM is taken.
 
-## 8. Questions for the lead
+## 8. Questions for the lead (answered 2026-11-21: section 9.1)
 
 1. **The look of a swap.** The picture darkens over about a quarter second, stays black for about 9 frames, and the
    other hero stands in the same place: about 0.45 s in all. Is a fade fine, or should the change be seen on screen
@@ -364,3 +364,105 @@ No OBJ tile, no OBJ palette row, no save-chip row and no kernel RAM is taken.
    would then bring the escape back without its countdown. Should the timer restart at its full time after a death or
    a Continue during the escape, or continue from where it was? (To be measured before building; 5.4.) Saving stays
    off during the cooling unit's meltdown and the power outage, as in vanilla (Reading).
+
+## 9. Batch 2 (2026-11-22): the lead's answers, the station swap, and what changed in Aria
+
+### 9.1 The lead's answers (`00-lead-directives.md`, 2026-11-21, relayed by the coordinating session)
+
+1. "Fade is fine, keep the facing": the outgoing hero's facing is carried across the swap (9.3).
+2. "Keep swap available": the statue keeps offering the dialogue after a save; saving again may stay as vanilla (9.3).
+3. "One prompt with 3 answers" at Fusion's save stations and at the ship (Save / Swap / Cancel; at the ship Save /
+   Swap / Return to castle): designed in 9.5, not built; its sites are asked.
+4. The wording stands.
+5. A swap before the other hero has been met: allowed, as built.
+6. "Heal whoever stands there": at a statue the incoming hero is healed too (9.3); Fusion's stations still do not heal.
+7. Option B: **no save and no swap from the destruct sequence (event 103) until the Omega is defeated**, at every
+   station and at the gunship. That is Fusion's own rule (`EventCheckWith_SaveDisabled`, 2.4), so the escape gate of
+   5.4 is **not built** and its grant is released. **MARS's countdown starts in the Omega room** (the lead), and that
+   is kept: no timer behaviour is built. (My reading of vanilla's code, that the countdown starts at the Operations
+   Room through banner 11's pop-up and `EscapeStart`, was not measured; the lead's statement is about MARS, and the
+   question no longer needs it.) New: **boarding the gunship after the Omega offers a swap and commits a save**, whose
+   position is the arrival the departure leads to, so that a death in the castle finale returns there (9.5).
+   The castle's save rooms, the Chaotic Realm's included, stay on throughout.
+
+### 9.2 Fusion: the station swap (built)
+
+- **The answer.** Site `swap-station-answer` (0x0801F68C, granted): SavePlatformSpawnSavePrompt's read of the closed
+  "Save?" banner goes through `fusion_station_answer` (src/fusion/swap.c): Save (the vanilla yes path, 0x0801F694),
+  Cancel (the no path, 0x0801F6C0) or Swap. Fusion's own banner saves on Yes before the platform reads the answer
+  (SaveYesNoCursor calls Sram_QuickSave on A), so Swap is a No whose answer is Swap. Until the three-answer prompt
+  is built, the Swap answer is reached only in test images (`FUSION_TEST_STATION_ANSWER`: the check writes it).
+- **The swap.** Fusion's own exit path: `fusion_xing_exit` = the resume entry, the black fade (`ColorFadingStart`),
+  InGameHandler's case 0, `fusion_leave`, which now sets the other hero active after `fusion_store_live` when the
+  target is the resume entry (no crossing ever is). Nothing is committed.
+- **The resume entry** (`fusion_resume_swap`, src/fusion/crossing.c): the live copy loaded as `fusion_continue` loads
+  the committed one (`fusion_load_live`, `Sram_CheckLoadSaveFile`, so the room load keeps the saved position: the
+  incoming hero stands on the pad in Fusion's loading pose), then Samus's record (`native_apply`; SamusInit leaves a
+  loaded file's equipment alone, mf samus.c). Soma resolves himself at the start-up as always.
+- **Measured** (`swap-station`, `swap-station-mars`; VERIFIED): Samus to Soma and Soma to Samus on 1/1's pad, the same
+  x (608), entry 0x7FFD, black 21-22 frames, 34-35 frames from the A press to the lit room; her death and his death
+  each return to the last save before the swap; her record wins over Fusion's slot (her missiles in the slot changed,
+  the Soma unit kept from rewriting her record: she has her record's figure); the next save names the hero who made
+  it and keeps the other's record. Facing: Fusion's saved state keeps the hero's direction; a hero on a pad faces the
+  screen, so Fusion needs no facing entry (INFERRED from the saved gSamusData, not judged).
+- **Known gap (not lane S's rule):** a Soma who has never been in the castle has no record (the Soma unit cannot build
+  an Aria player block on the station: m3-soma-in-fusion.md 4), so a station save names him as the hero but keeps no
+  figure of his; his record appears at his first castle exit or save. A swap to him before he has met the castle
+  (allowed, answer 5) makes this reachable early.
+
+### 9.3 Aria: the statue kept, the facing, the incoming hero healed (built)
+
+- **Kept after a save.** Site `swap-statue-case99` (0x08054904, Object1CUpdate's entry 99, granted): with the swap rule
+  on, `aria_swap_keep` does vanilla case 99's steps without +0x59 bit 3 and puts the statue back to state 0: UP opens
+  the dialogue again (and Save saves again). VERIFIED (`swap-statue` C and F: the dialogue right after a save).
+- **The facing.** A new kernel entry id, `KERNEL_LOCAL_RESUME_LEFT` (0x7FFC; layout.json front_end.local_resume_left;
+  token.s, handover.s and build_combined.py accept it): as `KERNEL_LOCAL_RESUME`, the incoming hero facing left. The
+  Aria swap hands over to it when the outgoing hero faces left (Soma: slot 0 +0x58 bit 6; Samus: her gSamusData
+  direction in the Samus unit's buffer); the resume parks the flag in `aria_swap_state` +4 and `aria_player_init` sets
+  slot 0's facing at the create, which Samus's create takes as well. No RAM, no chip byte. VERIFIED (`swap-statue` C:
+  Soma facing left to Samus facing left; H: Samus facing left to Soma facing left).
+- **The incoming hero healed** (`swap_heal`, crossing.c): before the re-entry the incoming hero's record is healed
+  (Soma: HP and MP to their maxima; Samus: energy, missiles and power bombs to their maxima, as `sm_life_statue`), and
+  the re-entry applies it. A record that is not valid is left alone (a fresh hero is full). VERIFIED (`swap-statue`
+  F: his record 55, the castle's copy of his block 1, after the swap 320, his maximum).
+
+### 9.4 MARS: her record on a fresh arrival (lane I's finding, fixed)
+
+New as Soma, a statue swap to Samus, then her first crossing onto the station: Fusion's first room of the adventure,
+a fresh MARS arrival (MARS's start-location step, `fusion_mars_exit_pos`), took her record only in one-pool images
+(lane F). Reproduced on the old code: the station's Samus had the seed's new-game kit (99 of 99, missiles 10 of 10)
+instead of her record's (maximum 150, missiles 20 of 25). Fixed: her record is applied on every fresh MARS arrival.
+VERIFIED (`swap-first-station-mars`; its breakage `no-first-apply`, the old code, fails it). SHA-1: `make
+samus-mode` d53b4eac... (9a042799... without the fix), `make demo-mars` e2eae71b... (7e586c37... without).
+
+### 9.5 Designed, not built: the three-answer prompt and the ship
+
+- **The prompt** (answer 3), sites asked: `TextDrawMessageBanner`'s entry (0x080797D0): for message 0xC at stages 4
+  and 5, while the prompt is on, our two lines through Fusion's own `TextDrawLocationTextCharacters` (Fusion's codes:
+  the x tags 0x80nn and 0x83nn as message 0xC uses them, 0xFE00 a line's end, 0xFF00 the end, 0x041F its question
+  mark; letters as the Soma unit's `fcode`); `SaveYesNoCursor`'s entry (0x0802ACEC): in its answering pose, a cursor
+  over three places (the text x - 10, as vanilla's 54 and 150 for Yes at 64 and No at 160), Save as vanilla's Yes
+  (Sram_QuickSave), Swap and the third answer as the banner's work2 2 and 3; `fusion_station_answer` then maps 2 to
+  Swap. One function (`station_question`) changes; the swap does not.
+- **The ship**, site asked: `GunshipSavePrompt` (0x0801FEC0) reads the same banner: 1 save, 2 swap, 3 the departure
+  (the Samus playtest mode's code, `fusion_mode_board`). Before the destruct sequence the ship refills (vanilla's
+  GunshipRefill; the mode's hook at 0x0801FE78 moves the departure to the third answer) and asks. After the Omega
+  (event 0x6C on): the boarding commits a save and offers the swap, then departs. The commit's position must be the
+  castle arrival the departure leads to (a commit made in Fusion would Continue onto the ship, which the finale
+  closes), so the design is an arrival-record field `commit` (crossings/aria.json), which `aria_arrive` acts on with a
+  statue-like commit after the arrival is set up: data only, asked of the coordinating session.
+
+### 9.6 Checks and breakages added in batch 2 (each breakage run, each FAIL; VERIFIED)
+
+| Check | Breakage | Fails at |
+|---|---|---|
+| `swap-statue` (extended), `swap-statue-mars` | `retire` (ARIA_MUT_SWAP_RETIRE) | C: no dialogue after the save |
+| | `no-heal` (ARIA_MUT_SWAP_NO_HEAL) | F: HP 55, not 320 |
+| | `no-facing` (ARIA_MUT_SWAP_NO_FACING) | C and H: the incoming hero faces right |
+| `swap-station`, `swap-station-mars` | `same-hero` (FUSION_MUT_SWAP_SAME_HERO) | B onwards |
+| | `no-apply` (FUSION_MUT_SWAP_NO_APPLY) | E: the slot's missiles, not her record's |
+| `swap-first-station-mars` | `no-first-apply` (FUSION_MUT_MARS_FIRST_NO_APPLY) | her first arrival: the seed's new-game kit |
+
+Resources added in batch 2 (granted, R1-ram.md): Fusion site 0x0801F68C; Aria site 0x08054904; the kernel entry id
+0x7FFC (no RAM); Fusion IWRAM 0x03006FDC-0x03006FDF now used (+0 a swap's fade, +1 the test answer, +2 swaps begun).
+The escape gate's site (0x08060DC8) is released.
