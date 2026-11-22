@@ -54,8 +54,22 @@ sm_pk_create_gate:
 sm_pk_text_gate:
     ldr     r3, =SM_PK_TEXT_FIRST
     subs    r3, r0, r3
+    .ifdef AOF_ONE_POOL
+    @ m14 (--one-pool): 32 more ids, sm_pk_texts_more ("Samus: <name>", the Metroid's name)
+    cmp     r3, #2 * SM_PK_TEXTS
+    bhs     1f
+    cmp     r3, #SM_PK_TEXTS
+    blo     3f
+    subs    r3, #SM_PK_TEXTS
+    lsls    r3, r3, #2
+    ldr     r0, =sm_pk_texts_more
+    ldr     r0, [r0, r3]
+    bx      lr
+3:
+    .else
     cmp     r3, #SM_PK_TEXTS
     bhs     1f
+    .endif
     lsls    r3, r3, #2
     ldr     r0, =sm_pk_texts
     ldr     r0, [r0, r3]

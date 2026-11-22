@@ -222,7 +222,13 @@
       "magic": "0x53466F41",
       "version": 1,
       "hero_state": "0x20",
-      "records": {"samus": ["0x40", "0x30"], "soma": ["0x70", "0x1B0"]}
+      "records": {"samus": ["0x40", "0x30"], "soma": ["0x70", "0x1B0"]},
+      "one_pool": {
+        "comment": "Images built with --one-pool only (AOF_ONE_POOL; docs/design/m14-foreign-items.md): the block is version 2 and its used part grows by the foreign record, the other hero's items picked up where that hero's own state is out of reach (an opaque record of 0x40 bytes to the kernel, kernel_hero_read/write id 2, its valid bit hero-state flags bit 2). Every other image keeps version 1 and the used size above, so no chip written by them changes meaning.",
+        "version": 2,
+        "used": "0x260",
+        "foreign": ["0x220", "0x40"]
+      }
     },
     "aria_window": {
       "base": "0x4A00",

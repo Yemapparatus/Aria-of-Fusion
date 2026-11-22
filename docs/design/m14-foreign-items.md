@@ -1,0 +1,270 @@
+# M14: foreign items, the one item pool (round R1, lane F, 2026-11-21)
+
+The lead's decision (`00-lead-directives.md`, 2026-11-21, "the combined randomizer: scope, sources, pool, crossings
+and name"):
+
+> One pool for both games of all of the items of both games. If Soma picks up a Samus item, that item simply goes into
+> Samus's inventory to be used by her after a swap. Same with vice versa with Soma
+
+This is package F of `m14-randomizer.md` 3: the design, and the first build in both engines behind one build option.
+Claims are tagged VERIFIED (measured or read in this session, how said), INFERRED or ASSUMED. Addresses are vanilla
+unless marked "MARS address". Everything ran in mGBA 0.10.5 with its HLE BIOS through `tools/sram_trace.py`; nothing
+ran on hardware.
+
+## 1. Results in one page
+
+- **A pickup always goes to its owner, whoever takes it, in either world.** Built behind `build_combined.py
+  --one-pool` (define `AOF_ONE_POOL`, the one flag the units read), which needs the hero units, a MARS base and both
+  tables (the castle's `--samus-pickups`, the station's `--soma-pickups`). VERIFIED by two new emulator checks,
+  `foreign-station` and `foreign-castle`, both PASS, and seven mutations, each failing its check (section 7).
+- **Without `--one-pool` nothing changed:** `make samus-mode` (4e5c1c2c), `make demo` (a808aacf) and `make demo-mars`
+  (0979ad03) are byte for byte what m1 53cb484 builds. VERIFIED (each built from this branch and from 53cb484's
+  tree, SHA-1 compared; section 8).
+- **Where the picker's world holds the owner's state, the world's own code delivers it, as before:** Samus's kit on
+  the station is Fusion's gEquipment whoever plays (her record follows it: `src/soma/life.c`), Soma's state in the
+  castle is Aria's player block whoever plays. New: the castle's block and Soma's record are now kept as one
+  (section 5), so what Samus takes for him in the castle reaches him on the station, and what the station gives
+  him reaches the castle (the open question of `m10-doppelganger.md` 9).
+- **Where it does not, the item goes into the foreign record** (section 3), a third record of the kernel's shared
+  block, which is in the checkpoint as the heroes' records are: a save commits it, a death and Continue bring back
+  the committed copy, a crossing carries the live one. The owner gets it when built in play: an arrival as that hero
+  in either world, and the swap's re-entry, which is an arrival (lane S). VERIFIED for both directions through a
+  save, a death, Continue after a power cycle and a crossing (section 6).
+- **Metroids count for go mode whoever takes them:** a Metroid taken in the castle (by either hero) goes into the
+  foreign record's station part and into MARS's count at the next start of Fusion, whoever is the hero there; one
+  taken on the station is MARS's own, for either hero. VERIFIED for Soma in the castle (MARS's count 0 -> 1 at his
+  station arrival, kept through a station save and a death).
+- **The box says whose it is:** "Soma: Pitch Black Suit" (Samus on the station), "Samus: Missile Tank" (Soma in the
+  castle; Soma taking one of MARS's own items on the station gets the same "Samus: " box). VERIFIED (decoded from
+  the unit's text, and Aria's box text id; pictures looked at). **Not built:** the "Soma: " box for Aria's own
+  pickups and souls taken by Samus in the castle (section 9).
+- **A version 1 chip in a `--one-pool` image is refused cleanly** (the coordinating session's request): Continue
+  works from the engines' slots, the kernel reads no block (the heroes' kernel records of that chip are not used),
+  and the first hero write makes a fresh version 2 block. VERIFIED (`foreign-station` session V).
+- **Found and fixed on the way:** on the MARS bases a *fresh* Fusion arrival (no Fusion live copy yet) reached
+  neither `fusion_arrival_pose` nor `fusion_resume_place`, so it took neither Samus's record nor (now) the foreign
+  record. In `--one-pool` images it does both (section 4.3). Lane S's swap needs it (section 10).
+
+## 2. The rule, case by case
+
+| Picker | Where | Owner | What happens (`--one-pool`) | Built |
+|---|---|---|---|---|
+| Samus | station, MARS's own spot | Samus | MARS's own, as always | (vanilla MARS) |
+| Soma | station, MARS's own spot | Samus | MARS's own into gEquipment (her kit on the station); her record at his exit or save (`life.c`, as before); the box "Samus: <name>" | yes, box new |
+| Soma | station, Metroid | the station | MARS's own count (PermanentUpgrades +3), MARS's box | (MARS) INFERRED, not run |
+| Samus | station, a station-table spot | Soma | MARS's touch, jingle and box; her kit put back; the spot's bit in the foreign record; box "Soma: <names>" | yes |
+| Soma, record not valid | station, a station-table spot | Soma | the same as Samus (before m14 he got MARS's item there) | yes, not run |
+| Soma | station, a station-table spot | Soma | his record, as before (`pickups.c` give) | (lane P) |
+| Soma | castle, Aria's own pickup | Soma | Aria's own, as always | (vanilla Aria) |
+| Samus | castle, Aria's own pickup or soul | Soma | Aria's own, into his block (his castle state); his record from the block at her next store (section 5) | yes (sync); the "Soma: " box not built |
+| Soma | castle, a castle-table spot | Samus | the Fusion item drawn for him too; Aria's contact rule; her part of the foreign record; box "Samus: <name>" | yes |
+| either | castle, a castle-table Metroid | the station | the foreign record's Metroid count; box "Infant Metroid" | yes (Soma run; Samus the same code, not run) |
+| Samus | castle, a castle-table spot | Samus | her kit, as before (`m7-samus-pickups.md`) | (M7) |
+
+A castle-table **soul canister** broken by Soma still gives Aria's own soul (section 9).
+
+## 3. The foreign record
+
+`src/kernel/include/foreign.h` (its format, the units' helpers); the kernel keeps it opaque.
+
+**Where.** In `--one-pool` images the shared block is **version 2** with its used part grown from 0x220 to 0x260; the
+foreign record is the 0x40 bytes at block offset 0x220, its valid flag bit 2 of the hero-state flags byte (bits 0 and 1
+are the heroes' records). `kernel_hero_read` and `kernel_hero_write` take it as id 2 (`KERNEL_HERO_FOREIGN`, 0x40
+bytes), `kernel_hero_set_active` refuses it. It is inside each 0x400 copy of the block, so no chip row changed hands
+(granted by the coordinating session, `R1-ram.md`). `layout.json` "save" -> "shared_block" -> "one_pool" is the single
+source; `tools/savelayout.py` emits `AOF_SAVE_SHARED_*_ONE_POOL` and `AOF_SAVE_SHARED_FOREIGN_*` into every image's
+header and `src/kernel/save.c` picks them under `AOF_ONE_POOL`; the Python model is `savelayout.load(one_pool=True)`.
+Every other image keeps version 1 and 0x220, so no chip they wrote changes meaning. VERIFIED (unit tests
+`OnePoolBlockModelTest`; the checks read every chip through the model).
+
+**Why the block and not the owner's record.** A hero whose record is not valid yet (New as Samus: Soma has never
+been in play) has no record to write into, and the picker's unit cannot build the other game's state from nothing
+(`hero.c`: "the unit cannot build an Aria player block from nothing"). The foreign record holds the item until the
+owner is built in play, whatever his or her state then is. It also keeps each engine writing only its own hero's
+format.
+
+**Format** (all zero = empty, and what a read gives while it is not valid):
+
+| Offset | Size | Field | Set by | Drained by |
+|---|---|---|---|---|
+| 0x00 | 1 | format, 1 once written | any writer | |
+| 0x04 | 1 each | Samus: Missile, Energy, Power Bomb Tanks not yet hers | the Samus unit (Soma in the castle) | Samus built in play |
+| 0x08 | 4 | Samus: bit n = MARS upgrade id n not yet hers | the same | the same |
+| 0x0C | 1 | infant Metroids taken in the castle, not yet in MARS's count | the Samus unit (either hero) | every start of Fusion |
+| 0x10 | 16 | Soma: bit j = MARS minor location j (a station-table spot) taken for him | the Soma unit (Samus, or Soma without a valid record) | Soma built in play |
+| 0x20 | 4 | Soma: bit k = MARS major location k, likewise | the same | the same |
+| 0x24-0x2C | 1 each | counters (diagnostic; they roll back with the record): Samus items set, Soma spots set, Metroids set; drains to Samus (Fusion, castle), to Soma (castle, station), of Metroids | | |
+
+Samus's part is by **item** (her items are counted or are bits, so a count is enough); Soma's by **spot** (his things
+are many, a spot may give several, and 160 bits cover every spot the station table can name). The things of a spot
+are the station table's (`tools/soma_pickups.py asm`), which `--one-pool` builds into the Aria unit as well as the
+Soma unit.
+
+**Draining clears at once.** A drain gives the items to the owner's state in RAM and clears them in the kernel's live
+copy in the same pass. Every real way out of play after an arrival stores that state first (an exit, a save, SLEEP,
+the swap's re-entry: `lane-S-R1.md`), or goes back to the checkpoint (a death, a soft reset, a power cut), where the
+foreign record and the owner's state are restored together. INFERRED from the kernel contract (`m3-hero-kernel.md`
+7) and the code of every exit; the test probe's hand-over is the one exception (it writes no engine copy), so the
+checks store before each probe hand-over that follows a drain.
+
+## 4. As built
+
+### 4.1 The station (`src/soma/pickups.c`, `hero.c`; patches `soma-pk-tank`, `soma-pk-major`, `soma-pk-message` as before)
+
+- `soma_pk_obtain` / `soma_pk_major_obtain`: a station-table spot taken by Samus, or by Soma whose record was not valid
+  at the arrival: MARS's own call for the jingle and the box, her gEquipment and PermanentUpgrades (and the weapon
+  graphics flag) put back, `fg_spot` sets the spot's bit (one read and one write of the kernel), and the box is his
+  things' as for him with the first name "Soma: <name>" (`thing_text`, `struct Fg` +0..+2). An unnamed spot taken
+  by Soma: MARS's own call (into her kit, as before) and the box "Samus: <name>" with a blank second line
+  (`fg_samus_box`; our own names of MARS's upgrades; none for the security levels, the consoles, the Metroids).
+- `soma_pk_foreign_drain` (from `soma_resolve`, once he is the hero with a valid record): every bit of his part gives
+  its spot's things into his record as his own take does (`give`), then his record is committed
+  (`soma_hero_rec_commit`), his abilities worked out again, and the bits cleared. No box.
+- RAM: `struct Fg`, IWRAM 0x03006410-0x0300641F (granted; it was `struct Pk`'s text, unused since round 4; `text`
+  shrinks to 48 halfwords at +0x20). +0x0E, +0x0F are the Fusion unit's drain diagnostics.
+
+### 4.2 The castle (`src/samus/pickups.c`, `pickups_hook.s`, `samus.c`; `src/aria/crossing.c`; patches as before)
+
+- The castle table's spots are Fusion items whoever is the hero (`pk_may`; before, Soma got Aria's own there). While
+  Soma is the hero and one is on screen, `pk_frame` fills OBJ rows 2 and 3 with Fusion's common OBJ rows 3 and 4 (her
+  rows, which `weapons.c` fills while she is drawn; Aria leaves them unused, the survey of `m3-heroes.md` 6), so the
+  items have her colours (VERIFIED: palette RAM equals the image's bytes while they are on his screen; pictures
+  `build/test/foreign-castle/C-item-17.png`, `-64.png`, looked at: the Missile Tank and the Metroid beside him).
+- `pk_foreign_take` (Soma's touch, or a Metroid by either): `fr_add_samus` into the foreign record, Aria's item sound
+  0xB6 for him (ASSUMED the right one of Aria's five pickup sounds; not compared by ear), her jingle for her Metroid,
+  Aria's box with a text id of ours, 0x7F20 + id ("Samus: <name>", the Metroid's "Infant Metroid"; the text gate
+  answers 64 ids in a `--one-pool` image), Aria's flag set, a canister item's own soul let out as before.
+- `sm_pk_drain` (from her update, once a boot, the frame after she is built from her record or new): her part into
+  her kit by MARS's figures (`sm_life_pickup`, as her own take of each), then cleared. Not run by a check (section 9).
+- The infant Metroid in the castle table: `tools/samus_pickups.py` accepts "Infant Metroid" (MARS id 28, drawn with
+  MARS's item graphic 30) with `--one-pool` only and refuses it without; without it the generated table is what it was.
+- `src/aria/crossing.c`: `aria_foreign_drain` (every boot in play, whoever is the hero, in `aria_player_init` after
+  the whole-block apply of section 5): every bit of Soma's part gives its spot's things into the player block as
+  Aria's own room pickup adds them (cvaos `sub_080441F8`, the same rule as `pickups.c` `give`), then cleared. A spot
+  with one of the station's own "special" things (the charged swing) is left for his next station arrival.
+- RAM: the Samus pickups block, EWRAM 0x0203DCE8-0x0203DCFF (+0x28..+0x3F, granted).
+
+### 4.3 Fusion (`src/fusion/crossing.c`)
+
+`fusion_foreign_drain` after `native_apply` at every arrival: the Metroid count into MARS's PermanentUpgrades +3
+whoever is the hero; Samus's part, when she is the hero, into gEquipment and PermanentUpgrades by MARS's ObtainUpgrade
+figures (TankIncrements through MARS's pointer, MajorUpgradeInfo's bytes and bits, the data increments of Missiles and
+Power Bombs, the weapon graphics reloaded); then cleared. **On the MARS bases a fresh arrival** (no Fusion live copy)
+runs through `fusion_mars_exit_pos` only, which called neither `native_apply` nor anything after it; in `--one-pool`
+images it now calls `native_apply` and the drain there (VERIFIED: before, the castle's Metroid never reached MARS's
+count on Soma's first station arrival, `tools/spikes/foreign-items/debug_arrival.py` and the check; after, 0 -> 1).
+Every other image keeps the old path: a fresh MARS arrival still ignores Samus's valid record there (section 10).
+
+## 5. Soma's block and his record, kept as one (`--one-pool`)
+
+Before m14 a castle arrival took only HP, MP and the worn sets from his record, and only Soma's own stores wrote it:
+the station's gains did not come back to the castle (`m10-doppelganger.md` 9), and what Samus took for him in the
+castle never reached his record. In `--one-pool` images:
+
+- **Every Aria store, whoever is the hero** (an exit, a statue, SLEEP; after VISITOR_HOST has put back what her port
+  used of the block, H2), writes his record from the block. While she is the hero the record's status bytes (lane D's
+  sets, lane C's charged swing) are kept from the record, since `doppel.c` knows them only while he plays.
+- **Every Aria arrival, whoever is the hero** (stage `ARRIVAL_MARK`; lane S adds the swap's resume), takes the whole
+  block (but +0x0A, the character) from his valid record, before `doppel.c`'s boot reads it.
+
+VERIFIED: Samus's castle exit writes his record from the block (`foreign-station` S; the mutation `sync` fails it), and
+a record changed on the station (a stand-in: the probe's write of one more item 0, as his own take there would) is his
+block when he walks into the castle.
+
+## 6. The checks
+
+Both build one image: the bare MARS base (the playtest image's), the front end with the hero question, the hero units,
+the test unit hero-probe, the two tables (the castle's with 00-05's Energy Tank made an infant Metroid, written into
+the check's folder) and `--one-pool`. Every session's chip write trace is clean (VERIFIED: 0 violations of 139,804,
+84,178 and 25,776 stores).
+
+**`foreign-station`** (`tools/emu_checks/foreign_items.py`). Session S, New as Samus:
+- Sector 4 room 23's Power Bomb Tank spot (MARS minor location 68; the station table's Pitch Black Suit): the box
+  "Soma: Pitch Black Suit" / Aria's description; her kit unchanged; MARS's collected bit set; bit 68 in the live
+  foreign record.
+- A save (the probe: Fusion's own save code and the kernel's commit): the bit committed. A death: Continue on the
+  station, the bit kept, the spot gone. A power cycle, Continue: the same.
+- LEFT through Sector 1's west tube: the castle (03-23) as Samus; his block holds the suit (1), the bit cleared, the
+  castle's drain counted. RIGHT back: his record on the chip holds it.
+- Soma made the active hero (the probe) and handed over to the tube room: his record valid, holding the suit. His
+  record changed there (the stand-in), LEFT into the castle as Soma: his block is that record.
+- Session V: a version 1 chip (the same options without `--one-pool`, New as Samus, a save) Continued on this image:
+  the station with Samus, `kernel_hero_state` 0xFF000000 (no block), and after the first hero write and a save a
+  version 2 block.
+
+**`foreign-castle`**. Session C, New as Soma:
+- 00-05: the table's Missile Tank (flag 17) and Metroid (64) are Fusion items of ours although he is the hero, rows 2
+  and 3 hold her colours. Each moved onto him and taken by Aria's contact rule: his inventory unchanged, Aria's flags
+  set, boxes 0x7F38 ("Samus: Missile Tank") and 0x7F3C ("Infant Metroid"), the live foreign record one Missile Tank
+  and one Metroid.
+- A save in Aria (the probe) and a death: Continue in 00-05, neither comes back, the record kept. A power cycle and
+  Continue: the same.
+- 03-23 and RIGHT: the station as Soma; MARS's count 0 -> 1, the Metroid gone from the record, the Missile Tank still
+  there. A station save and a death: the count still 1.
+- Samus made active (the probe) and handed over to the tube room: her missiles 0/0 -> 5/5 (MARS's figure, read from
+  the image), her part empty, her drain counted.
+
+About 40 s (station) and 30 s (castle) each, image builds included. VERIFIED (run).
+
+## 7. Mutations (`FOREIGN_ITEMS_MUTATE=<name> python3 tools/test_emu.py --out build/fr-mut-<name> <check>`)
+
+| Name | Define | What breaks | Check, problems |
+|---|---|---|---|
+| `station-lost` | `SOMA_MUT_FR_NO_SPOT` | Samus's take of his spot sets nothing | `foreign-station` FAIL, 6 |
+| `castle-drain` | `ARIA_MUT_FR_NO_DRAIN` | the castle never gives him what the record holds | `foreign-station` FAIL, 3 |
+| `sync` | `ARIA_MUT_FR_NO_SYNC` | block and record kept apart, as before | `foreign-station` FAIL, 3 |
+| `castle-lost` | `SM_PK_MUT_FR_LOST` | Soma's take of her item sets nothing | `foreign-castle` FAIL, 8 |
+| `castle-aria` | `SM_PK_MUT_FR_ARIA` | the table's spots are Aria's own for Soma, as before | `foreign-castle` FAIL, 13 |
+| `metroids` | `FUSION_MUT_FR_NO_METROIDS` | the castle's Metroids never reach MARS's count | `foreign-castle` FAIL, 2 |
+| `samus-drain` | `FUSION_MUT_FR_NO_SAMUS` | her castle items never reach her on the station | `foreign-castle` FAIL, 2 |
+
+All seven run, all fail. VERIFIED. (`SOMA_MUT_FR_NO_DRAIN` and `SM_PK_MUT_FR_NO_DRAIN`, the station's drain for him and
+the castle's for her, exist but no check reaches those paths: section 9.)
+
+## 8. What else was run
+
+- `make test-unit`: 273 tests OK (271 and the two of `OnePoolBlockModelTest`). VERIFIED.
+- The three shipped images built from this branch and from 53cb484's tree (`git archive` into the scratchpad): equal
+  SHA-1s, above. VERIFIED.
+- The full suite before the commit: section 11.
+
+## 9. Not done, not run, open
+
+- **The "Soma: " box for Aria's own pickups and souls taken by Samus in the castle.** They go to him (his block, now
+  his record), but the box is Aria's own name. It needs one more Aria site (the item handler's call of the box,
+  `sub_0800EF98`, or its entry while she is the hero) and about 40 bytes of EWRAM for the prefixed string. Asked of
+  the coordinating session for R2.
+- **The station's Aria pictures for Samus.** She sees MARS's tank graphic at a station-table spot (lane P's pictures
+  are drawn only while he is the hero). The randomizer's image needs his pictures for both heroes; a canister then
+  needs her way to break it.
+- **A castle-table soul canister broken by Soma** still gives Aria's own soul, not the table's Fusion item: Aria's own
+  canister break has no gate of ours (hers does, `candles.c`). R2, with the castle's location list.
+- **Not run:** Samus's castle drain (`sm_pk_drain`: Soma takes her item in the castle and she is next built in the
+  castle, which needs the swap there); Soma's station drain (`soma_pk_foreign_drain`: a spot of his taken while he
+  was not in play, drained on the station; the checks drain it in the castle first); a Metroid taken by Samus in the
+  castle; a Metroid on the station taken by Soma (MARS's own path); Soma taking a station-table spot with his record
+  not valid; the `vanilla` and `mars-demo` bases (the checks build the bare MARS base only; `--one-pool` refuses
+  vanilla).
+- **The starting souls of the Soma table** (`start`) are written only when New starts as Soma: with New as Samus his
+  first record (made by her castle store, section 5) lacks Grave Keeper and Kicker Skeleton. For lane G and the lead:
+  the randomizer's starting items belong to each hero's first record whichever hero starts.
+
+## 10. For the other lanes
+
+- **Lane S (the swap):** what is applied at an arrival applies after the swap's re-entry: the foreign drains are in
+  `native_apply`'s neighbours (Fusion), `soma_resolve` (station), `aria_player_init` (castle) and the Samus unit's
+  first update (castle). The record sync of section 5 is the castle's copy rule for a swap there too; with it
+  `soma_native_store` writes his record also while she is the hero (`lane-S-R1.md` assumed it returns then). **On the
+  MARS bases a fresh Fusion arrival ignores Samus's valid record** in every image without `--one-pool`
+  (`fusion_mars_exit_pos`; section 4.3): a swap to Samus in the castle followed by her first station arrival would
+  lose her castle gains there. Fixed for `--one-pool` images only.
+- **Lane G (SeedSpec):** agreed in the shared notes: every placement names its item by owner and the owner's words,
+  `{"hero": "samus", "kind": ..., "name": "Missile Tank", "mars": 24}` or `{"hero": "soma", "kind": "red soul", "name":
+  "Skeleton"}`, with a per-location `"foreign"` flag; "Infant Metroid" counts for go mode whoever takes it. The patcher
+  (R2) turns foreign castle placements into castle-table rows and foreign station placements into station-table spots.
+- **Lane I:** `--one-pool` is off in every Makefile target; the two checks build their own image. CLAUDE.md's counts:
+  273 unit tests, two more emulator checks.
+
+## 11. Measured state at the commit
+
+`make test JOBS=6` in this worktree: see the commit message and `lane-F-R1.md` (the shared notes).
