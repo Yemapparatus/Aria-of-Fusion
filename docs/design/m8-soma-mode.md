@@ -3787,3 +3787,19 @@ Four pieces, each one commit on 524d0d5; the integration merged them and ran one
 - Counts: 271 unit tests; **370 emulator checks** (367 + `soma-bat-egg`, `soma-bat-egg-mars-demo`, `soma-sax-air`).
 - The suite (`make test JOBS=10`) at 5990bf9, the four pieces in: **271 unit tests OK, 370 of 370 emulator checks
   PASS** in one run (VERIFIED). Then the lead: "Valmanway should be in the pool as well and playable" (lane W, below).
+
+| Lane, branch at (Valmanway) | Merge | What |
+|---|---|---|
+| W 563058a (on 5990bf9) | 4d7ba0f | Valmanway drawn and hitting as Aria's (the whip: no attack state, two hits a swing), the mirror drawing it too (`weapons.c` `struct Wv`, `sw_whip_*`; `soma.c`; `combat.c` `sc_whip_worth`; `mirror.c`) (`m8-soma-weapons.md` 20). In the pool already (lane P's Boss Rush prize; the playtest seed places it in Sector 5 room 47) |
+
+- The four pieces were merged into m1 as 9a5c92f (code = 5990bf9, `make samus-mode` e61c774d, sent to the lead with its
+  100% save); this branch fast-forwarded to m1 9c845bf before Valmanway.
+- **RAM:** `struct Wv` IWRAM 0x030065B8-0x030065BF in lane W's reserve 0x03006540-0x030065BF (`m3-heroes.md` 6;
+  `SW_PROF` takes 0x030065B0-0x030065B6 in spike images only; lane O2's `struct O2` from 0x030065C0): nothing claimed
+  twice (VERIFIED, read). No conflict; `mirror.c` carries lanes S (b0b6906) and W (bda029d, 563058a) together.
+- **The suite** (`make test JOBS=10`) at 4d7ba0f: **271 unit tests OK, 370 of 370 emulator checks PASS** in one run
+  (VERIFIED). `make samus-mode` SHA-1 **4e5c1c2c40aeb49c7294481eed57c613c209ccc2** (the suite's own build the same);
+  `make demo` a808aacff5f2ec5e1fe5a070872167e2fb0384c6 (VERIFIED, built at 4d7ba0f). In the image (read, as 69.8):
+  Kicker Skeleton and Grave Keeper from New, the charged swing at the Charge Core-X, x 3.
+- **The lead accepted round 6 as built and asked for the final merge** (`00-lead-directives.md`, latest entry).
+

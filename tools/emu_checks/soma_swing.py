@@ -371,6 +371,13 @@ F_X, F_Y = 0x0300125A, 0x0300125C
 HORNOAD = 0x12
 REACH = [(15, "ground"), (15, "crouch"), (22, "ground"), (23, "ground")]
 DIST = 20
+# Valmanway's whip (2026-11-21, m8-soma-weapons.md 20): the enemy's near edge at its box's farthest column (its frames'
+# boxes run 12 to 35 px in front of him) and one pixel beyond: (H, stance, the enemy's place from him, Aria's weapon)
+VALMANWAY = 58
+SPRITES_LIST = 0x084F117C         # Aria's weapon sprites' list (cvaos sUnk_084F117C), in the image's Aria half
+WHIP_REACH =[(30, "ground", 41, VALMANWAY), (30, "ground", 42, VALMANWAY)]
+BAL_ATK = 0x030064D4              # combat.c struct Bal +0: his ATK (the whip's hits then take health on the station)
+WHIP_MUT = {"whip": "SOMA_MUT_WHIP_SWING"}
 
 
 def soma_swing_reach(check="soma-swing-reach", base=None):
@@ -378,12 +385,12 @@ def soma_swing_reach(check="soma-swing-reach", base=None):
         return C.base_unavailable(base)
     out = C.out_dir(check)
     mut = os.environ.get("SOMA_SWING_MUTATE", "")
-    if mut and mut not in MUTATIONS:
-        raise ValueError("SOMA_SWING_MUTATE must be one of %s" % ", ".join(MUTATIONS))
+    if mut and mut not in MUTATIONS and mut not in WHIP_MUT:
+        raise ValueError("SOMA_SWING_MUTATE must be one of %s" % ", ".join(list(MUTATIONS) + list(WHIP_MUT)))
     name = "soma-swing" + C.base_suffix(base) + ("-mut-" + mut if mut else "")
+    defines = {"SW_MUT": MUTATIONS[mut]} if mut in MUTATIONS else {WHIP_MUT[mut]: 1} if mut else None
     img, info = C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
-                                test_hooks="hero-probe", defines={"SW_MUT": MUTATIONS[mut]} if mut else None,
-                                **C.base_opts(base))
+                                test_hooks="hero-probe", defines=defines, **C.base_opts(base))
     res, problems = {"mutation": mut or None, "base": base or "vanilla"}, []
     delta = layout.load().aria_delta
 
@@ -448,10 +455,10 @@ def soma_swing_reach(check="soma-swing-reach", base=None):
             hp0 = t.mem(base_e, 0x84)[0x34]
             res["zombie_health"] = hp0
 
-            def pin(h):
+            def pin(h, dist=DIST):
                 e0 = t.mem(ENT, 0x84)
                 px, py = struct.unpack_from("<h", e0, 0x42)[0], struct.unpack_from("<h", e0, 0x46)[0]
-                t.write(base_e + 0x42, 16, (px + DIST) & 0xFFFF)
+                t.write(base_e + 0x42, 16, (px + dist) & 0xFFFF)
                 t.write(base_e + 0x46, 16, py & 0xFFFF)
                 t.write(base_e + 0x6F, 8, 0)
                 bi = t.mem(base_e, 0x84)[0x73]
@@ -472,8 +479,43 @@ def soma_swing_reach(check="soma-swing-reach", base=None):
                         t.shot(os.path.join(out, "A-castle-%d-%s.png" % (h, stance)))
                 castle[(h, stance)] = {"hit": t.mem(base_e, 0x84)[0x34] < hp0, "live": live}
                 t.keys("none")
+            # Valmanway's whip (m8-soma-weapons.md 20): the frames its hits come on, his state, and the Zombie's place
+            # from him in whole pixels after each frame (it steps toward him within a frame however it is pinned before
+            # it, so the castle is held to Aria's rule over its own places, and the station, whose Hornoad stays where
+            # it is put, to the same rule at its place)
+            for h, stance, dist, w in WHIP_REACH:
+                for f in range(60):
+                    pin(h, dist)
+                    t.write(base_e + 0x34, 16, 999)
+                    if f < 30:
+                        t.write(A_WEAPON_INV + w, 8, 1)
+                        t.write(A_WEAPON, 8, w)
+                    t.run(1)
+                hp, hits, states, dz = 999, [], [], []
+                for f in range(40):
+                    pin(h, dist)
+                    t.keys(swing_keys(stance, f))
+                    t.run(1)
+                    e = t.mem(base_e, 0x84)
+                    v = e[0x34] | e[0x35] << 8
+                    if v < hp:
+                        hits.append(f)
+                    hp = v
+                    e0 = t.mem(ENT, 0x84)
+                    states.append(e0[0x0A])
+                    wp = t.read(WEAPON_ENT, 32)
+                    wlive = 0x02000000 <= wp < 0x02040000 and not t.mem(wp, 0x74)[0x72] & 2
+                    # (whole pixels, as Aria's overlap test reads them: the Zombie and him after the frame)
+                    dz.append([struct.unpack_from("<h", e, 0x42)[0] - struct.unpack_from("<h", e0, 0x42)[0],
+                               int(wlive)])
+                castle[(h, stance, dist)] = {"hits": hits, "states": sorted(set(states)),
+                                             "weapon": t.read(A_WEAPON, 8), "live": not e[0x72] & 2, "dz": dz}
+                t.keys("none")
+                t.run(30)
         # ---- the station: the tube room, a Hornoad held the same way
         block = bytearray(t.mem(ARIA_PLAYER, 0x190))
+        block[0x0C] = 0                         # the Knife in his hands (the castle's last runs held Valmanway)
+        block[0x58 + VALMANWAY] = 1
         rec = soma_record(bytes(block))
         for i in range(0, len(rec), 4):
             t.write(HBUF + i, 32, int.from_bytes(rec[i:i + 4], "little"))
@@ -503,10 +545,10 @@ def soma_swing_reach(check="soma-swing-reach", base=None):
             a = SPRITES + slot * SPR
             t.run(4)
 
-            def hold(h):
+            def hold(h, dist=DIST):
                 t.write(a + 0x32, 8, 0xFF)                      # frozen: its AI does not run, so it does not move
                 t.write(a + 2, 16, y)
-                t.write(a + 4, 16, x + DIST * 4)
+                t.write(a + 4, 16, x + dist * 4)
                 t.write(a + 0x0A, 16, (-4 * h) & 0xFFFF)        # hitboxTop, Bottom, Left, Right (sub-pixels)
                 t.write(a + 0x0C, 16, 0)
                 t.write(a + 0x0E, 16, (-24) & 0xFFFF)
@@ -536,8 +578,82 @@ def soma_swing_reach(check="soma-swing-reach", base=None):
                 station[(h, stance)] = {"hit": t.read(a + 0x14, 16) < 100,
                                         "exists": bool(t.read(a, 16) & 1), "rows": rows}
                 t.keys("none")
+            # Valmanway's whip: his ATK raised (struct Bal) so that every hit takes health
+            for h, stance, dist, w in WHIP_REACH:
+                t.write(W_WEAPON, 8, w)
+                for f in range(60):
+                    hold(h, dist)
+                    t.write(a + 0x14, 16, 999)
+                    t.write(BAL_ATK, 16, 200)
+                    t.run(1)
+                hp, hits, kinds = 999, [], []
+                for f in range(40):
+                    hold(h, dist)
+                    t.keys(swing_keys(stance, f))
+                    t.run(1)
+                    v = t.read(a + 0x14, 16)
+                    if v < hp:
+                        hits.append(f)
+                    hp = v
+                    kinds.append(t.read(CMB, 8))
+                station[(h, stance, dist)] = {"hits": hits, "attack_kinds": sorted(set(kinds)),
+                                              "weapon": t.read(W_WEAPON, 8), "exists": bool(t.read(a, 16) & 1)}
+                t.keys("none")
+                t.run(30)
     finally:
         t.close()
+    # Aria's rule for the whip (cvaos sub_08041688, read: whole pixels, inclusive), with its reach from Aria's data: the
+    # first and last columns its frames' boxes cover in front of him, and the record's re-hit wait (+0x17, + 1)
+    rom = open(img, "rb").read()
+    u32 = lambda a: struct.unpack_from("<I", rom, a - 0x08000000)[0]
+    wrec = WEAPONS_REC + delta + 28 * VALMANWAY
+    sp = u32(SPRITES_LIST + delta + 4 * rom[wrec - 0x08000000 + 0x13])
+    cols = []
+    for fr in range(struct.unpack_from("<H", rom, sp - 0x08000000)[0]):
+        e = u32(sp + 4) + 16 * fr
+        if rom[e + 4 - 0x08000000]:
+            bx_, _, bw_, _ = struct.unpack_from("<bbBB", rom, u32(e + 8) - 0x08000000)
+            cols += [bx_, bx_ + bw_ - 1]
+    near_col, far_col, wait = min(cols), max(cols), rom[wrec - 0x08000000 + 0x17] + 1
+    res["whip_rule"] = {"columns": [near_col, far_col], "wait": wait}
+
+    def whip_rule(rows):
+        """The frames Aria's rule hits on: the box live, the enemy's 8 columns (its place - 6 to + 1) meeting the
+        box's, then not again until the wait has run out."""
+        hits, left = [], 0
+        for f, (dz, live) in enumerate(rows):
+            if left:
+                left -= 1
+            if live and not left and dz - 6 <= far_col and dz + 1 >= near_col:
+                hits.append(f)
+                left = wait
+        return hits
+
+    for k in WHIP_REACH:
+        key = k[:3]
+        c, s = castle.get(key), station.get(key)
+        label = "Valmanway, the enemy %d px in front" % k[2]
+        res[label] = {"castle": c, "station": s}
+        want(c is not None and c["live"] and c["weapon"] == k[3], "castle %s: no live Zombie or not the whip: %r",
+             label, c)
+        want(s is not None and s["exists"] and s["weapon"] == k[3], "station %s: no Hornoad or not the whip: %r",
+             label, s)
+        if c and s:
+            # the castle: its hits are the rule's over the Zombie's own places (it steps toward him within a frame)
+            want(c["hits"] == whip_rule(c["dz"]), "castle %s: the whip hit on %r, Aria's rule over the Zombie's places "
+                 "gives %r (the reference is not what the check was written for)", label, c["hits"], whip_rule(c["dz"]))
+            # the station: its Hornoad held at k[2] whole pixels, the box live on the castle's frames
+            st_want = whip_rule([[k[2], live] for _, live in c["dz"]])
+            want(s["hits"] == st_want, "station %s: the whip hit on frames %r, Aria's rule gives %r", label, s["hits"],
+                 st_want)
+            want(c["states"] == [0], "%s: his state in the castle was %r during the whip, not 0 alone (the reference "
+                 "is not what the check was written for)", label, c["states"])
+            want(s["attack_kinds"] == [0], "%s: the station's attack state ran during the whip (combat.c struct Cmb "
+                 "+0 %r): Aria's whip leaves him free", label, s["attack_kinds"])
+    near, far = [station.get(k[:3], {}).get("hits") for k in WHIP_REACH]
+    want(far_col == WHIP_REACH[0][2] - 6 and near is not None and len(near) == 2 and far == [],
+         "the whip's reach: its last column %d (the near enemy's first is %d); the station hit %r there and %r a pixel "
+         "beyond (expected two hits, then none)", far_col, WHIP_REACH[0][2] - 6, near, far)
     for k in REACH:
         c, s = castle.get(k), station.get(k)
         label = "%d px %s" % k
