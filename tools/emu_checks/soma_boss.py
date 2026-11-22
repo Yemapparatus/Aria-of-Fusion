@@ -146,6 +146,15 @@ The third playtest batch (m8-soma-bosses.md 13), steps added to soma-boss-omega 
             (SOMA_MUT_ESCAPE_SLOT_FREE: slot 7 free during an escape, as before).
   ship      after 0x6C: the gunship comes, he walks under it, its beam drawn from slot 7 (OAM tiles outside row 15),
             slot 7 as Fusion put it on those frames, and Fusion's ending begins (game mode 9). Mutation escape.
+The final playtest batch (m8-soma-bosses.md 14), a step added to soma-boss-omega (and -vanilla, and soma-boss-escape):
+  straight  after absorb (the lead: "The Omega Metroid's weak point is quite hard to hit with most weapons, open the
+            hitbox a bit so that straight weapons like Rahab's Sword are more viable"): Rahab's Sword (Aria's weapon 11,
+            class 0) equipped and swung standing on the floor where omega_bot stands (within 170 sub-pixels of the
+            Omega's x, facing it, no jump or crouch); two hits land on the weak point (the primary, the torso) within
+            1,200 frames, each with his feet on the floor and his box's top below the torso's own bottom (boss.c struct
+            Ob: met through the opening, OMEGA_OPEN_DOWN 80 sub-pixels below it), and its health falls; then his own
+            weapon again. Mutation obox (SOMA_MUT_OMEGA_BOX_OLD: the torso's own box, as before): no standing swing
+            meets it.
 soma-boss-escape  (13.3, 13.4) soma-boss-omega's story with Claimh Solais (Aria's weapon 25), whose Holy effect is
             four columns wide: the beam's own tiles (0x3CB, 0x3CD, 0x3D2) untouched. Mutation escape: its effect
             overwrites 0x3CB (measured).
@@ -2688,9 +2697,100 @@ def oam_slot7(t):
     return out
 
 
+RAHAB = 11                              # Aria's weapon 11, Rahab's Sword (class 0, a straight sword; Slash and Water)
+OB = 0x03006F98                         # boss.c struct Ob (m8-soma-bosses.md 14): +0 hits wholly below the torso's own
+                                        # box, +1 hits on it, +2 s16 the last hit's attack top, +4 s16 the torso's own
+                                        # bottom then, +6 s16 the bottom his attacks met
+OMEGA_OPEN_DOWN = 80                    # boss.c: the opening below the torso's own bottom, sub-pixels (1.25 blocks)
+OMEGA_FEET = 703                        # room 0/63: his feet on the arena's floor (OM_FLOOR)
+
+
+def equip(t, w):
+    """Aria's weapon w in his hands now: owned and equipped in his record, and in the unit's weapon selector."""
+    t.write(REC + 0x10 + 0x58 + w, 8, 1)
+    t.write(REC + 0x10 + 0x0C, 8, w)
+    t.write(0x03006040, 8, w)
+
+
+def straight(t, want, r, slot7_ok, weapon):
+    """m8-soma-bosses.md 14, step straight (the lead, 2026-11-21: "The Omega Metroid's weak point is quite hard to hit
+    with most weapons, open the hitbox a bit so that straight weapons like Rahab's Sword are more viable"). Measured
+    before (the spike omega_box.py): the weak point (the primary, the torso) has its bottom 43 to 47 px over the floor
+    and a straight weapon's standing swing tops out at 33 px (Rahab's Sword), so from the floor no swing of it met the
+    box (0 of 9). Wanted, with Rahab's Sword, standing where omega_bot stands (on the floor in front of the Omega, within
+    170 sub-pixels of its x, facing it; no jump, no crouch): two hits on the weak point within 1,200 frames, each with
+    his feet on the floor, not crouched, and his box's top below the torso's own bottom (boss.c struct Ob: met through
+    the opening alone), the bottom met OMEGA_OPEN_DOWN below the torso's own. Then his own weapon again for the fight.
+    Returns the HP each swipe met in the step took (the slash step's, which wants 100 of every one after the X)."""
+    equip(t, RAHAB)
+    t.write(SOMA_HP, 16, 9999)
+    t.run(2)
+    ob0, om0 = t.mem(OB, 8), find(t, OMEGA)
+    st = r["straight"] = {"weapon": RAHAB, "hits": [], "frames": None, "health": om0 and om0["hp"]}
+    costs, seen = [], {"swipes": t.read(OM, 8), "landed": ob0[1]}
+
+    def note():
+        if t.read(SOMA_HP, 16) < 2000:
+            t.write(SOMA_HP, 16, 9999)
+        n = t.read(OM, 8)
+        if n != seen["swipes"]:             # a swipe met him (as the fight's body counts them for the slash step)
+            o = t.mem(OM + 0xC, 4)
+            costs.append((o[0] | o[1] << 8) - (o[2] | o[3] << 8))
+            seen["swipes"] = n
+
+    def target():
+        note()
+        ob = t.mem(OB, 8)
+        if ob[1] != seen["landed"]:         # a hit of his landed on the weak point this frame (boss.c boss_open_hit)
+            seen["landed"] = ob[1]
+            sm = t.mem(0x03006000, 0x24)
+            om = find(t, OMEGA)
+            top, own, opened = (int.from_bytes(ob[k:k + 2], "little", signed=True) for k in (2, 4, 6))
+            st["hits"].append({"f": t.frame(), "grounded": sm[2], "move": sm[0x23],
+                               "top_px": (OMEGA_FEET - top) // 4, "own_bottom_px": (OMEGA_FEET - own) // 4,
+                               "opened_px": (OMEGA_FEET - opened) // 4, "open_down": opened - own,
+                               "from_x": om and om["x"] - pos(t)[0]})
+            slot7_ok("straight")            # 13.3: Rahab's Water effect is dropped too, slot 7 kept
+            if len(st["hits"]) >= 2:
+                return None
+        return find(t, OMEGA)
+
+    st["frames"] = omega_bot(t, target, 1200)
+    ob, om = t.mem(OB, 8), find(t, OMEGA)
+    st.update(below=ob[0] - ob0[0], landed=ob[1] - ob0[1], swipes=len(costs), health_after=om and om["hp"])
+    hits = st["hits"]
+    want(len(hits) >= 2 and all(h["grounded"] == 1 and h["move"] == 0 for h in hits)
+         and st["below"] == st["landed"] == len(hits) and om is not None and om["hp"] < st["health"]
+         and all(h["top_px"] < h["own_bottom_px"] and h["open_down"] == OMEGA_OPEN_DOWN for h in hits),
+         "straight: Rahab's Sword swung standing on the floor did not land twice on the Omega's weak point through "
+         "the opening below its box (1,200 frames): %r", st)
+    # His own weapon again (his ATK, combat.c struct Bal, follows it for his_hit). After this step the fight may end
+    # before a swipe comes (measured: 316 frames and none), so he waits in front of the Omega, not swinging, until one
+    # meets him, for the slash step (every swipe after the X takes 100).
+    equip(t, weapon)
+    for i in range(900):
+        note()
+        if costs and i >= 10:
+            break
+        om = find(t, OMEGA)
+        x = pos(t)[0]
+        right = bool(t.read(F_DIR, 16) & 0x10)
+        kk = "none"
+        if om and ((om["x"] > x) != right or abs(om["x"] - x) > 170):
+            kk = "RIGHT" if om["x"] > x else "LEFT"
+        t.keys(kk)
+        t.run(1)
+    t.keys("none")
+    note()
+    st["swipe_wait"] = i
+    want(costs, "slash: no swipe of the Omega met him after its X in 900 frames: %r", st)
+    return costs
+
+
 def omega(t, want, r, out, weapon=None):
     """The Omega Metroid as in MARS (boss.c boss_omega_swipe, soma.c omega_frame; m8-soma-bosses.md 10.4); since the
-    third playtest batch (13) his throw, the slashes' 100 HP, the escape's slot 7 (its timer, the gunship's beam)."""
+    third playtest batch (13) his throw, the slashes' 100 HP, the escape's slot 7 (its timer, the gunship's beam); since
+    the final batch (14) a straight weapon's standing swing at its weak point (straight)."""
     # The story's event when the hero reaches the ship's room (the SA-X's defeat and the orbit change behind it):
     # entering Main Deck room 63 then sets 0x69 (EVENT_ENTERED_SHIP_ROOM), as Fusion's room trigger does (measured),
     # and the Omega's sequence can advance it.
@@ -2878,6 +2978,10 @@ def omega(t, want, r, out, weapon=None):
     want(vuln is not None, "absorb: the Omega stayed immune after its X was absorbed: %r", om)
     if vuln is None:
         return
+    pre_costs = straight(t, want, r, slot7_ok, weapon or BROADSWORD)
+    om = find(t, OMEGA)
+    if om is None:
+        return
     # The fight: his weapons hurt it now (its weakness is the beam's). Samus's beam on it set the stun timer 17 at a
     # hit of more than 3, on whose 16 it plays its hurt sound, and it walks back after 300 (mf
     # OmegaMetroidUpdateHealthThreshold). Its health is set to three of his hits.
@@ -2885,7 +2989,7 @@ def omega(t, want, r, out, weapon=None):
     t.write(SOMA_HP, 16, 9999)
     t.write(SPRITES + om["i"] * 0x38 + 0x14, 16, 3 * dmg)
     me, hh, b0, s0 = {"hp": None}, {"steps": [], "last": 3 * dmg}, t.read(BOSS + 8, 16), t.read(OM, 8)
-    sl = {"n": t.read(OM, 8), "costs": [], "fx0": t.read(EFX_DROPPED, 8), "timer": [], "i": 0}
+    sl = {"n": t.read(OM, 8), "costs": pre_costs, "fx0": t.read(EFX_DROPPED, 8), "timer": [], "i": 0}
 
     def body():
         soma_hits(t, me)
@@ -3050,7 +3154,9 @@ MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS
        "reach": "SOMA_MUT_YAKUZA_REACH_OWN", "boxscale": "SOMA_MUT_BOX_COMMON",
        # the third playtest batch (m8-soma-bosses.md 13)
        "throw": "SOMA_MUT_OMEGA_THROW_OLD", "slash": "SOMA_MUT_OMEGA_SLASH_OLD", "escape": "SOMA_MUT_ESCAPE_SLOT_FREE",
-       "land": "SOMA_MUT_OMEGA_LAND_PICTURE"}
+       "land": "SOMA_MUT_OMEGA_LAND_PICTURE",
+       # the final playtest batch (m8-soma-bosses.md 14)
+       "obox": "SOMA_MUT_OMEGA_BOX_OLD"}
 
 
 def soma_boss_charge(check="soma-boss-charge"):

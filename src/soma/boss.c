@@ -304,6 +304,7 @@ struct Fx {                 /* at 0x030066B4 */
 extern u8 sa_ProjectileGetSpriteWeakness(u8 slot);
 u32 boss_any_weapon(u32 slot);
 u32 boss_megax_part(u32 slot);
+s32 boss_open_bottom(volatile u8 *s);   /* the final batch (14, at the end): the Omega's weak point opened */
 
 /* Does sprite j turn the attack away? 0 no, 1 armour, 2 a sprite it cannot act on. */
 static u32 turns_away(u32 j, volatile u8 *q, u32 need)
@@ -339,7 +340,8 @@ u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 need)
     tl = sx + *(volatile s16 *)(s + 0x0E);
     tr = sx + *(volatile s16 *)(s + 0x10);
     tt = sy + *(volatile s16 *)(s + 0x0A);
-    tb = sy + *(volatile s16 *)(s + 0x0C);
+    tb = s[0x1D] == 0xC3 ? boss_open_bottom(s) : sy + *(volatile s16 *)(s + 0x0C);   /* the final batch (14): the
+                                     * Omega's weak point as his attacks meet it */
     if (tl < l) tl = l;
     if (tr > r) tr = r;
     if (tt < t) tt = t;
@@ -897,4 +899,61 @@ u32 boss_fusion_slots(void)
         return 0;
     FIN.slotHeld++;
     return 0x80;
+}
+
+/* ---- The final playtest batch, lane B (m8-soma-bosses.md 14; the lead, 2026-11-21: "The Omega Metroid's weak point
+ * is quite hard to hit with most weapons, open the hitbox a bit so that straight weapons like Rahab's Sword are more
+ * viable") ----
+ * Fusion (mf omega_metroid.c OmegaMetroidInit, read; measured in its fight after the X, the spike omega_box.py): the
+ * weak point is the primary sprite (the torso, roomSlot 3), its box 40 px across and 44 px tall, its bottom 43 to 47 px
+ * over the arena's floor. Its seven parts are armour (immune); the head and the right claw stand in front of it on his
+ * side, so from the front only a band of 2 to 8 px under the claw is open, and on 555 of 900 frames none. His straight
+ * weapons' standing swing tops out 28 to 33 px over his feet (Rahab's Sword and the Short Sword 33, the Rapier 31, the
+ * Lance 28), so from the floor it never met the box (0 of 9 swings each); Samus's straight beam (18 to 22 px over the
+ * floor) never hits it either, her beam aimed up does (4 of 4). Now the box his attacks meet (soma.c swing_hit, combat.c
+ * attack_box, and boss_shielded for what hides it) reaches OMEGA_OPEN_DOWN lower than the torso's own: 1.25 blocks,
+ * 20 px, its bottom 23 to 27 px over the floor, under every straight weapon's standing swing. Its top and sides are its
+ * own, and a part nearer him still hides it as before (the claw's swipe comes down over the opening). Fusion's own box
+ * is not changed: Samus's shots, the Omega's touch and its parts are as they were. State: struct Ob at IWRAM
+ * 0x03006F98-0x03006F9F (the unused end of lane B's batch range 0x03006F80-0x03006F9F; m3-heroes.md 6), counters for
+ * the checks. */
+#define PSPRITE_OMEGA 0xC3
+#define OMEGA_OPEN_DOWN 80          /* sub-pixels below the torso's own bottom: 1.25 blocks, 20 px (m8-soma-bosses.md 14) */
+struct Ob {                 /* at 0x03006F98 */
+    u8 below;               /* +0 his hits on the weak point whose attack box lay wholly below its own box */
+    u8 landed;              /* +1 his hits on it in all */
+    s16 lastTop;            /* +2 the attack box's top at the last hit (Fusion sub-pixels) */
+    s16 ownBottom;          /* +4 the torso's own bottom then */
+    s16 openBottom;         /* +6 the bottom his attacks met then */
+};
+#define OB (*(volatile struct Ob *)0x03006F98)
+
+/* The bottom (Fusion sub-pixels) of the box his attacks meet on sprite s: the Omega's weak point OMEGA_OPEN_DOWN below
+ * its own, any other sprite its own. */
+s32 boss_open_bottom(volatile u8 *s)
+{
+    s32 b = (s32)*(volatile u16 *)(s + 2) + *(volatile s16 *)(s + 0x0C);
+#ifndef SOMA_MUT_OMEGA_BOX_OLD      /* soma-boss-omega's breakage (step straight): the torso's own box, as before */
+    if (s[0x1D] == PSPRITE_OMEGA && !(s[0x34] & SP_SECONDARY))
+        b += OMEGA_OPEN_DOWN;
+#endif
+    return b;
+}
+
+/* swing_hit and attack_box: a hit of his landed on sprite slot (t: the attack box's top); counted when it is the
+ * Omega's weak point. */
+void boss_open_hit(u32 slot, s32 t)
+{
+    volatile u8 *s = SPR(slot < 24 ? slot : 0);
+    s32 own;
+    if (s[0x1D] != PSPRITE_OMEGA || (s[0x34] & SP_SECONDARY))
+        return;
+    own = (s32)*(volatile u16 *)(s + 2) + *(volatile s16 *)(s + 0x0C);
+    if (OB.landed < 0xFF)
+        OB.landed++;
+    if (t > own && OB.below < 0xFF)
+        OB.below++;
+    OB.lastTop = (s16)t;
+    OB.ownBottom = (s16)own;
+    OB.openBottom = (s16)boss_open_bottom(s);
 }
