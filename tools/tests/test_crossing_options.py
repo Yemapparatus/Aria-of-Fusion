@@ -107,7 +107,9 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(W.resolve_settings({"preset": "sectors"})["pairing"], "any")
         self.assertEqual(W.resolve_settings({"preset": "sectors"})["groups"],
                          W.resolve_settings({"preset": "default"})["groups"])
-        self.assertEqual(W.resolve_settings({"preset": "all"})["groups"], list(W.GROUPS))
+        # everything, but the Main Deck - Sector 2 passage's after-Nettori version (the lead, 2026-11-22)
+        self.assertEqual(W.resolve_settings({"preset": "all"})["groups"], [g for g in W.GROUPS if g != "passage-late"])
+        self.assertNotIn("passage-late", sum((p["groups"] for p in W.PRESETS.values()), []))
 
     def test_overrides(self):
         c = W.resolve_settings({"preset": "sectors", "groups": ["tube", "transition"], "pairing": "any",
@@ -271,7 +273,7 @@ class OptionsTest(Starts, unittest.TestCase):
 
     def test_settings_in_a_links_file_reach_the_build_rules(self):
         w, doc = self.gen({"preset": "all"}, 4)
-        self.assertEqual(W.settings_groups(doc), list(W.GROUPS))
+        self.assertEqual(W.settings_groups(doc), [g for g in W.GROUPS if g != "passage-late"])
         self.assertIsNone(W.settings_groups({"links": []}))
 
 

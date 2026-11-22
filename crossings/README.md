@@ -64,7 +64,9 @@ areas reachable from the Main Deck. Details: `docs/design/m2-world-links.md`. `l
 A seed's table from the randomizer's crossing options (`world_links.py gen --preset NAME --seed N --out FILE`,
 `docs/design/m14-crossings.md`) also carries its settings under `"crossings"`; the world rules then accept exactly the
 end groups those settings put in play (the passages of preset `all`, for example). Seeds name the `bound-*` records of
-Aria's ends, never the older `dance-hall-03-23*` aliases.
+Aria's ends, never the older `dance-hall-03-23*` aliases. The Main Deck - Sector 2 passage's second version
+(`md-s2-passage-b-md`, `md-s2-passage-b-s2`: the rooms the station loads after Nettori) is group `passage-late`, in no
+preset: "everything" links the first version only (the lead, 2026-11-22; `m14-crossings.md` 8.8).
 
 Round R2 (the lead's two-way castle crossings, 2026-11-22; `docs/design/m14-crossings.md` 8): each side of a transition
 room is one boundary with two ends, the room's door (`bound-SS-RR-side`) and the neighbour room's door into it

@@ -67,6 +67,12 @@ FUSION_EXCLUDED = {(0, 67, 154): "Restricted Lab elevator (architecture 7.2 excl
 ARIA_EXCLUDED = {"02-13": "Forbidden Area link (excluded at first, architecture 7.2)",
                  "10-07": "Forbidden Area link (excluded at first, architecture 7.2)"}
 PASSAGE_REASON = "one-block passage: 16 px tall, character-gated (architecture 7.1); --allow-passages to use it"
+# The Main Deck - Sector 2 passage has two versions of one place: 0/55 - 2/24, which the Main Deck's and Sector 2's
+# doors lead into at the start, and 0/68 - 2/36, which they lead into once Nettori is absorbed (event 78 in the
+# event-based connection table; MARS's CheckEvent case 0x4E reads its Nettori bit: measured on both bases,
+# m14-crossings.md 8.8). The lead (2026-11-22): "everything" links only the version MARS loads, the other version's
+# two ends stay unlinked: they are group "passage-late", in no preset.
+PASSAGE_LATE = {(0, 68, 156), (2, 36, 83)}
 TUBE_ROOM = (19, 14)                          # blocks: every numbered tube room (architecture 7.1)
 START = "fusion:Main Deck"
 STARTS = ("fusion:Main Deck", "aria:Castle Corridor")   # Samus at her ship, Soma at the castle's start (2026-11-21)
@@ -120,7 +126,7 @@ def boundary_table(fconn, aconn, allow_passages=False):
         if kind == "elevator":
             group = "lab-elevator" if key[1:] in FUSION_EXCLUDED else "elevator"
         elif kind == "passage":
-            group = "passage"
+            group = "passage-late" if key[1:] in PASSAGE_LATE else "passage"
         else:       # the numbered tubes join two 19x14 tube rooms; the AQA-ARC side link joins two large rooms
             group = "tube" if tuple(s["room_size_blocks"]) == tuple(d["room_size_blocks"]) == TUBE_ROOM else "side-link"
         ends[key] = {"key": key, "engine": "fusion", "kind": "elevator" if kind == "elevator" else "horizontal",
@@ -436,9 +442,12 @@ GROUPS = {
                   "ends, the room's door and the neighbour's door (56 ends)",
     "forbidden": "Aria's two Forbidden Area transition rooms, 02-13 and 10-07, the same way (8 ends)",
     "side-link": "Fusion's AQA-ARC side link, Sector 4 room 23 - Sector 5 room 50 (2 ends; large rooms, no tube)",
-    "passage": "Fusion's three one-block passages, Main Deck - Sector 2 (two) and Main Deck - Sector 6 (6 ends, 16 px "
-               "tall: Samus arrives as a ball and needs the Morph Ball, Soma arrives crouched and needs his slide, "
-               "Skeleton Blaze, or the Giant Bat)",
+    "passage": "Fusion's one-block passages Main Deck - Sector 2 (the version the station loads at the start, 0/55 - "
+               "2/24) and Main Deck - Sector 6 (4 ends, 16 px tall: Samus arrives as a ball and needs the Morph Ball, "
+               "Soma arrives crouched and needs his slide, Skeleton Blaze, or the Giant Bat; without them he slides "
+               "out of the passage he arrived in, no further)",
+    "passage-late": "the Main Deck - Sector 2 passage's other version, 0/68 - 2/36, which the station's doors lead "
+                    "into once Nettori is absorbed (2 ends; in no preset: the lead, 2026-11-22)",
     "lab-elevator": "Fusion's Restricted Lab elevator (2 ends; m14-crossings.md 8 says what its story asks)",
 }
 PAIRINGS = {
@@ -457,8 +466,9 @@ PRESETS = {
     "default": {"groups": ["tube", "elevator", "transition", "forbidden"], "pairing": "cross-first",
                 "comment": "the lead's default (2026-11-21): every Aria transition, the numbered tubes, the six main "
                            "elevators; station to castle first (2026-11-22)"},
-    "all": {"groups": list(GROUPS), "pairing": "any",
-            "comment": "everything: every boundary end of both games, any legal pair"},
+    "all": {"groups": [g for g in GROUPS if g != "passage-late"], "pairing": "any",
+            "comment": "everything: every boundary end of both games, any legal pair; of the Main Deck - Sector 2 "
+                       "passage's two versions, the one the station loads at the start (the lead, 2026-11-22)"},
 }
 SETTINGS_KEYS = {"version", "preset", "groups", "pairing", "keep_vanilla", "seed"}
 

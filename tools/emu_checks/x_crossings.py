@@ -58,6 +58,10 @@ x-passages-HERO   the six one-block passage ends, each followed by castle ends (
 x-lab-HERO        the Restricted Lab elevator's two ends (as the main elevators: riding in, stopped facing the
                   screen, a walk, ridden out) and the AQA-ARC side link's two ends (as the tubes).
 x-passages-HERO-mars-demo, x-lab-HERO-mars-demo  the same on the seeded MARS base.
+x-passage-stuck   (and -mars-demo) the lead's answer 1 of 2026-11-22: Soma in the playtest mode's image (his grant the
+                  back-dash only; no Skeleton Blaze, no Giant Bat in his record) arrives by a real hand-over in each of
+                  the four passage ends a seed may link: stuck (holding the way in does not move him), DOWN+A slides
+                  him on until he stands out of the passage, and back at its mouth DOWN+A does not take him in again.
 
 Mutations (X_MUTATE, built into the image under the check's own folder, never a source file):
   aria-cur      every Aria arrival record of the tour writes the next room number as its current room (as the old
@@ -80,6 +84,10 @@ Mutations (X_MUTATE, built into the image under the check's own folder, never a 
   passage-stand AOF_FUSION_TEST_PASSAGE_STANDING and SOMA_MUT_ARRIVE_STANDING: Samus arrives standing in a passage
                 (the fix of m2-boundaries-fusion 3 undone), and Soma standing (his crouched arrival under a low ceiling
                 undone): x-passages-samus and x-passages-soma must fail.
+  stuck-noslide SOMA_MUT_PASSAGE_STUCK: no slide out of a passage without the souls (as before the lead's answer):
+                x-passage-stuck must fail at the slide out.
+  stuck-anywhere SOMA_MUT_PASSAGE_SLIDE_ANY: the free slide wherever he crouches without the souls, not only when
+                stuck: x-passage-stuck must fail at the re-entry.
 """
 import json
 import os
@@ -111,7 +119,7 @@ W_TOK, W_GS, W_MENU, W_PRIO, W_PUPD, W_HP, W_AROOM, W_FMODE, W_FSUB, W_FAREA, W_
     range(15)
 HEROES = ("samus", "soma")
 MUTATIONS = ("aria-cur", "tube-door", "elev-noride", "options-facing", "options-oneway", "nbr-cam", "nbr-exit",
-             "back-oneway", "passage-stand")
+             "back-oneway", "passage-stand", "stuck-noslide", "stuck-anywhere")
 SIDE_LINK = "s4-s5-tube-"                     # the AQA-ARC side link's end names (group side-link)
 SOMA_MOVE = 0x03006023                        # the Soma unit's move: 0 normal, 1 crouched, 2 sliding (soma.c)
 X_AT = {"left": 4, "right": 236}              # an Aria door entry's settled screen x at a left / right edge
@@ -1102,7 +1110,184 @@ def x_options():
     return not problems, res
 
 
+# ---------------------------------------------------------------- Soma stuck in a passage (round R2, the lead's answer 1)
+
+STUCK_ENDS = ("fusion/md-s2-passage-md", "fusion/md-s2-passage-s2", "fusion/md-s6-passage-md",
+              "fusion/md-s6-passage-s6")       # the passage ends a seed may link (the after-Nettori version is not)
+SOMA_ABIL = 0x03006022                         # the Soma unit's abilities: bit 1 the slide (soma.c SomaState +0x22)
+SOMA_RECVALID = 0x03006122                     # hero.c SomaHero +2: his record was valid at the arrival
+
+
+def stuck_walk(t, rec, rom_fusion):
+    """After a passage arrival as Soma without the slide: (1) holding the way in does not move him (crouched, he only
+    turns: stuck); (2) DOWN+A slides him on into the room until he stands (out of the passage); (3) walked back to
+    the mouth, DOWN+A does not take him in again (he did not get in from outside)."""
+    exp = fusion_door_facts(rec, rom_fusion)
+    inward = exp["inward"]
+    outward = "RIGHT" if inward == "LEFT" else "LEFT"
+    sign = 1 if inward == "RIGHT" else -1
+    st = {"abilities": t.read(SOMA_ABIL, 8), "record_valid": t.read(SOMA_RECVALID, 8), "inward": inward}
+    problems = []
+    if st["abilities"] & 2:
+        problems.append("setup: he has the slide (abilities 0x%02X), not the playtest mode's grant" % st["abilities"])
+    x0 = t.read(F_X, 16)
+    t.keys(inward)
+    t.run(30)
+    t.keys("none")
+    t.run(4)
+    st["held_in"] = {"moved": (t.read(F_X, 16) - x0) * sign, "move": t.read(SOMA_MOVE, 8)}
+    if abs(st["held_in"]["moved"]) > 4 or st["held_in"]["move"] != 1:
+        problems.append("setup: not stuck: holding %s moved him %d (move %d)" % (
+            inward, st["held_in"]["moved"], st["held_in"]["move"]))
+    # Slide on until he stands. A long passage goes on through a vanilla door into the next room (0/55's runs into
+    # 0/49), where he arrives crouched under the same ceiling: that is still the passage, so the slides go on there.
+    slides, out = [], False
+    floor_y = t.read(F_Y, 16)
+    for _ in range(16):
+        t.keys("DOWN+A+" + inward)
+        t.run(2)
+        t.keys("none")
+        slid = False
+        for _ in range(22):
+            t.run(2)
+            slid = slid or t.read(SOMA_MOVE, 8) == 2
+        m = t.read(SOMA_MOVE, 8)
+        s = {"room": t.read(F_ROOM, 8), "x": t.read(F_X, 16), "y": t.read(F_Y, 16), "move": m, "slid": slid}
+        slides.append(s)
+        if t.read(F_XING) or t.read(F_AREA, 8) != rec["area"]:
+            break
+        if m == 0:
+            out = True
+            break
+        floor_y = s["y"]                    # crouched under the ceiling: the passage's floor
+    st["slides"] = slides
+    if t.read(F_XING) or t.read(F_AREA, 8) != rec["area"]:
+        problems.append("slide out: crossed or left the area (%r)" % slides[-1])
+        return st, problems
+    if not out:
+        problems.append("slide out: still not standing after %d presses of DOWN+A (%r)" % (len(slides), slides))
+        return st, problems
+    if not slides[0]["slid"]:
+        problems.append("slide out: the first DOWN+A did not slide (%r)" % slides[0])
+    same_room = slides[-1]["room"] == rec["room"]
+    st["out_by"] = (t.read(F_X, 16) - x0) * sign if same_room else None
+    if same_room and st["out_by"] < 64:
+        problems.append("slide out: stands %d sub-pixels in from the arrival (want a block or more)" % st["out_by"])
+    # Back in from outside: only where the mouth has a floor in front of it (he stands at the passage floor's
+    # height). Where the passage opens high on a wall (three of the four), the slide out drops him to the floor below,
+    # and no ground slide reaches the mouth (the mid-air slide still needs his own slide, soma.c); that is recorded,
+    # not judged.
+    if slides[-1]["y"] != floor_y or slides[-1]["room"] != slides[max(0, len(slides) - 2)]["room"]:
+        st["re_entry"] = {"tried": False, "why": "no floor in front of the mouth: he stood at y %d in room %d, the "
+                                                 "passage floor is y %d" % (slides[-1]["y"], slides[-1]["room"],
+                                                                            floor_y)}
+        return st, problems
+    # back to the mouth: walk the way out until he stops (the wall over the passage)
+    t.keys(outward)
+    prev = None
+    for _ in range(40):
+        t.run(3)
+        x = t.read(F_X, 16)
+        if x == prev:
+            break
+        prev = x
+    t.keys("none")
+    t.run(4)
+    xb = t.read(F_X, 16)
+    st["mouth_x"] = xb
+    if same_room and (x0 - xb) * sign > 0:
+        problems.append("re-entry: walking back took him past the arrival (x %d, arrived at %d)" % (xb, x0))
+    if t.read(F_Y, 16) != floor_y or t.read(SOMA_MOVE, 8) != 0:
+        problems.append("re-entry: walking back to the mouth did not leave him standing at the passage floor (y %d,"
+                        " floor %d)" % (t.read(F_Y, 16), floor_y))
+        return st, problems
+    deepest, slid = 0, False
+    for _ in range(4):
+        t.keys("DOWN+A+" + outward)
+        t.run(2)
+        t.keys("DOWN+" + outward)
+        for _ in range(20):
+            t.run(2)
+            slid = slid or t.read(SOMA_MOVE, 8) == 2
+            deepest = max(deepest, (xb - t.read(F_X, 16)) * sign)
+        t.keys("none")
+        t.run(6)
+    st["re_entry"] = {"tried": True, "deepest": deepest, "slid": slid, "crossed": t.read(F_XING) != 0}
+    if slid or deepest > 16 or st["re_entry"]["crossed"]:
+        problems.append("re-entry: from outside he went into the passage (%r)" % st["re_entry"])
+    return st, problems
+
+
+def x_passage_stuck(base=None):
+    """The lead's answer 1 (2026-11-22, m14-crossings.md 8.8): Soma in the playtest mode's image (no slide granted, no
+    soul in his record) arrives by a real hand-over in each passage end a seed may link, gets out by sliding, and
+    cannot slide back in from outside. One session per end: a castle neighbour door, linked both ways with the
+    passage end, is the cold-boot arrival; walking back through it crosses into the passage."""
+    check = "x-passage-stuck%s" % C.base_suffix(base)
+    if base and C.base_unavailable(base):
+        return C.base_unavailable(base)
+    import world_links as W
+    out = C.out_dir(check)
+    mut = _mutation()
+    defines = {"SOMA_MUT_PASSAGE_STUCK": 1} if mut == "stuck-noslide" else \
+        {"SOMA_MUT_PASSAGE_SLIDE_ANY": 1} if mut == "stuck-anywhere" else None
+    recs = records()
+    rom_aria = aria_rom_facts()
+    rom_fusion = fusion_rom(base)
+    pas = {e["name"]: e for e in _ends_of(("passage",))}
+    castle = [e for e in _ends_of(("transition", "forbidden")) if e["class"] == "neighbour"]
+    res = {"base": base or "vanilla", "mutation": mut, "sessions": []}
+    problems = []
+    for pname in STUCK_ENDS:
+        p = pas[pname]
+        c = next(e for e in castle if W.facing_ok(e, p) and W.facing_ok(p, e))
+        order = [c["name"], pname]
+        links = write_links(os.path.join(out, "links-%s.json" % pname.split("/")[1]), order)
+        img, info = C.build_variant("x-stuck-%s%s%s" % (pname.split("/")[1], "-mut-" + mut if defines else "",
+                                                        C.base_suffix(base)),
+                                    units="all", hero_units=True, samus_mode=True,
+                                    cold_boot_arrival=c["name"].replace("/", ":", 1), cold_boot_hero="soma",
+                                    links=links, defines=defines, **C.base_opts(base))
+        t = T.Tracer(img, os.path.join(out, "scratch"), timeout=TIMEOUT)
+        tour = Tour(t, out, "soma", info, base, rom_aria, rom_fusion, recs)
+        sess = {"end": pname, "via": c["name"]}
+        p_here = []
+        try:
+            crec, prec = recs[c["arrival"]], recs[p["arrival"]]
+            sess["cold"], pr, rows = tour.cross(crec, cold=True, maxf=260)
+            p_here += pr
+            if not pr:
+                sess["castle"], pr = tour.nbr_arrive(crec, rows, c["name"])
+                p_here += pr
+            if not p_here:
+                sess["leave"], pr = tour.nbr_walk_and_exit(crec, c["name"], pname)
+                p_here += pr
+            if not p_here:
+                sess["cross"], pr, rows = tour.cross(prec)
+                p_here += pr
+            if not p_here:
+                sess["arrival"], pr = tour.passage_arrive(prec, rows, pname)
+                p_here += pr
+            if not p_here:
+                sess["stuck"], pr = stuck_walk(t, prec, rom_fusion)
+                p_here += pr
+            t.shot(os.path.join(out, "%s.png" % pname.split("/")[1]))
+        except RuntimeError as e:
+            p_here.append(str(e))
+        finally:
+            t.close()
+        sess["problems"] = p_here
+        res["sessions"].append(sess)
+        problems += ["%s: %s" % (pname, x) for x in p_here]
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w", encoding="utf-8") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
 CHECKS = {"x-options": x_options}
+for _b in (None, "mars-demo"):
+    CHECKS["x-passage-stuck%s" % C.base_suffix(_b)] = (lambda b: lambda: x_passage_stuck(b))(_b)
 for _h in HEROES:
     CHECKS["x-aria-" + _h] = (lambda h: lambda: x_aria(h))(_h)
     CHECKS["x-nbr-" + _h] = (lambda h: lambda: x_nbr(h))(_h)

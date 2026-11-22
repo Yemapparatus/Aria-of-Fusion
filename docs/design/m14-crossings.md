@@ -276,10 +276,10 @@ other or themselves should be randomized"; the default stays station-to-castle f
 | `vanilla` | none | - | 0 |
 | `sectors` (the middle option) | the sector tubes, the six main elevators, every castle transition, the Forbidden Area's too (as the default) | `any` | 44 |
 | `default` | the same | `cross-first` | 44 |
-| `all` (everything) | every end: also the passages, the Restricted Lab elevator, the AQA-ARC side link | `any` | 49 |
+| `all` (everything) | every end: also the passages (of the Main Deck - Sector 2 passage's two versions only the one the station loads at the start, 8.8), the Restricted Lab elevator, the AQA-ARC side link | `any` | 48 |
 
 `any` draws, once per seed, how many station-castle links the table has: uniformly one of every even number from 2
-(the worlds joined at all) to the smaller side's end count (24 for `sectors`, 34 for `all`); the rest of each game pairs
+(the worlds joined at all) to the smaller side's end count (24 for `sectors`, 32 for `all`); the rest of each game pairs
 inside it, facing-correct, never an end with its own partner or its own transition room, never two ends of one Fusion
 area. `cross-first` crosses every station end (the castle has 64 ends to the station's 24) and pairs the castle's
 other 40 inside the castle. Every table is strongly connected from both starts (the area graph, ignoring items).
@@ -290,17 +290,21 @@ other 40 inside the castle. Every table is strongly connected from both starts (
 |---|---|---|---|---|
 | `sectors` | 544 (31 %) | 208 (12 %) | 1008 (57 %) | every even count 2-24 came up |
 | `default` | 960 (55 %) | 0 | 800 (45 %) | always 24 |
-| `all` | 678 (35 %) | 341 (17 %) | 941 (48 %) | every even count 2-34 came up |
+| `all` | 662 (34 %) | 309 (16 %) | 949 (49 %) | every even count 2-32 came up |
+
+(The `all` row since 8.8 left the passage's later version out; before, 49 pairs a seed: 678, 341, 941, counts 2-34.)
 
 So against the default, the middle option uses the same doors but crosses between 2 and 24 times instead of always
 24, and links the station to itself (up to 11 pairs a seed) where the default never does. The castle now has 64 ends
-to the station's 24 (R1: 16 usable), which is why the default's castle links itself 20 times a seed.
+to the station's 24 (R1: 16 usable), which is why the default's castle links itself 20 times a seed. The lead
+(2026-11-22, question 4 below): "Yes, let's try that to start": the even draw from 2 to 24 stays as built, and the lead
+may change it after playing.
 
-Seed 1 of the generator's defaults (`python3 -m tools.rando generate --seed 1` on this branch): code
-`AOF1--qKLNtSprtVRskhOM1WKBQA`, both starts beatable, **`seedspec.json` SHA-1
-f10d58fa54da1583b24be4423b3b0f7e99878ea9** (spoiler 64e393c9e8fdac6be3aac807d00c0de653fac509): 44 pairs, 24
-station-castle, 20 castle-castle. Every data file the generator reads is in its data version, so other lanes' data
-changes change it again.
+Seed 1 of the generator's defaults (`python3 -m tools.rando generate --seed 1` on this branch, after 8.8): code
+`AOF1-0keLNtSprtVRMrOwNFSKBQA`, both starts beatable, **`seedspec.json` SHA-1
+e2345f7bdea04f231f434c45aa1e5aa9be37c36e** (spoiler 726403b5abe7024a4ded513633fbd1e44995b168): 44 pairs, 24
+station-castle, 20 castle-castle (as before 8.8: only the data version changed, `crossing-ends.json` being in it).
+Every data file the generator reads is in its data version, so other lanes' data changes change it again.
 
 ### 8.3 Everything: the passages, the Restricted Lab elevator, the side link
 
@@ -312,14 +316,14 @@ Arrival poses (VERIFIED, `x-passages-*`): Samus arrives in the morph-ball pose (
 crouched (his unit's move 1) at the same position; both get out through the door again (Samus rolling, Soma turning
 crouched and sliding). Without the item (VERIFIED, `tools/spikes/x2-neighbour-ends/passage_no_slide.py`, the playtest
 mode's image on the MARS demo base, `md-s6-passage-s6`): Samus rolls out (the arrival gives her the ball without the
-Morph Ball); **Soma without Skeleton Blaze stays crouched and cannot move at all** (the playtest mode grants the
-back-dash only, the lead's "no free slide"): stuck until a reset (question 1).
+Morph Ball); **Soma without Skeleton Blaze stayed crouched and could not move at all** (the playtest mode grants the
+back-dash only, the lead's "no free slide"): stuck until a reset (question 1). Since 8.8 he slides out.
 
 The two Main Deck - Sector 2 passages are two versions of one place (rooms 0/55 and 0/68, 2/24 and 2/36).
 VERIFIED on both bases (`passage_version.py`): each version's door leads to its own counterpart (55-24, 68-36), not
 2/24 to 0/68 as `m2-boundaries-fusion.md` 1 recorded. Randovania's graph merges each pair into one node, so the logic
-treats both versions' ends as reachable together; which version the Main Deck's other doors load at which story state
-is not measured (question 3).
+treats both versions' ends as reachable together. Which version the station loads, and when: measured in 8.8 (it
+changes at Nettori).
 
 **The Restricted Lab elevator** (`md-lab-elev-md` 0/67, `md-lab-elev-s1` 1/31). What its story asks, read in ref/mf
 (INFERRED from the source, not run): the Restricted Zone warning (event at Sector 6 room 23), the lab's explosion
@@ -341,7 +345,8 @@ and back: the rooms are 64 and 49 blocks wide, and on MARS Samus's longer walk, 
 |---|---|---|---|
 | `x-nbr-samus`, `x-nbr-soma` | the 32 neighbour-door ends in one tour (left and right neighbours by turns, W4), each by a real hand-over: crossing black (27-33 frames), placed at the record's x and y 111, camera and bytes from the ROM, facing away, settled at most 48 px in; a few steps in, back through the door into the crossing | 1 | PASS, 33 of 33 |
 | `x-back-samus`, `x-back-soma` | turning straight back, on coupled links: 00-04's left door to the Arena's door into 07-38 and back to 00-04's left edge; its right door to the Sector 1 elevator (mixed form) and back; 02-06's door into 01-13 to a tube and back, twice | 2 | PASS, 5 of 5 and 4 of 4 |
-| `x-passages-samus`, `x-passages-soma` (and `-mars-demo`) | the six passage ends, each bridged by neighbour-door ends (every hop changes engine) | 1 | PASS, 17 of 17 |
+| `x-passages-samus`, `x-passages-soma` (and `-mars-demo`) | the passage ends a seed may link, each bridged by neighbour-door ends (every hop changes engine): four since 8.8 (six before: 17 of 17) | 1 | PASS, 11 of 11 |
+| `x-passage-stuck` (and `-mars-demo`) | 8.8: Soma in the playtest mode's image, without the slide or either soul, in each of the four passage ends a seed may link, by a real hand-over from a castle neighbour door: stuck, slides out, cannot slide back in | 4 | PASS, 4 of 4 ends |
 | `x-lab-samus`, `x-lab-soma` (and `-mars-demo`) | the lab elevator's two ends (riding in, stopped, walked, ridden out) and the side link's two | 1 | PASS, 10 of 10 |
 | `x-options` | 40 seeds of every preset: world rules, no orphan, every boundary whole, coupled, W7 on both bases, strongly connected, `crossings.py`, the tables build, the `all` image builds; the kinds counted | 0 | PASS |
 
@@ -358,13 +363,17 @@ its own `--out`), every one run and failing (VERIFIED):
 | `tube-door` | `x-lab-samus` | the side link: `door` and `x` against the ROM's door table |
 | `options-facing`: the matching ignores facing | `x-options` | all 120 non-vanilla tables refused (W4) |
 | `options-oneway`: the pool without the neighbours' doors (R1) | `x-options` | all 120 non-vanilla tables refused (orphans) |
+| `stuck-noslide`: `SOMA_MUT_PASSAGE_STUCK` (test-only, `src/soma/soma.c`), no slide out (as before 8.8) | `x-passage-stuck` (and `-mars-demo`) | every end: the slide out (still crouched at the arrival after 16 presses) |
+| `stuck-anywhere`: `SOMA_MUT_PASSAGE_SLIDE_ANY`, the free slide wherever he crouches without the souls | `x-passage-stuck` (and `-mars-demo`) | `md-s6-passage-s6`'s re-entry: from the mouth he slides 208 sub-pixels (52 px) back in |
 
 The full suite at this branch's head: see 8.6.
 
 ### 8.5 Resources, files
 
 No RAM, no patch site, no OBJ tile, palette row, save-chip byte or seed-region range (nothing for `m3-heroes.md` 6 or
-`layout.json`). Two test-only defines (above). Files: `crossings/aria.json` (appended), `crossings/boundary-facts.json`
+`layout.json`); 8.8's slide out keeps no state either (it is decided each frame). Four test-only defines (above).
+8.8 added `src/soma/soma.c` (`passage_stuck`), `src/soma/hero.c` (`soma_hero_passage_soul`) and the spike
+`passage_version_event.py`. Files: `crossings/aria.json` (appended), `crossings/boundary-facts.json`
 (32 rows), `crossings/README.md`, `tools/aria_bounds.py`, `tools/boundary_facts.py` (kind `neighbour door`),
 `tools/world_links.py`, `tools/rando/logic/world.py`, `tools/rando/gen/{core,seedspec}.py`,
 `tools/rando/gen/data/crossing-ends.json`, `tools/emu_checks/x_crossings.py`, the tests named above,
@@ -376,25 +385,91 @@ tool and check here finds records by name.
 
 - The neighbour-door arrival's walk-through of a closed wooden door (8.1) differs from a vanilla walk from the
   transition room (the door already open).
-- Story states: only a fresh game (and MARS's fresh state) was run, as in R1.
-- The two versions of the Main Deck - Sector 2 passage (8.3).
+- Story states: only a fresh game (and MARS's fresh state) was run, as in R1; 8.8's measurement of the passage's
+  versions sets Nettori's bit (or the event counter) by hand, nothing more of the story.
+- After Nettori the station's doors lead into the passage's unlinked version (8.8, question 5).
 - Signs and banners unchanged; MARS's own elevator and tube shuffles must stay off (rule W7), as in R1.
-- Full suite (`make test JOBS=10`) at this branch's head: **PASS** (VERIFIED, 2026-11-22, run on commit 55010d5 with
-  only documents changed since): 340 unit tests OK (one expected failure), the rebuild, and 405 of 405 emulator checks,
-  none skipped. The run stopped after 362 checks when the shared disk filled (the image copies of several lanes); the
-  43 checks it had not reached were re-run with `python3 tools/test_emu.py --jobs 10` on the same tree and all passed.
+- Full suite (`make test JOBS=10`) at commit 78135cd: **PASS** (VERIFIED, 2026-11-22): 340 unit tests OK (one
+  expected failure), the rebuild, and 405 of 405 emulator checks, none skipped (the run stopped after 362 checks when
+  the shared disk filled; the 43 it had not reached were re-run on the same tree and passed).
+- Full suite at this branch's head (after 8.8): RESULT_PLACEHOLDER
 
 ### 8.7 Questions for the lead (round R2)
 
 1. **Soma in a passage without his slide or the Giant Bat** cannot move (the playtest mode gives no free slide), so a
    crossing into one strands him until a reset. Samus without the Morph Ball rolls out. **Recommendation:** let him
    slide while crouched under a one-block ceiling, whatever his souls (as Samus rolls without the item); the logic still
-   asks for Skeleton Blaze or the Giant Bat to pass a passage.
+   asks for Skeleton Blaze or the Giant Bat to pass a passage. **Answered** (the lead, 2026-11-22): "Yes, allow him to
+   slide out if he gets stuck like that, but not otherwise". Built in 8.8.
 2. **The wooden door at a neighbour-door arrival:** the hero is walked through it (about a second, the door opening and
    closing), where a vanilla walk from the transition room finds it open. **Recommendation:** keep it; it reads as
-   walking in through the door.
+   walking in through the door. **Answered:** "That's fine". Kept.
 3. **The Main Deck - Sector 2 passage's two versions in "everything":** the logic treats both as reachable together.
    **Recommendation:** measure which version the Main Deck's doors load on MARS and leave the other version's two ends
-   vanilla in "everything" (a data change in `world_links.py`).
+   vanilla in "everything" (a data change in `world_links.py`). **Answered:** "Correct". Measured and built in 8.8:
+   the version changes at Nettori, which question 5 asks about.
 4. **The middle option's mix:** the number of station-castle links is drawn evenly from 2 to 24 per seed (a Reading of
    "randomized"). **Recommendation:** keep it; a weighting (for example towards the default's 24) is one line.
+   **Answered:** "Yes, let's try that to start". Kept as built; the lead may change it after playing.
+5. **(New, 8.8) The Main Deck - Sector 2 passage after Nettori.** The station leads into the passage's 0/55 - 2/24
+   version until Nettori is absorbed and into 0/68 - 2/36 after (both bases; on MARS by its own CheckEvent). As built
+   now, "everything" links the first version only, so after Nettori the station's doors lead into the unlinked version
+   (its vanilla passage joins the Main Deck and Sector 2 directly), and the linked version's two crossings can be
+   taken only from their castle partners, one way, while the logic keeps the crossing in place of that passage all
+   game: a seed that needs the station side of that crossing after Nettori would not be beatable in play. Options:
+   (a) keep it as built; (b) make the crossing follow the version: each side's two version ends become one end (the
+   exit of either version leaves into the link; the arrival puts the hero in the version the story state loads, chosen
+   by the Fusion unit from Nettori's flag: MARS's MiscProgress bit, vanilla's event counter), new code in the Fusion
+   unit and a joined end in the data; (c) leave the Main Deck - Sector 2 passage vanilla in "everything" (data only;
+   one passage fewer). **Recommendation:** (b), the only one where play matches the logic all game; (c) until (b) is
+   built if seeds of "everything" are to be played before then.
+
+### 8.8 The lead's answers (2026-11-22) and what they changed
+
+The lead's words are in `00-lead-directives.md` ("the crossings lane's first three answers", and question 4 after it).
+
+**Soma stuck in a passage** ("Yes, allow him to slide out if he gets stuck like that, but not otherwise"). Built in
+`src/soma/soma.c` (`passage_stuck`, used by the crouch's DOWN+A) and `src/soma/hero.c` (`soma_hero_passage_soul`).
+He is stuck when he is crouched on the ground under a ceiling he cannot stand up into (the stand-up test's own cell
+row), has no slide (his abilities, bit 1), and owns neither Skeleton Blaze (ability soul 1) nor the Giant Bat (blue
+byte 2, in either soul group) in his record. Then DOWN+A slides him as the soul's slide does. A slide that ends still
+under the ceiling leaves him crouched and stuck, so he slides on until he is out and stands. Nothing is kept between
+frames. "Not otherwise" holds by the geometry: crouched he does not walk, and standing he stops at the wall over a
+mouth, so without a slide he never gets under a passage's ceiling from outside (the mid-air slide still needs his own
+slide). **Readings:** owning Skeleton Blaze switched off counts as having it (it is one menu away); a vanilla door that
+loads him inside a passage counts as stuck too (0/55's tunnel runs on into 0/49: on MARS, which moves that door a block
+back, he arrives in 0/49 still crouched and slides on). The logic is unchanged: a passage still asks for Skeleton Blaze
+or the Giant Bat.
+
+VERIFIED by `x-passage-stuck` and `x-passage-stuck-mars-demo` (the playtest mode's image, his record a fresh New's: no
+ability soul, no blue soul; each end reached by a real hand-over from a castle neighbour door). At all four ends a seed
+may link: holding the way in moves him 0 (crouched), and DOWN+A slides him out. `md-s2-passage-md`: 4 slides in 0/55,
+then on vanilla he stands at 0/49's door, on MARS 4 more slides in 0/49. `md-s2-passage-s2`: 4 slides, then he drops
+three blocks to the floor. `md-s6-passage-md`: 1 slide, then off the mouth's ledge. `md-s6-passage-s6`: 1 slide, and he
+stands at the mouth. Only that last mouth has floor in front of it; there, walked back to it, DOWN+A four times leaves
+him outside (0 px in). The other three open above a drop, where a ground slide cannot reach them (recorded, not judged).
+The mutations `stuck-noslide` and `stuck-anywhere` (8.4) fail where they should.
+
+**The wooden-door arrival** ("That's fine"): kept.
+
+**The Main Deck - Sector 2 passage's versions** ("Correct": link only the version MARS loads, measured). It is not one
+version. The Main Deck's doors into the Central Reactor Core (doors 111, 114, 119 and 133 in rooms 48, 50, 52 and 58)
+carry Fusion's event-based flag (door type bit 0x20; `ConnectionFindEventBasedDoor` is called for them), and the
+event-based connection table sends them to the room's other version 0/59 from event 78 (mf's
+`EVENT_PLASMA_BEAM_ABILITY_RECOVERED`, Nettori's) and to 0/49 before it. 0/49 leads into 0/55 (door 125), and 0/59 into
+0/68 (door 135). Sector 2 is switched the same way: 2/57 (into 2/56, then 2/24) before, and 2/58 (into 2/60, then
+2/36) after, by event-78 rows for Sector 2 doors 49, 52, 70, 116, 119 and 140 (and on MARS 25) (VERIFIED by reading
+both ROMs' door and event tables, numbers only). MARS keeps the table and replaces its test at 0x08069508 with its `CheckEvent`, whose case
+0x4E (Nettori absorbed) reads bit 15 of MiscProgress +8, commented in MARS's own source "room states: S0-31 => S0-3B"
+(VERIFIED by reading `ref/mars-fusion-asm` `src/nonlinear/room-states.s` and `inc/`). Measured (VERIFIED,
+`tools/spikes/x2-neighbour-ends/passage_version_event.py`, both bases): Samus put on door 114's trigger box loads 0/49
+at the start, and 0/59 once Nettori's bit is set (MARS address 0x030006B4) or vanilla's event counter (0x03000B87) is
+78.
+
+Built: "everything" links the version the station loads at the start, 0/55 - 2/24 (`md-s2-passage-md`, `-s2`). The
+other version's two ends (`md-s2-passage-b-md`, `-b-s2`) are group `passage-late`, which no preset names, so they stay
+vanilla (`tools/world_links.py` `PASSAGE_LATE`; `crossing-ends.json` regenerated, two group names changed and scanned
+against both ROMs). "Everything" now pairs 48 ends a seed (8.2). After Nettori the station's doors lead into the
+unlinked version: question 5.
+
+**The middle option's mix** ("Yes, let's try that to start"): kept as built; the lead may change it after playing.

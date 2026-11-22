@@ -91,7 +91,8 @@ spots take weapons of the castle's list at that point of its order.
 
 **His moves in the mode** (the lead: "Free back dash, no free slide"): the back-dash every visitor is given stays
 given; the slide comes from his record only, with Skeleton Blaze, so it means to him what the Morph Ball means to
-Samus.
+Samus. One exception (the lead, 2026-11-22, `m14-crossings.md` 8.8): when a crossing leaves him crouched in a one-block
+passage without Skeleton Blaze or the Giant Bat, DOWN+A slides him on until he is out of it, and nowhere else.
 
 ### 3.2 The 103 minor spots and the three event spots
 

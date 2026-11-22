@@ -197,6 +197,17 @@ void soma_hero_abilities(void)
 #endif
 }
 
+/* Round R2, lane X2 (m14-crossings.md 8.8): his own ways through a one-block passage are in his record: Skeleton Blaze
+ * (ability soul 1, owned: switched off it is one menu away) or the Giant Bat (blue byte 2: its nibbles at byte - 1 in
+ * both groups, as pickups.c and doppel.c read them). The logic asks the same of a passage (convert_aria.py "slide").
+ * No record: neither. soma.c's passage_stuck gives a slide out of a passage to a Soma without both. */
+u32 soma_hero_passage_soul(void)
+{
+    if (!SH.recValid)
+        return 0;
+    return ((REC[R_ABIL_OWN] >> 4) & 0x0F) || ((REC[HDR + 0xF8] >> 4) & 0x0F) || ((REC[HDR + 0x105] >> 4) & 0x0F);
+}
+
 /* A record is Soma's and whole: header hero id, version, size and CRC (port-hero-records.md). */
 static u32 record_ok(void)
 {
