@@ -45,7 +45,8 @@ architecture's pipeline (section 6) still describes the target.
 | **X Crossings** | Every default end walkable both ways by both heroes: every Aria area transition, the numbered sector tubes, the six main elevators (an elevator arrival after a hand-over is still unproven, SP-24); the link options (default, every end, sector-only, none) in `world_links.py` | R1 |
 | **S Swap** | The in-place swap in both engines (architecture 4.3, one body), at a save room only (the seed's rule); its input and what it shows; the kernel's hero record handing over the other hero's state; checks in every save room kind | R1 measure and design, R2 build |
 | **F Foreign items** | A Samus item picked up by Soma goes into Samus's record, and the other way round, in both worlds; the pickup's message says whose it is | R1 |
-| **P Patcher** | SeedSpec plus the two user ROMs to one image: MARS's patcher for the Fusion half's items from SeedSpec, our Aria pickups, the link table, the swap rule, the start, the header (name and code, question 3); CLI `aof-rando` with settings | R2 |
+| **P Patcher** | SeedSpec plus the two user ROMs to one image, in pure Python so the web page runs it (`m14-web.md` W0): MARS's patcher for the Fusion half's items from SeedSpec, our Aria pickups, the link table, the swap rule, the start, the header (name and code, question 3); CLI `aof-rando` with settings | R2 |
+| **W The web page** | The randomizer as a static page on Cloudflare Pages: the player's own ROMs checked and patched in the browser (Python by Pyodide), settings, the seed code to share, no ROM byte in the page; its plan is `m14-web.md` | W0 in R2 (inside P), W1-W4 in R3 |
 | **I Integration** | Merges, the suite, the image; the first seed played end to end by the bots | every round |
 
 Estimates are ASSUMED (judgement): R1 about 6-10 aw across the lanes, R2 about 6-10 aw, then playtest rounds.

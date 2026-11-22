@@ -50,7 +50,8 @@ randomized world. Read `README.md` for what exists, `docs/README.md` for where t
   build at another copy.
 - **fusecv's randomizer logic** (Aria of Sorrow Randomizer 2) may be used for the combined randomizer's Aria logic,
   with fusecv's permission as relayed by the lead (2026-11-17, 2026-11-21): credited in `THIRD-PARTY.md`, kept under
-  `third_party/`, not relicensed.
+  `third_party/`, not relicensed. fusecv's work (the relink list and the logic) may also be published on the
+  randomizer's public web page, credited on the page itself ("full permission", the lead, 2026-11-21).
 - **Reference only, copy nothing:** Xanthus's Ghidra labels and `aos_patches`, the
   CopperSoul QoL templates, and `ref/mf-zm-info` (no licence). Do not use Xanthus-only labels as identifiers until Q11
   is answered; use DSVEdit names, diamondsoul's own symbols, or a neutral name plus an address.

@@ -3145,3 +3145,26 @@ What this fixes:
     time, so the browser needs no compiler.
   - Seeds are shared as a code (settings plus seed): the same code and the same ROMs give the same image byte for
     byte.
+
+## 2026-11-21: the web page planned; fusecv on the page, Cloudflare Pages, Pyodide
+
+> Yes, plan it
+
+> 1: Yes, Fuse gives full permission, and he'll be credited on the public site
+> 2: We hosted the last project on Cloudflare Dev page, will that work again?
+> 3: Sounds good
+
+The three answers are to the coordinating session's questions: 1 fusecv's permission for the public page, 2 the
+hosting, 3 the Pyodide download.
+
+What this fixes:
+
+- **The web page is planned** as round R3 after the patcher (`m14-web.md`). The patcher is shaped for the page in R2
+  (W0).
+- **fusecv's relink list and randomizer logic may be published on the public page**, with fusecv credited on the page
+  itself.
+- **The page is hosted on Cloudflare Pages.** **Reading:** "Cloudflare Dev page" is Cloudflare Pages (`pages.dev`
+  addresses), as for the lead's last project.
+- **Pyodide's download is approved** for R3 (its release files, and Node's package of it for the page's checks),
+  pinned and recorded in `THIRD-PARTY.md`.
+- **The browser approach of the previous entry is confirmed:** no Reading is left there.
