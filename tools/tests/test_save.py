@@ -198,6 +198,34 @@ class CheckpointModelTest(unittest.TestCase):
         self.assertNotEqual(S.checkpoint(c2, 0), v)
 
 
+class OnePoolBlockModelTest(unittest.TestCase):
+    """m14 (docs/design/m14-foreign-items.md): the --one-pool block, version 2 with the foreign record at 0x220."""
+
+    def test_layout_and_header(self):
+        S1, S2 = savelayout.load(), savelayout.load(one_pool=True)
+        self.assertEqual((S1.sb_version, S1.sb_used, S1.sb_foreign), (1, 0x220, None))
+        self.assertEqual((S2.sb_version, S2.sb_used, S2.sb_foreign), (2, 0x260, (0x220, 0x40)))
+        self.assertLessEqual(S2.sb_used, S2.sb_row)
+        h = S1.header()                    # one header for every image; save.c picks under AOF_ONE_POOL
+        for d in ("AOF_SAVE_SHARED_USED 0x220u", "AOF_SAVE_SHARED_USED_ONE_POOL 0x260u",
+                  "AOF_SAVE_SHARED_VERSION_ONE_POOL 0x2u", "AOF_SAVE_SHARED_FOREIGN_OFF 0x220u",
+                  "AOF_SAVE_SHARED_FOREIGN_SIZE 0x40u"):
+            self.assertIn("#define " + d, h)
+
+    def test_round_trip_and_versions(self):
+        S1, S2 = savelayout.load(), savelayout.load(one_pool=True)
+        fr = bytes(range(0x40))
+        b = S2.pack_shared(0, flags=1 | savelayout.FOREIGN_FLAG_VALID, records={"foreign": fr})
+        self.assertEqual(len(b), 0x260)
+        u = S2.unpack_shared(b)
+        self.assertTrue(u["valid"]["foreign"] and u["records"]["foreign"] == fr and u["valid"]["samus"])
+        self.assertIsNone(S1.unpack_shared(b))          # a version 2 block is no version 1 block
+        self.assertIsNone(S2.unpack_shared(S1.pack_shared(0, flags=1).ljust(0x260, b"\0")))   # nor the other way
+        u = S2.unpack_shared(S2.pack_shared(1, flags=2))
+        self.assertFalse(u["valid"]["foreign"])
+        self.assertEqual(u["records"]["foreign"], b"\0" * 0x40)
+
+
 class SharedBlockModelTest(unittest.TestCase):
     """The shared block (docs/design/m3-hero-kernel.md): format, the fallback the hero calls use, and its part in the
     checkpoint. The hero-kernel emulator check compares the kernel against this model."""

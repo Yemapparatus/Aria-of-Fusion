@@ -154,6 +154,12 @@ void kernel_restore_entry(void) __attribute__((noreturn, long_call));
 #define KERNEL_HERO_SAMUS_SIZE 0x30u
 #define KERNEL_HERO_SOMA_SIZE 0x1B0u
 #define KERNEL_HERO_NATIVE(engine) ((unsigned)(engine))   /* Fusion's own hero is Samus (0), Aria's Soma (1) */
+/* m14 (docs/design/m14-foreign-items.md), images built with --one-pool only (AOF_ONE_POOL): a third record, the
+ * foreign record, which kernel_hero_read and kernel_hero_write take as id 2 like a hero's (opaque to the kernel, its
+ * valid flag hero-state bit 2, in the checkpoint as the records are); kernel_hero_set_active refuses it. In every
+ * other image id 2 is refused (0). Its format is the units' (src/kernel/include/foreign.h). */
+#define KERNEL_HERO_FOREIGN 2u
+#define KERNEL_HERO_FOREIGN_SIZE 0x40u
 
 /* The hero who walks in: the active hero of the active file. Ask at every arrival (a crossing, Continue, New). */
 unsigned kernel_hero_active(void) __attribute__((long_call));
