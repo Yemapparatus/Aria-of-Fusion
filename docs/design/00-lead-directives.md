@@ -3439,4 +3439,6 @@ What this fixes:
 - **Arriving through a closed wooden door that then opens and closes is kept.**
 - **"Everything" links only the version of the Main Deck to Sector 2 passage that MARS loads;** the other version's
   two ends stay unlinked.
-- Still open: lane X2's question 4 (the middle option's 2 to 24 station-castle links, drawn evenly) and lane GF's three.
+- Then, as a separate message, question 4 (in the middle option, the number of station-castle links drawn evenly from
+  2 to 24 per seed): "Yes, let's try that to start". **Kept as built, for now;** the lead may change it after playing.
+- Still open: lane GF's three questions.
