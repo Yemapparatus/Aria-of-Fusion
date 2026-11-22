@@ -121,7 +121,7 @@ try:
                                        C.layout.load().to_combined("aria", 0x080D4C98) for e in live)
         aims = ["B"] if form1 else E("AIM", "B").split(",")   # AIM=B,UP+B,R+B: the second form's fire keys, in turn
         k = aims[(i // 64) % len(aims)] if target else "A"
-        tapn = int(E("TAPEVERY", "8")) if k == "A" else 8
+        tapn = int(E("TAPEVERY", "8")) if k == "A" and f >= int(E("SLOWFROM", "0")) else 8
         t.keys(k if i % tapn < 2 else "none")
         p.run(1)
         f += 1
@@ -130,5 +130,11 @@ try:
         if f % shot_every == 0:
             t.shot(os.path.join(out, "f%05d.png" % f))
     t.keys("none")
+    if E("WORLD"):                                      # WORLD=1: the world byte of file 1's live and committed block
+        import savelayout
+        S, chip = savelayout.load(one_pool=True), t.sram()
+        print("world live %02X committed %02X" % tuple(chip[S.shared_row(0, lv) + 0x2A0] for lv in (True, False)),
+              "blocks", [S.unpack_shared(chip[S.shared_row(0, lv):S.shared_row(0, lv) + S.sb_used]) is not None
+                         for lv in (True, False)], flush=True)
 finally:
     t.close()
