@@ -372,3 +372,69 @@ Each answer's effect sits in one place, so a different answer is a small change.
 6. "See answer to 5": nothing needed. The stored-record path is removed.
 7. "Mimic chaos intro behavior": 13 souls, red, blue and yellow in turn, as built.
    *Where:* `sox.c` `SX_N`.
+
+## 11. The playtest image (2026-11-22, for the lead)
+
+The coordinator, for the lead: Soma a short walk before the mimic fight (room 13) with go mode met; red, blue and
+yellow souls equipped, Malphas among his souls; the MARS demo base with the hero units; `make demo`'s and the other
+standard images unchanged.
+
+- **Build line: `make sox-playtest`** (`Makefile`; `SOX_SOULS`, default `46,3,7`). It runs `make demo-mars` with no
+  define and no other option and copies its image to `build/sox-playtest/aria-of-fusion-sox.gba`. Beside it,
+  `aria-of-fusion-sox.sav` is a station save made on that image by `tools/gomode_save.py --demo --souls 46,3,7`, and
+  `aria-of-fusion-sox.zip` holds both (9.4 MB). No image is changed: this one is byte for byte `make demo-mars`'s, the
+  one `heroes-mars` tests. VERIFIED: SHA-1 fc4183fb506dc6a8aee826e6d25b1032bafba8f2 from `make demo-mars` on c108d3a,
+  equal to `image_sha1` in `build/test/heroes-mars/summary.json` from this branch's suite.
+- **The save** (`gomode_save.py --demo`; the rest of what it gives is in `m12-sax-soma.md` 15.3-15.5). One tracer
+  session from a blank chip runs these steps:
+  - FILE 1, NEW, SOMA: the castle corridor 00-00, every soul owned.
+  - The heroes check's walk (session M): the statue of 00-36 and its save, then back into 00-04.
+  - Given into Aria's player block: the full save (every soul, weapon, armour, accessory and item, and the six
+    ability souls switched on, Malphas among them), level 30, the best gear (Death's Sickle, Demon's Mail, Satan's
+    Ring), the charged swing (what ends the monster: `m12-sax-soma.md` 15.2), and his souls **Valkyrie (red),
+    Black Panther (blue) and Succubus (yellow)**.
+  - LEFT out of 00-04 onto the station (Sector 1 room 41). MARS's major and minor locations and its security levels
+    are set.
+  - Main Deck room 44, the Operations Deck's save room, two doors from room 13 through the recharge room 81: onto its
+    pad, and the station's own save.
+
+  Go mode is the MARS demo seed's own (its required Metroid count is 0: `m12-sax-soma.md` 15.1). Nothing is poked
+  for it.
+- **Why these souls:** each is visibly gone under the lock: Valkyrie's summon (UP+B), Black Panther's sprint (R
+  held) and Succubus's HP on each hit. The mirror takes the set he wears when it comes (`m12-sax-soma.md`), so it
+  fights with them too. He owns every soul, so the lead can change them in his menu before the fight.
+- **Its check (the tool's Session C), VERIFIED on this image on two runs** (`build/gomode-save/result.json`):
+  - Continue on the screen brings Soma into room 44 with his record as saved: every soul, weapon, armour, accessory
+    and item, level 30's figures, his gear and the unit's ATK, DEF, STR and INT from it.
+  - His souls are 46, 3, 7 in his record and in his live state (`souls_ok`). Malphas is switched on in his record,
+    and his double jump is on in his live abilities (`malphas_ok`).
+  - His EQUIP menu holds the nine extras.
+  - RIGHT takes him through room 81 into room 13, where the SA-X boss is waiting (pose 0x42). Put on the top-left
+    ledge, he is taken by the mirror 93 frames later.
+  - No title, logo or file-select frame appeared on the way (adventure_play's judge).
+
+  The .sav was the same byte for byte on both runs: SHA-1 78a043600798f070c5f5349baaeed4f08a9b14d2.
+
+**How to play it.** Keep the .gba and the .sav side by side under the same name (mGBA loads the .sav that sits
+beside the ROM). Power on, then:
+1. At the title, press START. On the files, press A on FILE 1, then A on Continue.
+2. Soma stands on room 44's save pad. Step off it first: START on the pad is not his menu.
+3. Go RIGHT through the door and the recharge room into the Operations Deck. He comes in at its floor; the SA-X wakes
+   when he is up on the top-left ledge, so climb there.
+4. Then come the mirror, the monster (the charged swing ends it) and the core at rest. The core sits above the
+   middle platforms: climb onto one from the floor with Malphas's double jump, and a plain jump from there reaches
+   it (5.1). That is the steal.
+5. Then the lock, the way on to the Omega by MARS's own route (the operations room, the docking bay), the SO-X, the
+   swipe, the burst and his souls back.
+
+**Not in this image, and not checked here.**
+- It holds R1 (the integration branch m1 as R2 began, 5830d00) plus this lane's three commits, and none of the other
+  R2 lanes' work. In particular lane GF's rule that no swap is offered between the mimic and the Omega (the lead's
+  answer 5, section 10) is not in it: a station's swap offer still stands between the two fights.
+- The image is the MARS demo's, with no ship departure (`--ship-depart` belongs to the playtest mode). What plays
+  after the Omega's death with Soma in this image was not run. ASSUMED: Fusion's own ending, as in every MARS demo.
+- On this image only the start was checked (Session C). The steal, the lock and the Omega with the SO-X were checked
+  on the bare MARS base, in the images section 7's checks build (`make samus-mode`'s options). INFERRED the same
+  here: the code is the hero units', and the two bases' Fusion code differs only by the seed.
+- The walk from room 13 to the Omega as Soma was not run by any check of this lane (the checks set event 0x68 and
+  load the room). The lead played it as Soma on the playtest image before (`m8-soma-bosses.md` 13).

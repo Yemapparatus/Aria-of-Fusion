@@ -58,7 +58,7 @@ PICKUPS ?=
 # the Soma playtest mode's pickups (a seeds/ file; empty: none, and the image is what it was)
 SOMA_PICKUPS ?=
 
-.PHONY: all check-env verify-roms aria-reloc combined demo demo-mars samus-mode mars-pydeps fusion-bases crossings guards test test-unit \
+.PHONY: all check-env verify-roms aria-reloc combined demo demo-mars samus-mode sox-playtest mars-pydeps fusion-bases crossings guards test test-unit \
 	test-emu clean
 
 all: combined
@@ -121,6 +121,19 @@ samus-mode: aria-reloc
 	cp build/samus-mode/combined.gba build/samus-mode/aria-of-fusion-samus-mode.gba
 	@$(PYTHON) -c "import hashlib; print('Samus mode image: build/samus-mode/aria-of-fusion-samus-mode.gba, SHA-1', hashlib.sha1(open('build/samus-mode/aria-of-fusion-samus-mode.gba', 'rb').read()).hexdigest())"
 	@echo "how to play it: docs/design/m7-samus-mode.md"
+
+# The SO-X ending's playtest (lane SX, docs/design/m14-sox.md 11): `make demo-mars`'s image, unchanged, under a name of
+# its own, and beside it a go-mode save made on it by a real station save (tools/gomode_save.py --demo): Continue puts
+# Soma in the Operations Deck's save room (Main Deck room 44), level 30, every soul, SOX_SOULS equipped (red, blue,
+# yellow: Aria's equipped bytes; Valkyrie, Black Panther, Succubus). Emulator sessions: about two minutes.
+SOX_SOULS ?= 46,3,7
+sox-playtest: demo-mars
+	mkdir -p build/sox-playtest
+	$(PYTHON) tools/gomode_save.py --demo --souls $(SOX_SOULS) --out build/sox-playtest/aria-of-fusion-sox.sav
+	cp build/demo/aria-of-fusion-demo-mars.gba build/sox-playtest/aria-of-fusion-sox.gba
+	cd build/sox-playtest && rm -f aria-of-fusion-sox.zip && zip -q aria-of-fusion-sox.zip aria-of-fusion-sox.gba aria-of-fusion-sox.sav
+	@$(PYTHON) -c "import hashlib; [print(p, 'SHA-1', hashlib.sha1(open(p, 'rb').read()).hexdigest()) for p in ('build/sox-playtest/aria-of-fusion-sox.gba', 'build/sox-playtest/aria-of-fusion-sox.sav')]"
+	@echo "how to play it: docs/design/m14-sox.md, section 11"
 
 # A randomized Samus mode (tools/samus_random.py, docs/design/m7-samus-mode.md 10): SEED=n writes
 # seeds/samus-random-n.json, logically beatable by Fuse's item logic with Samus's equivalents, and builds its image.
