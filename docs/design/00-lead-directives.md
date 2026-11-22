@@ -2951,3 +2951,38 @@ What this fixes:
 - **The final sequence:** after the Omega's throw he **kneels the moment he lands**, as Samus does; **100 HP a slash
   whatever his defence**, the **missing pictures during the escape**, and **the gunship's beam as the "warp tunnel"**
   are confirmed.
+
+## 2026-11-21: final playtest notes
+
+The lead played `make samus-mode` 030063c7 (the third batch, merged into m1 at 13eaca7) and wrote:
+
+> Final playtest notes:
+>
+> Implement the Giant Bat form easter egg abilities:
+>
+> * With Bat and Giant Bat equipped, the player can press attack while in bat form to trigger the Bat ability
+> * With Blue Crow, Giant Bat, and Red Crow equipped, the player can press attack while in bat form to trigger the Blue
+>   Crow throw
+> * With Flame Demon, Giant Bat, and Succubus equipped, the player can press attack while in bat form to trigger the
+>   Flame Demon throw
+>
+> The Death Sickle sprite looks wrong
+>
+> Mimic Soma has a habit of flying up really high offscreen and then dropping directly on the player with an attack
+> without warning, doing pretty unavoidable damage. Curb this behavior please
+>
+> The Omega Metroid's weak point is quite hard to hit with most weapons, open the hitbox a bit so that straight weapons
+> like Rahab's Sword are more viable
+
+What this fixes (a fix batch, one suite, then merged into m1 as the previous batches were):
+
+- **The Giant Bat's easter eggs, as Aria's:** in the Giant Bat's form, the attack button throws the Bat's soul with Bat
+  (red) and Giant Bat (blue) equipped; Blue Crow's throw with Blue Crow (red), Giant Bat and Red Crow (yellow); Flame
+  Demon's throw with Flame Demon (red), Giant Bat and Succubus (yellow). Measured in Aria first (where from, which way,
+  their costs).
+- **Death's Sickle's picture** as Aria draws it.
+- **The mirror** no longer rises off the top of the screen and drops on him with an attack: **Reading:** it stays on the
+  screen (its jumps and flights capped so it is seen), and an attack from above is shown before it lands (as his own
+  air attacks are), so it can be avoided.
+- **The Omega Metroid's weak point** takes a straight weapon's swing more easily: its box opened a little for his
+  swings (Rahab's Sword and the other thrusting and straight weapons), measured against Samus's beam's reach.
