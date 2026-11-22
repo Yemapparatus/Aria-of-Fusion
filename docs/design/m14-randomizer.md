@@ -171,13 +171,17 @@ What R1 built:
 
 Carried to R2, besides section 8:
 
-- **Each hero's first record at New** (the lead's question).
+- **Each hero's first record at New:** his or her starting items in that hero's own record, whoever starts (the lead,
+  2026-11-22).
 - **Samus's items in enemy drop slots,** the "Soma:" box for Aria's pickups taken by Samus, castle keycards, and Aria's
   pictures at station spots for Samus (lane F's list).
 - **Mina's and Arikado's way back and the ship's release outside group samus-mode.** The landing's room in R2 must
   hold no statue.
 - **A swap on a `--one-pool` image,** never run yet.
-- **The crossings' one-way castle neighbours** (16 a default seed), if the lead wants them two-way.
+- **The crossings' one-way castle neighbours** (16 a default seed), if the lead wants them two-way (asked again
+  2026-11-22).
+- **The station falling in the flight after the Omega** (the lead, 2026-11-22).
+- **A Samus item in an enemy drop is taken once** (a bit per drop slot); Aria's own drops repeat (the lead, 2026-11-22).
 - **Seed stability:** the generator's data version hashes every file it reads, so any edit to `crossings/*.json`
   changes every seed. Releases are versioned (`m14-web.md` 2), so that is acceptable; hashing only what the logic
   reads is an option.

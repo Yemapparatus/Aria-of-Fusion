@@ -190,3 +190,7 @@ Question 2 below.
 5. **The default pairing** is `cross-first`: up to 16 station-castle pairs (one per castle room) and the rest (4 or
    more) inside Fusion. `any` would also let station-station and castle-castle pairs come up freely. Which should the
    default be?
+
+**Answered 2026-11-22** (`00-lead-directives.md`): 1, the Forbidden Area's transitions stay in the default; 4, yes,
+with `vanilla` the ship and Mina's or Arikado's way back are the only links; 5, `cross-first` stays the default.
+Questions 2 and 3 were asked again in plainer words.
