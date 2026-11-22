@@ -36,7 +36,8 @@ ship-landing  The image of the soma-boss checks (the playtest mode's options wit
      crossing; Samus stands there (the visitor hook's magic) and the question opens again; no save yet.
   K  Stay (A): the save (save count 1), its block naming Samus as the hero; the question closed and the hold lifted
      (RIGHT moves her at least 10 px).
-  X  her death in the castle: the restore brings her back to the landing (room 00-00, Samus, the save count 1), in
+  X  her death in the castle: the restore brings her back to the landing (its room, 05-07 since R2 lane GA;
+     Samus, the save count 1), in
      play (every 10th frame from the 20th to the 120th after the lit room lit, Aria in game, gEwramData+0x64 1), and
      no question opens there.
 Mutations: nocommit (ARIA_MUT_LANDING_NO_COMMIT: Stay saves nothing) fails K and X; noflight
@@ -254,7 +255,10 @@ def ship_landing():
     model = crossings.resolve(crossings.load(links=opts["links"]), C.layout.load())
     landing = crossings.parse_arrival(json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["ship"]
                                       ["landing_arrival"], model)
-    res, problems = {"mutation": mut or None, "base": "mars", "landing": "0x%04X" % landing}, []
+    rec = model["aria"]["arrivals"][(landing & 0x7FFF) - 1]["values"]
+    land_room = [rec["cur_sector"], rec["cur_room"]]   # R2 lane GA: 05-07, the room before Julius (was 00-00)
+    res, problems = {"mutation": mut or None, "base": "mars", "landing": "0x%04X" % landing,
+                     "landing_room": land_room}, []
 
     def want(cond, msg, *a):
         if not cond:
@@ -295,7 +299,7 @@ def ship_landing():
         lq = res["L"] = {"open_after": len(rows) if r else None, "cursor": t.read(A_SWAP_STATE + 6, 8),
                          "moved": W.a_x(t) - x0, "room": list(W.a_room(t)), "samus": t.read(HOOK, 32) == VISITOR_MAGIC,
                          "saves": saves(t)}
-        want(r is not None and lq["cursor"] == L_STAY and abs(lq["moved"]) <= 1 and lq["room"] == [0, 0]
+        want(r is not None and lq["cursor"] == L_STAY and abs(lq["moved"]) <= 1 and lq["room"] == land_room
              and not lq["samus"] and not lq["saves"],
              "L: the landing's question did not open on Stay with Soma held there: %r", lq)
         # ---------------- S: Swap
@@ -314,7 +318,7 @@ def ship_landing():
                    "room": list(W.a_room(t)), "saves": saves(t)})
         t.run(12)
         t.shot(os.path.join(out, "S-swapped.png"))
-        want(sw["samus"] and sw["asked_again"] and sw["room"] == [0, 0] and not sw["saves"]
+        want(sw["samus"] and sw["asked_again"] and sw["room"] == land_room and not sw["saves"]
              and sw.get("entry") == "0x%04X" % landing,
              "S: the landing's swap did not bring Samus there through its arrival, asked again: %r", sw)
         # ---------------- K: Stay: the save
@@ -343,7 +347,7 @@ def ship_landing():
         x["trace"] = trace
         x["in_play"] = all(lit > 30000 and gs == 4 and menu == 1 for i, lit, eng, gs, menu, e in trace if i >= 20)
         t.shot(os.path.join(out, "X-restored.png"))
-        want(x["room"] == [0, 0] and x["samus"] and x["saves"] == 1 and x["asked"] == 0 and x["in_play"],
+        want(x["room"] == land_room and x["samus"] and x["saves"] == 1 and x["asked"] == 0 and x["in_play"],
              "X: her death did not bring her back to the ship's save at the landing, in play: %r", x)
         res["problems_play"] = P + p.violations
     finally:

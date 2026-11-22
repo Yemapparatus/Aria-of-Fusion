@@ -264,6 +264,32 @@
         "sha1": "d40691b88398c3ca129fd5a9496564d78521d069"
       },
       "why": "Round R1, lane S (the lead, 2026-11-21: \"Keep swap available\" after a save; m14-swap.md 4; granted in R1-ram.md). The same table, entry 99 (vanilla 0x08054D68, after a save's saved sequence: the statue retires through entity +0x59 bit 3). While the swap rule is on, swap.c aria_swap_keep does case 99's other steps and puts the statue back to state 0, so UP opens the dialogue again; otherwise the vanilla case."
+    },
+    {
+      "name": "goal-text",
+      "at": "0x08041462",
+      "kind": "longjump",
+      "reg": "r0",
+      "to": "aria_goal_text_hook",
+      "define": "AOF_GOAL",
+      "guard": {
+        "len": 14,
+        "sha1": "11eea25da01acb7d90f44c7f791ceb178c1222e3"
+      },
+      "why": "R2 lane GA (docs/design/m14-goal-castle.md; goal.c 1): the tail of Aria's string lookup sub_08041434(i), where r2 = i and r1 = the language's offset (0 in the USA game): a long jump through r0 over 0x08041462-0x0804146B (`ldr r0, =0x08506B38` / `adds r1, r2, r1` / `lsls r1, r1, #2` / `adds r1, r1, r0` / `ldr r0, [r1]`); aria_goal_text answers the seed table's text for entries 374-376 (the Ancient Books: the lead, 2026-11-21, \"Gladiator (Biphron)\") and 28 (the scene after Graham with the souls, Arikado's message), else the table's entry as Aria does, and the hook ends with the function's own `pop {r1}` / `bx r1`. The entry's first 8 bytes stay free for the Samus unit's gate (samus-pickups-text). The guard covers the replaced instructions and the tail."
+    },
+    {
+      "name": "goal-graham-souls",
+      "at": "0x080D4CEC",
+      "kind": "longjump",
+      "reg": "r0",
+      "to": "aria_goal_graham_hook",
+      "define": "AOF_GOAL",
+      "guard": {
+        "len": 36,
+        "sha1": "5dd7735cbab1cd27df5aacaa00ca7586a0c74508"
+      },
+      "why": "R2 lane GA (docs/design/m14-goal-castle.md; goal.c 2): the true ending's soul comparison in the hit handler of Graham's first form (sub_080D4C98), with the seed's three souls (the lead, 2026-11-21: Graham's souls rolled per seed, equipped by whichever hero is active) and the world flag set; goes on at 0x080D4D0E. r0 is loaded before it is read there. The guard covers the comparison up to and with the resume instruction."
     }
   ]
 }
