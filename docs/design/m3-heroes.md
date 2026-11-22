@@ -1047,7 +1047,9 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   Round 6's third batch (`m12-sax-soma.md` 16): no new tile, row or matrix. Its gun (class 4) and whip (class 5) draw
   as his weapons do (the gun's parts from its sheet in 0x280-0x2EF; the whip not drawn, as his). From the frame
   Fusion's transformation begins (its kneel's end) the mirror draws nothing and Fusion's own SA-X picture is drawn
-  from 0x200-0x23F with row 8, as for Samus.
+  from 0x200-0x23F with row 8, as for Samus. The lead's answers (`m12-sax-soma.md` 16.10): while its Chronomage's clock is
+  out the mirror sets lane O's `sight.c` negative bit (`sight_soul`), so Fusion's palettes 1 and 3 are written as for his
+  own clock; its Cockatrice's aim is kept in its soul slot's vy (`struct Mir` +0x100 on), read by `souls.c` `cock_angle`.
 - **The SA-X's own picture while Soma is the hero** (round 6's third batch, lane S, `m12-sax-soma.md` 16.7): whenever
   Fusion's gSaXData.screenFlag is 2 and the mirror does not draw itself (the Omega's cutscene, the SA-X's appearances
   of the vanilla story, its transformation after the mirror), `soma_gfx.c` `sa_hero_transfer` copies the SA-X's frame to

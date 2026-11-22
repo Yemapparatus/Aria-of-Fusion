@@ -783,6 +783,8 @@ static s32 fx_recip(s32 v)
 static s32 cock_angle(volatile struct Spear *sp)
 {
     s32 a = COCK_A0 - COCK_TURN * ((s32)sp->age + 1);
+    a += (s16)sp->vy;           /* Lane S, round 6's third batch (mirror.c cock_aim, m12-sax-soma.md 16.10): the mirror's
+                                 * beam turned to aim at him; 0 for his own (souls_red_begin clears vy; nothing sets it) */
     return sp->right ? a : 0x8000 - a;
 }
 
