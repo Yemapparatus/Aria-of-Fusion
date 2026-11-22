@@ -17,6 +17,8 @@ Image (addresses from layout.json):
   0x09000000  the kernel unit (src/kernel), always applied
   regions     the hook units chosen with --units (src/fusion -> fusion_hooks, src/aria -> aria_hooks) and the
               test-only units chosen with --test-hooks (src/kernel/testhooks/<name> -> test_hooks)
+  0x097E0000  the seed region (layout.json "seed"): the header, both engines' crossing tables, Soma's start and
+              the pickup tables, written by tools/rando/patch after assembly (the units link their labels)
   elsewhere   0xFF
 
 Options:
@@ -114,6 +116,7 @@ import layout  # noqa: E402
 import patchspec  # noqa: E402
 import projconfig  # noqa: E402
 from rando import patch as seedpatch  # noqa: E402
+from rando.patch import asmtables  # noqa: E402
 import samus_pickups as samus_pickups_lib  # noqa: E402
 import soma_pickups as soma_pickups_lib  # noqa: E402
 import savelayout  # noqa: E402
@@ -229,8 +232,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
 
     swap_rule: the seed's swap rule (docs/design/m14-swap.md 4), one of SWAP_RULES: "save-rooms" (the default: a save
     room's dialogue offers the swap, in images with the hero units) or "never"; None: the SeedSpec's, else
-    "save-rooms". The kernel's byte kernel_swap_rule_byte holds it (define AOF_SWAP_RULE); combined.json "swap_rule"
-    names its value and address.
+    "save-rooms". The seed region's header holds it (AOF_SEED_HEADER_SWAP_RULE, read by kernel_swap_rule(); R2 step
+    2, docs/design/m14-patcher.md); combined.json "swap_rule" names its value and address.
 
     seedspec: a SeedSpec (a dict, or a path to its JSON) the image is made from (docs/design/m14-patcher.md): the
     writers of tools/rando/patch get it. None: an image without a seed.
@@ -361,7 +364,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 "AOF_DEFAULT_HERO": default_hero, "AOF_COLD_BOOT_HERO": cold_hero,
                 "AOF_HERO_SCREEN": 1 if hero_screen else 0, "AOF_HERO_UNITS": 1 if hero_units else 0,
                 "AOF_SAMUS_MODE": 1 if samus_mode else 0, "AOF_MODE_DEPART_ARRIVAL": ship_ids[0],
-                "AOF_MODE_RETURN_ARRIVAL": mode_ids[1], "AOF_SWAP_RULE": SWAP_RULES.index(swap_rule),
+                "AOF_MODE_RETURN_ARRIVAL": mode_ids[1],
                 "AOF_SHIP_DEPART": 1 if ship_depart else 0, "AOF_SHIP_LANDING_ARRIVAL": ship_ids[1]}
     # m6: the title art, in front-end images (region front_art; the kernel's screen draws it from AOF_FRONT_ART)
     art_region = next((r for r in L.regions if r["name"] == "front_art"), None)
@@ -429,14 +432,37 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         with open(os.path.join(gen, name), "w") as f:
             f.write(S.header(asm=asm))
 
-    with open(os.path.join(gen, "soma_start_aria.s"), "w") as f:
-        f.write(soma_start_asm(soma_start, soma_pk_start))
+    # R2 (lane P, step 2): the generated tables are no longer assembled into the units. They are the sources of lane
+    # P's seed tables (tools/rando/patch/asmtables.py), written into the seed region after assembly; every unit that
+    # used to link a table links its labels as absolute symbols there. gen/ keeps the texts for reading.
+    sources = {"crossings_fusion": crossings.emit_asm(model, "fusion"), "crossings_aria": crossings.emit_asm(model, "aria"),
+               "soma_start": soma_start_asm(soma_start, soma_pk_start)}
     if pickups_asm:
-        with open(os.path.join(gen, "samus_pickups.s"), "w") as f:
-            f.write(pickups_asm)
+        sources["samus_pickups"] = pickups_asm
     if soma_pk_asm:
-        with open(os.path.join(gen, "soma_pickups.s"), "w") as f:
-            f.write(soma_pk_asm)
+        sources["soma_pickups"] = soma_pk_asm
+    for tname, fname in (("soma_start", "soma_start_aria.s"), ("samus_pickups", "samus_pickups.s"),
+                         ("soma_pickups", "soma_pickups.s")):
+        if tname in sources:
+            with open(os.path.join(gen, fname), "w") as f:
+                f.write(sources[tname])
+    try:
+        table_syms = asmtables.symbols(L.raw, sources)
+    except seedpatch.PatchError as e:
+        raise BuildError("seed tables: %s" % e)
+
+    def tables_of(name, u):
+        """The seed tables unit `name` links (the generated files it assembled before R2)."""
+        out = []
+        if not u.test and u.engine in ("fusion", "aria"):
+            out.append("crossings_" + u.engine)
+            if u.engine == "aria":
+                out.append("soma_start")
+        if name == "samus" and pickups_asm:
+            out.append("samus_pickups")
+        if (name == "soma" or (name == "aria" and one_pool)) and soma_pk_asm:
+            out.append("soma_pickups")
+        return out
 
     known = unitlib.discover(L)
     for t in test_hooks:
@@ -457,21 +483,17 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     for name in order:
         u = known[name]
         ubase, limit = place(u)
-        extra_src = []
-        if not u.test and u.engine in ("fusion", "aria"):
-            extra_src.append(os.path.join(gen, "crossings_%s.s" % u.engine))
-            if u.engine == "aria":
-                extra_src.append(os.path.join(gen, "soma_start_aria.s"))
-        if name == "samus" and pickups_asm:
-            extra_src.append(os.path.join(gen, "samus_pickups.s"))
-        if (name == "soma" or (name == "aria" and one_pool)) and soma_pk_asm:
-            extra_src.append(os.path.join(gen, "soma_pickups.s"))
+        extra = {sym: (addr, "data") for t in tables_of(name, u) for sym, addr in table_syms[t].items()}
+        for kk, v in (kernel_exports if name != "kernel" else {}).items():
+            if kk in extra:
+                raise BuildError("unit %s: %s is both a kernel export and a seed table's label" % (name, kk))
+            extra[kk] = v
         try:
-            b = unitlib.build(u, ubase, limit, cfg, L, all_defs, incs, extra_src,
-                              kernel_exports if name != "kernel" else {}, os.path.join(udir, name), data_base)
+            b = unitlib.build(u, ubase, limit, cfg, L, all_defs, incs, [], extra, os.path.join(udir, name), data_base)
         except unitlib.UnitError as e:
             raise BuildError(str(e))
         b["base"] = ubase
+        b["seed_tables"] = tables_of(name, u)
         built[name] = b
         cursor[u.region] = (ubase + b["size"] + 0xFF) & ~0xFF
         if name == "kernel":
@@ -529,7 +551,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     try:
         spec = seedpatch.make_spec(seedspec, {"swap_rule": SWAP_RULES.index(swap_rule),
                                               "samus_pickups": bool(pickups_asm), "soma_pickups": bool(soma_pk_asm),
-                                              "one_pool": bool(one_pool), "hero_units": bool(hero_units)})
+                                              "one_pool": bool(one_pool), "hero_units": bool(hero_units)}, sources)
         seed_report = seedpatch.write_all(img, spec, L.raw)
     except seedpatch.PatchError as e:
         raise BuildError("seed tables: %s" % e)
@@ -564,10 +586,12 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             "limitations": (LIMITATIONS + (LIMITATIONS_ARRIVAL if boot == "arrival" else "")) if save_layer
             else LIMITATIONS_NO_SAVE}
     info["swap_rule"] = {"rule": swap_rule, "value": SWAP_RULES.index(swap_rule),
-                         "address": "0x%08X" % unitlib.sym_value(kernel_exports["kernel_swap_rule_byte"])}
+                         "address": "0x%08X" % all_defs["AOF_SEED_HEADER_SWAP_RULE"]}
     info["seed"] = {"seedspec": None if seedspec is None else {k: seedspec.get(k) for k in
                                                                  ("seed", "seed_code", "data_version")},
-                    "image": spec["image"], "writers": seed_report}
+                    "image": spec["image"], "writers": seed_report,
+                    "symbols": {sym: "0x%08X" % a for t in sorted(table_syms) for sym, a in sorted(table_syms[t].items())},
+                    "linked": {n: b["seed_tables"] for n, b in built.items() if b["seed_tables"]}}
     info["ship"] = ({"depart_arrival": "0x%04X" % ship_ids[0], "landing_arrival": "0x%04X" % ship_ids[1]}
                     if ship_depart else None)
     if pickups_asm:

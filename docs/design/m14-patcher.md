@@ -110,15 +110,90 @@ one way at a time and runs them (VERIFIED, run):
 The layout's own refusals (a table outside its owner's range, overlapping tables, a range outside the region, a name
 twice, a define made twice) are tests in `SeedLayoutTest` that build a broken layout and expect the refusal.
 
-## 2. Resources taken
+## 2. Seed data out of compiled code (step 2, done)
+
+Commits: **9f8c748** (the interface change, alone, for the lanes that write tables: lane P's five tables in
+`layout.json`, `spec["sources"]`, `asmtables.py`, `dataasm.py`) and the step's own commit after it.
+
+### 2.1 What changed
+
+- **The generated tables are no longer assembled into the units.** The build still makes the same texts
+  (`crossings.emit_asm` for both engines, `soma_start_asm`, `samus_pickups.asm`, `soma_pickups.asm`; still written to
+  `<out>/gen/` for reading) and gives them to the writers as `spec["sources"]`. `tools/rando/patch/asmtables.py`
+  assembles each text with `dataasm.py` (pure Python, the generators' data subset: labels, `.global`, `.balign`,
+  `.byte`, `.hword`, `.word`, `.space`; anything else is refused) into its table of lane P's range:
+
+  | Table | Range | Labels |
+  |---|---|---|
+  | `crossings_fusion` | 0x097E0100-0x097E10FF | `fusion_arrival_count`, `fusion_arrivals`, `fusion_exit_count`, `fusion_exits` |
+  | `crossings_aria` | 0x097E1100-0x097E20FF | `aria_arrival_count`, `aria_arrivals`, `aria_exit_count`, `aria_exits` |
+  | `soma_start` | 0x097E2100-0x097E28FF | `aria_soma_start_count`, `aria_soma_start` |
+  | `samus_pickups` | 0x097E2900-0x097E38FF | `sm_pk_*` (images with the castle's table) |
+  | `soma_pickups` | 0x097E3900-0x097E48FF | `soma_pk_*` (images with the station's table) |
+
+  Each table: +0x00 version (1), +0x04 the data's length, +0x10 the data. Largest data measured over the 17 variants
+  (VERIFIED, `dataasm_vs_gas.py`): 516, 1176, 256, 900 and 1292 bytes.
+- **The units link the labels as absolute symbols** (`units.build`'s extra symbols, the way engine addresses are
+  given), each unit exactly the tables it assembled before (the engine hook units their engine's crossings, the Aria
+  unit Soma's start, the Samus unit the castle's pickups, the Soma unit and, with `--one-pool`, the Aria unit the
+  station's). No source in `src/` changed for this: `extern const u32 fusion_arrival_count;` now resolves to
+  0x097E0110. `combined.json` `seed.symbols` lists every label's address and `seed.linked` which unit links which
+  table. `nm` shows them as `A`; a link map does not, so `soma_stone.py` reads `seed.symbols` too.
+- **The swap rule is the header's byte.** `kernel_swap_rule()` (`src/kernel/swap.c`) reads
+  `AOF_SEED_HEADER_SWAP_RULE` (0x097E0009); the compiled byte `kernel_swap_rule_byte` and the define `AOF_SWAP_RULE`
+  are gone. `combined.json` `swap_rule.address` names the header's byte.
+- **Not done: the pickup modes as bytes the code reads.** The header carries them (bits 0 and 1 of +0x0A, written
+  from the image's composition), but `SM_PICKUPS` and `SOMA_PICKUPS` still decide at compile time which code and
+  which patches are in the image. Section 9, question 1.
+
+### 2.2 Measured
+
+- **dataasm equals GNU as** on every generated table source of the 17 variants (57 files): the same bytes and the same
+  label offsets (VERIFIED, `tools/spikes/patcher/dataasm_vs_gas.py build/patcher/variants/step1`).
+- **The code reads the same bytes.** `tools/spikes/patcher/tables_moved.py` compares, for every unit of the 17
+  variants and every label it links, the bytes at the label in the unit before the move (cc13e67's build, through
+  `nm`) with the bytes at its seed-region address after, over the label's whole span, and checks that the unit's
+  symbol is the absolute one there: **203 labels, all equal** (VERIFIED, run).
+- **Emulator checks run one at a time on step 2's images** (VERIFIED, all pass): `heroes` (step 1), `crossing-progress`,
+  `swap-statue`, `swap-statue-never`, `samus-pickups-mars-demo`, `foreign-station`, `foreign-castle`, `soma-pickups`,
+  `soma-pickup-pictures`, `soma-stone`, `x-aria-soma`, `fusion-crossing-data`, `ship-landing`, `samus-mode`,
+  `soma-mode`, `world-tour`, `heroes-mars`, `soma-pickups-major`. The full suite runs once at the round's last head
+  (section 8).
+- **The swap rule is read from the header** (VERIFIED, mutation): `AOF_TEST_MUTATE=seed-swap-flip` (new in
+  `tools/emu_checks/_common.py`: the header's swap byte flipped after the build) makes `swap-statue-never` fail with
+  "not the statue's own prompt under the rule never": the dialogue is offered because the byte says save rooms.
+
+### 2.3 The images' SHA-1s change (the reason: the tables left the units, and the kernel reads the header)
+
+| Image | 5830d00 | step 1 (cc13e67) | step 2 |
+|---|---|---|---|
+| `make demo` | 736119a5 | 157cdc80 | 9fb954fc |
+| `make demo-mars` | 84de7320 | 61c787df | 60bd49dd |
+| `make samus-mode` | 7635fffb | 20c9c9ac | 50f40068 |
+| `make combined` | 3152d49e | 23cf9830 | e1dba97e |
+
+Step 1 changed only the header's 256 bytes. Step 2 also changes the units: each is shorter by the tables it no longer
+holds, its literal pools point into the seed region, the code and data after the tables moved, and the kernel's swap
+rule read is a different load. Every variant without the hero units changes too (the kernel).
+
+## 3. Resources taken
 
 - ROM: region `seed` 0x097E0000-0x097F0000 (from `samus_in_aria`, which now ends at 0x097E0000); its ranges as
-  `R2-ram.md` grants them. No RAM, patch site, OBJ tile, palette row or save-chip byte.
+  `R2-ram.md` grants them; in lane P's range the tables of sections 1.3 and 2.1 (0x097E0000-0x097E48FF; 0x097E4900-
+  0x097E7FFF still free in P's range). No RAM, patch site, OBJ tile, palette row or save-chip byte.
 
-## 3. Not done yet
+## 8. Not done yet
 
-Steps 2-7 (this page's opening list).
+Steps 3-7 (this page's opening list).
 
-## 4. Questions for the lead
+## 9. Questions
 
-None yet.
+1. **The pickup modes as run-time bytes** (the brief's step 2; `m14-web.md` W0 (a)). The header holds them, but making
+   `SM_PICKUPS` and `SOMA_PICKUPS` switches the code reads at run time means about 45 sites (`#ifdef` blocks in
+   `src/samus/pickups*.c`, `sound.c`, `candles.c`, `life.c`, `samus.c`, `src/soma/pickups.c`, `combat.c`, `blues.c`,
+   `sound.c`, `soma_gfx.c`, `soma.c`, `numbers.h`, and the ten patches that name the defines, which would then always
+   be applied and fall through at run time). Most are lane D's files, which D is changing now. The randomizer's image
+   always has both tables, so its one code bundle (step 3) is built with both defines on and needs no switch.
+   **Recommendation:** keep the two defines as part of the bundle's composition (the header records them, and the
+   patcher refuses a SeedSpec image whose composition differs from its bundle's); revisit only if a setting ever turns
+   either table off.

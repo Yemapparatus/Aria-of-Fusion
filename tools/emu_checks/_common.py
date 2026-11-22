@@ -188,6 +188,18 @@ def _m_f1(img, info, base, fb):
     return "0x08004C54: 8 bytes of the %s base restored" % base
 
 
+@mutation("seed-swap-flip", "every image: the seed region header's swap rule byte (combined.json swap_rule.address) "
+          "flipped between 0 (never) and 1 (save rooms) after the build (R2 lane P, docs/design/m14-patcher.md): the "
+          "kernel reads the rule there, so a check of either rule sees the other")
+def _m_seed_swap(img, info, base, fb):
+    a = int(info["swap_rule"]["address"], 16)
+    o = a - 0x08000000
+    if img[o] not in (0, 1):
+        raise RuntimeError("seed-swap-flip: the byte at 0x%08X is %d, not a swap rule" % (a, img[o]))
+    img[o] ^= 1
+    return "0x%08X: %d -> %d" % (a, img[o] ^ 1, img[o])
+
+
 # Kernel mutations for the front end and checkpoints (docs/design/m1-front-end.md, "Proofs"). Each changes the built
 # image at a kernel symbol from combined.json kernel_symbols, never a source file.
 
