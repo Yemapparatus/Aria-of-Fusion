@@ -293,7 +293,7 @@
     "tables": [
       {"name": "header", "start": "0x097E0000", "end": "0x097E0100", "owner": "P", "note": "magic, versions, the seed and its code, the settings bytes the code reads (tools/rando/patch/header.py FIELDS)"},
 
-      {"name": "drops", "start": "0x097E8000", "end": "0x097EA000", "owner": "D", "note": "reserved for lane D's drops table (no writer yet: fill)"},
+      {"name": "drops", "start": "0x097E8000", "end": "0x097EA000", "owner": "D", "note": "lane D (docs/design/m14-drops.md; tools/rando/patch/drops.py): each Aria enemy's drop as the seed gives it (kind, values, the once-flag index of a Samus item) and each hero's first record at New; written in one-pool images only (fill elsewhere)"},
 
       {"name": "castle_goal", "start": "0x097EA000", "end": "0x097EC000", "owner": "GA", "note": "reserved for lane GA's tables (no writer yet: fill)"},
 

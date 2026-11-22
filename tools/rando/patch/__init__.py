@@ -29,7 +29,7 @@ import importlib
 # stay apart).
 TABLES = (
     "header",           # lane P: magic, versions, the seed and its code, the settings bytes the code reads
-    # lane D: "drops"
+    "drops",            # lane D: each Aria enemy's drop and each hero's first record (docs/design/m14-drops.md)
     # lane GA: "castle_goal"
     # lane GF: "station_goal"
 )
