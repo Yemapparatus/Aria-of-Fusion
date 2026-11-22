@@ -45,7 +45,6 @@ import argparse
 import json
 import os
 import random
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -93,6 +92,7 @@ def connectors(conn_dir=None):
                 return json.load(f), json.load(g)
     if conn_dir:
         raise WorldError("no connector data in %s" % conn_dir)
+    import subprocess   # only here: the generator's import chain must stay browser-safe (Pyodide, m14-web.md)
     cfg = projconfig.load()
     out = CONN_DIRS[-1]
     os.makedirs(out, exist_ok=True)
