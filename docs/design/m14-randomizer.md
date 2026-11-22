@@ -106,3 +106,31 @@ coordinating session (the app does not start sessions while the lead works by Re
 `worktree-agent-<id>`. RAM: the shared notes' `R1-ram.md`. The goal's own runtime pieces
 (section 6: the books' text, Arikado's message, go mode's condition, the ship's flight, the sealed room, the point of no
 return, saving during the escape, both heroes against Julius and Chaos) and the patcher are round R2's.
+
+## 8. Round R2, gathered so far (2026-11-21)
+
+Each item is planned from the lead's words in `00-lead-directives.md` (2026-11-21 entries).
+
+- **P, the patcher**, in pure Python for the web page (`m14-web.md` W0): seed tables, one code bundle, MARS's
+  per-seed writes, the header.
+- **The goal's runtime** (section 6):
+  - the books' text, each naming its soul and the enemy that holds it;
+  - Arikado's message after Graham;
+  - go mode on Graham plus every Metroid;
+  - the ship's flight and the sealed room before Julius;
+  - the point of no return;
+  - both heroes able to fight Julius and Chaos.
+- **Graham's condition:** the three souls equipped by whichever hero is active. Samus has Soma's soul menu.
+- **Enemy drops from the seed:** Aria's enemies drop the seed's item at Aria's own rate, any item of either game. A
+  soul or a Fusion item dropped by a castle enemy goes to its owner's inventory (lane F's route). Every item the logic
+  needs is in a canister, never only at an enemy.
+- **The SO-X ending** (the lead's "larger idea"). It is designed from measurements first, as usual:
+  1. At the end of the mimic fight, the blue core X stuns Soma when he comes near. It takes all his souls with the
+     animation Chaos's first phase uses, then leaves.
+  2. He has no soul use from then until the Omega fight.
+  3. At the Omega, the SO-X runs in where the SA-X would, attacks the Omega with Lightning Doll, and is swiped.
+  4. The SO-X bursts into all of Soma's souls, which fly back into Soma, and the Omega becomes vulnerable.
+
+  Lane S's round 5 work (`m12-sax-soma.md`, the Soma in the SA-X's place) is the base. Chaos's soul-steal is to be
+  measured in Aria.
+- **Whatever R1 leaves of the swap's Fusion side** (`m14-swap.md` 5) and of the crossings (`m14-crossings.md`).
