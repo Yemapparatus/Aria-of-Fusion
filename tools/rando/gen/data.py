@@ -10,8 +10,8 @@ GENERATOR = "aof-rando r1.0"   # the generator's own version: part of the data v
 
 # logical name -> path from the repository root
 FILES = {
-    "pool": "tools/rando/data/pool.json",
-    "stub_ends": "tools/rando/data/stub-ends.json",
+    "pool": "tools/rando/gen/data/pool.json",
+    "stub_ends": "tools/rando/gen/data/stub-ends.json",
     "mars_locations": "third_party/mars/mf-locations.json",
     "fuse_defs": "third_party/fuse-logic/logic-defs-b.txt",
     "fuse_items": "third_party/fuse-logic/items.json",
@@ -66,7 +66,7 @@ def load_texts(texts):
 
 
 def repo_root():
-    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 
 def load_dir(root=None, graph_path=None):

@@ -1,5 +1,5 @@
 {
- "comment": "STUB DATA for tools/rando's stub graph: every vanilla boundary end of both games with its exit and arrival record names (crossings/*.json), its class and the areas on each side, as tools/world_links.py's boundary table gives them (numbers and names only, no ROM bytes). Generated once from world_links.py at m1 53cb484; lane L's graph replaces the stub.",
+ "comment": "STUB DATA for tools/rando/gen's stub graph: every vanilla boundary end of both games with its exit and arrival record names (crossings/*.json), its class and the areas on each side, as tools/world_links.py's boundary table gives them (numbers and names only, no ROM bytes). Generated once from world_links.py at m1 53cb484; lane L's graph replaces the stub.",
  "ends": [
   {
    "key": "aria:00-04-left",

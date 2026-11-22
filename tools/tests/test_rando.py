@@ -1,4 +1,4 @@
-"""The combined randomizer's generator (tools/rando/; docs/design/m14-seedspec.md 8). No ROM needed.
+"""The combined randomizer's generator (tools/rando/gen/; docs/design/m14-seedspec.md 8). No ROM needed.
 
 Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's section 8 records the runs):
   one_start            the fill checks only the first start       -> test_beatable_from_both_starts
@@ -21,8 +21,8 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(TOOLS)
 sys.path.insert(0, TOOLS)
 
-from rando import core, data as D, fill as F, items as I, search, seedspec, settings as S  # noqa: E402
-from rando.world import World  # noqa: E402
+from rando.gen import core, data as D, fill as F, items as I, search, seedspec, settings as S  # noqa: E402
+from rando.gen.world import World  # noqa: E402
 
 MINI_POOL = {
     "samus": {"ability": ["Bridge", "Jump"], "keycard": [], "tank": {"Missile Tank": 2}, "metroid": "Infant Metroid"},
@@ -173,6 +173,10 @@ class TestHeroes(unittest.TestCase):
             w, cat, s = bare_world(regions, edges, {}, {"swap": rule, "start_items": start})
             st, seen, _ = reached(w, cat, {}, "soma")
             self.assertEqual("a:d" in seen, ok, (len(edges), rule))
+        bad = mini_graph()
+        bad["edges"][3]["req"] = {"has": "Brigde", "of": "samus"}
+        with self.assertRaises(ValueError):          # a name the pool does not have is refused, not left unreachable
+            core.generate(MINI_SETTINGS, 1, mini_data(bad))
         r = core.generate(dict(MINI_SETTINGS, swap="never", starts=["soma"]), 1, mini_data())
         self.assertEqual(r.spec["swap_rule"], 0)
         self.assertEqual(core.generate(MINI_SETTINGS, 1, mini_data()).spec["swap_rule"], 1)
@@ -187,7 +191,7 @@ class TestOutput(unittest.TestCase):
         self.assertEqual(a.spec_json(), b.spec_json())
         self.assertEqual(a.spoiler, b.spoiler)
         self.assertNotEqual(a.spec_json(), core.generate({}, 12, data).spec_json())
-        prog = ("import sys, hashlib; sys.path.insert(0, %r); from rando import core, data; "
+        prog = ("import sys, hashlib; sys.path.insert(0, %r); from rando.gen import core, data; "
                 "print(hashlib.sha256(core.generate({}, 11, data.load_dir()).spec_json().encode()).hexdigest())" % TOOLS)
         out = set()
         for hs in ("0", "4242"):
@@ -251,7 +255,7 @@ class TestOutput(unittest.TestCase):
         the command line open files."""
         allowed = {"argparse", "base64", "binascii", "collections", "copy", "hashlib", "json", "os", "random", "re",
                    "sys", "zlib"}
-        rdir = os.path.join(TOOLS, "rando")
+        rdir = os.path.join(TOOLS, "rando", "gen")
         for name in sorted(os.listdir(rdir)):
             if not name.endswith(".py"):
                 continue
@@ -266,7 +270,7 @@ class TestOutput(unittest.TestCase):
                     continue
                 for m in mods:
                     self.assertIn(m.split(".")[0], allowed, (name, m))
-            if name not in ("data.py", "__main__.py"):
+            if name != "data.py":
                 self.assertNotIn("open(", src, name)
 
 

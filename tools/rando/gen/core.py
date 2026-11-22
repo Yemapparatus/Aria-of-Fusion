@@ -9,7 +9,7 @@ from . import items as I
 from . import seedspec, spoiler, stub
 from . import settings as S
 from .search import MUTATION
-from .world import World
+from .world import GraphError, World
 
 
 class Result:
@@ -41,6 +41,10 @@ def generate(settings, seed, data):
     pool, facts = I.build_pool(cat, s, _stream(seed, s, data, "chaos ring").random())
     goal_souls = F.roll_goal_souls(cat, _stream(seed, s, data, "graham"), s)
     world = World(graph_of(data), s, goal_souls, cat)
+    unknown = sorted(k for k in world.progression if k not in cat.by_key)
+    if unknown:
+        raise GraphError("the graph asks for items the pool does not have: %s" % ", ".join(
+            "%s's %s" % k for k in unknown[:8]))
     placement = F.fill(world, cat, pool, _stream(seed, s, data, "fill"), s["starts"])
     report = F.verify(world, cat, placement, s["starts"])
     for sh, r in report.items():

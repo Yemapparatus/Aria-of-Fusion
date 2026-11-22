@@ -1,13 +1,13 @@
-"""The generator's command line (see tools/rando/__init__.py). Writes SEEDSPEC and the spoiler into OUT (default
+"""The generator's command line (see tools/rando/gen/__init__.py). Writes SEEDSPEC and the spoiler into OUT (default
 build/rando/<seed>/): seedspec.json and spoiler.txt."""
 import argparse
 import json
 import os
 import sys
 
-from . import core
-from . import data as D
-from . import settings as S
+from .gen import core
+from .gen import data as D
+from .gen import settings as S
 
 
 def load_settings(path):
