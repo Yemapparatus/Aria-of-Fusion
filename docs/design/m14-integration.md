@@ -197,8 +197,17 @@ lane S's first full run had failed and then fixed), `swap-station`, `swap-statio
   the same figures (VERIFIED, deterministic). The tree before PT (0860a38, checked out and run here) gives 8.98 and
   10.12; PT's own branch 8.95 and 10.27, its base 713f48c 8.93 and 10.25 (`m8-soma-souls.md` 43.4). So the code merged
   before PT adds about 0.05 line standing and PT about 0.02 (INFERRED from those runs, not bisected further; of the
-  code before PT only lane S's reaches the MARS demo image: F's is behind `--one-pool`, G and X change no `src/`). Any more per-frame work for him while standing on MARS fails the check. Trimming it, or
-  raising the budget with a measurement (the check's own rule), is the coordinating session's call.
+  code before PT only lane S's reaches the MARS demo image: F's is behind `--one-pool`, G and X change no `src/`).
+  With 9.0 any more per-frame work for him while standing on MARS would have failed the check.
+- **The standing budget raised from 9.0 to 9.5** (the coordinating session's word, 2026-11-22, as round 6 raised the
+  walking one to 10.5; `tools/emu_checks/soma_cost.py` `BUDGET`, with the measurement beside it). The reason: the
+  frame's real headroom is the swing budget's, measured on the same tree (3.5): his heaviest swing frame leaves the
+  heavy draw at line 148, and `SW_BURN` 4500 (about 45 lines more) still gives no lag while 5500 lags, so about 45-55
+  lines are spare; half a line of standing cost is well inside that. Lane S's 0.05 line is left as it is; lane S2 (batch
+  3) is to keep its prompt's per-frame work off the standing path. After the change (VERIFIED, run at 570b03e plus the
+  budget): `soma-cost-mars-demo` PASS, 9.00 standing, 10.15 walking, 60 of 60 game frames each; `soma-cost` PASS,
+  8.93 and 10.25; the check's breakage `SOMA_COST_MUTATE=slow` still fails `soma-cost-mars-demo` (11.68 standing,
+  14.10 walking, both over budget). No full suite for a budget change (the coordinating session's word).
 
 ### 3.5 The images (VERIFIED, built at the merged tree after the suite)
 
