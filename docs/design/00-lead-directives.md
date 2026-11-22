@@ -3188,3 +3188,64 @@ What this fixes:
 - **The page may remember the player's ROMs** in the browser's own storage, when the player ticks the box (off by
   default).
 - **The page shows the lead's title picture** (`art/`).
+
+## 2026-11-21: the generator's eight questions; playtest notes; the SO-X ending
+
+> 1: Yes
+> 2: Enemies can hold any item, use Aria's drop rates always, if a soul is required for logic, guarantee it gets placed
+> in a canister
+> 3: Yes
+> 4: Samus still has access to Soma's soul menu, so just ensure that whatever player is active, has the right souls
+> equipped
+> 5: No hints besides the book saying what soul it is and what enemy holds that soul. Every required book soul should
+> have that soul placed in a canister somewhere
+> 6: Yes
+> 7: Yes
+> 8: Yes
+>
+> More notes from playtesting:
+>
+> * Space Pirates still don't freeze during Chronomage, including their lasers
+> * Red Minotaur messed up Ridley's graphics during his fight when used
+> * I hippogryphed into two Space Pirates while using Giant Ghost, the first pirate died on contact as it should, but
+>   the second one traded a hit with Soma as it died.
+> * Giant Ghost doesn't seem to reflect projectiles like pirate lasers and Scizer balls, he took damage when he should
+>   be immune
+> * Power bombs are not supposed to activate wave gates
+>
+> Larger idea: When the SO-X turns into the blue core X at the end of the Mimic Fight, Soma needs to attempt to collect
+> it in order for it to make its escape. When Soma comes near it, have it stun him and steal all his souls and leave,
+> using the same animation that Chaos Phase 1 uses to steal all his souls. Disallow all soul use from then until Soma
+> reaches the Omega fight. Instead of the SA-X, have the SO-X run in, attack the Omega with Lightning Doll, and then
+> get swiped. When he gets swiped, make him explode into all the souls which fly out of him and back into Soma, which
+> gives him his souls back and makes the Omega vulnerable to finish the fight
+
+The eight answers are to the generator's questions (`m14-seedspec.md` 10): 1 Kicker Skeleton, 2 enemy drops, 3 Samus's
+kills, 4 Graham, 5 the books, 6 the Ice Beam, 7 the Metroid count, 8 shared keycards, Metroids and books.
+
+What this fixes:
+
+- **Kicker Skeleton goes back into the pool.** Grave Keeper stays his from New.
+- **An enemy's drop may hold any item of either game**, dropped at Aria's own drop rate for that enemy (never
+  certain). Every enemy's drop is a location.
+- **A soul the logic needs is placed in a canister**, never only at an enemy. **Reading:** a canister is any fixed
+  item spot that is not an enemy's drop: Aria's soul canisters and pickups in the castle, and the station's spots,
+  which Soma sees as canisters.
+- **Samus's kills in the castle give drops**, souls included; a soul goes to Soma's inventory as a foreign item.
+- **Graham's condition is the souls equipped by whichever hero is active.** Samus has Soma's soul menu, so she can
+  equip them too. Either hero may win Graham's event, and swap rule 0 (never) works from either start.
+- **The books are the only hints:** each book names its soul and the enemy that holds it, e.g. "Gladiator (Biphron)".
+  Each of Graham's three souls is also placed in a canister somewhere, unhinted. **Reading:** the enemy the book names
+  holds the soul as its drop at Aria's rate, and the canister holds a second copy, so the goal never depends on a
+  drop's chance.
+- **The Ice Beam stays in Samus's pool.**
+- **Five Metroids by default.**
+- **Keycards, Metroids and books are shared:** whoever picks one up, both heroes have it.
+- **Playtest notes, to fix in a batch:** the Space Pirates and their lasers freeze under Chronomage; Red Minotaur leaves
+  Ridley's graphics alone; with Giant Ghost on, a Hippogryph into two pirates kills both without a hit traded; Giant
+  Ghost reflects projectiles (the pirates' lasers, the Scizers' balls) and Soma takes no damage from them; a Power Bomb
+  does not activate a wave gate.
+- **The SO-X ending (round R2):** at the end of the mimic fight, when Soma comes near the blue core X, it stuns him,
+  takes all his souls with the animation Chaos's first phase uses, and leaves. He has no soul use from then until the
+  Omega fight. There, in the SA-X's place, the SO-X runs in, attacks the Omega with Lightning Doll and is swiped; he
+  bursts into all of Soma's souls, which fly back into Soma, and the Omega becomes vulnerable to finish the fight.
