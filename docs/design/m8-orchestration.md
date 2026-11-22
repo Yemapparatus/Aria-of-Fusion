@@ -800,3 +800,8 @@ did. The lead's questions are 15.1.
   other heavy weapons were compared and were already equal. For the lead:
   - **Valmanway** (class 5, the whip) is still not drawn on the station at all (a known gap); the 100% save holds it.
     Should it be built?
+- **The final notes' four pieces merged:** lane I's head ad33d2e (Bat d394787, B a0fa45c, S b0b6906, W bda029d; the
+  code of the tested 5990bf9: **271 unit tests OK and 370/370 emulator checks PASS in one run**, lane I) merged into
+  `m1/crossing-prototype` as **9a5c92f**; `make samus-mode` **e61c774d1a01ad5a7b6c4bd4acf847e58028e42b** (built in the
+  main checkout); its 100% go-mode save made here (check OK), `.sav` e3db6920; both sent to the lead zipped. Valmanway's
+  piece (lane W) follows in its own merge.
