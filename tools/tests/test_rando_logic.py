@@ -224,10 +224,18 @@ class TestCombinedWorld(unittest.TestCase):
         self.assertFalse(r.beatable)
         self.assertNotIn("fusion.event.Controls", r.events)
 
-    def test_graham_is_his_and_the_swap_rule(self):
-        self.assertFalse(sweep(self.W, {}, start_hero="samus", heroes=["samus"], starting=self.ALL).beatable)
-        self.assertFalse(sweep(self.W, {}, start_hero="samus", swap="never", starting=self.ALL).beatable)
-        self.assertTrue(sweep(self.W, {}, start_hero="samus", swap="save_rooms", starting=self.ALL).beatable)
+    def test_graham_by_either_hero(self):
+        """The lead, 2026-11-21: Samus equips the rolled souls from Soma's menu, so either hero beats Graham when Soma's
+        inventory holds them and the books are found."""
+        self.assertTrue(sweep(self.W, {}, start_hero="samus", heroes=["samus"], starting=self.ALL).beatable)
+        r = sweep(self.W, {}, start_hero="samus", heroes=["samus"], starting=[i for i in self.ALL if i != "aria.52c"])
+        self.assertNotIn("aria.event.grahm_beat", r.events)
+
+    def test_the_swap_rule(self):
+        """Samus starts with nothing of hers; Soma holds everything of his: only a swap at a save room gets on."""
+        his = [i for i in self.ALL if self.W.owner(i) in ("soma", "world")]
+        self.assertFalse(sweep(self.W, {}, start_hero="samus", swap="never", starting=his).beatable)
+        self.assertTrue(sweep(self.W, {}, start_hero="samus", swap="save_rooms", starting=his).beatable)
 
     def test_soma_on_the_station_and_its_mutation(self):
         r = sweep(self.W, {}, start_hero="soma", heroes=["soma"], starting=self.ALL)
@@ -281,14 +289,16 @@ class TestForTheGenerator(unittest.TestCase):
         self.assertIsNone(W.owner("aria.not-a-code"))
         self.assertIsNone(W.owner("fusion.event.SA-X"))
 
-    def test_drops_behind_their_setting(self):
-        self.assertFalse([l for l in load_world().locations if l.startswith("aria.drop.")])
-        W = load_world(settings={"drops": True})
+    def test_drops(self):
+        """The lead, 2026-11-21: every soul-dropping enemy's drop is a location, always; chance, so never counted."""
+        self.assertFalse([l for l in load_world(settings={"drops": False}).locations if l.startswith("aria.drop.")])
+        W = load_world()
         drops = {l: L for l, L in W.locations.items() if L["kind"] == "drop"}
         self.assertEqual(len(drops), 110)
         self.assertEqual(len({L["vanilla"] for L in drops.values()}), 110)       # one soul each, none twice
         for L in drops.values():
-            self.assertTrue(L["areas"] and L["rooms"] and L["ref"]["enemy"] == L["enemy"])
+            self.assertTrue(L["areas"] and L["rooms"] and L["ref"]["enemy"] == L["enemy"] and L["chance"])
+            self.assertIn("drop_rate", L)
         r = sweep(W, {}, start_hero="soma", starting=everything(W))
         self.assertTrue(r.beatable)
         self.assertEqual(sorted(l for l in drops if l not in r.locations_reached), [])
@@ -302,6 +312,18 @@ class TestForTheGenerator(unittest.TestCase):
                                                 for p in d["drops"]["drops"]["0x00"]["places"]]
         W2 = load_world(settings={"drops": True}, docs=d)
         self.assertNotIn("aria.drop.0x00", sweep(W2, {}, start_hero="soma", starting=no_soul).locations_reached)
+
+    def test_a_needed_item_on_a_drop_does_not_count(self):
+        W = load_world()
+        rest = [i for i in everything(W) if i != "fusion.Infant Metroid 1"]
+        drop = "aria.drop.0x00"
+        on_drop = sweep(W, {drop: "fusion.Infant Metroid 1"}, start_hero="soma", starting=rest)
+        self.assertIn(drop, on_drop.chance)
+        self.assertFalse(on_drop.beatable)
+        self.assertTrue(sweep(W, {"aria.loc.item_03": "fusion.Infant Metroid 1"}, start_hero="soma",
+                              starting=rest).beatable)
+        sp, ok = spheres(W, {drop: "fusion.Infant Metroid 1"}, start_hero="soma", starting=rest)
+        self.assertFalse(ok)
 
     def test_drop_needs_its_place(self):
         """A drop placed only in the Chaotic Realm is behind the point of no return."""

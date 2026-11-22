@@ -4,7 +4,9 @@ An expression is JSON:
     true | false
     {"and": [e, ...]}          all of them
     {"or": [e, ...]}           any of them
-    {"r": ID, "n": N}          the count of resource ID is at least N (n defaults to 1); with "not": true, below N
+    {"r": ID, "n": N}          the count of resource ID is at least N (n defaults to 1); with "not": true, below N;
+                               with "of": HERO, that hero's own count whoever is in play (no capability: Graham's
+                               souls, which Samus equips from Soma's menu)
     {"dmg": ID, "n": N}        N points of damage of kind ID taken (Randovania's damage requirements)
     {"t": ID}                  the named template ID (a shared sub-expression)
 
@@ -41,7 +43,7 @@ def cost(e, ctx):
         return best
     if "r" in e:
         rid = e["r"]
-        sub = ctx.capability(rid)
+        sub = None if "of" in e else ctx.capability(rid)  # "of": its owner's count, whoever is in play
         if sub is not None:                      # the hero's own way of doing it (its count is not asked)
             x = cost(sub, ctx)
             if e.get("not"):

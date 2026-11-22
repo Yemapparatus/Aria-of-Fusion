@@ -38,9 +38,10 @@ Fuse's item code is `type << 8 | index` (fuse-logic.md 3.3): red souls 0x501 + A
 yellow 0x701 + index, ability 0x801 + index, weapons 0x300 + index (VERIFIED against Fuse's table: Giant Bat 602,
 Malphas 803, Undine 701, Devil 612; and the names read from the user's ROM by `soma_pickups.names`).
 
-Every item has an **owner**: `samus`, `soma` or `world`. **Reading** (a question for the lead, section 11): the
-keycards, the Infant Metroids and the three Ancient Books are the world's (either hero's pickup counts for both);
-everything else is its hero's, and a foreign pickup goes to the other hero (the lead, 2026-11-21).
+Every item has an **owner**: `samus`, `soma` or `world`. The keycards, the Infant Metroids and the three Ancient
+Books are the world's (either hero's pickup counts for both; the lead, 2026-11-21, confirming the Reading of this
+document's first draft); everything else is its hero's, and a foreign pickup goes to the other hero (the lead,
+2026-11-21).
 
 ## 3. The format
 
@@ -73,14 +74,18 @@ majors, all 103 minors, each once; VERIFIED). Two of Randovania's minors needed 
 (no room in its extra: room 15) and Animorphs Cache (Randovania 51, MARS 52). MARS's `ARC_DATA_2` has no Randovania
 node. Castle `{"engine": "aria", "entity", "fuse"}` (the room entity record and Fuse's key).
 
-**Enemy drops** (setting `drops`, default off until the lead says what a drop may hold): one location
-`aria.drop.0xNN` per enemy kind whose record names a soul (110: Aria's enemy table at 0x080E9644, DSVEdit's fields,
-soul type and soul at +0x17/+0x18, rarity at +0x12; VERIFIED read: no soul twice), `kind: "drop"`, with the enemy id,
-its areas and rooms (the room entity lists, type 1), the soul it drops (`vanilla`), its rarity byte and `ref` `{"engine":
-"aria", "enemy", "soul"}`. Its node is reached, one way, from the Fuse node of every room that places the enemy,
-attached as the save rooms are (5.4, INFERRED). Defeating an ordinary enemy asks nothing more (ASSUMED: Fuse's maps
-hold no enemy); a boss's room is its trigger node, whose own edges carry the fight's skill. Every one of the 110 is
-reached with everything (VERIFIED, test). Data: `tools/rando/logic/data/aria-drops.json`, made by `convert_aria.py`.
+**Enemy drops** (the lead, 2026-11-21: every enemy's drop is a location, always; a drop may hold any item of either game,
+at Aria's own drop rate for that enemy; either hero's kill gives it): one location `aria.drop.0xNN` per enemy kind whose
+record names a soul (110: Aria's enemy table at 0x080E9644, DSVEdit's fields, soul type and soul at +0x17/+0x18, its
+rate at +0x12; VERIFIED read: no soul twice), `kind: "drop"`, **`chance: true`**, with the enemy id, its areas and rooms
+(the room entity lists, type 1), the soul it drops (`vanilla`), `drop_rate` (that byte; what Aria makes of it is the
+patcher's to keep) and `ref` `{"engine": "aria", "enemy", "soul"}`. Its node is reached, one way, from the Fuse node of
+every room that places the enemy, attached as the save rooms are (5.4, INFERRED); defeating an ordinary enemy asks
+nothing more (ASSUMED: Fuse's maps hold no enemy); a boss's room is its trigger node, whose own edges carry the fight's
+skill. **Chance:** the sweep records what a drop holds (`res.chance`) but never counts it, and `spheres` does not hold it,
+so the generator must put nothing the logic needs there (and a seed that did would be found unbeatable). Every one of the
+110 is reached with everything (VERIFIED, test). Data: `tools/rando/logic/data/aria-drops.json`, made by
+`convert_aria.py`; the setting `drops: false` leaves them out (tests only).
 
 **Owners.** `W.owner(id)` is `soma` for any `aria.<hex code>` the tables do not name otherwise (weapons, armour, every
 soul), so the generator's pool needs no list of them here.
@@ -131,7 +136,8 @@ edges (Fuse's 499 directed paths less its two cross-area ones, plus the 36 pair 
   same graph.
 - **Graham's souls**: Fuse's `grahm_sreq` needs the books and its three rolled souls; here they are
   `aria.tpl.graham_souls`, the three item ids of the setting `graham_souls` (default Aria's own: Flame Demon 0x52C,
-  Giant Bat 0x602, Succubus 0x707).
+  Giant Bat 0x602, Succubus 0x707), each counted in **Soma's inventory whoever fights** (`{"r": id, "of": "soma"}`):
+  Samus equips them from his soul menu (the lead, 2026-11-21), so either hero beats Graham.
 
 ### 5.3 Crossing ends on Fuse's doors
 
@@ -218,7 +224,7 @@ a single walk (Randovania's resolver walks one state; section 9).
 k + 1 what spheres 0..k's items open besides (one fixed-inventory sweep each), and whether the seed is beatable.
 `sweep`'s `collected` is the order of one walk, where an item may open more in the same round.
 
-## 9. Tests (`tools/tests/test_rando_logic.py`, 27, in `make test-unit`)
+## 9. Tests (`tools/tests/test_rando_logic.py`, 29, in `make test-unit`)
 
 | Check | Source's answer reproduced | Mutation that makes it fail |
 |---|---|---|
@@ -226,8 +232,8 @@ k + 1 what spheres 0..k's items open besides (one fixed-inventory sweep each), a
 | `high_lava_dmg` | Randovania: not beatable. **Not reproduced** (an expected failure): both models take Hi-Jump in the lava lake within her energy (its edge costs 372 of her 699 with Varia and the DamageRuns trick; VERIFIED) and go on. A tried stricter rule (a gain counts only if she can reach a recharge after it) made it unbeatable but broke the six. INFERRED: Randovania's resolver walks one state in order, which a sweep does not | |
 | Fuse's own placements, Normal and Area presets, 20 seeds each | every progression placement reachable when Fuse made it, every seed completable: **40 of 40** | Fuse's `dj` skill false: seeds fail |
 | `samus_random.py` seeds 1-12, Samus in the castle | its answers (all six collected, Graham reached): **11 of 12**; seed 5 differs: the graph asks Fuse's `boss` skill (a double jump: Samus's Hi-Jump) at the Study's boss, defs-b does not. A difference between Fuse's two logics | Skula's row (Gravity Suit) false: a seed differs |
-| The combined world | with every item beatable from either start, not without a Metroid, a book or one of Graham's souls, not with a Metroid behind the point of no return, not by Samus alone or without swaps (Graham is Soma's), Mega-X needs the charged swing, B.O.X. the dive kick; the crossing links join the worlds | Soma's Morph Ball row false: he reaches fewer station locations |
-| For the generator | an owner for any Aria code; the 110 drops only with the setting, one soul each, all reached with everything | a drop moved to Graham's node is not reached without his souls |
+| The combined world | with every item beatable from either start, not without a Metroid, a book or one of Graham's souls, not with a Metroid behind the point of no return, beatable by Samus alone too when Soma's inventory holds the souls (not without one), only with swaps when she holds nothing and he everything; a needed item on a drop does not count, Mega-X needs the charged swing, B.O.X. the dive kick; the crossing links join the worlds | Soma's Morph Ball row false: he reaches fewer station locations |
+| For the generator | an owner for any Aria code; the 110 drops, chance, one soul each, all reached with everything; a needed item on one does not count | a drop moved to Graham's node is not reached without his souls |
 | The spheres | a Randovania layout's spheres: each location once, the same set as the sweep's, sphere 0 = reachable from New | |
 | The data | the committed JSON is the converters' output; the runtime imports only the standard library; no `not` once settings are decided; every location's ref, Fusion's matching MARS's list once each | |
 
@@ -235,17 +241,20 @@ All VERIFIED by running them (section 10).
 
 ## 10. Run
 
-`python3 -m unittest tools/tests/test_rando_logic.py`: 27 tests, OK, 1 expected failure, 6-15 s (VERIFIED).
+`python3 -m unittest tools/tests/test_rando_logic.py`: 29 tests, OK, 1 expected failure, 6-15 s (VERIFIED).
 `make test`: see the lane's report.
 
-## 11. Open questions for the lead
+## 11. Questions for the lead
 
-1. **Whose are the keycards, the Infant Metroids and the books?** Reading: the world's (either hero's pickup counts for
-   both). The alternative is Samus's (keycards, Metroids) and Soma's (books), which would make Soma unable to open a
-   hatch with a keycard Samus found until a swap.
-2. **Graham with the souls equipped: Soma only?** As built, only Soma beats Graham (the souls are his); Samus cannot.
-3. **The charged swing:** a Soma item of its own in the pool (as built, `aria.charged_swing`), or does Soma get it from
+Answered on 2026-11-21 (00-lead-directives.md): the keycards, Metroids and books are shared (as built); Graham needs the
+three souls in Soma's inventory and the books, with either hero fighting (built); every enemy's drop is a location, a
+chance one (built); the Ice Beam stays in Samus's pool and Kicker Skeleton is back in the pool (the pool is lane G's;
+the logic already has both: Soma's freeze row for the Ice Beam, Kicker for B.O.X.).
+
+Open:
+
+1. **The charged swing:** a Soma item of its own in the pool (as built, `aria.charged_swing`), or does Soma get it from
    the Charge Beam (which, being Samus's, goes to her)?
-4. **The castle's way back to the ship** (Mina's or Arikado's dialogue, as the playtest modes): kept in the randomizer
+2. **The castle's way back to the ship** (Mina's or Arikado's dialogue, as the playtest modes): kept in the randomizer
    (as built), or only the ship's "return to the castle"?
-5. **How many Metroids?** Built as a setting, default 5 (Randovania's); the lead's goal says "every Metroid".
+3. **How many Metroids?** Built as a setting, default 5 (Randovania's); the lead's goal says "every Metroid".

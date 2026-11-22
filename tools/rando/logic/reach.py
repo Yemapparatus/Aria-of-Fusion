@@ -26,6 +26,7 @@ class SweepResult:
         self.beatable = False
         self.past_ponr = False
         self.locations_reached = set()
+        self.chance = []             # chance locations (drops) reached that hold something: not counted
 
     def __repr__(self):
         return "SweepResult(beatable=%s, collected=%d, events=%d)" % (self.beatable, len(self.collected),
@@ -91,6 +92,9 @@ def sweep(W, placement=None, start_hero="samus", starting=(), start_node=None, s
                 continue
             R.locations_reached.add(lid)
             it = placement.get(lid)
+            if it is not None and W.locations[lid].get("chance"):
+                R.chance.append(lid)                 # a drop: found by luck, never counted by the logic
+                continue
             if it is not None:
                 R.collected.append(lid)
                 inv[it] = inv.get(it, 0) + 1
@@ -199,7 +203,7 @@ def spheres(W, placement, start_hero="samus", starting=(), start_node=None, swap
             return out, r.beatable
         out.append(new)
         got.update(new)
-        held += [placement[l] for l in new]
+        held += [placement[l] for l in new if not W.locations[l].get("chance")]
 
 
 def reachable_locations(W, hero, inv, start=None, heroes=None):
