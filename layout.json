@@ -289,6 +289,11 @@
     ],
     "tables": [
       {"name": "header", "start": "0x097E0000", "end": "0x097E0100", "owner": "P", "note": "magic, versions, the seed and its code, the settings bytes the code reads (tools/rando/patch/header.py FIELDS)"},
+      {"name": "crossings_fusion", "start": "0x097E0100", "end": "0x097E1100", "owner": "P", "note": "Fusion's crossing table (tools/crossings.py emit_asm: fusion_arrival_count, fusion_arrivals, fusion_exit_count, fusion_exits), assembled by tools/rando/patch/asmtables.py; the units link its labels as absolute symbols"},
+      {"name": "crossings_aria", "start": "0x097E1100", "end": "0x097E2100", "owner": "P", "note": "Aria's crossing table (aria_arrival_count, aria_arrivals, aria_exit_count, aria_exits), as crossings_fusion"},
+      {"name": "soma_start", "start": "0x097E2100", "end": "0x097E2900", "owner": "P", "note": "Soma's start (build_combined.py soma_start_asm: aria_soma_start_count, aria_soma_start), as crossings_fusion"},
+      {"name": "samus_pickups", "start": "0x097E2900", "end": "0x097E3900", "owner": "P", "note": "the castle's pickups for Samus (tools/samus_pickups.py asm: sm_pk_*), in images with that table; as crossings_fusion"},
+      {"name": "soma_pickups", "start": "0x097E3900", "end": "0x097E4900", "owner": "P", "note": "the station's pickups for Soma (tools/soma_pickups.py asm: soma_pk_*), in images with that table; as crossings_fusion"},
 
       {"name": "drops", "start": "0x097E8000", "end": "0x097EA000", "owner": "D", "note": "reserved for lane D's drops table (no writer yet: fill)"},
 
