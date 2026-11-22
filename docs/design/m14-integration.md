@@ -1,0 +1,136 @@
+# M14: round R1's integration (lane I, 2026-11-21)
+
+Lane I merges round R1's lanes (`m14-randomizer.md` 4 and 7) on one branch, in the order the coordinating session
+sends their heads, runs one full suite per batch, and records here what was merged, how the conflicts were resolved,
+where the lanes meet and what the merged tree measures. The branch is `worktree-agent-a299fb598703f784f`, from
+`m1/crossing-prototype` 53cb484. It is never pushed and is never merged into m1 from here. Every merge is
+`git merge --no-ff`. Claims are tagged **VERIFIED** (run or read here, with how), **INFERRED** or **ASSUMED**.
+
+## 1. The base (53cb484)
+
+- `make test JOBS=10`: **271 unit tests OK, 370 of 370 emulator checks PASS** in one run, none skipped (VERIFIED;
+  15 min 25 s with other lanes' suites on the slots).
+- `make samus-mode` **4e5c1c2c40aeb49c7294481eed57c613c209ccc2** (round 6's image, as expected: only documents are
+  newer); `make demo` a808aacff5f2ec5e1fe5a070872167e2fb0384c6 (round 6's record) (VERIFIED, built after the suite).
+- **The MARS budget** (`tools/spikes/soma-weapon-timing/timing.py mars-demo`, `m8-soma-mode.md` 65.2's runs,
+  VERIFIED): the heaviest swing frame (Claimh Solais standing, frame 8 from the press) leaves the heavy draw at line
+  148, crouched 139 (147 and 138 at round 6's last record, 69.11; the batches after it were not re-measured there);
+  `SW_BURN` 4500 no lag, 5500 lags (11 frames of Claimh Solais standing off Aria's): about 45-55 scanlines spare.
+
+## 2. Batch 1 (2026-11-21 and 22): m1's documents, lanes F, S, G with L
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` 6ec2aa7 (documents only: `m14-web.md`, the directives, CLAUDE.md's MARS and fusecv rules, the R2 list) | 26a33a1 | none |
+| 2 | Lane F, foreign items (`worktree-agent-a9f95f8df61bd2b91` a0385a6; `m14-foreign-items.md`) | 7f86ff8 | `docs/README.md`: rows, both kept |
+| 3 | Lane S, the save statue's dialogue and the swap in Aria (`worktree-agent-a655748a7fe02f7d9` 889822d; `m14-swap.md`) | 4af7d7b | `tools/build_combined.py`: F's `one_pool` and S's `swap_rule` added on the same lines of `build()`, the CLI and its call; both kept. `docs/README.md`: rows, both kept |
+| 4 | Lane G, the generator (`worktree-agent-abb94180cf21f19df` 8eb95be), which holds lane L, the logic (`worktree-agent-ae5d84ba46b56c65c` e532561), merged into G with `--no-ff` (`m14-seedspec.md`, `m14-logic.md`) | 72e9112 | `THIRD-PARTY.md`: lane L's "Fuse's Aria logic" and "Randovania's Fusion logic database" (v12.0.0, pinned) rows taken, m1's MARS row (the lead's 2026-11-21 copy rule) kept. `docs/README.md`: rows, both kept |
+
+`src/aria/crossing.c`, `src/kernel/include/kernel.h`, `docs/design/m3-heroes.md` and `tools/README.md` merged without
+a conflict and were read after the merge (2.1, 2.2).
+
+### 2.1 Where the lanes meet (read after the merges, VERIFIED by reading the merged source)
+
+- **S's swap and F's record sync, `src/aria/crossing.c`.** `aria_swap_leave` (S) keeps `aria_leave`'s order:
+  `VISITOR_HOST`, the live slot, `VISITOR_RECORD`, `soma_native_store`. In `--one-pool` images F's `soma_native_store`
+  writes Soma's record from Aria's block also while Samus is the hero (keeping the record's 16 status bytes), so a swap
+  out of Samus hands Soma what she took for him in the castle; a swap out of Soma writes his record as an exit does.
+  S's resume marks the re-entry as an arrival (`aria_resume_suspend`: `ARRIVAL_MARK`, local 0), so the incoming hero
+  goes through F's `--one-pool` branch of `aria_player_init`: `soma_native_apply` (the whole block from his record),
+  `aria_foreign_drain`, `aria_dg_boot`. No change was needed. Not run on a `--one-pool` image with a swap (INFERRED):
+  `swap-statue` runs on the demo images, `foreign-*` on a `--one-pool` image without the statue's dialogue in its path.
+- **The kernel's hero record.** S calls `kernel_hero_set_active` with Samus or Soma only; F's id 2 (the foreign
+  record) is refused by `set_active`. S adds no field to the block and leaves the hero-state row's reserved bytes
+  0x23-0x3F free, as F asked.
+- **The swap rule.** S's ROM byte (`kernel_swap_rule_byte`: 0 never, 1 save rooms) and G's SeedSpec `swap_rule` use
+  the same encoding; seed 1 carries `"swap_rule": 1` (VERIFIED, 2.5).
+- **L's graph is G's input:** G's branch already holds L's e532561 and its tests run on L's world.
+- **G's crossings wait for X:** G's settings default to `{"mode": "vanilla"}` (seed 1: `"links": []`) until lane X's
+  link options are merged (`m14-seedspec.md` 5).
+- **S's dialogue and the commit contract** (`m1-front-end.md` 13): Save is the statue's own save through
+  `aria_native_save` (begin, Aria's write, commit or abort); Swap writes only the live copy and the records, commits
+  nothing, and a failed live write goes to `kernel_restore_entry`; `swap-statue` C to H check the checkpoint around
+  each swap and death.
+
+### 2.2 RAM, patch sites and save-chip rows (VERIFIED: the branches' diffs read against `R1-ram.md`'s grants, `m3-heroes.md` 6 and `layout.json`)
+
+| Lane | Taken | Granted | Recorded |
+|---|---|---|---|
+| F | the shared block's version 2, used 0x260, the foreign record 0x40 B at block offset 0x220 (valid bit: hero-state flags bit 2), `--one-pool` images only | yes | `layout.json` `save.shared_block.one_pool`; `tools/savelayout.py` |
+| F | Fusion IWRAM 0x03006410-0x0300641F (`struct Fg` in `struct Pk` +0x10; `text` shrunk to 48 u16) | yes | `m3-heroes.md` 6, both rows |
+| F | Aria EWRAM 0x0203DCE8-0x0203DCFF (the Samus pickups block +0x28-+0x3F) | yes | `m3-heroes.md` 6, the row split |
+| F | no patch site | - | - |
+| S | Aria sites 0x08054280 (longjump), 0x0805477C and 0x08054780 (words), `define AOF_HERO_UNITS` | yes | `m3-heroes.md` 6 |
+| S | Aria EWRAM 0x0203F2E8-0x0203F2EF (`aria_swap_state`) | yes | `m3-heroes.md` 6 |
+| S | the kernel's ROM byte `kernel_swap_rule_byte` | yes | `combined.json` `swap_rule` |
+| L, G | none (pure Python, `tools/rando/`, `third_party/` data) | - | - |
+
+S's later grants (the Fusion station's site 0x0801F68C, Aria 0x08054904, `KERNEL_LOCAL_RESUME_LEFT`, Fusion IWRAM
+0x03006FDC-0x03006FDF) are not in 889822d; they come with S's next head. After the merges `make guards` gives 372 of
+372 sites ok on vanilla, mars and mars-demo, S's three among them, and every build of the suite passed the build's
+overlap test (VERIFIED, run at 72e9112).
+
+### 2.3 The suite (`make test JOBS=10` at 72e9112)
+
+- **314 unit tests OK (one expected failure, 2.6); 375 of 375 emulator checks PASS** in one run, none failed or skipped
+  (VERIFIED; 43 min 46 s, with lanes L's and X's suites on the same slots). 375 = 370 + `foreign-station`,
+  `foreign-castle` (F) + `swap-statue`, `swap-statue-never`, `swap-statue-mars` (S). The checks where the lanes meet
+  passed in that run: `foreign-station`, `foreign-castle`, `swap-statue`, `swap-statue-never`, `swap-statue-mars`,
+  `crossing-progress`, `save-ownership`, and `samus-mode` and `soma-mode` on the changed playtest image.
+- The count lines of `CLAUDE.md` and `tools/README.md` are updated to 314 and 375; `tools/README.md` gets the
+  `swap-statue` checks' row and `build_combined.py`'s `--swap-rule`, which lane S's branch did not add.
+
+### 2.4 The images (VERIFIED, built at the merged tree after the suite)
+
+| Target | SHA-1 | Against the base |
+|---|---|---|
+| `make samus-mode` | **3c24954c2050b66c1a24d5835f728b5ac55656b0** | changed (4e5c1c2c): lane S's statue dialogue is in every hero-unit image |
+| `make demo` | a46f51c16b52cdd678d0615eb464276ebe586986 | changed (a808aacf), the same cause |
+| `make demo-mars` | f558dd9d886fdeb7f04f729241afdc86c2f890df | changed (0979ad03, lane F's record of the base), the same cause |
+
+Lane F's code is all behind `--one-pool`, which no Makefile target passes; lane F measured the three images unchanged
+on its own branch. That the changes are lane S's alone is INFERRED from that and from S's note, not built
+separately here.
+
+**The MARS budget** (65.2's runs at 72e9112, VERIFIED): unchanged from the base, line 148 (crouched 139); `SW_BURN`
+4500 no lag, 5500 lags (11 frames). Lane F's per-frame code (the Samus unit's `sm_pk_drain` call in `sm_update`, the
+"Samus: " box in `soma_pk_render`) is only in `--one-pool` images and lane S's is Aria's statue object only, so
+neither is in the measured image (INFERRED, the source read); a `--one-pool` image's budget is not measured.
+
+### 2.5 The first recorded seed
+
+`python3 -m tools.rando generate --seed 1` on the merged tree (5 s): seed code `AOF1-rKeLNtSprtVRMjRMM1eKBQA`,
+"samus: beatable, soma: beatable"; **`build/rando/1/seedspec.json` SHA-1 faea24fe29fb514714c21f10cc7ba1f0375240e0**
+(spoiler.txt f35bdb70e01ba89469fc72c3d7447e4551aa8da1). A second run into another directory and
+`generate --code AOF1-rKeLNtSprtVRMjRMM1eKBQA` give the same bytes (VERIFIED). Its header is `AOF RANDO` / `AOFE`,
+`swap_rule` 1, 354 locations, crossings vanilla (no link table until lane X), five Metroids, the character select
+offering both heroes, Soma starting with Grave Keeper.
+
+### 2.6 Unit tests: the expected failure
+
+314 unit tests: 271 + 2 of lane F (`tests/test_save.py`, the version 2 block) + 29 of lane L
+(`tests/test_rando_logic.py`) + 12 of lane G (`tests/test_rando.py`). **One is an expected failure, lane L's
+`test_high_lava_damage_not_beatable`** (`m14-logic.md` 9): Randovania's own resolver says its test layout
+`high_lava_dmg` is not beatable; our sweep, with either energy model, takes Hi-Jump in the lava lake within her energy
+(the edge costs 372 of her 699 with Varia and the DamageRuns trick) and goes on. A stricter rule (a gain counts only if
+a recharge can be reached after it) made that layout unbeatable but broke the six beatable ones. INFERRED (lane L):
+Randovania's resolver walks one state in order, which a sweep does not. It is marked `@unittest.expectedFailure`, so
+the run says `OK (expected failures=1)`; if it ever passes, the run fails and the difference is gone.
+
+### 2.7 Known gaps of batch 1
+
+- **A fresh Fusion arrival on a MARS base does not apply Samus's record outside `--one-pool` images** (found by lane
+  F, `lane-F-R1.md`; reachable since this batch). `fusion_mars_exit_pos` calls `native_apply` (and the drain) on a
+  fresh arrival only `#if AOF_ONE_POOL`; neither `fusion_arrival_pose` nor `fusion_resume_place` runs there. Before
+  lane S no shipped image could reach it: Samus was never in play in the castle without having left the station. S
+  puts the swap into every hero-unit image, so in `make samus-mode` and `make demo-mars` New as Soma, a swap to Samus
+  at a statue and a first station arrival would leave her record (her castle pickups) unapplied on the station.
+  INFERRED from the code, **not run**. The coordinating session gave it to lane S for batch 2, with a check and a
+  mutation (S's Fusion work touches the same arrival code).
+- Not run: a swap on a `--one-pool` image (2.1).
+
+## 3. For batch 2
+
+- Lane X (the crossings and the link options): G's `crossings` setting is to take X's options (`m14-seedspec.md` 5).
+- Lane S's next head (the station's dialogue, the ship, the statue after a save, the facing, the gap of 2.7).
+- Lane L's later head, if sent.
