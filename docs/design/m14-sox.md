@@ -438,3 +438,51 @@ beside the ROM). Power on, then:
   here: the code is the hero units', and the two bases' Fusion code differs only by the seed.
 - The walk from room 13 to the Omega as Soma was not run by any check of this lane (the checks set event 0x68 and
   load the room). The lead played it as Soma on the playtest image before (`m8-soma-bosses.md` 13).
+
+### 11.1 The same save on the playtest mode's image (2026-11-22, the lead: "the save from just before the SO-X fight")
+
+The lead asked for the whole sequence with the ship after the Omega, on lane I's integrated R2 batch 2 (9fda06c,
+fast-forwarded into this branch).
+
+- **Build line: `make sox-playtest-mode`.** It runs `make samus-mode` unchanged (SHA-1
+  5987797c0811681af0870dc356a18154ecb81115 at 9fda06c) and copies the image to
+  `build/sox-playtest-mode/aria-of-fusion-sox-mode.gba`. Beside it, `aria-of-fusion-sox-mode.sav` is
+  `tools/gomode_save.py --souls 46,3,7`'s save: the tool's own way (Mina's question to the station), the same full save,
+  level, gear and souls as in 11, and room 44's station before the mimic fight, with nothing stolen. A zip holds both.
+- **Go mode** is the playtest mode's own: lane GF's `fusion_goal_required` (`m14-goal-station.md` 2). This image has
+  no seed and no Graham requirement.
+- **After the Omega** the ship plays the flight: the station falls onto SR388, and the landing is the castle's 05-07
+  (`m14-goal-station.md` 5; `--samus-mode` implies `--ship-depart`).
+- **Its check, VERIFIED on this image on two runs** (the .sav's SHA-1 both times
+  8132ca3c98bbcf76181b6fa53fbb59441110e215): the same Session C as in 11, every item holding:
+  - Continue brings Soma into room 44 with his record as saved.
+  - His souls are 46, 3, 7 in his record and his live state, and Malphas's double jump is on.
+  - He walks 44, 81, 13; the SA-X boss is waiting, and the mirror takes it 93 frames after the ledge.
+  - No title, logo or file-select frame appeared.
+- **Also on 9fda06c, VERIFIED:** `sox-steal` and `sox-omega` PASS (`test_emu.py`, the two alone). No full suite was
+  run here.
+
+**From power-on to the Omega.**
+1. At the title, press START. On the files, press A on FILE 1, then A on Continue.
+2. Step off room 44's pad. Its station still offers Save / Swap / Cancel, because the mimic is not beaten yet; stay
+   Soma for the SO-X.
+3. Go RIGHT through the recharge room 81 into the Operations Deck (room 13) and climb to the top-left ledge. Then come
+   the mirror, the monster (the charged swing), the core at rest, the climb to it (Malphas from the floor) and the
+   steal. From the steal on his red, blue and yellow souls are refused.
+4. From the mimic's defeat (MARS's `SaxDefeated`) no Swap is offered (lane GF, `m14-goal-station.md` 8). Stations
+   still save until the destruct sequence.
+5. Through the Operations Deck's top-left door, the Operations Room (Main Deck room 82) and its pad: "Orbit change
+   implemented. Escape the station." (event 0x67). This is the destruct sequence: from here no save and no swap until
+   the Omega is defeated, and every elevator, tube and passage brings him back (only the Main Deck can be walked).
+6. Then to the docking bay. MARS's **countdown starts at the door into the Omega's room (Main Deck room 63): 3
+   minutes** (`m8-soma-bosses.md` 13.3). Inside it come the Omega, the SO-X, its swipe, the burst and his souls back,
+   then the Omega's kill and the ship.
+
+**Not run.**
+- No check walks from room 13 to room 63 after the steal, through the Operations Room's pad and the docking bay. The
+  checks set the event and load the room; the lead played that way as Soma before the SO-X existed.
+- The steal and the Omega were run by their checks (with their pokes), not from this save.
+- The SO-X's part of the countdown was not measured against the timer. INFERRED short: its body was drawn for 236
+  frames in `sox-omega`, about Fusion's own SA-X scene.
+- The flight and the landing after an Omega beaten by Soma: lane GF's `goal-flight` runs them, not with this save.
+- This branch's full suite at 9fda06c: lane I's to run.
