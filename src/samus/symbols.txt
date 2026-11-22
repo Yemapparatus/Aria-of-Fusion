@@ -179,3 +179,15 @@ sm_aria_object13_update        0x08051B0C  thumb  aria     # Object13Update (cva
 sm_aria_camera_follow          0x0800ED24  thumb  aria     # sub_0800ED24(prio, dx, dy): the hero's scroll, refused under a higher camera lock (gEwramData + 0x427)
 sm_aria_gear_push              0x0805A840  thumb  aria     # cvaos sub_0805A840: the Clock Tower gear shape's sideways push (entry 5 of its table)
 sm_aria_boat_side              0x08052180  thumb  aria     # cvaos sub_08052180: 07-25 boat shape's right-side test (entry 3 of its table 0x08118578)
+# R2 lane D (docs/design/m14-drops.md): the seed's enemy drops and the soul canister broken by Soma (--one-pool only)
+sm_aria_mod                    0x080D812C  thumb  aria     # cvaos Mod(n, d): the BIOS division's remainder (the drop roll's)
+sm_aria_soul_total             0x080326B8  thumb  aria     # cvaos SoulInventory_GetSoulTotal(type, index): souls owned
+sm_aria_equip_ask              0x0804B314  thumb  aria     # cvaos sub_0804B314(1): the accessory test of the soul roll (0x28)
+sm_aria_kill_soul_resume       0x08068490  thumb  aria     # sub_080683BC (the enemy's death) after the soul roll's first test
+sm_aria_kill_no_soul           0x0806852C  thumb  aria     # sub_080683BC: no soul dropped, Aria's item roll
+sm_aria_kill_end               0x08068678  thumb  aria     # sub_080683BC: its epilogue (a soul dropped)
+sm_aria_boss_soul_resume       0x080D7318  thumb  aria     # sub_080D7308 (a boss's soul) after its 4 displaced instructions
+sm_aria_boss_soul_end          0x080D735E  thumb  aria     # sub_080D7308: its epilogue
+sm_aria_canister_soul_resume   0x080448F8  thumb  aria     # the soul canister's break after its call of sub_0804459C
+sm_aria_text_of                0x08041434  thumb  aria     # cvaos sub_08041434(id): a text id's string (through the text gate)
+sm_aria_soul_banner_resume     0x0800E710  thumb  aria     # cvaos sub_0800E708 (a soul's banner) after its 4 displaced instructions

@@ -340,6 +340,7 @@ static u32 healthy(u32 st)
 
 #define SHARED_BIT 4u               /* directory bit 2 of a file's live and committed bytes */
 #define HERO_NONE 0xFFu
+#define SB_OR_BYTE 0xFEu            /* sb_update: OR bits into one byte of the live block (R2, the drops row) */
 #define SB_SOURCE_NONE 0u
 #define SB_SOURCE_LIVE 1u
 #define SB_SOURCE_COMMITTED 2u
@@ -365,7 +366,10 @@ static const u32 sb_rows[2][2] = {   /* file, live */
 /* m14 (docs/design/m14-foreign-items.md): an image built with --one-pool keeps a version 2 block whose used part also
  * holds the foreign record (KERNEL_HERO_FOREIGN, its valid flag bit 2), read and written as a third record. Every
  * other image keeps version 1, so a chip it wrote reads as before. A version 1 block on a --one-pool image does not
- * check (sb_ok): the hero calls then read no block, as for a chip from before the shared block (m3-hero-kernel.md 2). */
+ * check (sb_ok): the hero calls then read no block, as for a chip from before the shared block (m3-hero-kernel.md 2).
+ * Round R2 (R2-ram.md; docs/design/m14-drops.md): the block is version 3, used 0x2C0, with the drops row (0x260,
+ * kernel_drop_taken / kernel_drop_take) and the world row (0x2A0, lane GF's API) after the foreign record; a version 2
+ * block (R1's) is refused the same way. */
 #if AOF_ONE_POOL
 #define SB_USED AOF_SAVE_SHARED_USED_ONE_POOL
 #define SB_VERSION AOF_SAVE_SHARED_VERSION_ONE_POOL
@@ -469,7 +473,38 @@ void ksave_sb_seal(u32 row, u32 seq)
     ksram_kernel_copy((const u8 *)&h.crc, (volatile u8 *)(AOF_SAVE_CHIP + row), 4u);
 }
 
-/* A fresh block at `row`: `hero` active, both records invalid (zero), written by the kernel. */
+#if AOF_ONE_POOL
+/* R2 (lane D, docs/design/m14-drops.md; the lead, 2026-11-22: "At New, each hero's starting items go into that hero's
+ * own record, whoever starts the game"): the first record of `hero` as the patcher wrote it into the seed table
+ * `drops` (tools/rando/patch/drops.py: that hero's new game with the seed's starting items, a whole record with its
+ * CRC), or 0 when the table holds none. A fresh block gets the record of the hero who does not start (the one who
+ * starts is built by the start arrival's engine, with the same items), valid, so that hero has a record from New. */
+static const u8 *first_record(u32 hero)
+{
+    const volatile u8 *t = (const volatile u8 *)AOF_SEED_DROPS;
+#ifdef KERNEL_MUT_NO_FIRST_RECORD           /* a check's breakage: no first record, as before R2 */
+    return 0;
+#endif
+    if (t[0] != 1)
+        return 0;
+    if (hero == KERNEL_HERO_SAMUS && (t[1] & AOF_SEED_DROPS_HAVE_SAMUS_REC))
+        return (const u8 *)AOF_SEED_DROPS_SAMUS_REC;
+    if (hero == KERNEL_HERO_SOMA && (t[1] & AOF_SEED_DROPS_HAVE_SOMA_REC))
+        return (const u8 *)AOF_SEED_DROPS_SOMA_REC;
+    return 0;
+}
+
+/* The hero-state flags of a fresh block whose active hero is `hero`. */
+static u32 first_flags(u32 hero)
+{
+    return hero <= KERNEL_HERO_SOMA && first_record(hero ^ 1u) ? 1u << (hero ^ 1u) : 0;
+}
+#else
+#define first_flags(hero) 0u
+#endif
+
+/* A fresh block at `row`: `hero` active, both records invalid (zero), written by the kernel; in --one-pool images
+ * with the seed's first records, the other hero's record valid (R2, above). */
 static void sb_fresh(u32 row, u32 hero)
 {
     u8 z[SB_CHUNK];
@@ -478,14 +513,26 @@ static void sb_fresh(u32 row, u32 hero)
         z[i] = 0;
     z[HS_ACTIVE] = (u8)hero;
     z[HS_WRITER] = 0xFFu;
+#if AOF_ONE_POOL
+    z[HS_FLAGS] = (u8)first_flags(hero);
+#endif
     ksram_kernel_copy(z, (volatile u8 *)(AOF_SAVE_CHIP + row + AOF_SAVE_SHARED_STATE), 0x20);
     z[HS_ACTIVE] = 0;
     z[HS_WRITER] = 0;
+#if AOF_ONE_POOL
+    z[HS_FLAGS] = 0;
+#endif
     ksram_kernel_copy(z, (volatile u8 *)(AOF_SAVE_CHIP + row + 0x10u), 0x10);   /* header tail: 0 */
     for (i = AOF_SAVE_SHARED_STATE + 0x20u; i < SB_USED; i += SB_CHUNK) {
         u32 k = SB_USED - i < SB_CHUNK ? SB_USED - i : SB_CHUNK;
         ksram_kernel_copy(z, (volatile u8 *)(AOF_SAVE_CHIP + row + i), k);
     }
+#if AOF_ONE_POOL
+    if (first_flags(hero)) {
+        u32 o = hero ^ 1u;
+        ksram_kernel_copy(first_record(o), (volatile u8 *)(AOF_SAVE_CHIP + row + rec_off[o]), rec_size[o]);
+    }
+#endif
     ksave_sb_seal(row, 0);
 }
 
@@ -512,7 +559,11 @@ static u32 sb_is_fresh(const struct dir *d, u32 f, u32 hero)
     if (state[HS_ACTIVE] != hero || state[HS_WRITER] != 0xFFu || h.seq != 0)
         return 0;
     for (i = 2; i < 0x20u; i++)
+#if AOF_ONE_POOL
+        if (state[i] != (i == HS_FLAGS ? first_flags(hero) : 0u))
+#else
         if (state[i])
+#endif
             return 0;
     return 1;
 }
@@ -1005,6 +1056,16 @@ static unsigned sb_update(unsigned engine, u32 rec_hero, const void *buf, u32 ac
                           rec_size[rec_hero]);
         state[HS_FLAGS] |= (u8)(1u << rec_hero);
     }
+#if AOF_ONE_POOL
+    if (rec_hero == SB_OR_BYTE) {           /* R2 (lane D): buf = {u16 block offset, u8 bits} ORed into the live row */
+        const u8 *ob = (const u8 *)buf;
+        u32 o = ob[0] | (u32)ob[1] << 8;
+        u8 b;
+        chip_read(live + o, &b, 1);
+        b |= ob[2];
+        ksram_kernel_copy(&b, (volatile u8 *)(AOF_SAVE_CHIP + live + o), 1);
+    }
+#endif
     if (active <= KERNEL_HERO_SOMA)
         state[HS_ACTIVE] = (u8)active;
     state[HS_WRITER] = (u8)engine;
@@ -1028,3 +1089,37 @@ unsigned kernel_hero_set_active(unsigned engine, unsigned hero)
         return 0;
     return sb_update(engine, HERO_NONE, 0, hero);
 }
+
+/* R2 (lane D, docs/design/m14-drops.md): the drops row of a version 3 block (--one-pool images), a bit per drop slot,
+ * set when a Samus item at that enemy's drop is taken (the lead, 2026-11-22: once only). No valid flag: a fresh block
+ * holds zeros. Read from the copy the hero calls read; set in the live block as kernel_hero_write writes, so it joins
+ * the checkpoint at the next commit and a death drops it. */
+#if AOF_ONE_POOL
+unsigned kernel_drop_taken(unsigned i)
+{
+    struct dir d;
+    struct sb_hdr h;
+    u8 state[0x20], b;
+    u32 row;
+    if (i >= 8u * AOF_SAVE_SHARED_DROPS_SIZE)
+        return 0;
+    dir_get(&d);
+    if (!sb_source(&d, d.active, &row, &h, state))
+        return 0;
+    chip_read(row + AOF_SAVE_SHARED_DROPS_OFF + i / 8u, &b, 1);
+    return (b >> (i & 7u)) & 1u;
+}
+
+unsigned kernel_drop_take(unsigned engine, unsigned i)
+{
+    u8 ob[4];
+    u32 o = AOF_SAVE_SHARED_DROPS_OFF + i / 8u;
+    if (i >= 8u * AOF_SAVE_SHARED_DROPS_SIZE)
+        return 0;
+    ob[0] = (u8)o;
+    ob[1] = (u8)(o >> 8);
+    ob[2] = (u8)(1u << (i & 7u));
+    ob[3] = 0;
+    return sb_update(engine, SB_OR_BYTE, ob, HERO_NONE);
+}
+#endif

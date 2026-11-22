@@ -161,6 +161,17 @@ void kernel_restore_entry(void) __attribute__((noreturn, long_call));
 #define KERNEL_HERO_FOREIGN 2u
 #define KERNEL_HERO_FOREIGN_SIZE 0x40u
 
+/* R2 (lane D, docs/design/m14-drops.md), --one-pool images only (block version 3): the drops row, a bit per drop slot
+ * (KERNEL_DROP_SLOTS, 0x40 bytes at block offset 0x260), set when a Samus item at that enemy's drop is taken (the
+ * lead, 2026-11-22: once only; Aria's own drops repeat as in vanilla). kernel_drop_taken: 1 if bit i is set in the
+ * copy the hero calls read (live if valid, else committed), 0 without a block or for i out of range.
+ * kernel_drop_take: sets bit i in the live block as kernel_hero_write writes (it joins the checkpoint at the next
+ * commit; a death drops it); 1, or 0 for an unknown engine or i out of range. Both 0 in every other image. Each reads
+ * the chip (the block's CRC): call them at a kill or a take, never every frame. */
+#define KERNEL_DROP_SLOTS 512u
+unsigned kernel_drop_taken(unsigned i) __attribute__((long_call));
+unsigned kernel_drop_take(unsigned engine, unsigned i) __attribute__((long_call));
+
 /* The hero who walks in: the active hero of the active file. Ask at every arrival (a crossing, Continue, New). */
 unsigned kernel_hero_active(void) __attribute__((long_call));
 

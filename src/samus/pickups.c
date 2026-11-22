@@ -188,11 +188,16 @@ const char *const sm_pk_texts[32] = {
  * answers 64 ids in a --one-pool image, pickups_hook.s), and the Metroid's. The table above stays as it was. */
 #define SNAME(s)       ("\x01\x00" "Samus: " s "\x06\x0a")
 static const char n_metroid[] = NAME("Infant Metroid");
+/* R2 (lane D): the security levels (MARS's upgrades 1, 5, 9, 12, 19) may lie in the castle too; shared by both heroes
+ * (the lead, 2026-11-21), so their box names the level alone, as the Metroid's does */
+static const char n_l0[] = NAME("Security Level 0"), n_l1[] = NAME("Security Level 1"),
+                  n_l2[] = NAME("Security Level 2"), n_l3[] = NAME("Security Level 3"),
+                  n_l4[] = NAME("Security Level 4");
 const char *const sm_pk_texts_more[32] = {
-    n_none, n_none, SNAME("Missiles"), SNAME("Morph Ball"), SNAME("Charge Beam"), n_none, SNAME("Bombs"),
-    SNAME("Hi-Jump"), SNAME("Speed Booster"), n_none, SNAME("Super Missiles"), SNAME("Varia Suit"), n_none,
+    n_none, n_l0, SNAME("Missiles"), SNAME("Morph Ball"), SNAME("Charge Beam"), n_l1, SNAME("Bombs"),
+    SNAME("Hi-Jump"), SNAME("Speed Booster"), n_l2, SNAME("Super Missiles"), SNAME("Varia Suit"), n_l3,
     SNAME("Ice Missiles"), SNAME("Wide Beam"), SNAME("Power Bombs"), SNAME("Space Jump"), SNAME("Plasma Beam"),
-    SNAME("Gravity Suit"), n_none, SNAME("Diffusion Missiles"), SNAME("Wave Beam"), SNAME("Screw Attack"),
+    SNAME("Gravity Suit"), n_l4, SNAME("Diffusion Missiles"), SNAME("Wave Beam"), SNAME("Screw Attack"),
     SNAME("Ice Beam"), SNAME("Missile Tank"), SNAME("Energy Tank"), SNAME("Power Bomb Tank"), n_none, n_metroid,
     n_none, n_none, n_none,
 };
@@ -223,9 +228,34 @@ static int pk_may(void)
  * It carries no collected flag (the item's is set by the take). SM_PK_MUT_NO_SOUL is the check's breakage. */
 #define PK_SOUL_TOO    0x80
 
+#if AOF_ONE_POOL
+/* R2 (lane D, docs/design/m14-drops.md): a Samus item an enemy dropped (drops.c sm_pk_drop): state bit 6; +0x36 its
+ * MARS id, +0x32 its once-flag index (the drops row), +0x30 a boss's flag (0 for an ordinary enemy), +0x0B 2 at a
+ * boss's drop, as Aria's boss soul carries them (cvaos sub_080D7308). */
+#define PK_DROP        0x40
+#define BOSS_FLAGS     (*(volatile u16 *)0x0200037Eu)   /* cvaos: the bosses whose soul was taken (0x08044544) */
+#define BOSS_STATE     (*(volatile u32 *)0x0200042Cu)   /* +0x42C: bit 1 cleared when a boss's soul is taken */
+extern u32 sm_drop_claim(u8 *e);                        /* drops.c: 1 = this drop is given now (its bit set) */
+
+/* A boss's drop taken (or found taken already): what Aria's touch does at the end for a boss's soul (cvaos 0x08044544:
+ * the boss's bit in +0x37E, +0x42C bit 1 cleared), so the fight ends as it does when the soul is absorbed. */
+static void pk_drop_boss(u8 *e)
+{
+    u32 f = *(volatile u16 *)(e + 0x30);
+    if ((e[0x0A] & PK_DROP) && (e[0x0B] & 2) && f && f < 16) {
+        BOSS_FLAGS |= (u16)(1u << f);
+        BOSS_STATE &= ~2u;
+    }
+}
+#endif
+
 static u32 pk_item(const u8 *e)
 {
     u32 f = *(const volatile u16 *)(e + 0x30), u;
+#if AOF_ONE_POOL
+    if (e[0x0A] & PK_DROP)
+        return e[0x36] && e[0x36] <= U_LAST ? e[0x36] : 0;
+#endif
     if (f >= 256)
         return 0;
     u = sm_pk_table[f] & ~PK_SOUL_TOO;
@@ -411,6 +441,52 @@ u8 *sm_pk_from_canister(u8 *can)
     return e;
 }
 
+#if AOF_ONE_POOL
+/* R2 (lane D, docs/design/m14-drops.md): a Samus item an enemy drops (drops.c), where Aria drops its own (the enemy's
+ * x, its y - 8): an entity of ours as a room pickup's, set up by its first update and falling to the floor as Aria's
+ * own drop falls. Its once-flag index at +0x32; at a boss's drop, the boss's flag at +0x30 and +0x0B 2. 0 when the
+ * pool is full (as Aria's create returns). */
+u8 *sm_pk_drop(s32 x, s32 y, u32 up, u32 once, u32 boss_flag)
+{
+    u8 *e;
+    if (!up || up > U_LAST)
+        return 0;
+    e = sm_aria_entity_new(POOL_FIRST, POOL_LAST, (void *)sm_pk_update);
+    if (!e)
+        return 0;
+    *(volatile s16 *)(e + 0x42) = (s16)x;
+    *(volatile s16 *)(e + 0x46) = (s16)y;
+    *(volatile u16 *)(e + 0x32) = (u16)once;
+    *(volatile u16 *)(e + 0x30) = (u16)boss_flag;
+    e[0x0B] = boss_flag ? 2 : 0;
+    e[0x36] = (u8)up;
+    e[0x0A] = PK_DROP;
+    e[0x0C] = 0xFF;
+    PK16(4)++;
+    return e;
+}
+
+/* The soul canister's break (drops_hook.s, site 0x080448F0): Aria's own canister, broken by Soma's weapon (hers goes
+ * through candles.c). A canister the castle table names gives its Fusion item, as hers does (sm_pk_from_canister),
+ * whoever breaks it (F's section 9); any other its own soul, made as Aria makes it there. Returns the entity Aria's
+ * code goes on with (it sets +0x30 and plays the canister's sound). SM_PK_MUT_CAN_SOUL (the check's breakage): Aria's
+ * own soul always, as before R2. */
+u8 *sm_pk_canister_soul(u8 *can)
+{
+    u8 *e = 0;
+#ifndef SM_PK_MUT_CAN_SOUL
+    e = sm_pk_from_canister(can);
+#endif
+    if (e)
+        return e;
+    PK8(1) = 1;                          /* Aria's own create, let through by the gate */
+    e = sm_aria_drop_soul(*(volatile u16 *)(can + 0x42), *(volatile u16 *)(can + 0x46), can[0x36],
+                          *(volatile s16 *)(can + 0x32), 0);
+    PK8(1) = 0;
+    return e;
+}
+#endif
+
 /* Set up as Aria's sub_08044054 sets up an item: a cache cell, the cell's frame in our row, Aria's sprite draw, the
  * contact rule (type 0xB, the touch handler) and a 16 x 16 box at -8, -8. 0 when the cache has no free cell. */
 static int pk_setup(u8 *e, u32 up)
@@ -460,6 +536,13 @@ void sm_pk_update(u8 *e)
     u8 buf[16];
     if (e[0x59] & 8)
         return;                          /* taken or handed back this frame: nothing more of ours runs for it */
+#if AOF_ONE_POOL
+    if ((e[0x0A] & PK_DROP) && (!up || (PK8(0) & 1))) {
+        pk_free_cell(e);                 /* a drop has no Aria pickup to hand back to: it goes */
+        e[0x59] |= 8;
+        return;
+    }
+#endif
     if (!up || !pk_may() || (PK8(0) & 1)) {
         pk_hand_back(e);
         return;
@@ -500,7 +583,7 @@ static void pk_foreign_take(u8 *e, u32 up, u32 f)
     PK8(0x2D) = (u8)(((PK8(0x2D) + 1) & 0x7F)
                      | (kernel_hero_write(KERNEL_ENGINE_ARIA, KERNEL_HERO_FOREIGN, r) ? 0x80 : 0));
     PK8(0x2B) = (u8)up;
-    if (up == U_METROID)
+    if (up == U_METROID || fr_level(up) >= 0)    /* the station's things: Metroids and (R2) keycards */
         PK8(0x2A)++;
     else
         PK8(0x29)++;
@@ -520,6 +603,7 @@ static void pk_foreign_take(u8 *e, u32 up, u32 f)
     }
     if (f && !(e[0x0B] & 2))
         FLAGS[f >> 5] |= 1u << (f & 31);
+    pk_drop_boss(e);
     if ((e[0x0A] & 0x80) && f < 256 && (sm_pk_table[f] & PK_SOUL_TOO)) {
         u8 *soul;
         PK8(1) = 1;
@@ -584,7 +668,17 @@ void sm_pk_touch(u8 *e)
     if (e[0x59] & 8)
         return;
 #if AOF_ONE_POOL
-    if (up && (!pk_her() || up == U_METROID)) {
+    if (e[0x0A] & PK_DROP) {
+        if (!up || (pk_her() && !VIS8(4)))
+            return;                      /* not yet (she is not built this frame): it waits */
+        if (!sm_drop_claim(e)) {         /* drops.c: a copy of it was taken already: it goes, giving nothing */
+            e[0x59] |= 8;
+            pk_free_cell(e);
+            pk_drop_boss(e);
+            return;
+        }
+    }
+    if (up && (!pk_her() || up == U_METROID || fr_level(up) >= 0)) {   /* R2: keycards are the station's too */
         pk_foreign_take(e, up, f);
         return;
     }
@@ -624,6 +718,9 @@ void sm_pk_touch(u8 *e)
 #ifndef SM_PK_MUT_NO_FLAG                /* the check's deliberate breakage: the flag is not set, so it comes back */
     if (f && !(e[0x0B] & 2))             /* as sub_080441F8 sets it (cvaos 0x08044508) */
         FLAGS[f >> 5] |= 1u << (f & 31);
+#endif
+#if AOF_ONE_POOL
+    pk_drop_boss(e);
 #endif
 #ifndef SM_PK_MUT_NO_SOUL
     if ((e[0x0A] & 0x80) && f < 256 && (sm_pk_table[f] & PK_SOUL_TOO)) {

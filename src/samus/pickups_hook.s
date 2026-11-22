@@ -55,9 +55,11 @@ sm_pk_text_gate:
     ldr     r3, =SM_PK_TEXT_FIRST
     subs    r3, r0, r3
     .ifdef AOF_ONE_POOL
-    @ m14 (--one-pool): 32 more ids, sm_pk_texts_more ("Samus: <name>", the Metroid's name)
+    @ m14 (--one-pool): 32 more ids, sm_pk_texts_more ("Samus: <name>", the Metroid's name); R2 (lane D, somabox.c):
+    @ the id after them is the composed "Soma: <Aria's text>" (its buffer, EWRAM 0x0203F2B8)
     cmp     r3, #2 * SM_PK_TEXTS
-    bhs     1f
+    beq     4f
+    bhs     5f
     cmp     r3, #SM_PK_TEXTS
     blo     3f
     subs    r3, #SM_PK_TEXTS
@@ -74,6 +76,27 @@ sm_pk_text_gate:
     ldr     r0, =sm_pk_texts
     ldr     r0, [r0, r3]
     bx      lr
+    .ifdef AOF_ONE_POOL
+4:  ldr     r0, =0x0203F2B8             @ somabox.c BUF
+    bx      lr
+5:  ldr     r3, =0x0203F2E6             @ somabox.c SOUL_ID: a soul's name while its banner draws for Samus
+    ldrh    r3, [r3]
+    cmp     r3, #0
+    beq     1f
+    cmp     r3, r0
+    bne     1f
+    push    {r0, lr}
+    ldr     r3, =sm_soma_text           @ the name, composed: BUF (or 0: Aria's own)
+    bl      8f
+    cmp     r0, #0
+    beq     6f
+    pop     {r1, r3}
+    bx      r3
+6:  pop     {r0, r3}
+    mov     lr, r3
+    b       1f
+8:  bx      r3
+    .endif
 1:  push    {lr}                        @ displaced
     adds    r2, r0, #0                  @ displaced
     movs    r1, #0                      @ displaced
