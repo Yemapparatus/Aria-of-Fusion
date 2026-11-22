@@ -129,8 +129,58 @@ the run says `OK (expected failures=1)`; if it ever passes, the run fails and th
   mutation (S's Fusion work touches the same arrival code).
 - Not run: a swap on a `--one-pool` image (2.1).
 
-## 3. For batch 2
+## 3. Batch 2 (2026-11-22): lanes G with X, S with F's record, then PT
 
-- Lane X (the crossings and the link options): G's `crossings` setting is to take X's options (`m14-seedspec.md` 5).
-- Lane S's next head (the station's dialogue, the ship, the statue after a save, the facing, the gap of 2.7).
-- Lane L's later head, if sent.
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | Lane G at 242e498, which holds lane X (the crossings, `worktree-agent-a4d9672d97fb10b65` be454ee: the default ends walked by both heroes, `tools/world_links.py`'s link options, the `x-*` checks; `m14-crossings.md`; no `src/` change) merged into G with `--no-ff`, and G's `crossings` setting on X's options | 6899673 | `docs/README.md`: X's `m14-crossings` row beside the others |
+| 2 | Lane S at 5fc2319, which holds lane F a0385a6: the station swap, the statue kept after a save, the facing (`KERNEL_LOCAL_RESUME_LEFT` 0x7FFC), the incoming hero healed, Samus's record on a fresh MARS arrival (`m14-swap.md` 9) | 4696835 | `docs/README.md`: the m14 rows; S's `m14-swap` and `m14-foreign-items` rows were equal to the integration's, kept once. `tools/build_combined.py` merged by itself (`one_pool` and `swap_rule` once each) |
+| - | The integration's own fix (lane G's flag): `tools/world_links.py` imports `subprocess` only inside `connectors()`, its one user, so the generator's import chain stays browser-safe | 0860a38 | - |
+
+### 3.1 Where the lanes meet (VERIFIED by reading the merged source unless marked)
+
+- **G's crossings are X's options.** `tools/rando/gen/crossing_ends.py` builds `world_links`' World from
+  `tools/rando/gen/data/crossing-ends.json` (no ROM at generation; `make_crossing_ends.py` regenerates it from the
+  ROMs at build time), and `gen_options` makes the link table. After 0860a38 one process running
+  `python3 -m tools.rando generate --seed 1` loads `world_links` and not `subprocess` (VERIFIED: `sys.modules` after the
+  run). `world_links` still imports our `projconfig` at the top (noted, not flagged by any lane).
+- **Batch 1's known gap is closed by lane S** (`m14-swap.md` 9.4): Samus's record is applied on every fresh MARS arrival
+  when she is the hero; whether she is is asked once at the start-up (`fusion_arrive`, IWRAM 0x03006FDF) so Soma's
+  arrival costs no kernel read in the room load, and the question is compiled out with the native record
+  (`AOF_NO_NATIVE_RECORD`), which keeps the four native MARS checks' frames. Check `swap-first-station-mars`, its
+  breakage `no-first-apply` failing it (lane S, VERIFIED there). One-pool images keep lane F's unconditional call.
+- **The station swap and the hero record.** `fusion_leave` sets the other hero active after `fusion_store_live`, only
+  when the target is the resume entry (never a crossing); the resume loads the live copy and applies Samus's record.
+  The three-answer prompt is not built, so a player cannot choose Swap at a station yet; test images write the answer
+  (`FUSION_TEST_STATION_ANSWER`).
+- **The commit contract:** a station Swap is a No to Fusion's own banner (Fusion saves on Yes before the platform reads
+  the answer), so a swap writes only the live copy and the records and commits nothing (`swap-station`: each death
+  after a swap returns to the last save before it).
+
+### 3.2 RAM, patch sites, rows (VERIFIED: the diffs read against `R1-ram.md`, `m3-heroes.md` 6, `layout.json`)
+
+| Lane | Taken | Granted | Recorded |
+|---|---|---|---|
+| S | Fusion site 0x0801F68C (`swap-station-answer`, longjump through r1, group save, every base) | yes | `m3-heroes.md` 6 |
+| S | Aria site 0x08054904 (`swap-statue-case99`, word) | yes | `m3-heroes.md` 6 (the Aria row) |
+| S | kernel entry id 0x7FFC (`KERNEL_LOCAL_RESUME_LEFT`; `token.s`, `handover.s`) | yes | `layout.json` `front_end.local_resume_left` |
+| S | Fusion IWRAM 0x03006FDC-0x03006FDF (`swap.c` STATE +0 the fade, +1 the test answer, +2 swaps begun; +3, spare in the grant, now "Samus is the hero of this start-up", `crossing.c`) | yes (+3 used for a second purpose inside the grant) | `m3-heroes.md` 6, inside the 0x03006FC0 row |
+| S | `aria_swap_state` +4 (the facing parked across the re-entry), inside its batch 1 grant | yes | `m14-swap.md` 9.3 |
+| G, X | none (`tools/`, data, docs) | - | - |
+
+### 3.3 Before PT: the checks where the lanes meet (an early run, not the batch's suite)
+
+`python3 tools/test_emu.py --out build/test-b2pre --jobs 6` at 0860a38: `hero-sound-native-mars`,
+`samus-native-fusion-mars`, `samus-native-fusion-mars-demo`, `soma-native-mars` and `soma-panel-mars-demo` (the five
+lane S's first full run had failed and then fixed), `swap-station`, `swap-station-mars`, `swap-first-station-mars`,
+`swap-statue`, `swap-statue-mars`, `swap-statue-never`, `foreign-station`, `foreign-castle`: **13 of 13 PASS**
+(VERIFIED, 1 min 41 s). `make test-unit`: 334 OK, one expected failure (the same as 2.6). `--list`: 389 emulator checks
+(375 + 11 of lane X + `swap-station`, `swap-station-mars`, `swap-first-station-mars`).
+
+### 3.4 Known gaps carried
+
+- A Soma who has never been in the castle has no record, so a station save names him as the hero but keeps no figure of
+  his until his first castle exit or save; a swap to him before he has met the castle makes this reachable early
+  (`m14-swap.md` 9.2; not lane S's rule).
+- Not built: Fusion's three-answer prompt and the ship's (designed, `m14-swap.md` 9.5; sites asked).
+- Not run: a swap on a `--one-pool` image.
