@@ -238,3 +238,64 @@ class TestBoxPages(unittest.TestCase):
         nm = self.names(**{"red soul": long_names})
         pages = S.box_pages(None, self.W, [("red soul", i) for i in range(5)], nm)
         self.assertEqual(pages[0][1].rsplit(" +", 1)[1], "1")   # one name counted, never cut silently
+
+
+class TestExtras(unittest.TestCase):
+    """Round 6's third batch (the lead, 2026-11-21: "Add the Hard Mode and Boss Rush items and Chaos Ring to the 100%
+    file and to the rando pool. The Chaos Ring should be very rare"; m8-soma-pickups.md 50). No ROM: synthetic rows and
+    the committed seed's names."""
+    HARD_RUSH = [("weapon", "Kaiser Knuckle"), ("weapon", "Death's Sickle"), ("armor", "Death's Robe"),
+                 ("weapon", "Silver Gun"), ("armor", "Tear Of Blood"), ("weapon", "Excalibur"),
+                 ("weapon", "Positron Rifle"), ("weapon", "Valmanway")]
+
+    def test_global_thing(self):
+        # cvaos sub_08044F24 / sub_08044F50: 1-32 items, 33-91 weapons, 92-136 armour; the Boss Rush table's ids
+        self.assertEqual([S.global_thing(i) for i in (1, 32, 33, 69, 90, 91, 92, 136)],
+                         [("item", 0), ("item", 31), ("weapon", 0), ("weapon", 36), ("weapon", 57), ("weapon", 58),
+                          ("armor", 0), ("armor", 44)])
+        for bad in (0, 137):
+            with self.assertRaises(S.PickupsError):
+                S.global_thing(bad)
+
+    def table(self):
+        out = [{"gets": [red(1), red(2), red(3), red(4)]}]                        # a canister: never touched
+        out += [{"gets": [("item", 10 + k)]} for k in range(9)]                    # the surplus MP items' spots
+        out += [{"gets": [("weapon", 3)]}]
+        things = [(("weapon", 51 + k), "hard mode") for k in range(8)] + [(S.CHAOS_RING, "all souls")]
+        return out, list(range(1, 10)), things
+
+    def test_take_the_surplus_in_order(self):
+        out, rows, things = self.table()
+        S.extras_in(out, rows, things, chaos=False)
+        self.assertEqual([r["gets"] for r in out[1:9]], [[("weapon", 51 + k)] for k in range(8)])
+        self.assertEqual(out[9]["gets"], [("item", 18)])          # the Chaos Ring's spot keeps its item, not drawn
+        self.assertEqual(out[0]["gets"], [red(1), red(2), red(3), red(4)])
+        self.assertEqual(out[10]["gets"], [("weapon", 3)])
+
+    def test_chaos_ring_last_when_drawn(self):
+        out, rows, things = self.table()
+        S.extras_in(out, rows, things, chaos=True)
+        self.assertEqual(out[9]["gets"], [S.CHAOS_RING])
+        self.assertEqual(S.CHAOS_RING, ("armor", 0x2C))            # the accessory byte 0x2C, Aria's armour 44
+
+    def test_too_few_or_not_an_item_fails(self):
+        out, rows, things = self.table()
+        with self.assertRaises(S.PickupsError):
+            S.extras_in(out, rows[:8], things, chaos=True)
+        out, rows, things = self.table()
+        with self.assertRaises(S.PickupsError):
+            S.extras_in(out, [0] + rows, things, chaos=False)     # a canister's row is no surplus item
+
+    def test_chaos_ring_very_rare(self):
+        drawn = sum(S.chaos_drawn(n) for n in range(3200))
+        self.assertEqual(S.CHAOS_RING_CHANCE, 1 / 32)
+        self.assertTrue(3200 / 64 < drawn < 3200 / 16, drawn)       # about one seed in 32
+        self.assertFalse(S.chaos_drawn(0))                         # the playtest seed's draw
+        self.assertFalse(S.chaos_drawn(None))
+
+    def test_playtest_seed(self):
+        seed = S.load()
+        names = [tuple(g) for r in seed["spots"] for g in r["gets"]]
+        for th in self.HARD_RUSH:
+            self.assertEqual(names.count(th), 1, th)
+        self.assertNotIn(("armor", "Chaos Ring"), names)          # draw 0: not drawn

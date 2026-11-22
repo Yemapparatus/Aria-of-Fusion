@@ -558,6 +558,16 @@ void sa_hero_transfer(int update_palette)
         extern void mirror_transfer(void);
         mirror_transfer();      /* lane S (mirror.c, m12-sax-soma.md): the SA-X's Soma's tiles and colours */
     }
+    {
+        /* Lane S, round 6's third batch (mirror.c mirror_sax_frames, m12-sax-soma.md 16.7): the SA-X Fusion draws
+         * itself (gSaXData.screenFlag 2: the Omega's cutscene, its transformation after the mirror) has its frames and
+         * colours copied as Fusion's TransferSamusGraphics copies them after Samus's */
+        extern volatile u8 sa_gSaXData[];
+        if (sa_gSaXData[0] == 2) {
+            extern void mirror_sax_frames(u32 update_palette);
+            mirror_sax_frames((u32)update_palette);
+        }
+    }
     if (panel_on()) {           /* m8 43: the elevator's floor panel */
         unsigned nt = GI_AC_TOP_LEN > PANEL_BYTES ? PANEL_BYTES : GI_AC_TOP_LEN;
         unsigned nb = GI_AC_BOT_LEN > PANEL_BYTES ? PANEL_BYTES : GI_AC_BOT_LEN;
@@ -720,6 +730,9 @@ void sa_hero_draw(void)
 #else
     if (!lv)
 #endif
+    /* Lane S, round 6's third batch (mirror.c struct Mx +1, m12-sax-soma.md 16.5): nothing of his animation on a frame
+     * his time skips (the SA-X's Soma's Chronomage) */
+    if (!*(volatile u8 *)0x03006FC1 || POSE == SPOSE_DYING)
     {
         choose();
         if (POSE != SPOSE_DYING) {

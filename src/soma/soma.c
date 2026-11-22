@@ -2250,6 +2250,68 @@ static void omega_release(volatile struct SamusData *d)
     d->pose = SPOSE_STANDING;
 }
 
+/* ---- The third playtest batch, lane B (m8-soma-bosses.md 13.1; the lead, 2026-11-21: "Soma does a weird slide to the
+ * back of the room after he gets hit by the Omega for all his HP but 1, can you make that look more natural?") ----
+ * Measured with Samus (MARS base): the swipe throws her in her hurt pose (0x11) at the contact code's sideways speed
+ * (mf sprite_util.c, SSC_OMEGA_METROID_SWIPING: -0x12C, -0xC8 or -0x64 by her place on the screen; -0x64 or -0x46 after
+ * the X), 37.5 sub-pixels a frame from the middle of the arena, up 24 px by her hurt's upward speed (HURT_Y_VELOCITY,
+ * half in the air), 128 px to the arena's left wall in 14 frames; she lands 34 frames after the swipe, kneeling (0x3F,
+ * her velocities zeroed by SamusCopyData), at the wall. His throw was his ordinary air knockback (1.5 px a frame, up 2
+ * px a frame): 31 px, then Aria's landing; and the Omega, waiting for the SA-X, pushes the hero 2 px a frame toward the
+ * wall until a wall is a quarter block behind (mf OmegaMetroidWaitingForSaX: gSamusData.xPosition -= 8 while
+ * SpriteUtilCheckCollisionAtPosition finds nothing): she is there already, so it moves nothing; he was not, so he slid
+ * 98 px on his knees to the back of the room (measured), the lead's slide. Now his air knockback (his own hurt picture
+ * and fall) starts with her speeds, the contact code's sideways speed and her hurt's upward one, so it carries him to
+ * the wall as it carries her; he lands with no skid (as her landing stops her) and kneels there at once (the lead:
+ * "Kneel at once"). struct Fin (boss.c) at 0x03006FE0. */
+struct Fin {                /* at 0x03006FE0 (lane B's range of the third batch; boss.c owns the full description) */
+    u8 throwAsk, air;
+    s16 fvx;
+    u8 throws, landings;
+    u16 landX;
+};
+#define FIN (*(volatile struct Fin *)0x03006FE0)
+#define HURT_VY_FUSION 96           /* mf HURT_Y_VELOCITY (1/8 sub-pixel a frame): 3 px a frame; half in the air */
+
+/* The frame after the swipe (his knockback's KNOCK_START, soma_update below): the contact code has set Fusion's
+ * sideways speed since the swipe's routine returned. */
+static void omega_throw_begin(volatile struct SamusData *d)
+{
+    s32 v = d->xVelocity;
+    if (FIN.throwAsk != 1)
+        return;
+    if (v >= 0 || !(sa_gPoseLock & 0x80)) {
+        /* the contact code sets both with the swipe (a leftward speed, the hold); without them (his death: no energy
+         * left) his own knockback stays */
+        FIN.throwAsk = 0;
+        return;
+    }
+    FIN.fvx = (s16)v;
+    FIN.throwAsk = 2;
+    FIN.throws++;
+    S.vx = v * 32;                  /* Fusion: 1/8 sub-pixel a frame; his: 1/256 */
+    S.vy = -(s32)(FIN.air ? HURT_VY_FUSION / 2 : HURT_VY_FUSION) * 32;
+}
+
+/* The frame his thrown knockback meets the floor (soma_update's landing, below). The lead, 2026-11-21 ("Kneel at
+ * once", 00-lead-directives.md "the third batch's questions answered"): as Samus lands straight into her kneel (mf
+ * SamusSetLandingPose: SPOSE_HIT_BY_OMEGA_METROID while gPoseLock has 0x80, her speeds zeroed), he kneels the moment he
+ * lands: no skid, no landing picture, no rise; his crouch is drawn this frame, and omega_frame holds him in Fusion's
+ * pose 0x3F from the next. x: his place (sub-pixel << 8). */
+static void omega_throw_landed(s32 x)
+{
+#ifndef SOMA_MUT_OMEGA_LAND_PICTURE /* soma-boss-omega's breakage (step throw): his landing picture first (3417783) */
+    if (FIN.throwAsk != 2)
+        return;
+    FIN.throwAsk = 0;
+    FIN.landings++;
+    FIN.landX = (u16)(x >> 8);
+    S.knock = 0;
+    S.vx = 0;
+    S.move = 1;                     /* kneeling: his crouch, as omega_frame's hold */
+#endif
+}
+
 static u32 omega_frame(volatile struct SamusData *d, u32 nw)
 {
     if (OM.lowered && !OM.healed && soma_f_event_counter >= 0x6B) {     /* EVENT_ICE_BEAM_ABILITY_RECOVERED */
@@ -2257,6 +2319,21 @@ static u32 omega_frame(volatile struct SamusData *d, u32 nw)
         OM.healed = 1;
         soma_refill_samus(1000, 1000, 0);   /* life.c: as an X's, capped at his maxima */
     }
+    if (FIN.throwAsk == 1 && S.knock != KNOCK_START)
+        FIN.throwAsk = 0;           /* the swipe's hurt made no knockback (a guarding soul): nothing to throw */
+#ifdef SOMA_MUT_OMEGA_LAND_PICTURE  /* (3417783's landing: no skid, his landing picture, then the kneel without the rise) */
+    if (FIN.throwAsk == 2 && S.grounded && S.knock && S.kk == KK_LAND) {
+        FIN.throwAsk = 3;
+        FIN.landings++;
+        FIN.landX = d->xPosition;
+        S.vx = 0;
+    }
+    if (FIN.throwAsk == 3 && (!S.knock || S.kk != KK_LAND || S.knock <= SOMA_KNOCK_RISE_FRAMES + 1)) {
+        FIN.throwAsk = 0;
+        if (S.kk == KK_LAND)
+            S.knock = 0;
+    }
+#endif
     if (!(sa_gPoseLock & 0x80)) {
         if (OM.held)
             omega_release(d);       /* the X reached its target (mf IceBeamAbilityGoingToTarget clears the lock) */
@@ -2613,6 +2690,16 @@ u32 soma_update(void)
             nw = 0;
         }
     }
+    if (*(volatile u8 *)0x03006FC0) {   /* Lane S, round 6's third batch (mirror.c struct Mx +0, m12-sax-soma.md 16.5):
+                                         * slowed by the SA-X's Soma's Chronomage, his time at half: this update runs on
+                                         * one frame of two (nothing of his moves on the other), a key newly pressed on
+                                         * a skipped frame given to the next */
+        extern u32 mirror_slow_frame(u32 nw);
+        u32 sl = mirror_slow_frame(nw);
+        if (sl & 0x10000)
+            return SPOSE_NONE;
+        nw = (u16)sl;
+    }
 #ifndef SOMA_MUT_OMEGA_SWIPE        /* soma-boss-omega's breakage: no hold, as before round 5 */
     if ((sa_gPoseLock & 0x80) || OM.held || (OM.lowered && !OM.healed)) {
         u32 om = omega_frame(d, nw);    /* round 5, lane B: the Omega Metroid's swipe (above, at struct Om) */
@@ -2848,6 +2935,7 @@ u32 soma_update(void)
             S.vy = KNOCK_VY;
             S.knock = KNOCK_AIR;
             MV.ay = AY_GROUND;          /* m5: Aria's knockback starts its second acceleration at -1/16 (measured) */
+            omega_throw_begin(d);       /* lane B, third batch (m8-soma-bosses.md 13.1): the Omega's swipe, her speeds */
         } else if (S.knock != KNOCK_AIR) {
             S.knock--;
             if (S.kk == KK_FLINCH)
@@ -3427,6 +3515,7 @@ placed:
         if (S.grounded) {
             S.kk = KK_LAND;
             S.knock = SOMA_KNOCK_LAND_FRAMES + SOMA_KNOCK_RISE_FRAMES;
+            omega_throw_landed(x);      /* lane B (m8-soma-bosses.md 13.1): the Omega's throw ends kneeling */
         }
         S.vx = rest(S.vx, S.grounded ? SOMA_KNOCK_LAND_DEC : SOMA_KNOCK_AIR_DEC);
     } else if (S.knock && S.kk == KK_LAND) {
@@ -3501,6 +3590,7 @@ placed:
     return SPOSE_NONE;
 }
 
+extern u32 mirror_knock(void);      /* Lane S, round 6's third batch (mirror.c, m12-sax-soma.md 16.1) */
 void soma_set_pose(u8 pose)
 {
     if (!S.on) {
@@ -3765,7 +3855,11 @@ void soma_set_pose(u8 pose)
             S.knock = 16;
             S.kk = KK_PUSH;
 #ifndef SOMA_MUT_AIR_FLINCH
-        } else if (!S.grounded) {
+        } else if (!S.grounded
+                   || (*(volatile u8 *)0x03006C44 && mirror_knock())) {    /* Lane S, round 6's third batch (mirror.c,
+                                         * m12-sax-soma.md 16.1): a hit of the SA-X's Soma's (struct Mh +4) that cost
+                                         * more than a quarter of his most HP throws him from the ground too (Aria's
+                                         * rule, cvaos sub_08021654) */
             u16 toward = sa_gSamusData.direction & (KEY_RIGHT | KEY_LEFT);
             S.kk = (toward & S.face) ? KK_AIR_BACK : KK_AIR_FWD;
             sa_gSamusData.direction = S.face;

@@ -22,7 +22,10 @@ Session M (one tracer session from a blank chip, mGBA through tools/sram_trace.p
      (red 0-54, blue 1-24, yellow 0-34, ability 0-5: each nibble at least 1), the six ability souls switched on, every
      weapon (59), armour and accessory (45) at least once, every item of Aria's list at Aria's maximum (FULL_ITEMS: 9,
      the count Aria's pickup code stops at and the unit's give() keeps, for the 25 consumables; 1 for the seven
-     key items, the Skull Key, the three Ancient Books and the three castle maps, of which Aria has one each).
+     key items, the Skull Key, the three Ancient Books and the three castle maps, of which Aria has one each). Among
+     them (the lead, 2026-11-21: "Add the Hard Mode and Boss Rush items and Chaos Ring to the 100% file"; 2a gave them
+     already, every weapon and armour index): the five things Aria gives only in its Hard Mode, its three Boss Rush
+     prizes and the Chaos Ring (soma_pickups.extra_things, read from the Aria ROM), named in the result (`extras`).
   2b. His level (the lead, 2026-11-21: "Level 30, best gear on"; --level N, default 30): Aria's experience for it, f(N)
      = N (N + 1) (3N + 8) (cvaos sub_08033CAC: level L rises while the experience reaches f(L + 1)), and the figures
      Aria's level-up gives on the way from New's (maximum HP + 12 a level; maximum MP, STR and CON from Aria's tables by
@@ -42,10 +45,15 @@ Session M (one tracer session from a blank chip, mGBA through tools/sram_trace.p
   4. His HP and MP at their maxima, the Operations Deck's save room (Main Deck room 44) by its door, onto the pad, standing still until
      the pad takes him, A at "Save data?": the station's own save (the kernel's commit, src/kernel).
   5. The chip is read and written to SAV.
+Mutations (GOMODE_SAVE_MUTATE): noextras, 2a without the nine Hard Mode, Boss Rush and Chaos Ring things, fails Session
+C (`extras_ok`, `full_missing`); listcap, the save made and Continued on an image of the playtest options built with
+SOMA_MUT_EQUIP_LIST_CAP (his EQUIP lists without the things from index 36 on), fails Session C's menu step.
 Session C (unless --no-check): a fresh session with SAV, Continue on the new/continue screen: he arrives in that save
 room (Fusion's loading pose, then play), as Soma, with his record as saved (what he holds, with the full save every soul,
 weapon, armour and accessory and every item at 2a's count, the charged swing, his
-level, experience, maxima and stats as 2b gave them, his equipment), and the unit's figures from them (combat.c struct
+level, experience, maxima and stats as 2b gave them, his equipment; with the full save the nine of 2a's Hard Mode, Boss
+Rush and Chaos Ring things each held, by name, and found in his menu: off the pad, START, EQUIP, the cursor moved onto
+each in its slot's list, menu_find), and the unit's figures from them (combat.c struct
 Bal: ATK, DEF, STR, INT as sc_bal's rule gives them for that level and gear); he walks RIGHT through its door,
 the recharge room (81) and into the Operations Deck (13) by its bottom-left door: the SA-X boss waits there; put on the
 top-left ledge (where the elevator brings him and the SA-X's own test wakes it; from the floor he would climb), it shows
@@ -140,6 +148,69 @@ ARMOURS = 25                            # Aria's armour list: 0-24 body armour, 
 ITEM_MAX, KEY_ITEMS = 9, range(25, 32)  # Aria's item list: 0-24 consumables, 25-31 the key, the books, the maps
 MINOR_LOCATIONS = 103                   # MARS MinorLocations_Len (inc/structs.inc)
 FULL_SOULS = {4: (0xC0, range(55)), 5: (0xF8, range(24)), 6: (0x112, range(35)), 7: (0x136, range(6))}
+
+
+EXTRA_AT = {"weapon": 0x58, "armor": 0x93}  # Aria's player block: the weapon and armour counts
+
+
+def extras_held(b):
+    """2a's Hard Mode and Boss Rush things and the Chaos Ring (soma_pickups.extra_things) on a record's player block
+    bytes b: {Aria's name: the count held}."""
+    nm = SP.names(SP.aria_rom())
+    return {nm[k][i]: b[EXTRA_AT[k] + i] for (k, i), _ in SP.extra_things()}
+
+
+AM, WK = 0x03006780, 0x03001484         # src/soma/amenu.c struct Am (+7 page, +C cursor), struct Wk (+5 entries in the
+                                        # list, +6 the first row shown, +0x10 the entries)
+
+
+def _press(t, k, n):
+    t.keys(k)
+    t.run(2)
+    t.keys("none")
+    t.run(n)
+
+
+def menu_find(t, out):
+    """Session C's menu step (the lead, 2026-11-21, of this save: "I didn't see those items in that save";
+    m8-soma-pickups.md 51): off the save pad, START, his EQUIP page, and in each slot's list (HAND, BODY, ACCESSORY)
+    the cursor moved, as a player moves it, onto each of 2a's nine Hard Mode, Boss Rush and Chaos Ring things: each
+    must be an entry of its slot's list, under the cursor and in the rows shown; a picture of each."""
+    nm = SP.names(SP.aria_rom())
+    want = {}
+    for (k, i), _ in SP.extra_things():
+        want.setdefault(0 if k == "weapon" else 1 if i < ARMOURS else 2, []).append((i, nm[k][i]))
+    t.keys("RIGHT")                     # Continue stands him on the pad, where START is not his menu
+    t.run(40)
+    t.keys("none")
+    t.run(30)
+    _press(t, "START", 40)
+    _press(t, "DOWN", 8)
+    _press(t, "A", 40)
+    res = {"page": t.read(AM + 7, 8), "found": {}}
+    for slot in range(3):
+        if slot:
+            _press(t, "DOWN", 8)
+        _press(t, "A", 12)
+        lst = [t.read(WK + 0x10 + j, 8) for j in range(t.read(WK + 5, 8))]
+        for i, name in sorted(want.get(slot, []), key=lambda w: lst.index(w[0]) if w[0] in lst else 999):
+            pos = lst.index(i) if i in lst else None
+            for _ in range(90 if pos is not None else 0):
+                cur = t.read(AM + 0xC, 8)
+                if cur == pos:
+                    break
+                _press(t, "DOWN" if pos // 2 > cur // 2 else "UP" if pos // 2 < cur // 2 else "RIGHT", 6)
+            cur, top = t.read(AM + 0xC, 8), t.read(WK + 6, 8)
+            res["found"][name] = {"slot": slot, "entry": pos, "cursor": cur, "top": top,
+                                  "ok": pos is not None and cur == pos and top <= cur < top + 8}
+            t.shot(os.path.join(out, "menu-%s.png" % name.replace("'", "").replace(" ", "-").lower()))
+        _press(t, "B", 12)
+    _press(t, "B", 40)
+    _press(t, "B", 60)
+    res["back_in_play"] = t.read(B.F_SUB, 16) == 2
+    res["ok"] = (res["page"] == 2 and len(res["found"]) == 9 and all(f["ok"] for f in res["found"].values())
+                 and res["back_in_play"])
+    return res
 
 
 def full_item(i):
@@ -355,6 +426,12 @@ def make(img, seed_path, sav, level=30, equip="best", full=True):
         r["full"] = full
         if full:
             give_full(t)                            # 2a
+            if os.environ.get("GOMODE_SAVE_MUTATE") == "noextras":
+                # the check's breakage (m8-soma-pickups.md 50): the full save without the Hard Mode and Boss Rush
+                # things and the Chaos Ring, as if 2a had left them out
+                for (k, i), _ in SP.extra_things():
+                    t.write(ARIA_PLAYER + EXTRA_AT[k] + i, 8, 0)
+                r["mutation"] = "noextras"
         # his level: Aria's experience and level-up figures (2b)
         f0 = (t.read(ARIA_PLAYER + PB_LEVEL, 8), t.read(ARIA_PLAYER + PB_MAXHP, 16), t.read(ARIA_PLAYER + PB_MAXMP, 16)) \
             + tuple(t.read(ARIA_PLAYER + PB_STATS + 2 * k, 16) for k in range(4))
@@ -445,6 +522,7 @@ def check(img, sav, r):
         c["charged_swing"] = t.read(REC + R_CHG, 8) & 1
         c["record"] = owned(t, REC + 0x10)
         c["full_missing"] = full_ok(bytes(t.mem(REC + 0x10, 0x190))) if r.get("full") else None
+        c["extras"] = extras_held(bytes(t.mem(REC + 0x10, 0x190)))
         c["items"] = list(t.mem(REC + 0x10 + 0x38, 32))
         pb = REC + 0x10
         c["level"] = {"level": t.read(pb + PB_LEVEL, 8), "exp": t.read(pb + PB_EXP, 32),
@@ -454,6 +532,8 @@ def check(img, sav, r):
         c["equip"] = [t.read(pb + PB_WEAPON, 8), t.read(pb + PB_ARMOUR, 8), t.read(pb + PB_ACCESSORY, 8)]
         c["bal"] = dict(zip(("atk", "def", "str", "intl"), struct.unpack("<4H", bytes(t.mem(0x030064D4, 8)))))
         c["infants"] = t.read(0x0300003B + 3, 8)
+        if r.get("full"):
+            c["menu"] = menu_find(t, os.path.join(ROOT, OUT))
         # RIGHT through the save room's door, the recharge room, into the Operations Deck (its bottom-left door)
         entered, rooms = None, [room_of(t)]
         last, still, swing, trace, moved = None, 0, 0, [], False
@@ -519,9 +599,11 @@ def check(img, sav, r):
                      and c["level"]["stats"] == lvw.get("stats"))
     c["equip_ok"] = c["equip"] == [e if e is not None else 0xFF for e in r.get("equip", {}).get("indexes", [])]
     c["bal_ok"] = c["bal"] == r.get("expect_bal")
+    c["extras_ok"] = not r.get("full") or (len(c["extras"]) == 9 and all(c["extras"].values())
+                                           and c["menu"]["ok"])
     c["ok"] = (c["room"] == [0, SAVE_ROOM] and c["soma"] and c["charged_swing"] == r.get("charged_swing")
                and c["record"] == r.get("record") and c["level_ok"] and c["equip_ok"] and c["bal_ok"]
-               and not c["full_missing"]
+               and not c["full_missing"] and c["extras_ok"]
                and c["rooms"] == [[0, SAVE_ROOM], [0, PATH[0]], [0, PATH[1]]] and sax is not None
                and woke is not None)
     return c
@@ -539,6 +621,9 @@ def main(argv):
     ap.add_argument("--probe", action="store_true")
     a = ap.parse_args(argv)
     img = os.path.abspath(a.image)
+    if os.environ.get("GOMODE_SAVE_MUTATE") == "listcap":
+        from emu_checks import soma_quarantine_bay as Q
+        img, _ = Q.build_image("gomode-save", "listcap", {"listcap": "SOMA_MUT_EQUIP_LIST_CAP"}, "mars")
     if a.probe:
         probe(img)
         return 0

@@ -506,6 +506,13 @@ u32 sc_fr(u32 set)
  * 0x3F; measured with tools/spikes/soma-menu/rune_ring.py: 1 MP every 16 frames with the ring, every 64 without,
  * the same whether the byte is written or Aria's menu equips it, so Aria reads the worn byte every frame). */
 #define RUNE_RING 0x29
+/* Round 6's third batch (the lead, 2026-11-21: "Add the Hard Mode and Boss Rush items and Chaos Ring to the 100% file
+ * and to the rando pool"; m8-soma-pickups.md 50): with the Chaos Ring worn (accessory byte 0x2C) his MP is set to his
+ * maximum every frame, after the regeneration, as Aria's (vanilla 0x08021C12-0x08021C2A, read: the accessory against
+ * 0x2C, then MP = maximum MP, whatever the branch before it did; measured with tools/spikes/soma-menu/chaos_ring.py:
+ * MP 0 and MP 7 both back at 200 of 200 by the next frame, the store at 0x08021C2A, the regeneration again with the
+ * ring off). */
+#define CHAOS_RING 0x2C
 void sc_mp_regen(void)
 {
     u32 max = SH_MAXMP ? SH_MAXMP : SOMA_FRESH_MP, every = 63;
@@ -516,6 +523,10 @@ void sc_mp_regen(void)
 #ifndef SC_MUT_NO_REGEN     /* the soma-combat check's deliberate breakage: no MP comes back (as before stage 4) */
     if ((S_FRAMES & every) == 0 && S_MP < max)
         S_MP++;
+#endif
+#ifndef SC_MUT_NO_CHAOS     /* the soma-menu-r5 check's breakage: the Chaos Ring does nothing, as before */
+    if (SH_RECVALID && REC[0x10 + 0x11] == CHAOS_RING)
+        S_MP = max;
 #endif
     if (*(volatile u8 *)0x030065E4) {
         /* Lane O2 (souls.c, m8-soma-souls.md 11): Wooden Golem's MP, Giant Worm's HP, only while the yellow soul is
@@ -3197,6 +3208,12 @@ static u32 gs_set_free(void)
         for (s = first; s < first + n && s < 8; s++)
             used |= 1u << s;
     }
+    {
+        /* Lane B, third playtest batch (m8-soma-bosses.md 13.3): Fusion's escape holds slot 7 (its timer, the
+         * gunship's beam) while it is on (boss.c) */
+        extern u32 boss_fusion_slots(void);
+        used |= boss_fusion_slots();
+    }
     return ~used & 0xFF;
 }
 
@@ -3303,6 +3320,15 @@ u32 sc_axe_slot(void)
     if (n && (!sc_gfx_slot_held(pick[0]) || GS_AXE == pick[0]))
         return pick[0];
     return 0;
+}
+
+/* Lane B, third playtest batch (m8-soma-bosses.md 13.3): 1 while Fusion's own graphics hold slot s1 - 1 beyond the
+ * room's set (the escape's slot 7 while an escape is on, boss.c boss_fusion_slots): a picture that took it before the
+ * escape began in the room (a companion, blues.c) chooses again. */
+u32 sc_slot_fusion(u32 s1)
+{
+    extern u32 boss_fusion_slots(void);
+    return s1 && s1 <= 8 && (boss_fusion_slots() >> (s1 - 1) & 1);
 }
 
 /* m8-soma-mode.md 63: elemfx.c's effects take the same slot (its columns 8-31). */

@@ -36,13 +36,21 @@ soma-pickups-playtest   The playtest image's options (as soma-quarantine-bay and
             (m8-soma-pickups.md 46, 49): then Yakuza's (0x47, number 14): Hippogryph, its description Aria's own,
             "Perform a high jump by pressing L in lid-jump." (the lead, 2026-11-21, of its "lid-jump": "That's funny.
             In that case leave it"), Hippogryph's nibble and switch.
+  extra     (round 6's third batch, m8-soma-pickups.md 50: "Add the Hard Mode and Boss Rush items and Chaos Ring to the
+            ... rando pool") Sector 2 room 50 by a door of it (read from the image), its Power Bomb Tank spot at block
+            (3, 7), which gives the first of the pool's additions (soma_pickups.extra_things: Kaiser Knuckle, Aria's
+            Hard Mode pickup of castle room 02-00) in place of a surplus Mana Prism: he stands on it, his touch takes it,
+            the box's first page is the seed's thing and its description, and his record's Kaiser Knuckle count
+            (+0x58 + 51) goes 0 -> 1, nothing else.
 Mutations (SOMA_PLAYTEST_MUTATE): four (SOMA_MUT_PK_FOUR: names cut at two lines with no count, as round 1) fails
 canister; major (SOMA_MUT_PK_MAJOR: his ability spots give MARS's item) fails core-x; samus (SOMA_MUT_PK_SAMUS: his
 tank spots give MARS's item) fails hidden, first and canister; gk (the image built with the table as before the
 lead's note, Grave Keeper in the first canister and no `start`: tools/soma_pickups.py placement(grave_keeper_out=False),
 seed_doc(start=[])) fails start and first; kick (the image built with the seed as before the lead's decision of
 2026-11-20: Kicker Skeleton in Sector 4 room 15's canister, `start` Grave Keeper alone: placement(kicker_start=False),
-seed_doc(start=[GRAVE_KEEPER])) fails start; hippo (SOMA_MUT_TEXT_HIPPOGRYPH_MID: the batch's "mid-jump") fails core-x.
+seed_doc(start=[GRAVE_KEEPER])) fails start; hippo (SOMA_MUT_TEXT_HIPPOGRYPH_MID: the batch's "mid-jump") fails core-x;
+extras (the image built with the seed as before the lead's note of 2026-11-21: placement(extras=False), the spot's
+Mana Prism) fails extra.
 """
 import json
 import os
@@ -66,6 +74,7 @@ CANISTER = (3, 35, 79, 15, 86)           # five souls whose names do not all fit
                                          # room 52's, here until then, all fit now)
 DATA_ROOM, DATA_DOOR = 39, 90
 CORES = [(0x3F, 1, "Arachnus"), (0x44, 5, "Zazabi"), (0x47, 14, "Yakuza")]   # Yakuza: round 6's batch
+EXTRA = (2, 50, 3, 7)                    # area, room, block: the first addition's spot (Kaiser Knuckle; round 6's third)
 WORD = SP.WORDS
 
 
@@ -175,6 +184,27 @@ def hidden_step(t, out, want, things, revealed=None):
     return r
 
 
+def door_into(rom, area, room):
+    """A door of the area whose room is `room` (Fusion's door table, read from the image)."""
+    return next((d for d in range(256) if Q.door_room(rom, area, d) == room), None)
+
+
+def extra_step(t, out, want, rom, things):
+    area, room, x, y = EXTRA
+    r = {"loaded": Q.load_room_from(t, area, door_into(rom, area, room))}
+    want(r["loaded"] == [area, room], "extra: not in room %d/%d: %r", area, room, r["loaded"])
+    rec0 = rec(t)
+    r["strike"] = strike(t, x, y, on=20, swing=False)
+    r["touched"], r["closed"], r["text"] = take(t, 120, lambda f: "none", os.path.join(out, "4-extra-box.png"))
+    t.run(10)
+    r["record"] = diff(rec0, rec(t))
+    want(r["touched"] is not None and r["closed"] is not None, "extra: the spot was not taken: %r", r)
+    want((r["text"] or [])[:2] == box_model(things)[0], "extra: the box %r, wanted %r", r["text"], box_model(things)[0])
+    want({int(k, 16): int(v[-2:], 16) - int(v[:2], 16) for k, v in r["record"].items()} == want_bytes(things),
+         "extra: the spot changed his record %r", r["record"])
+    return r
+
+
 def box_names(lines, names):
     """The box's two lines as a canister's: the names listed in order, then " +N" for the ones that did not fit."""
     joined, more = ", ".join(lines), 0
@@ -256,6 +286,10 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
         seed_file = os.path.join(out, "seed-mut-kick.json")
         with open(seed_file, "w", encoding="utf-8") as f:
             json.dump(SP.seed_doc(SP.placement(kicker_start=False), start=[SP.GRAVE_KEEPER]), f, indent=1)
+    if mut == "extras":                      # the seed as before the lead's note of 2026-11-21
+        seed_file = os.path.join(out, "seed-mut-extras.json")
+        with open(seed_file, "w", encoding="utf-8") as f:
+            json.dump(SP.seed_doc(SP.placement(extras=False)), f, indent=1)
     img, info = Q.build_image(check, mut, MUT_DEFINES, base, seed=seed_file)
     res, P = {"mutation": mut or None, "base": base}, []
 
@@ -278,6 +312,8 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
     first = row(area=FIRST[0], room=FIRST[1], x=FIRST[3], y=FIRST[4])
     can = row(area=CANISTER[0], room=CANISTER[1], x=CANISTER[3], y=CANISTER[4])
     cores = {spot: row(spot=spot) for _, _, spot in CORES}
+    extra = row(area=EXTRA[0], room=EXTRA[1], x=EXTRA[2], y=EXTRA[3])
+    want(extra == [SP.extra_things()[0][0]], "the seed's Sector 2 room 50 spot is not the first addition: %r", extra)
     want(len(first) == 4 and SP.GRAVE_KEEPER not in first, "the first canister is not four souls without Grave Keeper: %r",
          first)
     want(len(can) == 5 and SP.GRAVE_KEEPER not in can, "the canister is not five souls without Grave Keeper: %r", can)
@@ -303,6 +339,7 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
         res["first"] = canister_step(t, out, want, FIRST, first, [nm[k][i] for k, i in first], "first")
         res["canister"] = canister_step(t, out, want, CANISTER, can, [nm[k][i] for k, i in can], "canister")
         res["core_x"] = core_step(t, out, want, cores, core_names)
+        res["extra"] = extra_step(t, out, want, rom, extra)
     finally:
         t.close()
     res["problems"] = P

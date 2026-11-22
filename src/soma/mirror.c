@@ -23,7 +23,9 @@
  * site 0x0879A59C; only in the SA-X's room while the mirror is drawn. m12 12 (the second night): its Slime and
  * Mandragora in OBJ 0x300-0x30D, 0x320-0x32D with row 11 (lane S's own), its blue soul's picture (Buer's wheels,
  * Flying Armor's armour) in the SA-X's beam tiles 0x240-0x247, 0x260-0x267 with its beam row 9, its sounds on Fusion's
- * track group 5 (the SA-X's own).
+ * track group 5 (the SA-X's own). Round 6's third batch (m12 16): IWRAM 0x03006FC0-0x03006FDB (struct Mx: its
+ * knockback's count, its set followed mid-fight, its gun, its Chronomage's slowdown of him, its hand-over to Fusion's
+ * transformation), and the SA-X's own frames and colours copied for it while he is the hero (mirror_sax_frames).
  *
  * The red-soul interface (agreed with lane O, shared notes lane-S-sax-soma.md): the mirror's red soul is thrown with
  * lane O's entry points (souls.c souls_red_kind, _begin, _step, _draw, _transfer, _palette) on the mirror's own
@@ -59,6 +61,16 @@ typedef unsigned u32;
  * SOMA_MUT_MIRROR_NO_KICK   the mirror never dive-kicks (round 6, m12 13.3)
  * SOMA_MUT_MIRROR_NO_STONE  its Catoblepas clouds petrify nothing (round 6, m12 14.1)
  * SOMA_MUT_MIRROR_NO_HEAL   its Alura Une and Persephone heal the SA-X nothing (round 6, m12 14.2)
+ * Round 6's third batch (m12-sax-soma.md 16):
+ * SOMA_MUT_MIRROR_KNOCK_OLD its hits push him by the hit box's middle and never past Aria's flinch on the ground (16.1)
+ * SOMA_MUT_MIRROR_SET_FIXED its set stays the one he wore when the fight began (16.2)
+ * SOMA_MUT_MIRROR_GUN_OLD   its gun (class 4) and whip (class 5) have no attack box (16.3)
+ * SOMA_MUT_MIRROR_COCK_OLD  its Cockatrice hurts him and petrifies nothing (16.4)
+ * SOMA_MUT_MIRROR_CHRONO_OLD  its Chronomage slows nothing (16.5)
+ * SOMA_MUT_MIRROR_MORPH_OLD  crouched until the monster comes, no hand-over to Fusion's transformation (16.6)
+ * SOMA_MUT_SAX_OMEGA_OLD    the SA-X's own frames are not copied while Soma is the hero (the Omega's cutscene, 16.7)
+ * SOMA_MUT_MIRROR_COCK_NEAR  its Cockatrice beam Aria's own (not aimed at him) and thrown only within 40 px (16.10)
+ * SOMA_MUT_MIRROR_CHRONO_NO_NEG  its Chronomage's clock shows no negative palettes (16.10)
  * MIRROR_PROF               the frame's scanlines (VCOUNT at the end of the mirror's step and its draw) in struct Mir */
 
 struct Spear {              /* combat.c struct Spear, 0x18 bytes */
@@ -218,6 +230,34 @@ struct MBlue {              /* at 0x03006CD8 */
 typedef char mblue_size[sizeof(struct MBlue) == 0x20 + 60 ? 1 : -1];
 #define MB (*(volatile struct MBlue *)0x03006CD8)
 
+/* Round 6's third batch (m12-sax-soma.md 16): the state of its knockback, its set followed mid-fight, its gun, its
+ * Chronomage's slowdown of him and its hand-over to Fusion's transformation. IWRAM 0x03006FC0-0x03006FDF (lane S's
+ * share of the pool, r6-ram.md; Fusion's start-up clears it). soma.c tests +0 (his time slowed) and soma_gfx.c +1 (this
+ * frame is one his time skips) without a call. */
+struct Mx {                 /* at 0x03006FC0 */
+    u8 slowOn;              /* +0 his time runs slowed (its Chronomage's clock runs) */
+    u8 skip;                /* +1 this frame his update and his animation's step were skipped */
+    u16 slowLeft;           /* +2 frames of the slowdown left (Aria's 300: its Chronomage's count) */
+    u16 heldNw;             /* +4 keys newly pressed on skipped frames, given to his next update */
+    u16 slowRuns, slowSkips;    /* +6 +8 his updates run and skipped while slowed */
+    u8 slowStarts;          /* +A */
+    u8 phase;               /* +B frames since his last update while slowed */
+    u8 bigKnocks;           /* +C its hits that knocked him back by Aria's quarter rule */
+    u8 retakes;             /* +D sets taken mid-fight (his set changed) */
+    u8 gun;                 /* +E its gun's shot: 0 flying (or none), 1 stopped by a wall, 2 stopped by him */
+    u8 cockStones;          /* +F its Cockatrice petrified him */
+    u16 lastAtk;            /* +10 his BAL_ATK when its set was taken (a change of it is a change of his figures) */
+    u8 handed;              /* +12 its defeat: 0 its own picture; 1 Fusion's SA-X's transformation drawn (16.6) */
+    u8 white;               /* +13 the blend toward white of the picture shown, 0..32 (its white-out, the SA-X's fade-in) */
+    u16 saxCopies;          /* +14 the SA-X's own frames copied while Soma is the hero (16.7) */
+    u8 knockDir;            /* +16 the last hit's side: 1 its hitting entity right of him (pushed left), 2 left */
+    u8 gunHits;             /* +17 its gun's shots that met him */
+    u16 handAt;             /* +18 his frame count at the hand-over */
+    u8 pad[6];
+};
+typedef char mx_size[sizeof(struct Mx) == 0x20 ? 1 : -1];
+#define MX (*(volatile struct Mx *)0x03006FC0)
+
 /* ---- Fusion ---- */
 extern volatile u8 sa_gCurrentSprite[];
 extern volatile u8 sa_gSpriteData[];
@@ -275,6 +315,7 @@ extern u32 sa_ClipdataProcessForSamus(u16 y, u16 x);
 #define BAL_STR (*(volatile u16 *)0x030064D8)
 #define BAL_INT (*(volatile u16 *)0x030064DA)
 #define SH_MAXMP (*(volatile u16 *)0x0300612A)
+#define SH_MAXHP (*(volatile u16 *)0x03006128)       /* hero.c: his most HP (round 6's third batch: Aria's quarter) */
 #define L_LASTCOST (*(volatile u16 *)0x03006184)    /* life.c struct Life +4: the last hit's HP cost (read back) */
 
 extern const u8 sa_aria_soma_pages[];
@@ -636,16 +677,44 @@ static const u8 *w_anim(u32 *cnt, u32 *tot)
 }
 
 /* The attack box at row r (frames since the press) for his feet (x, y: sub-pixels), facing left or not: weapons.c
- * sw_box's rule for the mirror's own weapon. Returns 1 with the box in l, r, t, b (sub-pixels). The gun's shot is not
- * built for the mirror (no weapon of the gun class is placed on the station: m8-soma-weapons.md). */
+ * sw_box's rule for the mirror's own weapon. Returns 1 with the box in l, r, t, b (sub-pixels).
+ * Round 6's third batch (m12-sax-soma.md 16.3; the lead, 2026-11-21: "The Mimic's weapon didn't work when I used the
+ * handgun"): the gun (class 4) and the whip (class 5, Valmanway) had no box here. Now as weapons.c sw_box has them for
+ * him: the gun's shot (cvaos sub_08022A54) a fixed box {-8, -4, 16, 8} live from row 2, 8 px in front of it and 28 above
+ * its feet, moving on 8 px a frame from row 3, stopped by the first wall at its place (MX.gun 1) or by him (2), gone at
+ * row total - 1; the whip by the rule of classes 0, 2 and 3 (its animation's frames' boxes), as his. */
 static u32 w_box(u32 r, s32 x, s32 y, u32 left, s32 *bl, s32 *br, s32 *bt, s32 *bb)
 {
     const u8 *rec = rec_of(M.weapon), *sp = sa_aria_weapon_sprites[rec[0x13]], *an, *fr, *hb;
     u32 cls = rec[8], cnt, tot, e, acc;
     s32 ex, ey, bx, by, bw, bh, x0;
     an = w_anim(&cnt, &tot);
+#ifdef SOMA_MUT_MIRROR_GUN_OLD
     if (cls == 4 || cls == 5)
         return 0;
+#endif
+    if (cls == 4) {
+        s32 g = 8 + (r >= 3 ? 8 * ((s32)r - 2) : 0);
+        if (r == 0)
+            MX.gun = 0;
+        if (r + 1 >= tot || MX.gun)
+            return 0;
+        ex = x + (left ? -g : g) * 4;
+        ey = y - 28 * 4;
+        if (solid(ey, ex)) {
+            MX.gun = 1;
+            return 0;
+        }
+        if (r < 2)
+            return 0;
+        bx = -8; by = -4; bw = 16; bh = 8;
+        x0 = left ? -bx - bw + 1 : bx;
+        *bl = ex + 4 * x0;
+        *br = ex + 4 * (x0 + bw - 1) + 3;
+        *bt = ey + 4 * by;
+        *bb = ey + 4 * (by + bh - 1) + 3;
+        return 1;
+    }
     if (cls == 1) {
         u32 b16 = rec[0x16], t = r + 1, per = b16 == 0 ? 5 : 4;
         s32 off = (s32)(t / per + 1);
@@ -700,9 +769,24 @@ static void w_reach(void)
         ex = 3 * 4;
         ey = -25 * 4;
     }
+#ifndef SOMA_MUT_MIRROR_GUN_OLD
+    if (cls == 4 && tot > 4) {
+        /* round 6's third batch (m12 16.3): the gun's shot's reach, its farthest box (row total - 2) less a frame's
+         * flight, so that the shot meets him before it is gone; its box 28 px up, 8 px high */
+        M.reach = (s16)((8 * ((s32)tot - 5) + 7) * 4);
+        M.near = 0;
+        M.top = (s16)(-32 * 4);
+        M.bot = (s16)(-25 * 4 + 3);
+        return;
+    }
+#endif
     for (e = 1; e < cnt; e++) {
         s32 bx, by, bw, bh, l, r;
-        if (an[4 + 4 * e] == an[4 + 4 * (e - 1)] || cls == 4 || cls == 5)
+        if (an[4 + 4 * e] == an[4 + 4 * (e - 1)] || cls == 4
+#ifdef SOMA_MUT_MIRROR_GUN_OLD
+            || cls == 5
+#endif
+            )
             continue;
         fr = rdp(sp + 4) + 16 * an[4 + 4 * e];
         if (!fr[4])
@@ -766,6 +850,12 @@ static void begin(void)
     M.def = BAL_DEF;
     M.str = BAL_STR;
     M.intl = BAL_INT;
+    {                                   /* round 6's third batch (m12 16): struct Mx, but the slowdown he may be in */
+        volatile u8 *q = (volatile u8 *)&MX;
+        for (i = 0x0C; i < sizeof(struct Mx); i++)
+            q[i] = 0;
+        MX.lastAtk = BAL_ATK;
+    }
     M.mpMax = M.mp = SH_MAXMP ? SH_MAXMP : SOMA_FRESH_MP;
     M.x = (s32)CS16(4) << 8;
     M.y = (s32)CS16(2) << 8;
@@ -828,14 +918,28 @@ static u32 hero_box_meets(s32 l, s32 r, s32 t, s32 b)
 /* A hit of the mirror's worth fig (Aria's figure for that attack of his) on the hero: as Fusion's sprite contact
  * hurts Samus (mf SpriteUtilSamusAndSpriteCollision, SSC_HURTS_SAMUS): only while he is not invincible, turned to face
  * the hit, through SpriteUtilTakeDamageFromSprite(TRUE, slot, 1). life.c (soma_take_damage) asks mirror_raw for the
- * figure; the SA-X is a boss (boss.c), so it costs him 2 x fig - DEF (Aria's DamagePlayer, the boss scale). */
-static u32 hurt_hero(s32 l, s32 r, s32 t, s32 b, u32 fig)
+ * figure; the SA-X is a boss (boss.c), so it costs him 2 x fig - DEF (Aria's DamagePlayer, the boss scale).
+ * Round 6's third batch (m12-sax-soma.md 16.1): ax is the x (sub-pixels) of the entity that hits him, as Aria's hit
+ * record carries it (cvaos sub_08021654: +8, the hitting entity's +0x40; read): for its swing and its kick the mirror's
+ * own place, for a thrown soul, a wheel, a cloud or the maid the box's middle (their own place). Aria's hurt state
+ * (code_08014548.s 0x0801B7A8, read; measured, tools/spikes/sax-soma/aria_bighit.py) pushes him left when that x is
+ * greater than his, else right; he faces it here (Fusion's contact code's rule), and soma.c pushes him away from the side
+ * he faces. Before, the box's middle decided for every hit, and a blade whose box reached past him turned him the wrong
+ * way: pushed toward the mirror (the lead, 2026-11-21: "Mimic Soma's sword attacks don't seem to knock back
+ * correctly"). */
+static u32 hurt_hero_at(s32 l, s32 r, s32 t, s32 b, u32 fig, s32 ax)
 {
     if (HERO_INV || HERO_POSE == SPOSE_DYING || S_DYING || !SOMA_ON)
         return 0;
     if (!hero_box_meets(l, r, t, b))
         return 0;
-    HERO_DIR = (u16)(((l + r) / 2 >= (s32)HERO_X) ? KEY_RIGHT : KEY_LEFT);
+#ifdef SOMA_MUT_MIRROR_KNOCK_OLD
+    ax = (l + r) / 2;
+    HERO_DIR = (u16)(ax >= (s32)HERO_X ? KEY_RIGHT : KEY_LEFT);
+#else
+    HERO_DIR = (u16)(ax > (s32)HERO_X ? KEY_RIGHT : KEY_LEFT);
+#endif
+    MX.knockDir = (u8)(ax > (s32)HERO_X ? 1 : 2);
     MH.pending = 1;
     MH.fig = (u16)(fig ? fig : 1);
     sa_SpriteUtilTakeDamageFromSprite(1, MH.slot, 1);
@@ -843,6 +947,30 @@ static u32 hurt_hero(s32 l, s32 r, s32 t, s32 b, u32 fig)
     M.lastFig = (u16)fig;
     M.lastCost = L_LASTCOST;
     M.heroDamage = (u16)(M.heroDamage + L_LASTCOST);
+    return 1;
+}
+static u32 hurt_hero(s32 l, s32 r, s32 t, s32 b, u32 fig)
+{
+    return hurt_hero_at(l, r, t, b, fig, (l + r) / 2);
+}
+
+/* soma.c soma_set_pose, at a hurt on the ground, while a hit of the mirror's is being made (struct Mh +4): Aria's rule
+ * (cvaos sub_08021654, read): a hit whose cost is more than a quarter of his most HP is a "big" one (its kind 1), and
+ * his hurt state then throws him as a hit in mid-air does (state 13: 1.5 px a frame away, 2 up, animation 17 or 16),
+ * not the flinch (state 12) of an ordinary hit on the ground. Measured in the castle (aria_bighit.py: a zombie's 7 HP
+ * with his maximum 20: thrown 29.5 px back, 20 frames in the air, then 19 for 28 frames and 10 for 6, as the m5 air
+ * knockback). Only the mirror's hits here (life.c's last cost is this hit's, his maximum soma.c's): whether every hit on
+ * the station should follow the rule is a question for the lead (m12 16.9). */
+u32 mirror_knock(void)
+{
+#ifdef SOMA_MUT_MIRROR_KNOCK_OLD
+    return 0;
+#endif
+    if (MH.on != 1 || !MH.pending || M.magic != MIR_MAGIC)
+        return 0;
+    if ((u32)L_LASTCOST <= (u32)(SH_MAXHP >> 2))
+        return 0;
+    MX.bigKnocks++;
     return 1;
 }
 
@@ -865,18 +993,31 @@ u32 mirror_raw(u32 slot, u32 raw)
 /* Lane O's interface: a red soul's box while MH.owner is the mirror (combat.c sc_red_hits, sc_stone_hits). The soul's
  * figure is Aria's for the mirror's STR and INT (sub_08021530: (STR x m / 10 + INT / 4 + 6m) / 16, m the soul's
  * multiplier, record +0xA). Returns the hits made (1 or 0). */
+static void stone_begin(void);
 u32 mirror_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b, u32 freeze)
 {
     const u8 *rec = sa_aria_red_souls + (u32)(M.red < 0x38 ? M.red : 0) * 16;
     u32 m = rec[10] | rec[11] << 8, fig;
     (void)k;
-    (void)freeze;
 #ifdef SOMA_MUT_MIRROR_SOUL
     return 0;
 #endif
     fig = ((u32)M.str * m / 10 + (M.intl >> 2) + m * 6) / 16;
     if (hurt_hero(l, r, t, b, fig)) {
         M.soulHits++;
+#ifndef SOMA_MUT_MIRROR_COCK_OLD
+        /* Round 6's third batch (m12-sax-soma.md 16.4; the lead, 2026-11-21: "The Mimic's Cockatrice should freeze Soma
+         * like petrify does in Aria"): a stone box (souls.c's Cockatrice beam, through combat.c sc_stone_hits and lane
+         * O's owner record: worth bit 31) petrifies him as its Catoblepas does (m12 14.1: Aria's stone, set after the
+         * hit's cost, as Aria's hurt routine sets it) */
+        if (freeze && !STN.on) {
+            stone_begin();
+            if (STN.on)
+                MX.cockStones++;
+        }
+#else
+        (void)freeze;
+#endif
         return 1;
     }
     return 0;
@@ -1625,6 +1766,149 @@ static void blue_frame(void)
 #endif
 }
 
+/* ---- Round 6's third batch (m12-sax-soma.md 16.5): its Chronomage slows his time ----
+ * The lead, 2026-11-21: "The Mimic's Chronomage didn't freeze me. A full freeze feels unfair so let's go with a slowdown
+ * instead". Its Chronomage is lane O's reds.c kind (K_CHRONO) on the mirror's slot: the clock above the mirror, its 300
+ * frames and its sounds; with the owner record set, reds.c's stop of the station's sprites does not run (reds.c
+ * chr_step: `if (!OWN)`), so nothing happened to him. Aria's Chronomage stops the time of everything but its user for
+ * 300 frames (SkillChronomageUse's count, gEwramData + 0x4BE: read). **Reading:** for the mirror's, his own time runs
+ * at half for those 300 frames: soma.c's update (his moves, his swing and charge, his thrown souls, his knockback) runs
+ * on one frame of two, and soma_gfx.c steps his animation on the same frames; a key newly pressed on a skipped frame is
+ * given to his next update, so no press is lost. So every move keeps its shape and reach (a jump's arc, a swing's box,
+ * a dash's length) and takes twice as long; what is not his (Fusion's invincibility timer, the mirror, its souls, the
+ * room's own damage) runs at full speed. The factor: MIRROR_SLOW_OF frames for each one his time runs (2: half).
+ * Half is the one factor that keeps every move of his exactly (no fraction of a frame to carry), and it leaves him
+ * able to do everything he could, which a freeze did not; 3 (a third) would be harsher, a 2-of-3 step milder (for the
+ * lead to judge in play). It ends with its count, the mirror's defeat, his death or his leaving the room. */
+#define SOUL_COCKATRICE 22      /* Aria's equipped byte (soma_stone.py) */
+#define SOUL_CHRONOMAGE 55
+#define SO_COCK 0x13            /* souls.c's kind for Cockatrice's beam */
+#define K_CHRONO 0x33           /* reds.c's kind for Chronomage (souls_red_kind) */
+#define CHR_STOP 300            /* reds.c CHR_STOP, Aria's 0x4BE count */
+#ifndef MIRROR_SLOW_OF
+#define MIRROR_SLOW_OF 2
+#endif
+static void slow_begin(void)
+{
+#ifdef SOMA_MUT_MIRROR_CHRONO_OLD
+    return;
+#endif
+    MX.slowLeft = CHR_STOP;
+    MX.phase = 0;
+    MX.heldNw = 0;
+    MX.skip = 0;
+    MX.slowStarts++;
+    MX.slowOn = 1;
+}
+static void slow_end(void)
+{
+    MX.slowOn = 0;
+    MX.skip = 0;
+    MX.slowLeft = 0;
+}
+
+/* soma.c soma_update, while struct Mx +0 is set (after his stone): nw the keys newly pressed this frame. Returns
+ * 0x10000 on a frame his time skips (soma.c returns at once: nothing of his moves), else the keys newly pressed for
+ * this update (with those of the frames skipped since his last). */
+u32 mirror_slow_frame(u32 nw)
+{
+    if (!MX.slowLeft || S_DYING || MH.on != 1 || *(volatile u8 *)0x0300002C != 0
+        || *(volatile u8 *)0x0300002D != 13) {
+        nw |= MX.heldNw;
+        MX.heldNw = 0;
+        slow_end();
+        return nw & 0xFFFF;
+    }
+    MX.slowLeft--;
+    if (++MX.phase < MIRROR_SLOW_OF) {
+        MX.heldNw = (u16)(MX.heldNw | nw);
+        MX.skip = 1;
+        MX.slowSkips++;
+        return 0x10000;
+    }
+    MX.phase = 0;
+    MX.skip = 0;
+    MX.slowRuns++;
+    nw |= MX.heldNw;
+    MX.heldNw = 0;
+    return nw & 0xFFFF;
+}
+
+/* ---- The lead's answers of 2026-11-21 (m12-sax-soma.md 16.10): its Cockatrice gets more reach ----
+ * "More reach" (Reading: it throws from further off than Aria's short downward beam allows, the beam aimed at him).
+ * Aria's beam (souls.c, measured there) starts 8 px before its user and 26 px above its feet at 0x2800 (56 degrees
+ * down) and turns 64 a frame upward for its 32 frames; its 16 x 16 box is at one of eight points 32 px apart along it
+ * each frame (232 px to the last box's end). For the mirror's the whole sweep is turned so that the beam points at his
+ * middle at the sweep's middle (age 15: Aria's angle 0x2400): the turn is put in the slot's vy (0 for his own beam,
+ * souls_red_begin), which souls.c cock_angle adds (one marked line). Its points, boxes, sweep, life and picture stay
+ * Aria's. The AI throws it when he is before it within COCK_REACH px (its other red souls' range) and up to 64 px above
+ * or below, at a distance where one of the eight points meets his middle within COCK_SLACK px (the points are 32 px
+ * apart and his body 12 px wide: between two points a level beam can pass him by). */
+#define COCK_REACH 150
+#define COCK_SLACK 10
+#define COCK_MID_ANGLE 0x2400   /* souls.c COCK_A0 - COCK_TURN x 16: Aria's angle at the sweep's middle */
+static u32 isqrt(u32 v)
+{
+    u32 r = 0, b = 1u << 30;
+    while (b > v)
+        b >>= 2;
+    while (b) {
+        if (v >= r + b) {
+            v -= r + b;
+            r = (r >> 1) + b;
+        } else {
+            r >>= 1;
+        }
+        b >>= 2;
+    }
+    return r;
+}
+
+/* From the beam's start to his middle, in whole px, facing its way: ahead (> 0 before it) and down (> 0 below). */
+static void cock_to_him(s32 *ax, s32 *dy)
+{
+    s32 ox = (M.x >> 10) + (M.right ? 8 : -8), oy = (M.y >> 10) - 26;
+    s32 hx = (s32)HERO_X >> 2, hy = ((s32)HERO_Y + (HERO_DT + HERO_DB) / 2) >> 2;
+    *ax = M.right ? hx - ox : ox - hx;
+    *dy = hy - oy;
+}
+
+/* The AI: is he where the aimed beam's points meet him? */
+static u32 cock_lined_up(void)
+{
+    s32 ax, dy, d, n, best = 0x7FFF;
+    cock_to_him(&ax, &dy);
+    if (ax <= 0 || ax > COCK_REACH || dy < -64 || dy > 64)
+        return 0;
+    d = (s32)isqrt((u32)(ax * ax + dy * dy));
+    for (n = 0; n < 8; n++) {
+        s32 e = d - 32 * n;
+        if (e < 0)
+            e = -e;
+        if (e < best)
+            best = e;
+    }
+    return best <= COCK_SLACK;
+}
+
+/* The turn that points the beam at him at the sweep's middle: Aria's angle (0x10000 a turn, y down) of the line from its
+ * start to his middle, found by halving (the cross product's sign), less the middle's own angle. */
+static s32 cock_aim(void)
+{
+    s32 ax, dy, lo = -0x4000, hi = 0x4000;
+    cock_to_him(&ax, &dy);
+    if (ax <= 0)
+        return 0;
+    while (hi - lo > 16) {
+        s32 mid = (lo + hi) / 2;
+        if (ax * sine16(mid) - dy * sine16(mid + 0x4000) < 0)    /* (at most 150 x 0x10000: no overflow) */
+            lo = mid;
+        else
+            hi = mid;
+    }
+    return (lo + hi) / 2 - COCK_MID_ANGLE;
+}
+
 /* The throw: lane O's soul from the mirror's whole pixel, as combat.c sc_soul_throw throws his. Only a soul of lane
  * O's kinds (souls.c souls_red_kind). Since round 5's integration the owner record gives reds.c's kinds the mirror's
  * own soul, tiles, row and matrices, so they are thrown whatever he wears now; the spear and souls.c's own kinds (the
@@ -1653,6 +1937,10 @@ static u32 throw_soul(void)
     }
     if (md)
         cost = MD_COST;
+    if (kind == K_CHRONO && MX.slowLeft) {
+        M.refused[0]++;                 /* round 6's third batch: its clock runs already (m12 16.5) */
+        return 0;
+    }
     if (most > 2)
         most = 2;
     for (k = 4; k < 6; k++) {
@@ -1709,6 +1997,12 @@ static u32 throw_soul(void)
         own_end();
         if (kind < SO_R4)
             MH.shared = 1;              /* (souls.c's kinds draw from his tiles and row 2) */
+        if (kind == K_CHRONO)
+            slow_begin();               /* round 6's third batch (m12 16.5): its clock slows his time */
+#ifndef SOMA_MUT_MIRROR_COCK_NEAR
+        if (kind == SO_COCK)
+            M.sp[slot].vy = cock_aim(); /* the lead's answers (m12 16.10): the beam aimed at him (souls.c cock_angle) */
+#endif
     }
     MH.soulOut = 1;
     M.throws++;
@@ -1753,9 +2047,13 @@ static void swing_frame(void)
     M.boxT = (s16)t;
     M.boxB = (s16)b;
 #ifndef SOMA_MUT_MIRROR_SWING
-    if (!M.hitHero && hurt_hero(l, r, t, b, M.atk)) {
+    if (!M.hitHero && hurt_hero_at(l, r, t, b, M.atk, M.x >> 8)) {  /* (round 6's third batch: the mirror hits) */
         M.hitHero = 1;
         M.swingHits++;
+        if (M.cls == 4) {
+            MX.gun = 2;                 /* its shot stops at him (weapons.c sw_gun_hit's rule) */
+            MX.gunHits++;
+        }
     }
 #endif
 }
@@ -1953,7 +2251,7 @@ static void kick_after(void)
     }
     l = M.right ? bx : -(bx + bw);
     fig = (M.str + souls_yellow_stat(M.yellow, 0)) * sa_aria_attack_kinds[2] / 16;
-    if (hurt_hero((x + l) << 2, (x + l + bw) << 2, (y + by) << 2, (y + by + 16) << 2, fig)) {
+    if (hurt_hero_at((x + l) << 2, (x + l + bw) << 2, (y + by) << 2, (y + by + 16) << 2, fig, M.x >> 8)) {
         M.dkBounce = 1;
         M.kickHits++;
     }
@@ -1996,6 +2294,20 @@ static void decide_ground(void)
             M.vx = 0;
             return;
         }
+    }
+#ifdef SOMA_MUT_MIRROR_COCK_NEAR
+    if (M.red == SOUL_COCKATRICE && (dx > 0) == (M.right != 0) && adx <= 40 * 4 && dy > -16 * 4 && dy < 16 * 4
+        && (rnd() & 3) == 0 && throw_soul()) {
+#else
+    if (M.red == SOUL_COCKATRICE && (dx > 0) == (M.right != 0) && (rnd() & 3) == 0 && cock_lined_up()
+        && throw_soul()) {
+#endif
+        /* round 6's third batch (m12 16.4): Cockatrice's beam (souls.c: from 8 px before it and 26 up, 56 to 45 degrees
+         * down) meets a body level with it only up to about 45 px before it: thrown at him there. The lead's answers
+         * (m12 16.10, "More reach"): aimed at him, thrown where its points meet him, up to COCK_REACH px */
+        attack_begin(4);
+        M.vx = 0;
+        return;
     }
     if (inReach) {
         attack_begin(1);
@@ -2049,7 +2361,8 @@ static void decide_ground(void)
         return;
     }
 #endif
-    if (M.red != SOUL_MANDRAGORA && adx > M.reach - 8 && adx < 150 * 4 && dy > -24 * 4 && dy < 24 * 4
+    if (M.red != SOUL_MANDRAGORA && M.red != SOUL_COCKATRICE  /* (Cockatrice: its own test above, m12 16.10) */
+        && adx > M.reach - 8 && adx < 150 * 4 && dy > -24 * 4 && dy < 24 * 4
         && (rnd() & 7) == 0 && throw_soul()) {
         attack_begin(4);
         M.vx = 0;
@@ -2181,10 +2494,81 @@ static void hit_taken(void)
     MH.flash = 20;
 }
 
+/* ---- Round 6's third batch (m12-sax-soma.md 16.2): its set follows his, mid-fight ----
+ * The lead, 2026-11-21: "Mimic Soma needs to be able to switch weapons and souls mid fight. If the player swaps weapons
+ * or Souls, Mimic Soma should as well". His menu's close and the Doppelganger's swap both end in combat.c sc_resolve,
+ * which writes the bytes begin() read (his weapon, red, blue and yellow soul) and his figures (sc_bal); his ability
+ * souls switched on are soma.c's +0x22. Each frame of the fight, when any of them differs from what the mirror wears,
+ * it takes the new set at once, as begin() took the first: its weapon (its class, swing, reach; the sheet copied again
+ * in the next V-blank and its colours with it), its red soul (its soul slots of the old one end, as lane O's step ends
+ * his of a soul he no longer wears), its blue soul (Buer's wheels, Flying Armor, Catoblepas's breath, Persephone and
+ * Alura Une of the old one end; the new one's picture copied in), its yellow soul, its abilities and its figures. A
+ * swing or throw in progress ends (its blade is the old weapon's). Its MP stays its own. */
+static void take_set(void)
+{
+    u32 w = W_WEAPON < 59 ? W_WEAPON : 0, wch = w != M.weapon, rch = RED_SOUL != M.red, bch = BLUE_SOUL != M.blue, k;
+    const u8 *rec;
+    if (!wch && !rch && !bch && YELLOW_SOUL == M.yellow && S_ABIL == M.abil && BAL_ATK == MX.lastAtk
+        && BAL_DEF == M.def && BAL_STR == M.str && BAL_INT == M.intl)
+        return;
+#ifdef SOMA_MUT_MIRROR_SET_FIXED
+    return;
+#endif
+    MX.retakes++;
+    if (wch) {
+        M.weapon = (u8)w;
+        rec = rec_of(M.weapon);
+        M.cls = rec[8];
+        M.sub = rec[0x16];
+        MH.sheet = 0;                   /* (the new sheet in OBJ 0x280 on, at the next V-blank) */
+        MX.gun = 0;
+        w_reach();
+    }
+    if ((wch || rch) && M.state == MS_ATTACK) {
+        M.t = 0;
+        M.kind = 0;
+        M.boxOn = 0;
+        M.state = M.grounded ? MS_GROUND : MS_AIR;
+        M.wait = 8;
+    }
+    if (rch) {
+        M.red = RED_SOUL;
+        for (k = 4; k < 6; k++)
+            M.sp[k].on = 0;
+        MH.soulOut = 0;
+        MH.shared = 0;
+        M.own.soul = M.red;
+    }
+    if (bch) {
+        M.blue = BLUE_SOUL;
+        M.buOn = 0;
+        M.armorOn = 0;
+        M.armorAct = 0;
+        M.blueOn = 0;
+        M.blueCell = 0xFF;
+        if (MB.brOn) {
+            cato_end();
+            if (M.state == MS_BREATH)
+                M.state = M.grounded ? MS_GROUND : MS_AIR;
+        }
+        MB.peState = 0;
+        MB.auOn = 0;
+        MB.sheet = 0;
+    }
+    M.yellow = YELLOW_SOUL;
+    M.abil = S_ABIL;
+    M.atk = (u16)(souls_swing_atk(BAL_ATK) * sa_aria_attack_kinds[3] / 16);
+    MX.lastAtk = BAL_ATK;
+    M.def = BAL_DEF;
+    M.str = BAL_STR;
+    M.intl = BAL_INT;
+}
+
 static void ai_frame(void)
 {
     u32 isft = CS[0x2C] & 0x7F, hp = CS16(0x14);
     M.frames++;
+    take_set();                         /* round 6's third batch (m12 16.2) */
     M.dashWas = M.dashNow;
     M.dashNow = 0;
     snd_frame();
@@ -2323,6 +2707,90 @@ static void ai_frame(void)
     souls_step();
 }
 
+/* ---- Round 6's third batch (m12-sax-soma.md 16.6): from its kneel into Fusion's own transformation ----
+ * The lead, 2026-11-21: "The transition from Mimic Soma to Monster second phase could be smoother". Measured
+ * (tools/spikes/sax-soma/transition.py, both heroes): Fusion's SA-X kneels 120 frames (pose 0x52, work1), then its
+ * picture plays the transformation (gSaXData.pose 12, frames 0-33 over 150 frames: the SA-X rises and the monster grows
+ * out of it, its last frames in the monster's own colours) and the monster is spawned on its last frame, so its first
+ * frame follows the picture's last. The mirror stayed a crouched Soma, flashing, for those 150 frames, and the monster
+ * then stood where it had been from one frame to the next. Now the mirror whitens over the kneel's last MORPH_WHITE
+ * frames (its colours blended to white), and on the frame Fusion's transformation begins Fusion's own SA-X picture takes
+ * its place (gSaXData.screenFlag left as Fusion sets it; its frames and colours copied by mirror_sax_frames, as
+ * TransferSamusGraphics copies them for Samus), white at first and its own colours back over 16 frames: the mimic shows
+ * what it was and becomes the monster as the SA-X does with Samus. */
+#define SAX_POSE_TRANSFORMING 12        /* mf SA_X_POSE_TRANSFORMING_INTO_MONSTER (gSaXData.pose; measured 12) */
+#define MORPH_WHITE 12
+static void morph_frame(void)
+{
+#ifndef SOMA_MUT_MIRROR_MORPH_OLD
+    u32 w1 = CS[0x2E];
+    if (!MX.handed && (sa_gSaXData[1] == SAX_POSE_TRANSFORMING || CS[0x24] >= 0x53)) {
+        MX.handed = 1;
+        MX.white = 32;
+        MX.handAt = S_FRAMES;
+    }
+    if (MX.handed) {
+        MX.white = (u8)(MX.white > 2 ? MX.white - 2 : 0);
+        return;                         /* (Fusion's SA-X draws itself) */
+    }
+    MX.white = (u8)(CS[0x24] == 0x52 && w1 && w1 <= MORPH_WHITE ? (MORPH_WHITE + 1 - w1) * 32 / MORPH_WHITE : 0);
+#endif
+    SAX_SCREEN = 0;                     /* the SA-X's own kneeling picture is not drawn: the mirror kneels */
+}
+
+/* DMA 3, halfwords (as Fusion's DMA3_COPY_16) */
+static void dma16(const void *src, volatile void *dst, u32 halves)
+{
+    *(volatile u32 *)0x040000D4 = (u32)src;
+    *(volatile u32 *)0x040000D8 = (u32)dst;
+    *(volatile u32 *)0x040000DC = 0x80000000u | halves;
+}
+
+static u16 blend(u16 c, u16 to, u32 k);
+
+/* ---- Round 6's third batch (m12-sax-soma.md 16.7): the SA-X's own picture while Soma is the hero ----
+ * The lead, 2026-11-21: "The SAX graphic is broken in the Omega cutscene". Fusion's TransferSamusGraphics copies, after
+ * Samus's frame, the SA-X's (gSaXData.pTopGfx and pBottomGfx, their lengths, to OBJ tiles 0x200 and 0x220: rows 16 and
+ * 17) and, when it updates the palette, gSaXPalette to OBJ row 8, whenever gSaXData.screenFlag is 2 (on the screen) (mf
+ * in_game.c, read). The Soma unit replaces that routine while he is the hero (soma_gfx.c sa_hero_transfer) and copied
+ * only his own, so every SA-X Fusion draws with Soma (the Omega's cutscene, the SA-X's appearances of the vanilla
+ * story) was drawn from whatever those tiles held: measured (tools/spikes/sax-soma/omega_sax.py), in the Omega's
+ * cutscene OBJ 0x200 held none of its 512 frames' pictures with Soma, and 454 with Samus (the rest a frame late: the
+ * V-blank copies the frame the main loop chose before). Now sa_hero_transfer calls this when screenFlag is 2 and the
+ * mirror does not draw itself (struct Mh +1 0, or its transformation handed to Fusion's, 16.6): the same copies. */
+extern const u16 sa_gSaXPalette[];
+void mirror_sax_frames(u32 update_palette)
+{
+    volatile u8 *d = sa_gSaXData;
+    const u16 *top = *(const u16 *const volatile *)(d + 0x14), *bot = *(const u16 *const volatile *)(d + 0x18);
+    u32 lt = *(volatile u16 *)(d + 0x1C), lb = *(volatile u16 *)(d + 0x1E), i;
+#ifdef SOMA_MUT_SAX_OMEGA_OLD
+    return;
+#endif
+    if (d[0] != 2 || MH.on == 1 || (MH.on == 2 && !MX.handed))
+        return;
+    if (lt && top)
+        dma16(top, VRAM_OBJ + BODY_TILE * 8, lt / 2);
+    if (lb && bot)
+        dma16(bot, VRAM_OBJ + (BODY_TILE + 32) * 8, lb / 2);
+    if (update_palette)
+        for (i = 0; i < 16; i++) {
+            u16 c = sa_gSaXPalette[i];
+            PAL_OBJ[BODY_ROW * 16 + i] = (i && MH.on == 2 && MX.white) ? blend(c, 0x7FFF, MX.white) : c;
+        }
+    MX.saxCopies++;
+}
+
+/* The lead's answers of 2026-11-21 (m12-sax-soma.md 16.10, "Yes"): its Chronomage also shows Aria's negative palettes.
+ * Lane O's sight.c makes them for his (its SG_NEG bit, set by reds.c chr_step while his clock is out, taken by
+ * sight_update at the end of his souls' step: every BG row and OBJ rows 4, 5 and 7-15 their negative through Fusion's
+ * faded-palette path, put back in the same room); reds.c sets nothing for another owner's clock, so the mirror sets the
+ * same bit each of its frames while its own clock is out (from its throw to the clock's going, as his), and sight.c
+ * does the rest. Its music hold and its stop of the sprites are not the mirror's (it is its time, not his, that runs;
+ * the lead asked for the palettes). */
+#define SG_NEG 8                /* sight.c */
+extern void sight_soul(u32 bit, s32 x, s32 y);
+
 /* ---- the hook ---- */
 void soma_sax_boss(void)
 {
@@ -2351,7 +2819,7 @@ void soma_sax_boss(void)
                 MH.on = 0;
             sa_SaXBoss();
             if (pose >= POSE_KNEEL_INIT && MH.on == 2)
-                SAX_SCREEN = 0;         /* the SA-X's own kneeling picture is not drawn: the mirror kneels */
+                morph_frame();          /* the mirror kneels; round 6's third batch: then Fusion's transformation */
             if (CS[0x24] >= POSE_AFTER || !(CS16(0) & ST_EXISTS))
                 MH.on = 0;
             return;
@@ -2394,6 +2862,10 @@ void soma_sax_boss(void)
     }
 #endif
     ai_frame();
+#ifndef SOMA_MUT_MIRROR_CHRONO_NO_NEG
+    if (M.sp[4].on == K_CHRONO || M.sp[5].on == K_CHRONO)
+        sight_soul(SG_NEG, 0, 0);       /* the lead's answers (m12 16.10): Aria's negative while its clock is out */
+#endif
     CS16(2) = (u16)(M.y >> 8);
     CS16(4) = (u16)(M.x >> 8);
     if (M.right)
@@ -2746,6 +3218,10 @@ u32 mirror_draw(u32 slot, u32 prio)
         u32 pose = s[0x24];
         if (pose >= POSE_AFTER)
             return slot;
+        if (MX.handed) {
+            MH.drawn = 0;
+            return slot;                /* round 6's third batch (m12 16.6): Fusion's SA-X shows its transformation */
+        }
         if (M.anim != AN_CROUCH_DOWN && M.anim != AN_CROUCH)
             play(AN_CROUCH_DOWN);
         else if (M.anim == AN_CROUCH_DOWN && anim_done())
@@ -2896,7 +3372,7 @@ void mirror_transfer(void)
     u32 n, r, i, ok;
     const u32 *src;
     volatile u16 *pal = (volatile u16 *)M.pal;
-    if (!MH.on || M.magic != MIR_MAGIC)
+    if (!MH.on || M.magic != MIR_MAGIC || (MH.on == 2 && MX.handed))
         return;
     n = MH.frame;
     src = frame_src(n);
@@ -2933,6 +3409,8 @@ void mirror_transfer(void)
         u16 c = pal[i];
         if (i && MH.frozen)
             c = blend(c, 0x7F94, 18);
+        else if (i && MX.white && MH.on == 2)
+            c = blend(c, 0x7FFF, MX.white);         /* round 6's third batch (m12 16.6): its white-out */
         else if (i && MH.flash)
             c = blend(c, 0x7FFF, MH.flash > 20 ? 20 : MH.flash);
         PAL_OBJ[BODY_ROW * 16 + i] = c;

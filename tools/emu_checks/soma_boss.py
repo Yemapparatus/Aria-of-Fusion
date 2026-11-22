@@ -129,6 +129,26 @@ soma-boss-nightmare-gravity  (10.10, the lead: "Slow soma, but not make thrown s
             (MP spent) and no Fusion projectile out, so nothing of his is a missile the gravity makes fall; end: the
             generator's health set to 0 in its spinning pose (0x1A), it dies, Fusion clears the flag, his walk 6
             again. Mutation gravity (SOMA_MUT_NM_GRAVITY_NONE: the flag moves nothing of his) fails on.
+The third playtest batch (m8-soma-bosses.md 13), steps added to soma-boss-omega (and -vanilla):
+  on MARS he walks into room 63 from room 4 by its door 4 with the music sub-event at 0x9B, so that Fusion's own door
+            transition starts the countdown (MARS open-escape.s); slot 7's tiles and row 15 are kept as Fusion put
+            them at the room's load (its escape sheet: the timer, the gunship's beam).
+  throw     after the first swipe: his air knockback given her throw's speeds (boss.c struct Fin: one throw, Fusion's
+            sideways speed negative), his own hurt picture in the air (KK 2 or 3), then (the lead: "Kneel at once")
+            his crouch on the landing frame with no landing picture and Fusion's pose 0x3F the frame after, within 45
+            frames of the swipe; his place unchanged while the Omega waits for the SA-X (its push moved him nothing:
+            at the wall, as Samus). Mutations throw (SOMA_MUT_OMEGA_THROW_OLD: his own knockback, the slide) and land
+            (SOMA_MUT_OMEGA_LAND_PICTURE: 3417783's landing picture before the kneel).
+  slash     after the fight, every swipe after the X took exactly 100 of his HP. Mutation slash
+            (SOMA_MUT_OMEGA_SLASH_OLD: 45 each, the drain rule).
+  escape    at each of his hits and every 60 frames of the fight, slot 7 and row 15 as Fusion put them, his element
+            effects dropped (no free slot); on MARS the countdown running and drawn. Mutation escape
+            (SOMA_MUT_ESCAPE_SLOT_FREE: slot 7 free during an escape, as before).
+  ship      after 0x6C: the gunship comes, he walks under it, its beam drawn from slot 7 (OAM tiles outside row 15),
+            slot 7 as Fusion put it on those frames, and Fusion's ending begins (game mode 9). Mutation escape.
+soma-boss-escape  (13.3, 13.4) soma-boss-omega's story with Claimh Solais (Aria's weapon 25), whose Holy effect is
+            four columns wide: the beam's own tiles (0x3CB, 0x3CD, 0x3D2) untouched. Mutation escape: its effect
+            overwrites 0x3CB (measured).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -2647,19 +2667,75 @@ def omega_bot(t, target, frames, near=170):
     return None
 
 
-def omega(t, want, r, out):
-    """The Omega Metroid as in MARS (boss.c boss_omega_swipe, soma.c omega_frame; m8-soma-bosses.md 10.4)."""
+FIN = 0x03006FE0                        # boss.c struct Fin (13): +0 the throw's state, +2 s16 Fusion's sideways speed,
+                                        # +4 throws, +5 landings, +6 landX, +8 slashes, +0xA the last, +0xC slot answers
+EFX_DROPPED = 0x030066E1                # elemfx.c struct Efx +0x19: hits that found no record or no free slot
+ESC_STATUS = 0x030008D7                 # mf gEscapeStatus (1 while the countdown runs)
+SUBEVENT = 0x03000060                   # mf gSoundEventCounter (MARS CurrSubEvent)
+SLOT7, ROW15 = 0x06010000 + 0x3C0 * 32, 0x05000200 + 15 * 32     # OBJ tiles 0x3C0-0x3FF, OBJ palette row 15
+GUNSHIP_END, MODE_ENDING = 0xC4, 9      # mf PSPRITE_GUNSHIP_END, GAME_MODE_ENDING
+OMEGA_SLASH = 100                       # 13.2: the lead's figure for a slash after the X
+
+
+def oam_slot7(t):
+    """The hardware OAM's entries drawn from sprite graphics slot 7 (tiles 0x3C0-0x3FF): (tile, palette row)."""
+    d = t.mem(0x07000000, 0x400)
+    out = []
+    for i in range(128):
+        a0, a2 = d[8 * i] | d[8 * i + 1] << 8, d[8 * i + 4] | d[8 * i + 5] << 8
+        if (a0 & 0x300) != 0x200 and 0x3C0 <= (a2 & 0x3FF) < 0x400:
+            out.append((a2 & 0x3FF, a2 >> 12))
+    return out
+
+
+def omega(t, want, r, out, weapon=None):
+    """The Omega Metroid as in MARS (boss.c boss_omega_swipe, soma.c omega_frame; m8-soma-bosses.md 10.4); since the
+    third playtest batch (13) his throw, the slashes' 100 HP, the escape's slot 7 (its timer, the gunship's beam)."""
     # The story's event when the hero reaches the ship's room (the SA-X's defeat and the orbit change behind it):
     # entering Main Deck room 63 then sets 0x69 (EVENT_ENTERED_SHIP_ROOM), as Fusion's room trigger does (measured),
     # and the Omega's sequence can advance it.
     t.write(EVENT, 8, 0x68)
-    r["room"] = warp(t, 0, 145)
+    if r.get("base") != "vanilla":
+        # 13.3: MARS shows the countdown only from the Omega's room (open-escape.s): its music sub-event 0x9B there,
+        # met by Fusion's own door transition (PlayRoomMusicTrack, music.s case 9Bh), calls EscapeStart. So he walks
+        # in: room 4 by its door 4, RIGHT through it (door 4 leads to door 145).
+        t.write(SUBEVENT, 16, 0x9B)
+        warp(t, 0, 4)
+        for i in range(600):
+            if t.read(ROOM, 8) == 63 and t.read(F_SUB, 16) == SUB_PLAYING:
+                break
+            hold(t, "RIGHT", 1)
+        t.run(10)
+        r["room"] = [t.read(AREA, 8), t.read(ROOM, 8)]
+    else:
+        r["room"] = warp(t, 0, 145)
     r["event_in"] = t.read(EVENT, 8)
+    # Fusion's escape sheet in slot 7 as Fusion put it there at the room's load (EscapeCheckReloadGraphics; EscapeStart
+    # on MARS): what the escape step compares with.
+    t.run(30)
+    esc0 = {"sheet": bytes(t.mem(SLOT7, 0x800)), "row15": bytes(t.mem(ROW15, 32))}
+    r["escape_in"] = {"status": t.read(ESC_STATUS, 8), "digits": len([e for e in oam_slot7(t) if e[1] == 15])}
+    if r.get("base") != "vanilla":
+        want(r["escape_in"]["status"] == 1 and r["escape_in"]["digits"] >= 6,
+             "escape: the countdown did not start in the Omega's room (MARS's sub-event 0x9B): %r", r["escape_in"])
+    esc = r["escape"] = {"checks": 0, "spoilt": [], "bad": {}}
+
+    def slot7_ok(tag):
+        """Slot 7 and row 15 against Fusion's own copy; the tiles (0x3C0 + k) that differ now."""
+        esc["checks"] += 1
+        sh, rw = bytes(t.mem(SLOT7, 0x800)), bytes(t.mem(ROW15, 32))
+        bad = [0x3C0 + k for k in range(64) if sh[32 * k:32 * k + 32] != esc0["sheet"][32 * k:32 * k + 32]]
+        if bad or rw != esc0["row15"]:
+            esc["bad"][tag] = esc["bad"].get(tag, 0) + 1
+            if len(esc["spoilt"]) < 8 or tag == "ship" and esc["bad"][tag] == 1:
+                esc["spoilt"].append({"at": tag, "f": t.frame(), "tiles": ["%X" % k for k in bad][:12],
+                                      "row15": rw != esc0["row15"]})
+        return bad
     want(r["room"] == [0, 63] and r["event_in"] == 0x69, "the warp did not reach Main Deck room 63 at event 0x69: %r",
          r)
     t.write(SOMA_ABIL, 8, t.read(SOMA_ABIL, 8) | 4)
     r["weapon"] = {"record": t.read(REC + 0x10 + 0x0C, 8), "his_atk": t.read(0x030064D4, 16)}
-    want(r["weapon"]["record"] == BROADSWORD, "his record does not wear the Broadsword: %r", r["weapon"])
+    want(r["weapon"]["record"] == (weapon or BROADSWORD), "his record does not wear the weapon given: %r", r["weapon"])
     t.write(SOMA_HP, 16, t.read(SH_MAXHP, 16))
     # The husk by the ship wakes when the hero reaches it and walks back 10 blocks (mf OmegaMetroidHuskWaitingForSamus);
     # the Omega comes out (it leaves pose 0x37).
@@ -2713,10 +2789,17 @@ def omega(t, want, r, out):
     want(sw["hp"] == 1 and sw["energy"] == 1 and sw["lowered"] == 1,
          "swipe: his HP and Fusion's energy were not set to 1 (as Samus's energy): %r", sw)
     held = sax = killed = freed = None
+    path, x_hold = [], set()                # 13.1: his place and state each frame from the swipe to the kneel
     for i in range(0, 2400):
         p, lock, ev = t.read(F_POSE, 8), t.read(POSE_LOCK, 8), t.read(EVENT, 8)
         if held is None and p == P_HIT_BY_OMEGA and lock & 0x80:
             held = i
+        if held is None:
+            sm = t.mem(0x03006000, 0x40)
+            path.append({"x": pos(t)[0], "y": pos(t)[1], "gr": sm[2], "knock": sm[3], "kk": sm[0x3E],
+                         "mv": sm[0x23]})
+        elif freed is None and lock & 0x80 and sax is None:
+            x_hold.add(pos(t)[0])           # while the Omega waits for the SA-X (mf OmegaMetroidWaitingForSaX's push)
         if sax is None and find(t, SAX_OMEGA):
             sax = i
         if killed is None and ev >= 0x6A:
@@ -2732,6 +2815,34 @@ def omega(t, want, r, out):
     want(held is not None and held < 200, "swipe: he did not kneel in Fusion's pose 0x3F under the lock: %r", sw)
     want(sax is not None and killed is not None, "swipe: the SA-X did not come and die (event 0x6A): %r", sw)
     want(freed is not None and freed > (killed or 0), "swipe: the X did not free him after the SA-X: %r", sw)
+    # 13.1, step throw (the lead: "Soma does a weird slide to the back of the room after he gets hit by the Omega for all
+    # his HP but 1"; answered 2026-11-21: "Kneel at once"). Measured with Samus: thrown in her hurt pose at the contact
+    # code's sideways speed and her hurt's upward one, 128 px to the arena's left wall in 14 frames, landing straight into
+    # her kneel 34 frames after the swipe; the Omega's wait for the SA-X (mf OmegaMetroidWaitingForSaX) pushes the hero
+    # 2 px a frame until a wall is a quarter block behind, which moves her nothing. Wanted of him: his throw given her
+    # speeds (boss.c struct Fin: one throw, Fusion's sideways speed negative), drawn in his own hurt picture (Aria's air
+    # knockback, KK 2 or 3) until he lands; on the landing frame his crouch drawn and no landing picture (no frame of
+    # KK 4 counting down), Fusion's pose 0x3F under the lock the frame after, the kneel within 45 frames of the swipe;
+    # his place unchanged while the Omega waits: the push found him at the wall, as her.
+    fin = t.mem(FIN, 8)
+    land = next((k for k, q in enumerate(path) if k and q["gr"]), None)
+    th = r["throw"] = {"throws": fin[4], "fusion_vx": int.from_bytes(fin[2:4], "little", signed=True),
+                       "landings": fin[5], "from": path and path[0]["x"], "kneel_x": path and path[-1]["x"],
+                       "landed_after": land, "held_after": held,
+                       "air_kinds": sorted({q["kk"] for q in path[1:land] if not q["gr"]}),
+                       "landing_crouched": land is not None and path[land]["mv"] == 1,
+                       "landing_picture": [q["knock"] for q in path[land or 0:] if q["kk"] == 4 and q["knock"]],
+                       "x_while_held": sorted(x_hold)}
+    th["px"] = path and (th["from"] - th["kneel_x"]) // 4
+    want(th["throws"] == 1 and th["fusion_vx"] < 0 and th["landings"] == 1,
+         "throw: his knockback was not given her throw's speeds (Fusion's sideways speed): %r", th)
+    want(land is not None and th["air_kinds"] and set(th["air_kinds"]) <= {2, 3},
+         "throw: not his hurt picture in the air until he landed: %r", th)
+    want(land is not None and held is not None and th["landing_crouched"] and not th["landing_picture"]
+         and held - land <= 1 and held <= 45,
+         "throw: he did not kneel the moment he landed, as Samus (a landing picture first, or late): %r", th)
+    want(len(th["x_while_held"]) == 1,
+         "throw: the Omega's wait pushed him along the floor (he was not at the wall, as Samus is): %r", th)
     if freed is None:
         return
     x_rest = None
@@ -2774,12 +2885,24 @@ def omega(t, want, r, out):
     t.write(SOMA_HP, 16, 9999)
     t.write(SPRITES + om["i"] * 0x38 + 0x14, 16, 3 * dmg)
     me, hh, b0, s0 = {"hp": None}, {"steps": [], "last": 3 * dmg}, t.read(BOSS + 8, 16), t.read(OM, 8)
+    sl = {"n": t.read(OM, 8), "costs": [], "fx0": t.read(EFX_DROPPED, 8), "timer": [], "i": 0}
 
     def body():
         soma_hits(t, me)
+        n = t.read(OM, 8)
+        if n != sl["n"]:                    # a swipe met him (boss.c OM +0): what it took (OM +0xC before, +0xE after)
+            o = t.mem(OM + 0xC, 4)
+            sl["costs"].append((o[0] | o[1] << 8) - (o[2] | o[3] << 8))
+            sl["n"] = n
         if t.read(SOMA_HP, 16) < 2000:
             t.write(SOMA_HP, 16, 9999)
+        k = len(hh["steps"])
         s = step_watch(t, OMEGA, hh)
+        sl["i"] += 1
+        if len(hh["steps"]) != k or sl["i"] % 60 == 0:
+            slot7_ok("fight")               # at each of his hits (an element effect would begin now) and now and then
+        if sl["i"] == 30:
+            sl["timer"] = [t.read(ESC_STATUS, 8), len([e for e in oam_slot7(t) if e[1] == 15])]
         return None if s is None or s["hp"] == 0 else s
 
     took = omega_bot(t, body, 6000)
@@ -2794,9 +2917,80 @@ def omega(t, want, r, out):
     t.shot(os.path.join(out, "omega-2-fight.png"))
     want(took is not None and f["event"] == 0x6C, "fight: the Omega outlived 6,000 frames of his swings: %r", f)
     boss_steps(want, "fight", f)
+    # 13.2, step slash (the lead: "The Omega should always do 100HP of damage per slash during the regular fight
+    # portion"): every swipe after the X took exactly 100 of his HP (boss.c struct Fin counts them).
+    fin = t.mem(FIN + 8, 4)
+    sh = r["slash"] = {"costs": sl["costs"], "counted": fin[0] | fin[1] << 8, "last": fin[2] | fin[3] << 8}
+    want(sh["costs"] and all(c == OMEGA_SLASH for c in sh["costs"]) and sh["counted"] == len(sh["costs"]),
+         "slash: a swipe after the X did not take exactly %d of his HP: %r", OMEGA_SLASH, sh)
+    # 13.3, step escape (the lead: "The Timer graphic looks messed up in the final boss"): Fusion's escape sheet in
+    # slot 7 and row 15 kept as Fusion put it, at each of his hits and through the fight (his pictures find no free
+    # slot here: the element effects are dropped); on MARS the countdown ran meanwhile, drawn from it.
+    slot7_ok("fight end")
+    esc.update(dropped=t.read(EFX_DROPPED, 8) - sl["fx0"], timer=sl["timer"])
+    want(not esc["spoilt"] and esc["dropped"] >= 1,
+         "escape: his pictures wrote into the escape's slot 7 (its timer, the ship's beam), or no hit met it: %r", esc)
+    if r.get("base") != "vanilla":
+        want(sl["timer"] and sl["timer"][0] == 1 and sl["timer"][1] >= 6,
+             "escape: the countdown was not running and drawn during the fight: %r", esc)
+    ship(t, want, r, out, slot7_ok)
+
+
+def ship(t, want, r, out, slot7_ok):
+    """13.4, step ship (the lead: "The warp tunnel graphic of the ship looked a little wrong"). After the Omega's death
+    its gunship comes (mf OmegaMetroidDying3 loads it into slots 0-6 and rows 8-14; GUNSHIP_END) and its beam takes the
+    hero up; the beam is drawn from slot 7's escape sheet (measured with Samus: OAM tiles 0x3CB and 0x3CD in the
+    gunship's row 10), and his pictures (the LEVEL UP sign of his kill, an effect) were drawn there. Wanted: under the
+    ship, its beam drawn from slot 7, the sheet as Fusion put it on every frame of it, and Fusion's ending begins."""
+    sp = r["ship"] = {"came": None, "beam_frames": 0, "ending": None, "mode": None, "beam_tiles": [], "beam_spoilt": []}
+    for i in range(2400):
+        if t.read(SOMA_HP, 16) < 2000:
+            t.write(SOMA_HP, 16, 9999)
+        g = find(t, GUNSHIP_END)
+        if g and sp["came"] is None:
+            sp["came"] = i
+        kk = "none"
+        if g and g["pose"] >= 0x1A and abs(g["x"] - pos(t)[0]) > 8:
+            kk = "RIGHT" if g["x"] > pos(t)[0] else "LEFT"
+        t.keys(kk)
+        t.run(1)
+        if t.read(F_MODE, 16) != 1:
+            sp["ending"], sp["mode"] = i, t.read(F_MODE, 16)
+            break
+        beam = g and i % 4 == 0 and sorted({e[0] for e in oam_slot7(t) if e[1] != 15})
+        if beam:
+            sp["beam_frames"] += 1
+            if sp["beam_frames"] % 5 == 1:
+                bad = slot7_ok("ship")
+                sp["beam_tiles"] = sorted(set(sp["beam_tiles"]) | set(beam))
+                sp["beam_spoilt"] = sorted(set(sp["beam_spoilt"]) | (set(bad) & set(beam)))
+            if sp["beam_frames"] == 8:
+                t.shot(os.path.join(out, "omega-3-beam.png"))
+    t.keys("none")
+    sp["spoilt_frames"] = r["escape"]["bad"].get("ship", 0)
+    sp["beam_tiles"] = ["%X" % k for k in sp["beam_tiles"]]
+    sp["beam_spoilt"] = ["%X" % k for k in sp["beam_spoilt"]]
+    want(sp["came"] is not None and sp["beam_frames"] >= 3 and not sp["spoilt_frames"] and sp["mode"] == MODE_ENDING,
+         "ship: the gunship's beam (slot 7) was not drawn from Fusion's sheet, or the ending did not begin: %r %r",
+         sp, r["escape"])
 
 
 omega.weapon = BROADSWORD
+CLAIMH = 25                             # Aria's weapon 25, Claimh Solais (heavy, Holy): the widest hit effect measured
+
+
+def omega_holy(t, want, r, out):
+    """soma-boss-escape (m8-soma-bosses.md 13.3, 13.4): omega's story with Claimh Solais, the strongest weapon a
+    level-30 Soma with every weapon wears (tools/gomode_save.py --equip best, as in the lead's go-mode save). Its Holy
+    hit effect is four columns wide (two at once take columns 8-11 and 20-23 of slot 7, measured), so before the repair
+    it wrote over the gunship's beam's own tiles (0x3CB), which the Broadsword's plain effect (two columns) misses."""
+    omega(t, want, r, out, weapon=CLAIMH)
+    sp = r.get("ship") or {}
+    want(sp.get("beam_tiles") and not sp.get("beam_spoilt"),
+         "ship: the gunship's beam was drawn from tiles of slot 7 his pictures had written: %r", sp)
+
+
+omega_holy.weapon = CLAIMH
 
 
 def run(check, which, mut_define, pickups=False, base="mars"):
@@ -2824,7 +3018,7 @@ def run(check, which, mut_define, pickups=False, base="mars"):
                                                                           and pickups else ""),
                              units="all", front_end=True, hero_screen=True, hero_units=True, links=sm["links"],
                              defines=defines, **opts)
-    res, problems = {"mutation": mut or None}, []
+    res, problems = {"mutation": mut or None, "base": base}, []
 
     def want(cond, msg, *a):
         if not cond:
@@ -2853,7 +3047,10 @@ MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS
        "rumble": "SOMA_MUT_LEDGE_RUMBLE_OLD", "souls": "SOMA_MUT_COREX_ANY_SOUL", "slam": "SOMA_MUT_YAKUZA_SLAM_OLD",
        "ridley": "SOMA_MUT_RIDLEY_FLINCH_HOLD", "box": "SOMA_MUT_BOX_OLD",
        # round 6's second small batch (m8-soma-bosses.md 12.9)
-       "reach": "SOMA_MUT_YAKUZA_REACH_OWN", "boxscale": "SOMA_MUT_BOX_COMMON"}
+       "reach": "SOMA_MUT_YAKUZA_REACH_OWN", "boxscale": "SOMA_MUT_BOX_COMMON",
+       # the third playtest batch (m8-soma-bosses.md 13)
+       "throw": "SOMA_MUT_OMEGA_THROW_OLD", "slash": "SOMA_MUT_OMEGA_SLASH_OLD", "escape": "SOMA_MUT_ESCAPE_SLOT_FREE",
+       "land": "SOMA_MUT_OMEGA_LAND_PICTURE"}
 
 
 def soma_boss_charge(check="soma-boss-charge"):
@@ -2908,6 +3105,10 @@ def soma_boss_omega_vanilla(check="soma-boss-omega-vanilla"):
     return run(check, omega, MUT, base="vanilla")
 
 
+def soma_boss_escape(check="soma-boss-escape"):
+    return run(check, omega_holy, MUT)
+
+
 def soma_boss_arachnus(check="soma-boss-arachnus"):
     return run(check, arachnus, MUT)
 
@@ -2923,4 +3124,4 @@ CHECKS = {"soma-boss-charge": soma_boss_charge, "soma-boss-zazabi": soma_boss_za
           "soma-boss-ridley": soma_boss_ridley, "soma-boss-box2": soma_boss_box2, "soma-boss-omega": soma_boss_omega,
           "soma-boss-omega-vanilla": soma_boss_omega_vanilla,
           "soma-boss-nightmare-gravity": soma_boss_nightmare_gravity, "soma-boss-arachnus": soma_boss_arachnus,
-          "soma-boss-box": soma_boss_box}
+          "soma-boss-box": soma_boss_box, "soma-boss-escape": soma_boss_escape}

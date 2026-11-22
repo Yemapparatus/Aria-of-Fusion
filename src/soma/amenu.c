@@ -705,6 +705,12 @@ static void soul_list_build(void)
 static void equip_list_build(void)
 {
     u32 s = AM.slot, i, j, first = s == 2 ? 0x19 : 0, n = s == 0 ? 59 : s == 1 ? 25 : 45;
+#ifdef SOMA_MUT_EQUIP_LIST_CAP      /* gomode_save.py's menu step's breakage (m8-soma-pickups.md 51): nothing from
+                                     * index 36 on listed, which hides eight of the Hard Mode, Boss Rush and Chaos
+                                     * Ring things */
+    if (n > 36)
+        n = 36;
+#endif
     W.count = 0;
     W.list[W.count++] = NONE;
 #ifndef SOMA_MUT_NO_RECENT

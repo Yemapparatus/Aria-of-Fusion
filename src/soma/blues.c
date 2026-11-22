@@ -73,6 +73,7 @@ struct Cd {                 /* at 0x03006C00 */
 extern u16 sa_gOamData[];
 extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;
 extern u32 sc_free_gfx_slot(void);                       /* combat.c, lane O2 hook (the sign's lv_free_slot) */
+extern u32 sc_slot_fusion(u32 s1);                       /* combat.c, lane B (13.3): Fusion's escape holds the slot */
 
 /* The companions' pictures (symbols.txt, lane O2): Aria's sheet (after its 4-byte header), colours (after theirs) and
  * sprite, as each Skill...Use loads them (read). */
@@ -458,7 +459,9 @@ u32 cd_draw(u32 slot, u32 prio)
         return slot;
     g = &CD_GFX[CD.kind];
 #ifndef BLUES_MUT_NO_RECHOOSE   /* the soma-souls-pe check's breakage: a companion with no slot waits for a new room */
-    if (CD.slotArea != F_AREA || CD.slotRoom != F_ROOM || !CD.slot) {
+    /* (lane B, third playtest batch, m8-soma-bosses.md 13.3: or Fusion's escape has begun in this room and holds its
+     * slot 7, combat.c sc_slot_fusion) */
+    if (CD.slotArea != F_AREA || CD.slotRoom != F_ROOM || !CD.slot || sc_slot_fusion(CD.slot)) {
 #else
     if (CD.slotArea != F_AREA || CD.slotRoom != F_ROOM) {
 #endif
