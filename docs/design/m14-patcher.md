@@ -346,6 +346,20 @@ none is given).
 Not checked in play: picking any of those items up, a crossing on a seed's links, a swap on the seed's image, the
 seed's finale. The spoiler locations are read from the image's tables, not touched in the game.
 
+**The full suite at 38e655c** (VERIFIED, `make test JOBS=10`, 2026-11-22; the first attempt stopped on "No space left
+on device" with six lanes running, and was re-run): 368 unit tests OK plus the one expected failure; **395 of 395
+emulator checks pass** (R1's 393 and `rando-equal`, `rando-boot`), none skipped.
+
+**The images' SHA-1s at 38e655c** (VERIFIED, run): `make demo` 9fb954fc, `make demo-mars` 60bd49dd, `make
+samus-mode` 6b447c4a (the station table's capacities, section 3), `make combined` e1dba97e; seed 1 by the command
+line and by the build 608fbcb6.
+
+**Lane D's two notes** (relayed 2026-11-22, `m14-drops.md` 8): (1) the seed's Samus starting items are MARS's
+`StartingItems`, written by MARS's per-seed writes (`mars.patch_data` `starting_items`), and every seed writer runs
+after them by construction: MARS's writes make the Fusion base, which `place()` puts into the image before
+`write_all()` runs the writers, on both paths; (2) Soma's start (`aria_soma_start`) comes from SeedSpec
+`starts.soma.items` (`compose.station_doc` `start`, then `soma_pickups.start_writes`: Grave Keeper for seed 1).
+
 ## 9. Resources taken
 
 - ROM: region `seed` 0x097E0000-0x097F0000 (from `samus_in_aria`, which now ends at 0x097E0000) and its ranges as
