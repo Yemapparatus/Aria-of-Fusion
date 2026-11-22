@@ -5,8 +5,8 @@ SO-X ending"), planned in `m14-randomizer.md` 8. Its base is round 5's Soma in t
 `src/soma/mirror.c`; here "the SO-X", the lead's name for it).
 
 **State (2026-11-22):** built and checked (section 5), on the resources granted the same day (section 6) and the
-recommended answers to the lead's seven questions, which are with the lead (section 10). Checks `sox-steal`,
-`sox-lock-castle`, `sox-omega`, `sox-omega-samus` (section 7). Spikes: `tools/spikes/sox/chaos.py`, `mimic_end.py`,
+lead's answers to the seven questions (section 10). Checks `sox-steal`, `sox-reach`, `sox-lock-castle`, `sox-omega`,
+`sox-omega-samus` (section 7). Spikes: `tools/spikes/sox/chaos.py`, `mimic_end.py`,
 `omega.py`, `cells.py`; their outputs are in `build/sox/`.
 
 Claims are tagged VERIFIED (measured or read here, how said), INFERRED or ASSUMED. Addresses are vanilla (Fusion USA,
@@ -95,7 +95,9 @@ then approaches as described below. VERIFIED unless tagged:
     was overwritten on the next frame.
   - **Without a jump high enough the hero never reaches it.** A new Soma's jump under it, from the floor, rose to
     y 1661, short of the 1083 needed, in 1,000 frames of tries. MARS's hatches stay locked until the flee's end, so he
-    is shut in. This held before any SX change. Section 5.1 fixes it for Soma (question 4).
+    is shut in. **Re-measured after the lead's answer 4** (`sox-reach`, section 7): from the floor he needs Malphas's
+    double jump to climb the low platform, the wall step and a middle platform; from a middle platform a plain jump
+    reaches the core.
 - **OBJ tiles and rows in room 13 from the core's making to its going:** the OAM named rows 0, 3 and 6 (his body, HUD
   and minimap), and the core's tiles 0x200-0x2EB with rows 8 and 9.
   - OBJ palette rows 13 and 14 held no colour. Row 15 held slot 7's own (the unused debug sprite's, as in every room:
@@ -145,26 +147,37 @@ are counted from the swipe (VERIFIED, `build/sox/omega-a/`):
 
 ## 5. As built (2026-11-22)
 
-The resources of section 6 were granted on 2026-11-22 (`R2-ram.md`). The coordinating session sent the seven
-questions (section 10) to the lead and asked for a build on the recommended answers, each answer's effect small and in
-one place. Section 10 says where each one lives.
+The resources of section 6 were granted on 2026-11-22 (`R2-ram.md`). It was first built on the recommended answers
+to the seven questions; the lead's answers (section 10) then kept 1, 2, 3, 5 and 7, took away the moved resting place
+(4) and the stored-record path (6). Section 10 says where each answer lives.
 
 ### 5.1 The steal (room 13, Soma the hero)
 
 `src/soma/sox.c` `sox_core_x`, the Ice Beam Core-X's AI word (patch `sox-core-x`):
 
 - **Samus the hero:** Fusion's `BeamCoreX`, nothing else.
-- **The core's resting place, for Soma (question 4):** while the core takes pose 0x5C and flies (0x5D) in Main Deck
-  room 13, `gAbilityRestingY/X` is set to (1100, 1679) every frame. That point is above the arena's middle, 3 blocks
-  less a quarter above his feet on the floor. The room's target writes its own place first each frame (sprite slot 0),
-  and the core reads ours after it. He reaches the point by walking under it.
+- **The core's resting place is Fusion's own** (the lead's answer 4): the room's Core-X target's, (1056, 896).
+  The first build moved it lower, above the floor's middle, and the lead turned that down: "Soma should be able to
+  reach it just fine via the platforms in the middle of the room". Re-measured with `tools/spikes/sox/room13.py`,
+  which reads the room's collision map from Fusion's RAM, and checked by `sox-reach`:
+  - the floor's top is at y 1856, the low left platform (blocks 6-11) at 1600, the wall step (block 7) at 1472,
+    the middle platforms (blocks 11-14 and 19-22) at 1152, and the core at (1054, 891);
+  - his jump rises 52 px (feet to 1647 from 1855). From the floor that meets neither the core's near test nor the
+    low platform, 64 px up;
+  - with Malphas's double jump: the low platform (feet to 1508), then the wall step by a plain jump, then a middle
+    platform by the double jump (a plain jump tops at 1263, short of 1152);
+  - from a middle platform a plain jump toward the middle meets Fusion's near test, and the steal begins.
+  - So **from the floor, where the fight leaves him, he needs Malphas's double jump** (or a higher rise: the
+    Hippogryph or the Giant Bat, INFERRED, not run). Once he is on a middle platform he needs no soul. Note for the
+    lead: the platforms are 64 px and more above the floor, beyond his plain jump.
 - **The trigger is Fusion's own near test.** `BeamCoreX` runs. If it has just turned pose 0x37 into 0x38 (the flee),
   the core takes pose 0x39 instead. `BeamCoreX` has no case for 0x39, so Fusion leaves the sprite alone. The core is
   drawn steadily, with its Samus collision ignored.
 - **The stun (question 3):** he stands frozen and loses no HP.
   - `struct Mx` +0 is set. soma.c then asks `mirror_slow_frame`, which answers "skip" on every frame of the steal, so
     his update and his animation stop. This is the gate the mirror's Chronomage uses for every other frame.
-  - Aria holds him the same way through Chaos's intro (his state 17).
+  - Aria holds him still through Chaos's intro too (his state 17, standing). Here he is frozen in whatever frame he
+    was in, mid-step if he was walking. **Reading:** a frozen frame reads as a stun.
 - **The souls (question 7):** `sox.c`'s engine.
   - 13 souls, one every 8 frames, in the order red, blue, yellow, starting 8 frames in. They leave from his middle
     (16 px above his feet).
@@ -255,13 +268,14 @@ one place. Section 10 says where each one lives.
 ### 5.5 With Samus as the hero
 
 - Fusion's and MARS's own, unchanged: the core's flee and the Omega's SA-X, its Ice Beam and its X (`sox-omega-samus`).
-- **Question 6:** when that SA-X reverts to its X (its pose 0x49), `sox_stored_return` clears bit 1 in Soma's stored
-  record, through `kernel_hero_read` and `kernel_hero_write` with its CRC resealed, if the bit is set. His souls come
-  back whoever finishes the Omega.
+- **Questions 5 and 6** (the lead, 2026-11-22): no swap between the mimic fight and the Omega. Lane GF builds that
+  rule (world flag bit 3 blocks Swap until the Omega), so the hero of the one is the hero of the other. The SO-X comes
+  whenever Soma is the hero at the Omega, and no case of Samus at the Omega with his souls taken is needed. The
+  first build's `sox_stored_return` is gone.
 
 ### 5.6 Code
 
-- `src/soma/sox.c` (new): `struct Sox`, the soul engine, `sox_core_x`, the lock, `sox_stored_return`, and the draw and
+- `src/soma/sox.c` (new): `struct Sox`, the soul engine, `sox_core_x`, the lock, and the draw and
   VBlank entries.
 - `src/soma/mirror.c`:
   - `soma_sox_omega` and the SO-X's drawing and VBlank;
@@ -275,7 +289,7 @@ one place. Section 10 says where each one lives.
 - `src/soma/combat.c` `sc_resolve`: the lock (one block). `src/aria/doppel.c` `aria_dg_hud`: the castle's lock (one
   block).
 - `src/soma/symbols.txt`: `sa_BeamCoreX`, `sa_SaXOmega`, `sa_EventCheckAdvance`, `sa_FadeMusic`,
-  `sa_SpriteUtilHealSamusOfOneTank`, `sa_gAbilityRestingY/X`. The three routines are the same bytes on vanilla and
+  `sa_SpriteUtilHealSamusOfOneTank`. The three routines are the same bytes on vanilla and
   MARS (`patchspec.py guard`), or MARS edits them in place behind the same entry (the heal's missile part).
 
 ## 6. Resources (granted 2026-11-22, `R2-ram.md`; also in `m3-heroes.md` 6)
@@ -302,7 +316,8 @@ coming to its souls' end. No OAM entry names those tiles with another row, or th
 
 | Check | What it proves | Mutations (`SOX_MUTATE`), each run and failing where said |
 |---|---|---|
-| `sox-steal` (MARS, about 25 s) | rest at question 4's place (1099, 1682); the stun (his x unchanged and his update skipped on all 130 frames after the first); 13 souls made and arrived, 13 bursts and songs, no timeout; each soul's speed and turn on each frame Aria's rule (130 soul-frames); entries in 0x380-0x3FF rows 14-15 seen, nothing else naming them; the flee, MARS's flag 8; the lock (the record's bit, his live souls 0 while the record keeps 3, 3, 2, UP+B throws nothing; before the steal UP+B threw); the canary | `steal` (SOX_MUT_NO_STEAL) fails stun and souls; `rest` (SOX_MUT_NO_REST) fails rest (the core at Fusion's (1057, 894)) and then stun; `lock` (SOX_MUT_NO_LOCK) fails lock alone |
+| `sox-steal` (MARS, about 25 s) | rest at Fusion's own place (1057, 894); from a middle platform (880, 1151) a jump toward it begins the steal; the stun (his place unchanged and his update skipped on all 130 frames after the first); 13 souls made and arrived, 13 bursts and songs, no timeout; each soul's speed and turn on each frame Aria's rule; entries in 0x380-0x3FF rows 14-15 seen, nothing else naming them; the flee, MARS's flag 8; the lock (the record's bit, his live souls 0 while the record keeps 3, 3, 2, UP+B throws nothing; before the steal UP+B threw); the canary | `steal` (SOX_MUT_NO_STEAL) fails stun and souls; `lock` (SOX_MUT_NO_LOCK) fails lock alone |
+| `sox-reach` (MARS, about 25 s) | the lead's answer 4: the core rests at the room's target's place; hop by hop (each from a standing start): no soul, the floor's jump meets no near test (top 1647) and misses the low platform; Malphas: the low platform (1599); a plain jump: the wall step (1471); no soul: not the middle platform (top 1263); Malphas: the middle platform (849, 1151); no soul: from it a jump begins the steal (pose 0x39) | `moved` (SOX_MUT_REST_MOVED: the first build's place) fails rest and floor_jump (his jump from the floor then meets it) |
 | `sox-lock-castle` (about 15 s) | the castle (the demo image, New as SOMA): with bit 1 in `struct Dg` +0xF his MP 0 within a frame and for 120 frames (80 before), back (4) once it is gone | `castle` (ARIA_MUT_SOX_NO_LOCK) fails |
 | `sox-omega` (MARS, about 30 s) | the SO-X drawn (235 of 236 of its frames, row 8 red), screenFlag 0, no Ice Beam made, 5 dolls thrown (`K_DOLL` on 60 frames, its entries from 0x240 row 9), swiped (frame 1077 after the hold; Fusion's SA-X's was 1091); nothing else in 0x200-0x27F, rows 8-9; the return (13 made and arrived, 33 entries at most); the event 0x6B, the lock cleared, the Omega vulnerable at once, no X left, Fusion's energy at its maximum; his record's bit clear, his souls 3, 3, 2, UP+B throws | `omega` (SOX_MUT_OMEGA_OLD) fails drawn, doll and return; `return` (SOX_MUT_NO_RETURN) fails souls alone; `heal` (SOX_MUT_NO_HEAL) fails vulnerable |
 | `sox-omega-samus` (MARS, about 30 s) | New as SAMUS: Fusion's SA-X for 513 frames with screenFlag 2, its Ice Beam, then its X and the event 0x6A; no act of ours | (pass-through: the word calls Fusion's own) |
@@ -323,42 +338,37 @@ world flags.
   through the destruct sequence to the Omega must not need one when Soma is the hero there. That rules out the Giant
   Bat's flight, Black Panther, and the water souls Undine and Skula.
 - His ability souls stay, with question 1 answered as recommended.
-- With 5.1's resting place, reaching the core needs nothing more than walking on the arena's floor.
+- **Reaching the core** (the steal's trigger), from the arena's floor where the fight leaves him, needs Malphas's
+  double jump (`sox-reach`): the low platform, the wall step, a middle platform. A higher rise (the Hippogryph, the
+  Giant Bat) is INFERRED to do too. The same climb is likely what leaving the room asks of him (its exits are at
+  the middle platforms' height or above, `room13.py`'s map; ASSUMED, not walked).
 
 ## 9. Not done
 
 - The castle's lock was checked with the bit poked into `struct Dg` +0xF. It was not checked through a real crossing
   after the steal. The record-to-`struct Dg` path is lane C's, checked by `soma-charge-keep`.
-- Question 6's stored-record path (`sox_stored_return`) is built but not run: no check has Soma's souls taken while
-  Samus finishes the Omega. It would need a swap between the mimic and the Omega.
 - The vanilla Fusion base's own go mode with Soma was not run to the core. The Omega was run on vanilla
   (`soma-boss-omega-vanilla`).
 - The SO-X's sounds are those of its doll and its souls. Its landing and walk play nothing.
 - No playtest by the lead yet.
 
-## 10. Questions for the lead (sent 2026-11-22; built with the recommendations)
+## 10. The lead's answers (2026-11-22, `00-lead-directives.md` on m1, 4fc5251)
 
 Each answer's effect sits in one place, so a different answer is a small change.
 
-1. **"No soul use":** do his ability souls stay?
-   *Built: yes.* They stay; red, blue and yellow (Undine and Skula are yellow) are off.
-   *Where:* `combat.c` `sc_resolve`, the marked block.
-2. **In the castle,** locked too?
-   *Built: yes, Aria's Chaos rule:* his MP is held at 0.
-   *Where:* `src/aria/doppel.c` `aria_dg_hud`, the marked block. Remove it for "no".
-3. **The stun:** held, no HP lost?
-   *Built:* frozen in place, his update stopped, as the mirror's Chronomage stops it, with no damage.
-   *Where:* `sox.c` (`MX_SLOW` at the steal) and `mirror.c` `mirror_slow_frame`'s first test.
-4. **The core's resting place** for Soma, where he can walk under it?
-   *Built: yes,* (1100, 1679) in room 13. Samus keeps the room's target's.
-   *Where:* `sox.c` `REST_X`, `REST_Y`.
-5. **The SO-X whenever Soma is the hero at the Omega?**
-   *Built: yes.*
-   *Where:* `mirror.c` `soma_sox_omega`. To limit it to a Soma whose souls were taken, test `sox_souls_taken()`
-   there.
-6. **His souls back if Samus finishes the Omega?**
-   *Built: yes.*
-   *Where:* `sox.c` `sox_stored_return`, called from `soma_sox_omega`'s Samus path.
-7. **How many souls each way?**
-   *Built: 13, red, blue and yellow in turn.*
+1. "Yes": his ability souls stay; red, blue and yellow are locked (Undine and Skula are yellow).
+   *Where:* `combat.c` `sc_resolve`, the marked block. As built.
+2. "Yes": locked in the castle too, by Aria's Chaos rule (his MP held at 0).
+   *Where:* `src/aria/doppel.c` `aria_dg_hud`, the marked block. As built.
+3. "Correct": the stun does no damage. He is frozen in place, his update stopped.
+   *Where:* `sox.c` (`MX_SLOW` at the steal) and `mirror.c` `mirror_slow_frame`'s first test. As built.
+4. "Soma should be able to reach it just fine via the platforms in the middle of the room": the resting place is
+   Fusion's own; the first build's move is gone. Re-measured (5.1): from a middle platform he needs no soul; to
+   climb from the floor onto one he needs Malphas's double jump (`sox-reach`). This is for the lead to know: the
+   platforms are beyond his plain jump.
+5. "You shouldn't be able to swap characters between the SA-X/SO-X and Omega fights": lane GF's rule. The SO-X
+   comes when Soma is the hero at the Omega.
+   *Where:* `mirror.c` `soma_sox_omega`.
+6. "See answer to 5": nothing needed. The stored-record path is removed.
+7. "Mimic chaos intro behavior": 13 souls, red, blue and yellow in turn, as built.
    *Where:* `sox.c` `SX_N`.

@@ -3653,8 +3653,8 @@ void mirror_transfer(void)
 
 /* ---- Lane SX, round R2 (docs/design/m14-sox.md 5.3, 5.4): the SO-X at the Omega ----
  * The AI table entry of PSPRITE_SA_X_OMEGA_CUTSCENE (0xC9, patch sox-omega-sax). While Samus is the hero: Fusion's
- * SaXOmega, and (question 6) when its SA-X reverts to its X, Soma's souls given back in his stored record. While Soma
- * is: the sprite is the SO-X, his body recoloured as the mirror's, in OBJ 0x200-0x23F and row 8 (the SA-X's own), with
+ * SaXOmega (the lead, 2026-11-22: no swap between the mimic and the Omega, so the hero of one is the hero of the
+ * other). While Soma is: the sprite is the SO-X, his body recoloured as the mirror's, in OBJ 0x200-0x23F and row 8 (the SA-X's own), with
  * Fusion's poses and their timing (mf sa_x_omega.c, read), which the Omega reacts to (mf omega_metroid.c: it screams at
  * pose 0x45, steps back and sets work4 0x1A, swipes and sets 0x47):
  *   0x59 made from the X (its place 1.125 blocks lower), 0x5A forming (16 frames, white fading, as the mosaic's 16),
@@ -3674,7 +3674,6 @@ extern volatile u8 sa_gPoseLock;
 #define SOX_HEAL_FRAMES 42          /* the X's frames of IceBeamAbilityGettingAbsorbed: workY 20, then 1.0 to 0.3125 by 1/32 */
 extern void sox_return_begin(s32 x, s32 y, u32 slot);
 extern u32 sox_return_step(void);
-extern void sox_stored_return(void);
 extern u32 sox_draw(u32 slot, u32 prio);
 extern void sox_vblank(void);
 #define SOX_ACT_BODY 2
@@ -3799,8 +3798,6 @@ void soma_sox_omega(void)
     u32 pose = CS[0x24];
     if (!SOMA_ON) {
         sa_SaXOmega();
-        if (pose == 0x49)
-            sox_stored_return();        /* question 6 (recommended): his souls back whoever finishes the Omega */
         return;
     }
 #if defined(SOX_MUT_OMEGA_OLD) || defined(SOX_OMEGA_OFF)

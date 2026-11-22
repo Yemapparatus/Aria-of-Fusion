@@ -354,6 +354,4 @@ sa_BeamCoreX                    0x0802EAA0  thumb  fusion   # mf beam_core_x.c B
 sa_SaXOmega                     0x0801B9A0  thumb  fusion   # mf sa_x_omega.c SaXOmega, the SA-X (omega)'s AI (the AI table entry 0x0879A5C0: its word 0x0801B9A1 on every base, VERIFIED)
 sa_EventCheckAdvance            0x08060940  thumb  fusion   # mf event_checks.c EventCheckAdvance(event) (brief 60940): the same 0x214 bytes on vanilla and mars (VERIFIED, patchspec.py guard)
 sa_FadeMusic                    0x080036F0  thumb  fusion   # mf music_wrappers.c FadeMusic(timer) (brief 36f0): the same 0x3C bytes on vanilla and mars (VERIFIED); MARS's Music_FadeOut
-sa_gAbilityRestingY             0x030006A4  data   fusion   # mf gAbilityRestingYPosition (u16, linker.ld): where a Core-X goes to rest (set by a room's target sprite, mf target.c)
-sa_gAbilityRestingX             0x030006A6  data   fusion   # mf gAbilityRestingXPosition (u16)
 sa_SpriteUtilHealSamusOfOneTank 0x0801242C  thumb  fusion   # mf sprite_util.c (brief 1242c): energy +100 to its maximum (and missiles, power bombs held); called each frame by an absorbed X (IceBeamAbilityGettingAbsorbed); MARS edits its missile part in place (main-missiles.s .org 08012458h on), the same entry

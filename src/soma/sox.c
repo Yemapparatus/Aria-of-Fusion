@@ -6,8 +6,8 @@
  *    2) to a target, with their sparkles (particle kind 8) and, at the target, Aria's burst (animation 12) and song
  *    0xBC. Everything is drawn from Aria's data in the image at run time (the common frame set 0x0820ED60, its sheet
  *    0x081C15F4, Aria's OBJ rows 6-8), into the tiles and rows the act was granted (m14-sox.md 6);
- *  - the steal (5.1): the Ice Beam Core-X's AI entry (0xC2, patch sox-core-x) runs Fusion's BeamCoreX, but for Soma its
- *    resting place is a point above the arena's middle he can walk under (question 4), and when Fusion's own near test
+ *  - the steal (5.1): the Ice Beam Core-X's AI entry (0xC2, patch sox-core-x) runs Fusion's BeamCoreX (it rests at
+ *    Fusion's own place, the room's Core-X target's: the lead's answer 4, 2026-11-22), and when Fusion's own near test
  *    would make it flee (pose 0x37 to 0x38) it first holds him and takes his souls (pose SX_POSE_STEAL), then flees;
  *  - the lock (5.2): bit 1 of his record's status byte +8, set at the steal and cleared at the return; combat.c
  *    sc_resolve reads it (its red, blue and yellow souls as none while it is set).
@@ -16,7 +16,6 @@
  *
  * RAM: struct Sox, EWRAM 0x02019E00-0x02019FBF (granted 2026-11-22, R2-ram.md; after struct Mir); the act in struct Mh
  * +0xE (IWRAM 0x03006C4E, the mirror's padding: cleared by Fusion's start-up, so a death or Continue ends any act). */
-#include "kernel.h"
 #include "numbers.h"
 
 typedef unsigned char u8;
@@ -28,7 +27,6 @@ typedef unsigned u32;
 
 /* ---- build defines (test images only) ----
  * SOX_MUT_NO_STEAL   the sox-steal check's breakage: the core flees at once, as Fusion's (no hold, no souls)
- * SOX_MUT_NO_REST    the core keeps Fusion's resting place (the last room's target), as before
  * SOX_MUT_NO_LOCK    the steal sets no bit: his souls stay usable (sox-steal's lock step)
  * SOX_MUT_NO_RETURN  the souls fly back at the Omega but the bit stays: his souls stay taken (sox-omega)
  * (mirror.c: SOX_MUT_OMEGA_OLD, Fusion's SA-X and its X for Soma too, as before; src/aria/doppel.c:
@@ -82,7 +80,7 @@ struct Sox {                /* at 0x02019E00, 0x1C0 bytes at most */
     u16 timeouts, songs;    /* +20 */
     u16 steals, returns;    /* +24 */
     u8 oamMax, odd;         /* +28 most entries drawn in a frame; colour indices outside Aria's five (expected 0) */
-    u8 held, rest;          /* +2A frames he was held (to 255); the resting place given to the core (1) */
+    u8 held, pad;           /* +2A frames he was held (to 255) */
     u16 locks, unlocks;     /* +2C */
     u16 cell[SX_CELLS];     /* +30 the cells: sheet x / 8 | sheet y / 8 << 4 | big << 9 */
     struct SxSoul s[SX_SOULS];      /* +50 */
@@ -110,7 +108,6 @@ extern volatile u8 sa_gSpriteData[];
 extern volatile u8 sa_gSamusData[];
 extern u16 sa_gOamData[];
 extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;
-extern volatile u16 sa_gAbilityRestingY, sa_gAbilityRestingX;
 extern volatile u8 sa_gFrameCounter8Bit;
 extern void sa_BeamCoreX(void);
 #define CS sa_gCurrentSprite
@@ -118,24 +115,12 @@ extern void sa_BeamCoreX(void);
 #define SPR(i) (sa_gSpriteData + (u32)(i) * 0x38)
 #define HERO_X (*(volatile u16 *)(sa_gSamusData + 0x16))
 #define HERO_Y (*(volatile u16 *)(sa_gSamusData + 0x18))
-#define CUR_AREA (*(volatile u8 *)0x0300002C)
-#define CUR_ROOM (*(volatile u8 *)0x0300002D)
 #define ST_EXISTS 1
 #define ST_NOT_DRAWN 4
-#define POSE_CORE_TO_TARGET 0x5C            /* mf BeamCoreXMovingToTargetInit (its eye gone) */
-#define POSE_CORE_GOING 0x5D                /* BeamCoreXMovingToTarget */
 #define POSE_CORE_WAIT 0x37                 /* BeamCoreXWaitToFlee (the Ice Beam Core-X only) */
 #define POSE_CORE_FLEE 0x38                 /* BeamCoreXFlee: 180 frames (work1), then MARS's flag and the doors */
 #define SX_POSE_STEAL 0x39                  /* ours: BeamCoreX has no case for it, so Fusion leaves the sprite alone */
 #define CORE_FLEE_FRAMES 180
-/* Question 4 (recommended): the core rests above the arena's middle, 3 blocks less a quarter above his feet on the
- * floor (Main Deck room 13; m12-sax-soma.md's FLOOR (1100, 1855), sub-pixels), so that he walks under it and Fusion's
- * own near test (3 blocks both ways) is met. Fusion's own place is the room's Core-X target's, (1056, 896): 241 px
- * above the floor (measured, m14-sox.md 3), out of a plain jump's reach. */
-#define REST_AREA 0
-#define REST_ROOM 13
-#define REST_X 1100
-#define REST_Y (1855 - 176)
 
 /* ---- the Soma unit ---- */
 #define SOMA_ON (*(volatile u8 *)0x03006000)
@@ -290,10 +275,9 @@ static void engine_begin(u32 mode, s32 x, s32 y, u32 tile0, u32 rowA, u32 rowB, 
     u32 i;
     u16 steals = SX.magic == SX_MAGIC ? SX.steals : 0, returns = SX.magic == SX_MAGIC ? SX.returns : 0;
     u16 locks = SX.magic == SX_MAGIC ? SX.locks : 0, unlocks = SX.magic == SX_MAGIC ? SX.unlocks : 0;
-    u8 rest = SX.magic == SX_MAGIC ? SX.rest : 0;
     for (i = 0; i < sizeof(struct Sox); i++)
         p[i] = 0;
-    SX.steals = steals, SX.returns = returns, SX.locks = locks, SX.unlocks = unlocks, SX.rest = rest;
+    SX.steals = steals, SX.returns = returns, SX.locks = locks, SX.unlocks = unlocks;
     for (i = 0; i < SX_SPARKS; i++)
         SX.k[i].var = 0xFF;
     SX.mode = (u8)mode;
@@ -564,13 +548,12 @@ void sox_core_x(void)
         }
         return;
     }
-#ifndef SOX_MUT_NO_REST
-    if ((pose == POSE_CORE_TO_TARGET || pose == POSE_CORE_GOING) && CUR_AREA == REST_AREA && CUR_ROOM == REST_ROOM) {
-        /* question 4: a place he can walk under. The room's Core-X target (PSPRITE_CORE_X_TARGET 0x0E, mf TargetCoreX,
-         * in slot 0 before the core) writes its own place every frame: so every frame while the core goes there */
-        sa_gAbilityRestingY = REST_Y;
-        sa_gAbilityRestingX = REST_X;
-        SX.rest = 1;
+#ifdef SOX_MUT_REST_MOVED
+    /* the sox-reach check's breakage: the first build's resting place (above the floor's middle, (1100, 1679)), which
+     * the lead's answer 4 (2026-11-22) took away: the core must rest at Fusion's own place, the room's target's */
+    if (pose == 0x5C || pose == 0x5D) {
+        *(volatile u16 *)0x030006A4 = 1855 - 176;
+        *(volatile u16 *)0x030006A6 = 1100;
     }
 #endif
     sa_BeamCoreX();
@@ -607,33 +590,6 @@ u32 sox_return_step(void)
     lock_set(0);
 #endif
     return 0;
-}
-
-/* Question 6 (recommended): Samus finished the Omega while his souls were taken: the bit cleared in his stored record
- * (he is not the hero: his record is the kernel's copy; REC is free to use while Samus plays, hero.c's buffer). */
-static u32 crc16(volatile const u8 *p, u32 n)
-{
-    u32 c = 0xFFFF, i, k;
-    for (i = 0; i < n; i++) {
-        c ^= (u32)p[i] << 8;
-        for (k = 0; k < 8; k++)
-            c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;
-    }
-    return c;
-}
-void sox_stored_return(void)
-{
-    u32 size;
-    if (SOMA_ON || !kernel_hero_read(KERNEL_HERO_SOMA, (void *)REC))
-        return;
-    size = REC[2] | (u32)REC[3] << 8;
-    if (REC[0] != 2 || size != 0x1A0 || (REC[4] | (u32)REC[5] << 8) != crc16(REC + 0x10, size)
-        || !(REC[R_STATUS8] & R_SOX_TAKEN))
-        return;
-    REC[R_STATUS8] &= (u8)~R_SOX_TAKEN;
-    size = crc16(REC + 0x10, 0x1A0);
-    REC[4] = (u8)size, REC[5] = (u8)(size >> 8);
-    kernel_hero_write(KERNEL_ENGINE_FUSION, KERNEL_HERO_SOMA, (const void *)REC);
 }
 
 /* ---- from mirror.c's draw and VBlank (soma_gfx.c's hooks), while an act runs ---- */

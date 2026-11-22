@@ -490,7 +490,7 @@
         "len": 4,
         "sha1": "671daf4e097b0a81e21dcd2f69b97c454421afe8"
       },
-      "why": "Lane SX, round R2 (docs/design/m14-sox.md 5.1; the lead, 2026-11-21: the blue core X stuns Soma, takes his souls with Chaos's animation and leaves): the primary sprites' AI table entry of PSPRITE_ICE_BEAM_CORE_X (0xC2; PrimarySpriteAiPtrs 0x0879A29C + 4 x 0xC2), BeamCoreX. sox.c sox_core_x runs Fusion's BeamCoreX, but while Soma is the hero the core rests where he can walk under it and, when Fusion's own near test would make it flee, first holds him and takes his souls. Same word on every base (VERIFIED: patchspec.py guard on vanilla, mars and mars-demo; 0x0802EAA1, mf sprite_pointers.c). Granted 2026-11-22 (R2-ram.md)."
+      "why": "Lane SX, round R2 (docs/design/m14-sox.md 5.1; the lead, 2026-11-21: the blue core X stuns Soma, takes his souls with Chaos's animation and leaves): the primary sprites' AI table entry of PSPRITE_ICE_BEAM_CORE_X (0xC2; PrimarySpriteAiPtrs 0x0879A29C + 4 x 0xC2), BeamCoreX. sox.c sox_core_x runs Fusion's BeamCoreX (its resting place is Fusion's own: the lead's answer 4) and, while Soma is the hero, when Fusion's own near test would make it flee, first holds him and takes his souls. Same word on every base (VERIFIED: patchspec.py guard on vanilla, mars and mars-demo; 0x0802EAA1, mf sprite_pointers.c). Granted 2026-11-22 (R2-ram.md)."
     },
     {
       "name": "sox-omega-sax",

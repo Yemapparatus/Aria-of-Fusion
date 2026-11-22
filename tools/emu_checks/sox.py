@@ -10,11 +10,12 @@ sox-steal (MARS, about 25 s)   soma-sax-monster's start (make samus-mode's optio
   and a canary is written over EWRAM 0x02019FC0-0x02019FFF (past struct Sox). Then:
   throw0   (the yardstick) UP+B throws his red soul: one of his six slots (combat.c Cmb +0x28) is out.
   rest     The core's eye's health 0 (its own death path); he is kept at the arena's left end; within 600 frames the
-           core rests (pose 0x37) at the place of question 4 (sox.c REST_X 1100, REST_Y 1679 sub-pixels, within a
-           block): Fusion's own is the room's Core-X target's (1056, 896), 241 px over the floor.
-  stun     He walks RIGHT under it: the core's pose becomes the steal's (0x39) when Fusion's own near test is met (3
-           blocks both ways); from then until it flees his place does not change though RIGHT is held, and struct Mx
-           +1 (his update skipped) is set on every frame.
+           core rests (pose 0x37) at Fusion's own place, the room's Core-X target's (1056, 896), within 8 sub-pixels
+           (the lead's answer 4: not moved; sox-reach shows the way up to it).
+  stun     He is put on the middle left platform (880, 1151: sox-reach's last hop) and jumps RIGHT toward it: the
+           core's pose becomes the steal's (0x39) when Fusion's own near test is met (3 blocks both ways); from then
+           until it flees his place does not change though RIGHT is held, and struct Mx +1 (his update skipped) is set
+           on every frame but the first.
   souls    13 souls made (struct Sox +5), 13 arrived (+6) and none by the timeout (+0x20); 13 bursts and 13 songs (Aria's
            0xBC, struct Mir's song record); each soul's speed and turn step on each of its frames are Aria's rule
            (sub_08044BB4, measured by lane P on the canister's soul: 3 px a frame plus 0x1800 a frame to 8 px, the turn
@@ -25,8 +26,19 @@ sox-steal (MARS, about 25 s)   soma-sax-monster's start (make samus-mode's optio
   lock     His record's status byte +8 (EWRAM 0x0203E9A8) has bit 1; his live red, blue and yellow souls (combat.c Cmb +5,
            struct Guard +1, struct Water +0) are 0 while his record keeps 3, 3, 2; UP+B for 40 frames throws nothing.
   canary   0x02019FC0-0x02019FFF unchanged.
-Mutations (SOX_MUTATE): steal (SOX_MUT_NO_STEAL: Fusion's flee at once) fails stun and souls; rest (SOX_MUT_NO_REST:
-Fusion's resting place) fails rest; lock (SOX_MUT_NO_LOCK: no bit, no lock) fails lock.
+Mutations (SOX_MUTATE): steal (SOX_MUT_NO_STEAL: Fusion's flee at once) fails stun and souls; lock (SOX_MUT_NO_LOCK:
+no bit, no lock) fails lock.
+
+sox-reach (MARS, about 25 s)   The lead's answer 4 (2026-11-22): "Soma should be able to reach it just fine via the
+  platforms in the middle of the room". The same start; the core rests at Fusion's own place, the room's Core-X target
+  (1056, 896) (rest). Then the way up, hop by hop, each from a standing start where the hop before ends (room 13's map,
+  tools/spikes/sox/room13.py: floor top 1856; the low left platform, blocks 6-11, top 1600; the wall step, block 7,
+  top 1472; the middle platforms, blocks 11-14 and 19-22, top 1152): with no movement soul his jump from the floor
+  under the core does not meet Fusion's near test, and does not reach the low platform; with Malphas's double jump it
+  does; the wall step by a plain jump; the middle platform not by a plain jump, by the double jump; and from the middle
+  platform a plain jump meets the near test (the steal begins). So he needs Malphas (or a higher rise) to leave the
+  floor, and nothing more. Mutation SOX_MUTATE=moved (SOX_MUT_REST_MOVED: the first build's resting place above the
+  floor's middle) fails rest and floor_jump (his jump from the floor then meets it).
 
 sox-lock-castle (about 15 s)   The demo image, New as SOMA (the castle's start). His MP read; then the Aria unit's
   struct Dg +0xF (EWRAM 0x0203F2FF: his record's status byte +8 as this boot read it) given bit 1, as a crossing after
@@ -80,10 +92,10 @@ R_RED, R_BLUE, R_YELLOW = REC + 0x10 + 0x0D, REC + 0x10 + 0x0E, REC + 0x10 + 0x0
 R_STATUS8 = REC + 0x1A8
 LIVE_RED, LIVE_BLUE, LIVE_YELLOW = 0x03006205, 0x030061C5, 0x03006390
 STORY = 0x030006AC + 0x0C               # MARS MiscProgress_StoryFlags (bit 8 SaxDefeated)
-REST = (1100, 1855 - 176)
+REST = (1056, 896)                      # the room's Core-X target (PSPRITE_CORE_X_TARGET 0x0E): Fusion's own place
 STEAL_POSE, WAIT_POSE, FLEE_POSE = 0x39, 0x37, 0x38
 SKELETON, PANTHER, SKULA = 3, 3, 2
-MUT = {"steal": "SOX_MUT_NO_STEAL", "rest": "SOX_MUT_NO_REST", "lock": "SOX_MUT_NO_LOCK",
+MUT = {"steal": "SOX_MUT_NO_STEAL", "lock": "SOX_MUT_NO_LOCK",
        "castle": "ARIA_MUT_SOX_NO_LOCK", "omega": "SOX_MUT_OMEGA_OLD", "return": "SOX_MUT_NO_RETURN",
        "heal": "SOX_MUT_NO_HEAL"}
 OAM_HW = 0x07000000
@@ -97,7 +109,7 @@ def sox(t):
             "bursts": struct.unpack_from("<H", d, 0x1E)[0], "timeouts": struct.unpack_from("<H", d, 0x20)[0],
             "songs": struct.unpack_from("<H", d, 0x22)[0], "steals": struct.unpack_from("<H", d, 0x24)[0],
             "returns": struct.unpack_from("<H", d, 0x26)[0], "oamMax": d[0x28], "odd": d[0x29], "held": d[0x2A],
-            "rest": d[0x2B], "locks": struct.unpack_from("<H", d, 0x2C)[0],
+            "locks": struct.unpack_from("<H", d, 0x2C)[0],
             "unlocks": struct.unpack_from("<H", d, 0x2E)[0]}
 
 
@@ -221,8 +233,8 @@ def sox_steal(check="sox-steal"):
                 rest = c
                 break
         res["rest"] = rest and {k: rest[k] for k in ("x", "y", "pose")}
-        want(rest is not None and abs(rest["x"] - REST[0]) <= 64 and abs(rest["y"] - REST[1]) <= 64,
-             "rest: the core did not rest at question 4's place %r: %r", REST, res["rest"])
+        want(rest is not None and abs(rest["x"] - REST[0]) <= 8 and abs(rest["y"] - REST[1]) <= 8,
+             "rest: the core did not rest at Fusion's own place %r: %r", REST, res["rest"])
         want(not wrong_rest, "rest: before the steal OBJ 0x380-0x3FF or rows 14-15 were named otherwise: %r",
              wrong_rest[:6])
         if rest is None:
@@ -230,8 +242,14 @@ def sox_steal(check="sox-steal"):
         # stun and souls
         start = steal_x = None
         xs, skips, wrong, seen, rule_bad, n_souls = set(), [], [], 0, [], 0
+        t.write(B.F_X, 16, 880)                 # the middle left platform (sox-reach's last hop)
+        t.write(B.F_Y, 16, 1151)
+        t.write(0x03006010, 32, 0)
+        t.run(20)
         t.keys("RIGHT")
         for i in range(900):
+            if i == 10:
+                t.keys("RIGHT+A")
             t.run(1)
             c = B.find(t, S.ICE_CORE)
             pose = c and c["pose"]
@@ -581,3 +599,108 @@ def sox_omega_samus(check="sox-omega-samus"):
 
 
 CHECKS.update({"sox-omega": sox_omega, "sox-omega-samus": sox_omega_samus})
+
+
+# ---- reaching the core (the lead's answer 4, 2026-11-22; m14-sox.md 3, 5.1) ----
+TARGET = (1056, 896)                    # the room's Core-X target (PSPRITE_CORE_X_TARGET 0x0E): Fusion's own place
+SOMA_ABIL, SOMA_VY = 0x03006022, 0x03006010
+ABIL_DJ = 4                             # soma.c +0x22 bit 2: Malphas's double jump
+LOW_TOP, STEP_TOP, MIDDLE_TOP = 1599, 1471, 1151    # his feet standing on each (room13.py's map: tops 1600, 1472, 1152)
+MIDDLE_X = (704, 959)                   # the middle left platform, blocks 11-14
+HOPS = [
+    # name, abilities, start (x, y) standing, keys [(frames, keys)], goal (his feet's y standing on the next surface,
+    # or "near": Fusion's near test met), reached (wanted)
+    ("floor_jump", 0, (1054, 1855), [(40, "A"), (40, "none")], "near", False),
+    ("floor_to_low", 0, (840, 1855), [(2, "LEFT"), (24, "LEFT+A"), (40, "LEFT")], LOW_TOP, False),
+    ("floor_to_low_dj", ABIL_DJ, (840, 1855),
+     [(2, "LEFT"), (20, "LEFT+A"), (3, "LEFT"), (20, "LEFT+A"), (40, "LEFT")], LOW_TOP, True),
+    ("low_to_step", 0, (600, 1599), [(2, "LEFT"), (20, "LEFT+A"), (40, "LEFT")], STEP_TOP, True),
+    ("step_to_middle", 0, (480, 1471), [(2, "RIGHT"), (24, "RIGHT+A"), (40, "RIGHT")], MIDDLE_TOP, False),
+    ("step_to_middle_dj", ABIL_DJ, (480, 1471),
+     [(2, "RIGHT"), (20, "RIGHT+A"), (3, "RIGHT"), (22, "RIGHT+A"), (14, "RIGHT"), (40, "none")], MIDDLE_TOP, True),
+    ("middle_to_core", 0, (880, 1151), [(10, "RIGHT"), (24, "RIGHT+A"), (40, "none")], "near", True),
+]
+
+
+def sox_reach(check="sox-reach"):
+    """The core rests at Fusion's own place, and the way there, hop by hop (each from a standing start where the hop
+    before ends): with no movement soul he cannot leave the floor; with Malphas's double jump the low left platform,
+    the wall step (a plain jump) and the middle platform; from the middle platform a plain jump meets Fusion's near test
+    (the steal begins)."""
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir(check)
+    mut = os.environ.get("SOX_MUTATE", "")
+    img = image(check, mut if mut == "moved" else "")
+    res, problems = {"mutation": mut or None}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=170)
+    P = []
+    p = AP.Play(t, P)
+    try:
+        if not to_core(t, p, P, want, res, out):
+            want(False, "start: the Ice Beam Core-X was not reached: %r", B.sprites(t))
+            return finish(check, out, res, problems)
+        eye = B.find(t, S.ICE_EYE, sec=True)
+        if eye:
+            t.write(B.SPRITES + 0x38 * eye["i"] + 0x14, 16, 0)
+        rest = None
+        for i in range(700):
+            t.write(B.F_X, 16, S.FLOOR_FAR[0])
+            t.write(B.F_Y, 16, S.FLOOR_FAR[1])
+            t.write(S.SOMA_HP, 16, 9999)
+            t.run(1)
+            c = B.find(t, S.ICE_CORE)
+            if c and c["pose"] == WAIT_POSE:
+                rest = c
+                break
+        tgt = [s for s in B.sprites(t) if s["id"] == 0x0E]
+        res["rest"] = {"core": rest and [rest["x"], rest["y"]], "target": [(s["x"], s["y"]) for s in tgt]}
+        want(rest is not None and abs(rest["x"] - TARGET[0]) <= 8 and abs(rest["y"] - TARGET[1]) <= 8
+             and res["rest"]["target"] == [TARGET],
+             "rest: the core did not rest at Fusion's own place, the room's Core-X target %r: %r", TARGET, res["rest"])
+        for name, abil, (x0, y0), keys, goal, reach in HOPS:
+            c = B.find(t, S.ICE_CORE)
+            if not c or c["pose"] != WAIT_POSE:
+                res[name] = {"skipped": "the core is not waiting", "core": c}
+                want(False, "%s: the core was no longer waiting before this hop: %r", name, c)
+                continue
+            t.write(SOMA_ABIL, 8, abil)
+            t.write(B.F_X, 16, x0)
+            t.write(B.F_Y, 16, y0)
+            t.write(SOMA_VY, 32, 0)
+            t.keys("none")
+            t.run(20)
+            top, near = 0xFFFF, None
+            for n, k in keys:
+                t.keys(k)
+                for i in range(n):
+                    t.run(1)
+                    top = min(top, t.read(B.F_Y, 16))
+                    c = B.find(t, S.ICE_CORE)
+                    if near is None and c and c["pose"] != WAIT_POSE:
+                        near = c["pose"]
+            t.keys("none")
+            t.run(20)
+            end = [t.read(B.F_X, 16), t.read(B.F_Y, 16)]
+            res[name] = {"abil": abil, "start": [x0, y0], "end": end, "top": top, "core_pose": near}
+            t.shot(os.path.join(out, name + ".png"))
+            if goal == "near":
+                got = near == STEAL_POSE
+            else:
+                got = end[1] == goal and near is None and (goal != MIDDLE_TOP or MIDDLE_X[0] <= end[0] <= MIDDLE_X[1])
+            res[name]["reached"] = got
+            want(got == reach, "%s: %s %s (abilities %#x): %r", name, "did not reach" if reach else "reached",
+                 "Fusion's near test" if goal == "near" else "the surface at y %d" % goal, abil, res[name])
+        res["problems_play"] = P + p.violations
+    finally:
+        t.close()
+    return finish(check, out, res, problems)
+
+
+CHECKS["sox-reach"] = sox_reach
+MUT["moved"] = "SOX_MUT_REST_MOVED"
