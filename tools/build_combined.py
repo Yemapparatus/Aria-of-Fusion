@@ -229,7 +229,10 @@ RANDO_OPTIONS = {"units": "all", "hero_units": True, "one_pool": True, "fusion_b
                  "header": {"title": "AOF RANDO", "game_code": "AOFE"},
                  # the integration (R2 batch 1): the station's goal (lane GF) in every randomizer image, the release's
                  # bundle too, which is built without a seed (its code must be every seed's image's code)
-                 "station_goal": True}
+                 "station_goal": True,
+                 # and the castle's side (lane GA, AOF_GOAL; the coordinating session, R2 batch 2): both sides of the
+                 # goal in every randomizer image
+                 "goal": True}
 # The release's bundle is built without a seed; its tables are then the playtest ones (any seed's labels lie where
 # these lie: tools/rando/patch/asmtables.py CAPACITY).
 RANDO_BUNDLE_TABLES = {"samus_pickups": "seeds/samus-pickups.json", "soma_pickups": "seeds/soma-pickups.json"}

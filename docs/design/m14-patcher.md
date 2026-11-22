@@ -316,6 +316,9 @@ keeps the meaning below. VERIFIED (run at the integration's merged tree): lane D
   - the one item pool with both pickup tables;
   - the bare MARS base (a seed adds MARS's writes);
   - the ship's departure and the flight after the Omega (`ship_depart`);
+  - both sides of the goal (added by the integration, R2 batches 1 and 2): the station's (`station_goal`: lane GF's
+    `AOF_GOAL_FUSION` and `AOF_GOAL_SEED`, in the bundle too, which is built without a seed) and the castle's
+    (`goal`: lane GA's `AOF_GOAL`, `m14-goal-castle.md`);
   - New as Samus at her ship (`fusion:md-docking-bay-ship`) and as Soma at the castle's start
     (`aria:castle-start-00-00`), with the character select offering both;
   - the header above.
