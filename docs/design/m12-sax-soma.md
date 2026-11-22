@@ -994,6 +994,10 @@ for frame as Samus's run; `soma-sax-omega`: on all 512 frames the SA-X is on the
 frames (this frame's or one of the two before's) and row 8 its colours. `soma-boss-omega` and `soma-boss-omega-vanilla`
 pass. Mutation `omega` (`SOMA_MUT_SAX_OMEGA_OLD`) fails it.
 
+**Since round R2 (lane SX, `m14-sox.md` 5.3):** while Soma is the hero the SO-X takes the SA-X's place at the Omega (his
+body recoloured, Lightning Doll, its souls back into him), so Fusion's SA-X is no longer drawn there with him.
+`soma-sax-omega` keeps this section's path checked in an image built with `SOX_OMEGA_OFF` (Fusion's SA-X as before).
+
 ### 16.8 Resources (also in `m3-heroes.md` 6)
 
 | What | Where | When |
