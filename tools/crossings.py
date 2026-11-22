@@ -222,9 +222,10 @@ def check_world(raw, model):
     import world_links
     try:
         world = world_links.World(raw)
+        groups = world_links.settings_groups(raw["links"])     # a seed's crossing settings, when it has them
     except (world_links.WorldError, OSError) as e:
         raise CrossingError("world rules: %s" % e)
-    errors, warnings = world_links.check(raw["links"].get("links", []), world)
+    errors, warnings = world_links.check(raw["links"].get("links", []), world, groups=groups)
     if errors:
         raise CrossingError("world rules, %d errors:\n  %s" % (len(errors), "\n  ".join(errors)))
     return warnings
