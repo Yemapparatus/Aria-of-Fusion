@@ -3104,7 +3104,10 @@ static s32 q8(s32 v) { return v >= 0 ? v >> 8 : -((-v) >> 8); }
 static s32 trunc16(s32 v) { return v >= 0 ? v >> 16 : -((-v) >> 16); }
 
 /* The weapon as Aria draws it, from its sheet in OBJ 0x280 on (weapons.c sw_draw's rule, Aria's own entries: each part
- * one OAM entry from the sheet's tiles; the heavy weapon's 32 x 32 parts turned by an OAM matrix, double size). */
+ * one OAM entry from the sheet's tiles; the heavy weapon's 32 x 32 parts turned by an OAM matrix). Death's Sickle
+ * (2026-11-21, m8-soma-weapons.md 19, the lead's "The Death Sickle sprite looks wrong"): every part of a heavy frame
+ * is drawn (its three; the first two only before, so its blade was missing), and without double size, as Aria's
+ * entries are (a turned part's corners outside its 32 x 32 box are cut, as Aria cuts them; double size showed them). */
 static u32 draw_weapon(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
 {
     const u8 *rec = rec_of(M.weapon), *sp = sa_aria_weapon_sprites[rec[0x13]], *an, *fr, *parts;
@@ -3173,7 +3176,12 @@ static u32 draw_weapon(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
         sa_gOamData[(HEAVY_MATRIX * 4 + 3) * 4 + 3] = (u16)pd;
         ex = (bx + 32 + off) << 16;
         ey = (by + 47 - 25) << 16;
-        for (i = 0; i < np && i < 2 && slot < 128; i++) {
+#ifdef SOMA_MUT_MIRROR_TWO_PARTS
+#define MIRROR_HEAVY_PARTS 2        /* the mutation: as before 2026-11-21 (the first two parts only) */
+#else
+#define MIRROR_HEAVY_PARTS 8
+#endif
+        for (i = 0; i < np && i < MIRROR_HEAVY_PARTS && slot < 128; i++) {
             const u8 *p = parts + 12 * i;
             s32 px = (s8)p[0], py = (s8)p[1], w = p[6], h = p[7], vx, vy, X, Y;
             s32 x = left ? -px - w : px;
@@ -3182,12 +3190,12 @@ static u32 draw_weapon(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
                 continue;
             vx = (x << 16) + (w << 15);
             vy = (py << 16) + (h << 15);
-            X = trunc16(m0 * (vx >> 8) + m1 * (vy >> 8) - (w << 15) + ex) - 16;
-            Y = trunc16(m2 * (vx >> 8) + m3 * (vy >> 8) - (h << 15) + ey) - 16;
-            if (X <= -64 || X >= 240 || Y <= -64 || Y >= 160)
+            X = trunc16(m0 * (vx >> 8) + m1 * (vy >> 8) - (w << 15) + ex);
+            Y = trunc16(m2 * (vx >> 8) + m3 * (vy >> 8) - (h << 15) + ey);
+            if (X <= -32 || X >= 240 || Y <= -32 || Y >= 160)
                 continue;
             o = sa_gOamData + 4 * slot;
-            o[0] = (u16)((Y & 0xFF) | 0x300);                          /* affine, double size, square */
+            o[0] = (u16)((Y & 0xFF) | 0x100);                          /* affine, square (no double size: Aria's) */
             o[1] = (u16)((X & 0x1FF) | (HEAVY_MATRIX << 9) | (2u << 14)); /* 32 x 32 */
             o[2] = (u16)((SHEET_TILE + (p[5] >> 3) * 32 + (p[4] >> 3)) | (prio << 10) | (WEAPON_ROW << 12));
             slot++;

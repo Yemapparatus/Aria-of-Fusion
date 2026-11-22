@@ -20,6 +20,11 @@ then Short Sword and Claimh Solais crouched. The station's first weapon comes fr
 the others are put in his hands by writing the weapon byte the record fills (0x03006040), as Aria's are by writing its
 equipped-weapon byte.
 
+Death's Sickle (2026-11-21, the lead's "The Death Sickle sprite looks wrong"; m8-soma-weapons.md 19): the only heavy
+weapon with three 32 x 32 parts a frame (Aria: three turned entries); the station drew two and left its blade out. It
+is swung standing, crouched and facing right (the one run facing right: a tap RIGHT in place of LEFT in both worlds),
+compared as above, and Aria's frames must hold three turned entries (so the reference is the three-part one).
+
 soma-weapon-gfx             vanilla Fusion base
 soma-weapon-gfx-mars-demo   the MARS demo base (skipped without it)
 
@@ -33,6 +38,7 @@ Mutations (SOMA_WEAPON_GFX_MUTATE, a build define of the unit; the check must fa
   unturned  SW_MUT=2: heavy weapons drawn without their turn.
   lag       SW_MUT=5: a heavy swing's press frame runs past its V-blank (the lag of m8-soma-mode.md 58.2).
   rom       SW_MUT=6: the turns never run from IWRAM (the cartridge's loops).
+  sickle    SW_MUT=7: a heavy frame of more than two parts drawn the two-part way (Death's Sickle without its blade).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -56,10 +62,12 @@ VRAM_OBJ, OAM, PAL_OBJ = 0x06010000, 0x07000000, 0x05000200
 CASTLE, TUBE = 0x8001, 0x0001     # aria:dance-hall-03-23, fusion:s1-west-tube
 PAYLOAD = 0x1A0
 FRAMES = 44
-SHORT_SWORD, LANCE, GUNGNER, CESTUS, HANDGUN, CLAIMH, HAMMER = 3, 45, 48, 50, 55, 25, 34
-RUNS = [(SHORT_SWORD, False), (LANCE, False), (GUNGNER, False), (CESTUS, False), (HANDGUN, False), (CLAIMH, False),
-        (HAMMER, False), (SHORT_SWORD, True), (CLAIMH, True)]
-MUTATIONS = {"knife": 1, "unturned": 2, "lag": 5, "rom": 6}
+SHORT_SWORD, LANCE, GUNGNER, CESTUS, HANDGUN, CLAIMH, HAMMER, SICKLE = 3, 45, 48, 50, 55, 25, 34, 39
+# (weapon, crouched, facing right)
+RUNS = [(SHORT_SWORD, False, False), (LANCE, False, False), (GUNGNER, False, False), (CESTUS, False, False),
+        (HANDGUN, False, False), (CLAIMH, False, False), (HAMMER, False, False), (SHORT_SWORD, True, False),
+        (CLAIMH, True, False), (SICKLE, False, False), (SICKLE, True, False), (SICKLE, False, True)]
+MUTATIONS = {"knife": 1, "unturned": 2, "lag": 5, "rom": 6, "sickle": 7}
 DIMS = {(0, 0): (8, 8), (0, 1): (16, 16), (0, 2): (32, 32), (0, 3): (64, 64), (1, 0): (16, 8), (1, 1): (32, 8),
         (1, 2): (32, 16), (1, 3): (64, 32), (2, 0): (8, 16), (2, 1): (8, 32), (2, 2): (16, 32), (2, 3): (32, 64)}
 
@@ -150,7 +158,8 @@ def frame(t, world):
     vbase, vn = (0x200, 0x200) if world == "aria" else (0, 0x80)     # the tiles each world's weapon can use
     px = raster(weap, bytes(t.mem(VRAM_OBJ + vbase * 32, vn * 32)), vbase, pal, b["x"], b["y"])
     return {"body": True, "px": px, "n": len(weap), "before_body": all(o["i"] < b["i"] for o in weap),
-            "tiles": sorted({o["tile"] for o in weap}), "affine": any(o["affine"] for o in weap)}
+            "tiles": sorted({o["tile"] for o in weap}), "affine": any(o["affine"] for o in weap),
+            "turned": sum(1 for o in weap if o["affine"])}
 
 
 SHOTS = (3, 8, 14)          # frames of every swing saved as screenshots in both worlds, to be looked at
@@ -227,12 +236,13 @@ def soma_weapon_gfx(check="soma-weapon-gfx", base=None):
             t.run(1)
         want(calm >= 90, "A: Soma never stood still in 03-23 after the hand-over")
         # ---- A. the castle: 40 frames to the left (never right: 03-23's right door, where he arrives, is the crossing
-        # to the station), a warm-up swing, then each run: the weapon in his hands, a 3-frame tap left, the swing.
+        # to the station), a warm-up swing, then each run: the weapon in his hands, a 3-frame tap left (right for the
+        # run facing right: 3 frames, a few pixels back), the swing.
         t.keys("LEFT")
         t.run(40)
         t.keys("none")
         t.run(30)
-        for k, (w, crouch) in enumerate([(0, False)] + RUNS):
+        for k, (w, crouch, right) in enumerate([(0, False, False)] + RUNS):
             for _ in range(10):
                 t.write(A_WEAPON_INV + w, 8, 1)
                 t.write(A_WEAPON, 8, w)
@@ -240,13 +250,13 @@ def soma_weapon_gfx(check="soma-weapon-gfx", base=None):
                 if t.read(A_WEAPON, 8) == w:
                     break
             want(t.read(A_WEAPON, 8) == w and t.read(F.A_GS, 8) == GS_IN_GAME, "A: weapon %d not in his hands", w)
-            t.keys("LEFT")
+            t.keys("RIGHT" if right else "LEFT")
             t.run(3)
             t.keys("none")
             t.run(40)
-            rows = swing(t, "aria", crouch, out, "%d%s" % (w, "c" if crouch else ""))
+            rows = swing(t, "aria", crouch, out, "%d%s%s" % (w, "c" if crouch else "", "r" if right else ""))
             if k:
-                aria[(w, crouch)] = rows
+                aria[(w, crouch, right)] = rows
         block = bytearray(t.mem(ARIA_PLAYER, 0x190))
         block[0x0C] = RUNS[0][0]
         block[0x58 + RUNS[0][0]] = 1
@@ -274,18 +284,20 @@ def soma_weapon_gfx(check="soma-weapon-gfx", base=None):
         want(t.read(W_WEAPON, 8) == RUNS[0][0], "B: the weapon from his record is %d, not %d", t.read(W_WEAPON, 8),
              RUNS[0][0])
         dropped0 = t.read(WD + 7, 8)
-        for w, crouch in RUNS:
+        for w, crouch, right in RUNS:
             t.write(W_WEAPON, 8, w)
             t.keys("RIGHT")     # a step right (LEFT alone would take him into the tube's mouth by the last run)
             t.run(6)
             t.keys("none")
             t.run(20)
-            t.keys("LEFT")      # a tap: he turns to the left
-            t.run(3)
-            t.keys("none")
+            if not right:
+                t.keys("LEFT")  # a tap: he turns to the left (facing right: the step has turned him)
+                t.run(3)
+                t.keys("none")
             t.run(40)
-            station[(w, crouch)] = swing(t, "fusion", crouch, out, "%d%s" % (w, "c" if crouch else ""))
-            if (w, crouch) == (CLAIMH, False):
+            station[(w, crouch, right)] = swing(t, "fusion", crouch, out,
+                                                "%d%s%s" % (w, "c" if crouch else "", "r" if right else ""))
+            if (w, crouch, right) == (CLAIMH, False, False):
                 t.shot(os.path.join(out, "B-station-claimh-end.png"))
                 wc = bytes(t.mem(WC, 0x10))
                 res["claimh_iwram"] = {"iwram": wc[0xA], "ahead": wc[0xB], "skipped": wc[0xC] | wc[0xD] << 8,
@@ -303,7 +315,7 @@ def soma_weapon_gfx(check="soma-weapon-gfx", base=None):
     cmp = {}
     for key in RUNS:
         a, s = aria[key], station[key]
-        label = "%d%s" % (key[0], " crouched" if key[1] else "")
+        label = "%d%s%s" % (key[0], " crouched" if key[1] else "", " right" if key[2] else "")
         drawn_a = sum(1 for r in a if r["px"])
         bad = [i for i, (x, y) in enumerate(zip(a, s)) if x["px"] != y["px"]]
         order = [i for i, y in enumerate(s) if y["px"] and not y["before_body"]]
@@ -311,6 +323,8 @@ def soma_weapon_gfx(check="soma-weapon-gfx", base=None):
         tiles = sorted({tl for y in s for tl in y.get("tiles", []) if not (0x10 <= tl < 0x20 or 0x30 <= tl < 0x40)})
         cmp[label] = {"aria_frames_drawn": drawn_a, "station_frames_drawn": sum(1 for r in s if r["px"]),
                       "frames_differ": bad, "aria_turned": any(r.get("affine") for r in a),
+                      "aria_turned_entries": max(r.get("turned", 0) for r in a),
+                      "station_entries": max(r["n"] for r in s),
                       "pixels_first_frame": len(a[1]["px"]) if len(a) > 1 else 0}
         want(drawn_a >= 10 and all(r["body"] for r in a), "C %s: Aria drew the weapon on only %d frames (the reference "
              "is not a swing)", label, drawn_a)
@@ -326,6 +340,9 @@ def soma_weapon_gfx(check="soma-weapon-gfx", base=None):
         want(not tiles, "C %s: the station's weapon uses OBJ tiles outside 0x10-0x1F, 0x30-0x3F: %r", label, tiles)
     want(cmp.get("25", {}).get("aria_turned") and cmp.get("34", {}).get("aria_turned"),
          "C: Aria's heavy weapons were not turned entries (the reference is not what this check was written for)")
+    want(all(cmp.get(k, {}).get("aria_turned_entries") == 3 for k in ("39", "39 crouched", "39 right")),
+         "C: Aria's Death's Sickle was not three turned entries a frame (the reference is not the three-part one): %r",
+         {k: cmp.get(k, {}).get("aria_turned_entries") for k in ("39", "39 crouched", "39 right")})
     res["compare"] = cmp
     res["problems"] = problems
     with open(os.path.join(out, "result.json"), "w") as f:
