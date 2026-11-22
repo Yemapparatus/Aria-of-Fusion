@@ -25,7 +25,8 @@ Mega-X, the dive kick before B.O.X. and X-B.O.X., Bomber Armor's Power Bombs**; 
 **the canisters: broken by anything that does damage, drawn in the rooms whose set takes every slot, standing aside
 for the box**; section 48, the state. The second small batch: section 49, **the Gerons in the logic; Hippogryph's text
 back to Aria's**. The third batch: section 50, **the Hard Mode and Boss Rush things and the Chaos Ring in the 100% save and
-the pool, and the Chaos Ring's full MP**. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
+the pool, and the Chaos Ring's full MP**. Section 51, **"I didn't see those items in that save": not reproduced (the save is the
+lead's, both menus list the nine); a menu step in the go-mode save's check**. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
 MARS ROM, not relocated).
 
 ## 1. The lead's two moves, and where the Quarantine Bay is
@@ -2800,3 +2801,62 @@ keeps four MP items (three at Energy Tank spots, one at row 122) and every HP it
   `soma-pickup-box`, `soma-pickup-pictures`, `soma-pickup-reveal`, `soma-pickups`, `soma-pickups-major`,
   `soma-quarantine-bay`, `soma-stone`, `soma-walk` and `soma-walk-ledge`. The suite is lane I's.
 - Not run on hardware; mGBA only. Nobody has played the new seed.
+
+## 51. Round 6's third batch: "I didn't see those items in that save"
+
+The lead (2026-11-21, `00-lead-directives.md` "the third batch's questions answered"), of the 100% go-mode save he
+played (50.5's first question): "I didn't see those items in that save". The pool's rule (50.3) is confirmed: "Yes".
+The coordinating session read this as a fault: the nine in his record but not in his menu.
+
+### 51.1 Looked at: not reproduced
+
+- **The save is the one he had.** Made again with `tools/gomode_save.py` on `make samus-mode` bc171ec6 (lane I's
+  bc4727f). The `.sav` SHA-1 is e3db6920f7171d82daee5a46198224b8ca8ee894, byte for byte the save sent to the lead with
+  cb304971 (`m8-orchestration.md` 15.3). VERIFIED. `src/soma/amenu.c`, his station menu, has not changed since
+  cae016d, the code of that image (`git log`).
+- **The station, on Continue** (spike `tools/spikes/soma-menu/full_save_lists.py`; VERIFIED, run). Off the pad,
+  START, EQUIP: each slot's list holds every weapon, armour and accessory his record holds (struct Wk's entries: HAND
+  "---" and 59, BODY "---" and 25, ACCESSORY "---" and 20; none missing). The pictures show the nine by name:
+  - Silver Gun, Positron Rifle and Valmanway on the HAND list's last page;
+  - Kaiser Knuckle three pages before them;
+  - the Chaos Ring last of the accessories.
+  - His HAND slot, on the EQUIP page itself, is Death's Sickle, one of the nine: the full save's best gear.
+- **The castle** (spike `tools/spikes/soma-menu/full_save_castle.py`; VERIFIED by picture). This is `gomode_save`'s
+  session M up to 2a (New as SOMA at 00-00, everything written into Aria's player block), then Aria's own menu, each
+  list paged to its end. Aria's lists show them too: Kaiser Knuckle, Silver Gun, Positron Rifle and Valmanway (HAND),
+  Tear Of Blood and the Chaos Ring (ACCESSORY).
+- **Not looked at: the castle reached from the station after Continue** (the ship; no check drives Soma aboard).
+  - INFERRED to show them as well. At a castle arrival his block is Aria's live slot (`crossing.c`
+    `soma_native_apply`; `m10-doppelganger.md` 9), and that slot was written at session M's exit, after 2a.
+  - A thing he picked up on the station would not cross back that way. That is the open question of `m10` 9, not
+    this save's.
+
+**So no menu or save fault was found**, and nothing in the save or the menus was changed.
+
+**For the lead** (the question that tells his case apart): when he Continued, was his weapon Death's Sickle (with
+Demon's Mail and Satan's Ring)?
+- If it was, he had this save, and each of the nine is in his EQUIP lists. Weapons are in Aria's index order, so the
+  Boss Rush prizes and the guns are on the HAND list's last pages (R pages down eight entries).
+- If his weapon was Claimh Solais (with Dracula's Tunic and Satan's Ring), his emulator loaded the playtest batch's
+  earlier go-mode save, b7762088. That save held only what the seed places, and none of the nine (15.2).
+
+### 51.2 The check step
+
+`gomode_save.py` Session C, step `menu` (`menu_find`, with the full save). On Continue he steps off the pad, then
+START and EQUIP. In each slot's list the cursor is moved, as a player moves it (DOWN, UP, RIGHT), onto each of the
+nine. Each must be an entry of its slot's list, under the cursor and within the four rows shown. It takes a picture of
+each (`build/gomode-save/menu-*.png`), then B, B, B: back in play, and the walk to the Operations Deck goes on.
+`extras_ok` now needs it.
+- VERIFIED, run: all nine found (HAND entries 37, 40, 52, 57, 58, 59; BODY 20; ACCESSORY 13 and 20), back in play,
+  `ok`.
+- **Mutation** `GOMODE_SAVE_MUTATE=listcap`: the save is made and Continued on an image of the playtest options built
+  with `SOMA_MUT_EQUIP_LIST_CAP`, so his EQUIP lists stop before index 36. It fails the step (51.3).
+
+### 51.3 Run
+
+- `gomode_save.py` on bc171ec6 (VERIFIED, run): Session M, then Session C with the menu step, `OK`. The save's SHA-1
+  is e3db6920, as the lead's.
+- `GOMODE_SAVE_MUTATE=listcap` (VERIFIED, run; image ebfdbd42): `FAILED`.
+  - Eight of the nine not found; Death's Robe, index 19, still found.
+  - `full_missing` empty: his record is whole, and only the menu step catches it.
+- `SOMA_MUT_EQUIP_LIST_CAP` is in an `#ifdef`, so `make samus-mode` without it builds the same image.
