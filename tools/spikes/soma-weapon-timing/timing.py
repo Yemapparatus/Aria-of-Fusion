@@ -38,7 +38,7 @@ WC = 0x0300659C                 # weapons.c struct Wc: +A IWRAM used, +B parts u
 RUNS = [(G.CLAIMH, False), (G.SHORT_SWORD, False), (G.HAMMER, False), (G.CLAIMH, True)]
 FRAMES = 32
 if os.environ.get("CHECKRUNS"):         # the check's own nine runs, in its order, 44 frames each
-    RUNS, FRAMES = G.RUNS, G.FRAMES
+    RUNS, FRAMES = [(w, c) for w, c, right in G.RUNS if not right], G.FRAMES   # (the check's runs facing left)
 
 
 def matrices(rom, wid, left=True):

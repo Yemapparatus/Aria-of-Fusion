@@ -158,7 +158,7 @@ His own heavy weapon costs about 23 scanlines on its heaviest frame because the 
 cell in his two rows of OBJ tiles: `weapons.c` turns the picture in software (`m8-soma-weapons.md` 18). The mirror's
 room has room: its weapon's whole sheet is copied once (2 KiB by DMA when the fight begins) and drawn as Aria draws
 it, each part one OAM entry from the sheet, a heavy weapon's 32 x 32 parts turned by the hardware with OAM matrix 23
-(double size). Its body's 2 KiB frame is copied by DMA in the V-blank only when its frame changes (as his), and its
+(double size until 2026-11-21; since then without, as Aria's, and every part: `m8-soma-weapons.md` 19). Its body's 2 KiB frame is copied by DMA in the V-blank only when its frame changes (as his), and its
 step takes 1 to 3 scanlines (3.2): its wall and floor tests are `soma.c`'s `soma_clip_kind` (Fusion's tables, not
 Fusion's ClipdataProcessForSamus), its search for open sky under a ceiling is made at most once every 32 frames, and
 each hook in the shared files tests the mirror's on-byte (IWRAM 0x03006C41) before calling into `mirror.c` (with the
@@ -190,7 +190,9 @@ OBJ 0x200-0x23F: row r of the 64 x 64 picture (8 px) to tile row 16 + (r & 1), c
 8 each V-blank (blended toward white for its hit flash and the transformation, toward ice blue while frozen). The
 weapon: its sheet in rows 20-23 and its colours in row 10, its parts drawn as Aria draws them (`weapons.c`'s rule:
 the animation's frame at the swing's row, each part's place from his centre, mirrored to the left), the heavy weapon
-turned by matrix 23 from Aria's angle (-0x3000 by 0x980 or 0xCC0 a frame) and placed as `weapons.c` places it. The
+turned by matrix 23 from Aria's angle (-0x3000 by 0x980 or 0xCC0 a frame) and placed as `weapons.c` places it (since
+2026-11-21 every part of the frame, Death's Sickle's three, with no double size, so a part's corners are cut at its
+32 x 32 box as Aria's: VERIFIED equal to Aria's drawing on every turned frame, `m8-soma-weapons.md` 19). The
 mirror's entries come after his own and his souls' (`soma_gfx.c` `sa_hero_draw`), so he is in front of it.
 VERIFIED: `soma-sax` step `drawn` (eight or more entries in 0x200-0x23F with row 8, the row's colours red); pictures
 `build/test/soma-sax/drawn.png`, `kneel.png`.

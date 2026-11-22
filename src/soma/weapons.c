@@ -20,14 +20,25 @@
  * Resources (lane W, m8-orchestration.md 8): OBJ tiles 0x10-0x1F and 0x30-0x3F (16 columns by 2 rows), OBJ palette row
  * 1 (through soma_gfx.c's palette buffer), IWRAM 0x03006540-0x03006587 (struct Wd), EWRAM 0x02018000-0x02019BFF (the
  * turned picture, 1 KiB, and two parts unpacked in transparent fields, 2 x 3 KiB; inside the 12 KiB block
- * port-ram-watch.md measured free in Fusion, 0x02018000-0x0201AFFF).
+ * port-ram-watch.md measured free in Fusion, 0x02018000-0x0201AFFF). Since 2026-11-21 (Death's Sickle) the same range
+ * holds the picture and a spare tile (0x02018000-0x0201841F) and three fields side by side (0x02018420-0x02019B9F).
  *
  * The heavy weapon's time (m8-soma-weapons.md 18): a turned picture costs the frame it is drawn on, and a frame that
  * runs past its V-blank (a lag) puts the whole station a frame behind Aria from then on, his swing included (measured:
  * without a lag the station shows the same turn step as Aria on every frame, t = 1 on the frame after the press). The
  * turn and the unpack run as ARM code from IWRAM (weapons_iw.s, 0x03006840 on, unit.json "iwram") when the range holds
  * this image; a turn whose picture the buffer already holds is not made again; the parts of a heavy weapon's first
- * frame are unpacked on the frames before the press. IWRAM 0x0300659C-0x030065AB: struct Wc, their state. */
+ * frame are unpacked on the frames before the press. IWRAM 0x0300659C-0x030065AB: struct Wc, their state.
+ *
+ * Death's Sickle (2026-11-21, the lead's "The Death Sickle sprite looks wrong"; m8-soma-weapons.md 19): the only
+ * heavy weapon whose frames have three 32 x 32 parts (Aria: three turned entries, one matrix); the station drew two
+ * and left its blade out. Three parts' turned halves would take 48 tiles; a frame of more than two parts is now
+ * turned tile by tile into only the tiles that hold a pixel (at most 29 of lane W's 32 for Death's Sickle, read from
+ * the ROM for every step, both facings, both stances: tools/spikes/death-sickle/pieces.py), shown as one-row entries
+ * (8, 16 or 32 px wide) in the parts' order. The unpacked parts are now three fields side by side (rows 128 bytes
+ * apart, in the same 6 KiB), so that its three parts stay unpacked through the swing. Frames of one or two parts are
+ * drawn as before (two 32 x 16 halves a part). IWRAM 0x03006E90-0x03006E9F: struct Wt, the third field and the
+ * packed picture. */
 
 #include "numbers.h"
 
@@ -40,7 +51,9 @@ typedef unsigned u32;
 
 /* SW_MUT (build define, test images only): 1 every weapon drawn with the Knife's sheet (the fault this piece repairs);
  * 2 heavy weapons drawn unturned; 5 a heavy swing's first frame runs past its V-blank (an empty loop of a frame's
- * length: the lag that put the station a frame behind Aria); 6 the IWRAM copies never used (the cartridge's loops). */
+ * length: the lag that put the station a frame behind Aria); 6 the IWRAM copies never used (the cartridge's loops);
+ * 7 a heavy frame of more than two parts drawn the two-part way, its third part left out (Death's Sickle without its
+ * blade: the fault of the lead's note of 2026-11-21). */
 #ifndef SW_MUT
 #define SW_MUT 0
 #endif
@@ -74,13 +87,22 @@ extern u16 sa_gOamData[];
 
 #define VRAM_OBJ ((volatile u32 *)0x06010000)
 #define SW_TILE0 0x10                               /* our 16 x 2 tiles: 0x10 + column + 32 x row */
-#define SW_BUF ((volatile u32 *)0x02018000)         /* the turned picture, laid out as our tiles: row, column, 8 words */
-#define SW_TEX ((volatile u8 *)0x02018400)          /* two turned parts' pictures unpacked, one byte a pixel, each in a
-                                                     * 64 x 48 field (0xC00 bytes) of transparent pixels, its place
-                                                     * 8 px in from the field's top and left */
-#define TEX_FIELD 0xC00
-#define TEX_PAD (8 * 64 + 8)
+#define SW_BUF ((volatile u32 *)0x02018000)         /* the turned picture, laid out as our tiles: row, column, 8 words;
+                                                     * tile 32 (0x02018400-0x0201841F) the packer's spare */
+#define SW_SLOTS 32
+/* The turned parts' pictures unpacked, one byte a pixel, three fields side by side in one block of 47 rows of 128
+ * bytes (0x02018420-0x02019B9F): field k's part at row 8, column 8 + 40 k, in transparent pixels. A turned 32 x 32 box
+ * samples texels -7 to 38 of its part across and down, at every angle and either facing (tools/spikes/death-sickle/
+ * ranges.py), so each part has a transparent border of at least 7 that the turning loop needs no test for (between
+ * two parts their borders are the same 8 columns). */
+#define SW_TEX ((volatile u8 *)0x02018420)
+#define TEX_ROW 128
+#define TEX_ROWS 47
+#define TEX_FIELDS 3
+#define TEX_ORG(k) (SW_TEX + 8 * TEX_ROW + 8 + 40 * (k))
+#define NOFIELD TEX_FIELDS
 #define SW_PIECES 8
+#define KEY_PACKED (1u << 23)                       /* struct Wc key[0]: the buffer holds a packed picture */
 
 struct Piece {
     u8 sx, sy;      /* source: the sheet's tile column and row; sx 0x80 + column: the turned picture's own column */
@@ -91,7 +113,7 @@ struct Piece {
 struct Wd {                 /* at 0x03006540 (lane W's IWRAM, 0x03006540-0x030065BF) */
     u8 on;                  /* +0 the weapon is in this frame's OAM */
     u8 weapon;              /* +1 the weapon drawn */
-    u8 kind;                /* +2 0 parts, 1 turned, 2 not drawn */
+    u8 kind;                /* +2 0 parts, 1 turned, 2 not drawn, 3 turned and packed (more than two parts) */
     u8 n;                   /* +3 pieces */
     u8 frame;               /* +4 the sprite frame shown */
     u8 row;                 /* +5 frames since the press, of the frame shown */
@@ -113,7 +135,8 @@ struct Wd {                 /* at 0x03006540 (lane W's IWRAM, 0x03006540-0x03006
 #define WD (*(volatile struct Wd *)0x03006540)
 
 struct Wc {                 /* at 0x0300659C (lane W's unused reserve after struct Ws; m8-soma-weapons.md 18) */
-    u32 key[2];             /* +0 the picture SW_BUF's columns 0-7 and 8-15 hold (turn_key), 0 none */
+    u32 key[2];             /* +0 the picture SW_BUF's columns 0-7 and 8-15 hold (turn_part's key), 0 none; key[0] with
+                             * KEY_PACKED: the whole buffer holds a packed picture (sw_draw's packed key), key[1] 0 */
     u8 gen[2];              /* +8 each SW_TEX field's unpacks, counted (a field's content changes with it) */
     u8 iw;                  /* +A the last heavy frame's loops ran from IWRAM */
     u8 ahead;               /* +B parts unpacked on a frame before the press */
@@ -124,7 +147,36 @@ struct Wc {                 /* at 0x0300659C (lane W's unused reserve after stru
 };
 #define WC (*(volatile struct Wc *)0x0300659C)
 
+struct Wt {                 /* at 0x03006E90 (m8-soma-weapons.md 19; lane E's unused 0x03006E90-0x03006E9F, given by the
+                             * coordinating session for the final playtest batch; Fusion's start-up clears it) */
+    u32 texSheet2;          /* +0 the sheet of the part held unpacked in field 2, 0 none (fields 0, 1: struct Wd +3C) */
+    u16 texPos2;            /* +4 and its place: ty << 8 | tx */
+    u8 gen2;                /* +6 field 2's unpacks, counted (fields 0, 1: struct Wc +8) */
+    u8 tiles;               /* +7 the packed picture's tiles: SW_BUF's tiles 0 .. tiles - 1, our tiles in that order */
+    u16 mask[3];            /* +8 each part's tiles that hold a pixel (bit 4 x tile row + tile column), packed in turn */
+    u8 packed;              /* +E frames drawn packed (wraps) */
+    u8 lost;                /* +F tiles or entries of a packed frame left out for lack of tiles or OAM (wraps; Aria's
+                             * weapons need none left out) */
+};
+#define WT (*(volatile struct Wt *)0x03006E90)
+
 static const u8 *rec_of(u32 w) { return sa_aria_weapons + (w < 59 ? w : 0) * 28; }
+
+/* The three fields' parts: fields 0 and 1 in struct Wd, field 2 in struct Wt. */
+static u32 f_sheet(u32 k) { return k < 2 ? WD.texSheet[k] : WT.texSheet2; }
+static u32 f_pos(u32 k) { return k < 2 ? WD.texPos[k] : WT.texPos2; }
+static void f_set(u32 k, u32 sheet, u32 pos)
+{
+    if (k < 2) {
+        WD.texSheet[k] = sheet;
+        WD.texPos[k] = (u16)pos;
+        WC.gen[k]++;
+    } else {
+        WT.texSheet2 = sheet;
+        WT.texPos2 = (u16)pos;
+        WT.gen2++;
+    }
+}
 
 /* The IWRAM copies (weapons_iw.s): copied in from the cartridge when the range reads all zero (Fusion's start-up clears
  * IWRAM below 0x03007E00, so after every boot and crossing); called only while both sentinel words read right (a
@@ -136,6 +188,7 @@ __attribute__((section(".iwram_tail"), used)) const u32 sw_iw_tail = ~SW_IW_MAGI
 extern u32 __iwram_start[], __iwram_end[], __iwram_load[];
 extern void sw_turn_iw(const u8 *tex, volatile u32 *buf, s32 pa, s32 pb, s32 pc, s32 pd);
 extern void sw_unpack_iw(const u8 *sheet, u32 txty, volatile u8 *out);
+extern u32 sw_pack_iw(const u8 *tex, volatile u32 *out, s32 pa, s32 pb, s32 pc, s32 pd, volatile u32 *end);
 
 static u32 sw_iw_ready(void)
 {
@@ -236,53 +289,55 @@ static void entry(u32 slot, s32 x, s32 y, u32 ss, u32 hf, u32 vf, u32 tile, u32 
 static const u16 NIB[256] = { NB64(0), NB64(64), NB64(128), NB64(192) };
 
 /* The field of SW_TEX that holds a 32 x 32 part's picture (at sheet pixels tx, ty; tx a multiple of 8, as in every
- * weapon sprite), unpacking it if neither field does: one byte a pixel, rows 64 bytes apart, in a border of 8
- * transparent pixels (a 32 x 32 box turned about its centre samples u and v from -7 to 39 only, 16 +- 16 sqrt 2, so the
- * turning loop needs no test). A field is kept while its part is turned again: a frame of Aria's heavy weapons shares
- * a part with the frame before or keeps it (a frame change unpacks one part, not two: the station lagged a frame at
- * every frame change of Claimh Solais when both were unpacked, measured). avoid: the field the frame's other part
- * holds. */
+ * weapon sprite), unpacking it if no field does: one byte a pixel, rows 128 bytes apart, in its transparent border
+ * (SW_TEX above). A field is kept while its part is turned again: a frame of Aria's heavy weapons shares a part with
+ * the frame before or keeps it (a frame change unpacks one part, not two: the station lagged a frame at every frame
+ * change of Claimh Solais when both were unpacked, measured), and Death's Sickle's three parts are the same in every
+ * frame (none unpacked during its swing). avoid: the fields the frame's other parts hold, bit k each; the part goes
+ * into an empty field if there is one, else the first not avoided. */
 static u32 tex_held(const u8 *sheet, u32 tx, u32 ty)
 {
     u32 k;
-    for (k = 0; k < 2; k++)
-        if (WD.texSheet[k] == (u32)sheet && WD.texPos[k] == (ty << 8 | tx))
+    for (k = 0; k < TEX_FIELDS; k++)
+        if (f_sheet(k) == (u32)sheet && f_pos(k) == (ty << 8 | tx))
             return k;
-    return 2;
+    return NOFIELD;
 }
 
 static u32 tex_field(const u8 *sheet, u32 tx, u32 ty, u32 avoid, u32 fast)
 {
     u32 y, x, k = tex_held(sheet, tx, ty);
-    if (k < 2)
+    if (k < TEX_FIELDS)
         return k;
-    k = avoid == 0 ? 1 : 0;
-    if (!WD.texSheet[k]) {      /* the border is cleared once a start-up (Fusion clears IWRAM, so struct Wd, then) */
-        volatile u32 *f = (volatile u32 *)(SW_TEX + k * TEX_FIELD);
-        for (x = 0; x < TEX_FIELD / 4; x++)
+    if (!f_sheet(0) && !f_sheet(1) && !f_sheet(2)) {   /* the borders are cleared once a start-up (Fusion clears
+                                                         * IWRAM, so structs Wd and Wt, then) */
+        volatile u32 *f = (volatile u32 *)SW_TEX;
+        for (x = 0; x < TEX_ROWS * TEX_ROW / 4; x++)
             f[x] = 0;
     }
-    WC.gen[k]++;
+    for (k = 0; k < TEX_FIELDS && ((avoid >> k & 1) || f_sheet(k)); k++)
+        ;
+    if (k == TEX_FIELDS)
+        for (k = 0; k < TEX_FIELDS - 1 && (avoid >> k & 1); k++)
+            ;
     for (x = 0; x < 2; x++)     /* the turned pictures made from this field's old content are not this field's now */
-        if (WC.key[x] && ((WC.key[x] >> 18) & 1) == k)
+        if (WC.key[x] && ((WC.key[x] & KEY_PACKED) || ((WC.key[x] >> 18) & 3) == k))
             WC.key[x] = 0;
     if (fast) {
-        IW_CALL(sw_unpack_iw)(sheet, ty << 8 | tx, SW_TEX + k * TEX_FIELD + TEX_PAD);
-        WD.texSheet[k] = (u32)sheet;
-        WD.texPos[k] = (u16)(ty << 8 | tx);
+        IW_CALL(sw_unpack_iw)(sheet, ty << 8 | tx, TEX_ORG(k));
+        f_set(k, (u32)sheet, ty << 8 | tx);
         return k;
     }
     for (y = 0; y < 32; y++) {
         const u32 *src = (const u32 *)(sheet + ((ty + y) >> 3) * 0x200 + (tx >> 3) * 32 + ((ty + y) & 7) * 4);
-        volatile u32 *out = (volatile u32 *)(SW_TEX + k * TEX_FIELD + TEX_PAD + y * 64);
+        volatile u32 *out = (volatile u32 *)(TEX_ORG(k) + y * TEX_ROW);
         for (x = 0; x < 4; x++) {
             u32 w = src[x * 8];
             out[2 * x] = NIB[w & 0xFF] | (u32)NIB[(w >> 8) & 0xFF] << 16;
             out[2 * x + 1] = NIB[(w >> 16) & 0xFF] | (u32)NIB[w >> 24] << 16;
         }
     }
-    WD.texSheet[k] = (u32)sheet;
-    WD.texPos[k] = (u16)(ty << 8 | tx);
+    f_set(k, (u32)sheet, ty << 8 | tx);
     return k;
 }
 
@@ -293,10 +348,10 @@ static u32 tex_field(const u8 *sheet, u32 tx, u32 ty, u32 avoid, u32 fast)
  * pixels a frame for the largest weapons, Thumb from ROM): kept out of sw_draw, the eight pixels of a tile row in nine
  * instructions each (written out: gcc spilled its own version's values to the stack and the station lagged a frame
  * whenever his body changed frame during a two-part swing, measured). */
-/* One pixel of the eight of a tile row, in Thumb: v = ya >> 8, u = xa >> 8, the texel at v * 64 + u, into its nibble;
+/* One pixel of the eight of a tile row, in Thumb: v = ya >> 8, u = xa >> 8, the texel at v * 128 + u, into its nibble;
  * then the next pixel's xa, ya (pa, pc in high registers, so that eight low ones suffice). */
 #define PX(sh)                                                                                      \
-    "asrs %1, %4, #8\n\t" "lsls %1, %1, #6\n\t" "asrs %2, %3, #8\n\t" "adds %1, %1, %2\n\t"   \
+    "asrs %1, %4, #8\n\t" "lsls %1, %1, #7\n\t" "asrs %2, %3, #8\n\t" "adds %1, %1, %2\n\t"   \
     "ldrb %1, [%5, %1]\n\t" "lsls %1, %1, #" #sh "\n\t" "orrs %0, %1\n\t"                       \
     "add %3, %3, %6\n\t" "add %4, %4, %7\n\t"
 
@@ -311,7 +366,7 @@ static __attribute__((noinline)) void turn32(const u8 *tex, volatile u32 *buf, s
             u32 word, t1, t2;
             register s32 hpa __asm__("r8") = pa;
             register s32 hpc __asm__("r9") = pc;
-            __asm__ volatile(".syntax unified\n\t" "asrs %1, %4, #8\n\t" "lsls %1, %1, #6\n\t" "asrs %2, %3, #8\n\t"
+            __asm__ volatile(".syntax unified\n\t" "asrs %1, %4, #8\n\t" "lsls %1, %1, #7\n\t" "asrs %2, %3, #8\n\t"
                              "adds %1, %1, %2\n\t" "ldrb %0, [%5, %1]\n\t" "add %3, %3, %6\n\t"
                              "add %4, %4, %7\n\t"
                              PX(4) PX(8) PX(12) PX(16) PX(20) PX(24) PX(28)
@@ -324,13 +379,46 @@ static __attribute__((noinline)) void turn32(const u8 *tex, volatile u32 *buf, s
 }
 #undef PX
 
+/* A part of more than two turned into only its tiles that hold a pixel (Death's Sickle, m8-soma-weapons.md 19): the
+ * cartridge's version of weapons_iw.s sw_pack_iw, the same words in the same places (the turn of turn32, tile by tile,
+ * k = 4 x tile row + tile column; out moves on a tile after one that holds a pixel, while it is below end). Returns the
+ * tiles that hold a pixel, bit k each. Used only while the IWRAM range is not this image's (it is slow: a frame of
+ * Death's Sickle's runs past its V-blank this way). */
+static __attribute__((noinline)) u32 pack32(const u8 *tex, volatile u32 *out, s32 pa, s32 pb, s32 pc, s32 pd,
+                                            volatile u32 *end)
+{
+    u32 k, r, c, mask = 0;
+    for (k = 0; k < 16; k++) {
+        s32 i = 8 * (s32)(k & 3), j = 8 * (s32)(k >> 2);
+        u32 acc = 0;
+        for (r = 0; r < 8; r++, j++) {
+            s32 xa = pa * (i - 16) + pb * (j - 16) + (16 << 8);
+            s32 ya = pc * (i - 16) + pd * (j - 16) + (16 << 8);
+            u32 word = 0;
+            for (c = 0; c < 8; c++) {
+                word |= (u32)tex[(ya >> 8) * TEX_ROW + (xa >> 8)] << (4 * c);
+                xa += pa;
+                ya += pc;
+            }
+            out[r] = word;
+            acc |= word;
+        }
+        if (acc) {
+            mask |= 1u << k;
+            if (out < end)
+                out += 8;
+        }
+    }
+    return mask;
+}
+
 /* The turned picture of the part in field k into the buffer's columns col.. col + 7, from IWRAM when fast, unless those
  * columns hold it already: the same field's same unpack turned by the same angle the same way (the last steps of a
  * heavy swing keep their angle, and a frame keeps its parts; measured, m8-soma-weapons.md 18). */
 static void turn_part(u32 k, u32 col, s32 ang, u32 left, s32 pa, s32 pb, s32 pc, s32 pd, u32 fast)
 {   /* key: which field, the angle and the facing (tex_field clears a key whose field it unpacks again) */
     u32 b = col >> 3, key = 1u << 20 | k << 18 | left << 17 | ((u32)ang & 0xFFFF);
-    const u8 *tex = (const u8 *)(SW_TEX + k * TEX_FIELD + TEX_PAD);
+    const u8 *tex = (const u8 *)TEX_ORG(k);
 #ifndef SW_ROM
     if (b < 2 && WC.key[b] == key) {
         WC.skipped++;
@@ -347,32 +435,42 @@ static void turn_part(u32 k, u32 col, s32 ang, u32 left, s32 pa, s32 pb, s32 pc,
 }
 
 /* An idle frame (no swing) with a heavy weapon in his hands: one part of the first frame of its animation unpacked if
- * neither field holds it, so that the press frame turns the parts only (that frame unpacked both parts and ran past
- * its V-blank on the MARS demo base, measured). */
+ * no field holds it, so that the press frame turns the parts only (that frame unpacked both parts and ran past
+ * its V-blank on the MARS demo base, measured). Up to three parts (Death's Sickle's), one a frame. */
 static void unpack_ahead(void)
 {
     const u8 *rec = rec_of(W_WEAPON), *sp, *an, *fr, *parts, *sheet;
-    u32 np, i, held[2] = { 2, 2 };
+    u32 np, i, held[TEX_FIELDS], hm = 0;
     if (rec[8] != 1)
         return;
     sp = sa_aria_weapon_sprites[rec[0x13]];
     sheet = sa_aria_weapon_gfx[SW_MUT == 1 ? 4 : rec[0x12]] + 4;
     an = rdp(rdp(sp + 12) + 4 * rec[0x14]);
     fr = rdp(sp + 4) + 16 * an[4];
-    np = fr[5];
+    np = fr[5] < TEX_FIELDS ? fr[5] : TEX_FIELDS;
     parts = rdp(fr + 12);
-    for (i = 0; i < np && i < 2; i++) {
+    for (i = 0; i < np; i++) {
         const u8 *p = parts + 12 * i;
         if (p[6] != 32 || p[7] != 32)
             return;
         held[i] = tex_held(sheet, p[4], p[5]);
+        if (held[i] < TEX_FIELDS)
+            hm |= 1u << held[i];
     }
-    for (i = 0; i < np && i < 2; i++)
-        if (held[i] == 2) {     /* one a frame, beside the other part's field */
-            tex_field(sheet, parts[12 * i + 4], parts[12 * i + 5], held[i ^ 1], sw_iw_ready());
+    for (i = 0; i < np; i++)
+        if (held[i] == NOFIELD) {   /* one a frame, beside the other parts' fields */
+            tex_field(sheet, parts[12 * i + 4], parts[12 * i + 5], hm, sw_iw_ready());
             WC.ahead++;
             return;
         }
+}
+
+static u32 bits16(u32 m)
+{
+    u32 n = 0;
+    for (; m; m &= m - 1)
+        n++;
+    return n;
 }
 
 /* soma_gfx.c sa_hero_draw, before his body (Aria draws the weapon in front of him: its OAM entry comes first). bx, by:
@@ -494,8 +592,8 @@ u32 sw_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
         /* heavy: Aria's turned picture */
         u32 b16 = rec[0x16], t = r + 1, last = b16 == 0 ? 16 : 12, per = b16 == 0 ? 5 : 4;
         s32 step = b16 == 0 ? 0x980 : 0xCC0, ang, off, sn, cs, pa, pb, pc, pd, m0, m1, m2, m3, ex, ey;
-        u32 field = 2;          /* the SW_TEX field of the frame's part before, 2 none */
-        u32 fast, hold1;        /* the field that holds the frame's second part already, 2 none */
+        u32 field = NOFIELD;    /* the SW_TEX field of the frame's part before, NOFIELD none */
+        u32 fast, hold1;        /* the field that holds the frame's second part already, NOFIELD none */
         if (t >= sa_aria_heavy_life[b16]) {
             WD.want = 0;
             return slot;
@@ -512,7 +610,7 @@ u32 sw_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
 #endif
         fast = sw_iw_ready();
         WC.iw = (u8)fast;
-        hold1 = np > 1 ? tex_held(sheet, parts[12 + 4], parts[12 + 5]) : 2;
+        hold1 = np > 1 ? tex_held(sheet, parts[12 + 4], parts[12 + 5]) : NOFIELD;
         ang = -0x3000 + (s32)(t < last - 1 ? t : last - 1) * step;
         off = (s32)(t / per + 1);
         if (off > 3)
@@ -541,6 +639,99 @@ u32 sw_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
          * his each frame; its fraction stays 0, measured: his 147.5 px, its 144.0) */
         ex = (bx + 32 + off) << 16;
         ey = (by + 47 - 25 + (C_KIND == 3 ? 12 : 0)) << 16;
+        if (np > 2 && SW_MUT != 7) {
+            /* More than two parts (Death's Sickle's three; m8-soma-weapons.md 19): each part turned tile by tile into
+             * only its tiles that hold a pixel, one after another in our 32 (SW_BUF's tiles 0..31 are our tiles
+             * 0x10-0x1F then 0x30-0x3F), and shown as one-row entries in the parts' order (the first part in front,
+             * as Aria's first entry is). */
+            u32 fk[TEX_FIELDS], hm = 0, key, base = 0, tr;
+            WD.kind = 3;
+            if (np > TEX_FIELDS) {
+                WD.dropped = (u8)(WD.dropped + np - TEX_FIELDS);    /* (Aria's heavy weapons: at most three parts) */
+                np = TEX_FIELDS;
+            }
+            for (i = 0; i < np; i++) {
+                const u8 *p = parts + 12 * i;
+                fk[i] = p[6] == 32 && p[7] == 32 ? tex_held(sheet, p[4], p[5]) : NOFIELD + 1;
+                if (fk[i] < TEX_FIELDS)
+                    hm |= 1u << fk[i];
+            }
+            PROF(1);
+            for (i = 0; i < np; i++)
+                if (fk[i] == NOFIELD) {
+                    fk[i] = tex_field(sheet, parts[12 * i + 4], parts[12 * i + 5], hm, fast);
+                    hm |= 1u << fk[i];
+                }
+            /* the buffer holds this picture already: the same fields' parts in the same order, the same angle and
+             * facing (tex_field clears the key whenever it unpacks) */
+#define FK(q) (fk[q] < TEX_FIELDS ? fk[q] : NOFIELD)
+            key = KEY_PACKED | ((u32)ang & 0xFFFF) | left << 16 | (FK(0) | FK(1) << 2 | FK(2) << 4) << 17;
+#undef FK
+#ifndef SW_ROM
+            if (WC.key[0] == key && WC.key[1] == 0)
+                WC.skipped++;
+            else
+#endif
+            {
+                u32 used = 0;
+                WC.key[0] = WC.key[1] = 0;
+                for (i = 0; i < np; i++) {
+                    u32 msk = 0;
+                    if (fk[i] < TEX_FIELDS) {
+                        const u8 *tex = (const u8 *)TEX_ORG(fk[i]);
+                        volatile u32 *out = SW_BUF + 8 * (used < SW_SLOTS ? used : SW_SLOTS);
+                        msk = fast ? IW_CALL(sw_pack_iw)(tex, out, pa, pb, pc, pd, SW_BUF + 8 * SW_SLOTS)
+                                   : pack32(tex, out, pa, pb, pc, pd, SW_BUF + 8 * SW_SLOTS);
+                        WD.renders++;
+                    }
+                    WT.mask[i] = (u16)msk;
+                    used += bits16(msk);
+                    PROF(2 + i);
+                }
+                WT.tiles = (u8)(used < SW_SLOTS ? used : SW_SLOTS);
+                WC.key[0] = key;
+            }
+            for (i = 0; i < np; i++) {
+                const u8 *p = parts + 12 * i;
+                s32 px = (s8)p[0], py = (s8)p[1], x = left ? -px - 32 : px, vx, vy, X, Y;
+                if (fk[i] >= TEX_FIELDS) {
+                    WD.dropped++;
+                    continue;
+                }
+                vx = (x << 16) + (32 << 15);
+                vy = (py << 16) + (32 << 15);
+                X = trunc16(m0 * (vx >> 8) + m1 * (vy >> 8) - (32 << 15) + ex);
+                Y = trunc16(m2 * (vx >> 8) + m3 * (vy >> 8) - (32 << 15) + ey);
+                for (tr = 0; tr < 4; tr++) {
+                    u32 rm = (WT.mask[i] >> (4 * tr)) & 15, c = 0, w;
+                    while (c < 4) {
+                        if (!(rm >> c & 1)) {
+                            c++;
+                            continue;
+                        }
+                        for (w = 1; c + w < 4 && (rm >> (c + w) & 1); w++)
+                            ;
+                        if (w == 3)
+                            w = 2;              /* (no 24-wide entry: 16 then 8) */
+                        while ((base & 15) + w > 16)
+                            w >>= 1;            /* an entry's tiles lie in one row of ours */
+                        if (base + w > SW_SLOTS || slot + 1 + 2 > 128) {
+                            WD.dropped++;
+                            WT.lost++;
+                        } else {
+                            entry(slot, X + 8 * (s32)c, Y + 8 * (s32)tr, shape_size(w, 1), 0, 0,
+                                  SW_TILE0 + (base & 15) + (base >> 4) * 32, prio);
+                            slot++;
+                            n++;
+                        }
+                        base += w;
+                        c += w;
+                    }
+                }
+            }
+            WT.packed++;
+            PROF(5);
+        } else
         for (i = 0; i < np; i++) {
             const u8 *p = parts + 12 * i;
             s32 px = (s8)p[0], py = (s8)p[1];
@@ -548,7 +739,7 @@ u32 sw_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
             s32 x = left ? -px - (s32)w : px, vx, vy, X, Y;
             int cols[2];
             if (w != 32 || h != 32 || i > 1)
-                ok = 0;             /* (Aria's heavy weapons: 32 x 32 parts, at most two a frame) */
+                ok = 0;             /* (32 x 32 parts, at most two a frame: Aria's heavy weapons but Death's Sickle) */
             for (b = 0; ok && b < bands; b++)
                 if (n + b >= SW_PIECES || slot + b + 1 + 2 > 128 || (cols[b] = take(freecol, w8, 2)) < 0)
                     ok = 0;
@@ -561,7 +752,7 @@ u32 sw_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
             X = trunc16(m0 * (vx >> 8) + m1 * (vy >> 8) - (s32)(w << 15) + ex);
             Y = trunc16(m2 * (vx >> 8) + m3 * (vy >> 8) - (s32)(h << 15) + ey);
             PROF(1 + 2 * i);
-            field = tex_field(sheet, p[4], p[5], i == 0 ? hold1 : field, fast);
+            field = tex_field(sheet, p[4], p[5], i == 0 ? (hold1 < TEX_FIELDS ? 1u << hold1 : 0) : 1u << field, fast);
             PROF(2 + 2 * i);
             turn_part(field, (u32)cols[0], ang, left, pa, pb, pc, pd, fast);
             PROF(3 + 2 * i);
@@ -602,6 +793,20 @@ void sw_transfer(void)
     if (!WD.ready)
         return;                 /* a VBlank inside sw_draw: the list is being written */
     same = WD.have == WD.want;
+    if (WD.kind == 3) {         /* packed (more than two parts): SW_BUF's first WT.tiles tiles are our first tiles */
+        u32 nt = WT.tiles;
+        if (same && VRAM_OBJ[SW_TILE0 * 8] == SW_BUF[0])
+            return;
+        for (i = 0; i < nt; i++) {
+            volatile u32 *dst = VRAM_OBJ + (SW_TILE0 + (i & 15) + (i >> 4) * 32) * 8;
+            volatile u32 *s = SW_BUF + i * 8;
+            for (wd = 0; wd < 8; wd++)
+                dst[wd] = s[wd];
+        }
+        WD.have = WD.want;
+        WD.copies++;
+        return;
+    }
     if (WD.kind == 1) {
         same = same && VRAM_OBJ[(SW_TILE0 + WD.p[0].dcol) * 8] == SW_BUF[(WD.p[0].sx & 0x7F) * 8];
     } else {
