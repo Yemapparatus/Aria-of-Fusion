@@ -186,8 +186,9 @@ sm_aria_equip_ask              0x0804B314  thumb  aria     # cvaos sub_0804B314(
 sm_aria_kill_soul_resume       0x08068490  thumb  aria     # sub_080683BC (the enemy's death) after the soul roll's first test
 sm_aria_kill_no_soul           0x0806852C  thumb  aria     # sub_080683BC: no soul dropped, Aria's item roll
 sm_aria_kill_end               0x08068678  thumb  aria     # sub_080683BC: its epilogue (a soul dropped)
+sm_aria_kill_item_make         0x080685C4  thumb  aria     # sub_080683BC: Aria's item drop made (r7 the item, [sp+0x1C] its slot)
+sm_aria_kill_money             0x080685FC  thumb  aria     # sub_080683BC: no item dropped: Aria's money and hearts
+sm_aria_place_test             0x08002028  thumb  aria     # cvaos sub_08002028(x, y): the drop spot's clip (the item roll's first test)
 sm_aria_boss_soul_resume       0x080D7318  thumb  aria     # sub_080D7308 (a boss's soul) after its 4 displaced instructions
 sm_aria_boss_soul_end          0x080D735E  thumb  aria     # sub_080D7308: its epilogue
 sm_aria_canister_soul_resume   0x080448F8  thumb  aria     # the soul canister's break after its call of sub_0804459C
-sm_aria_text_of                0x08041434  thumb  aria     # cvaos sub_08041434(id): a text id's string (through the text gate)
-sm_aria_soul_banner_resume     0x0800E710  thumb  aria     # cvaos sub_0800E708 (a soul's banner) after its 4 displaced instructions

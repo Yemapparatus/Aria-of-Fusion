@@ -6,49 +6,64 @@ The lead's decisions (`00-lead-directives.md`):
   included.
 - 2026-11-22: "A Samus item in an enemy drop comes once only. Aria's own drops keep repeating, as in vanilla."
 - 2026-11-22: "At New, each hero's starting items go into that hero's own record, whoever starts the game."
+- 2026-11-22, "drops by kind" (the answers to this page's questions, section 9): an enemy's soul drop holds only an Aria
+  soul, at the soul's chance; its one or two item drop slots may hold Samus items such as tanks, at Aria's own
+  item-drop chances; the four bosses' certain drops are soul drops; Samus breaks a station soul canister with a breaking
+  animation, as in the castle; no "Soma: " prefix on Aria's boxes; the charged attack's box says it works only on the
+  station; the keycard box is kept.
 
 This is lane D of round R2 (`m14-randomizer.md` 8 and 9; the shared notes' `R2-ram.md`). It also does the rest of lane
 F's list (`m14-foreign-items.md` 9 and 11). Claims are tagged VERIFIED (measured or read in this session, how said),
 INFERRED or ASSUMED. Addresses are vanilla. Everything ran in mGBA 0.10.5 with its HLE BIOS through
 `tools/sram_trace.py`. Nothing ran on hardware.
 
+## 0. What changed on 2026-11-22 (drops by kind), in short
+
+- **Soul drops hold only souls; item drop slots are locations.** Lane L's world (`tools/rando/logic`) has, beside each
+  enemy's soul drop `aria.drop.0xNN`, its item drop slots `aria.drop.0xNN.item1` and `.item2` (96 of them: those its
+  record names an item in; `aria-drops.json` gains each slot and its chance byte, read from the user's ROM). The fill
+  puts souls only at soul drops and items (Aria's or Samus's) only at item slots; every needed item stays in a canister.
+  The seed table `drops` is version 2: three slots an enemy. Section 2.
+- **The enemy's death rolls each slot as Aria does** (section 2.2): the soul drop with Aria's soul roll, the item slots
+  with Aria's item roll and the slot's own chance. The four bosses' certain drops hold a soul or nothing.
+- **Station soul canisters break by Samus's hit**, with the break and the souls flying to her, as his (section 4).
+- **No "Soma: " prefix** on Aria's boxes and soul banners for Samus: R2's two sites and their 48 B buffer are given back
+  (section 4, 7). **The Charged Swing's box** reads "Hold B to charge; let go to strike as a charged beam. Works only on
+  the station".
+- **Seed 1** (`python3 -m tools.rando generate --seed 1`): code `AOF1-pw6LNtSprtVRMjY1SFOKBQA`, data version
+  `350f665993cb5211`, **`seedspec.json` SHA-1 c152b06b4b375d176eae39838f6bcbf0ef5d97a5** (spoiler.txt
+  d5e58ef196122eba43325c62f799107ada030f0e). VERIFIED (run). Every placement moved: `aria-drops.json` is one of the
+  generator's data files, so the data version changed (as `m14-integration.md` 4.4 explains for crossing data).
+
 ## 1. Results in one page
 
-- **Each Aria enemy drops the seed's item at Aria's own rate.** Any item of either game can be dropped: a soul, an
-  Aria item, weapon or armour, or a Samus item. The SeedSpec's drop locations (lane L's `aria.drop.0xNN`, one per
-  enemy whose record names a soul) are the enemy's **soul slot**. When the seed's item does not drop, Aria's own item
-  roll follows, as in vanilla.
-  - The roll is Aria's soul roll, read from the code and written out in C. VERIFIED: 192 deaths of the Bat, each from
-    a set random number, give the same drop, the same soul and the same random number afterwards, whether the drop
-    comes through Aria's own code or ours. The 192 cover luck as the game has it and raised, and the soul owned and
-    not. Check `drops-castle` R.
+- **Each Aria enemy's drops are the seed's, by kind, at Aria's own rates.**
+  - The soul drop (`aria.drop.0xNN`, one per enemy whose record names a soul) holds an Aria soul, or nothing. It is
+    rolled with Aria's soul roll and the record's rarity. VERIFIED: 192 deaths of the Bat, each from a set random
+    number, give the same drop, the same soul and the same random number afterwards, whether through Aria's own code
+    or ours (luck as the game has it and raised, the soul owned and not; `drops-castle` R).
+  - The item drop slots (`aria.drop.0xNN.item1`, `.item2`) hold an Aria item, weapon or armour, a Samus item, or the
+    enemy's own item. They are rolled with Aria's item roll and the record's chance of that slot. VERIFIED: 192 deaths
+    of the Zombie (two item slots, a rare soul), its slot 1 its own item and its slot 2 its own item written as the
+    seed's, give the same things (items of both slots, money, hearts) and the same random number afterwards as Aria's
+    own code (`drops-castle` R2).
+  - When nothing drops, Aria's money and hearts follow, as in vanilla.
 - **The four bosses whose soul is certain** (Headhunter, Death, Legion, Balore: rarity 0, their soul given by
-  `sub_080D7308`) give the seed's item, still certain. It carries the boss's flag, so taking it ends the fight as
-  absorbing the soul does. VERIFIED (`drops-castle` B).
-- **A Samus item at a drop is taken once.** Each drop slot has a bit in the shared block's new drops row. Taking the
-  item sets the bit. While the bit is set, the slot is empty and Aria's own item roll runs. The bit joins the
-  checkpoint at a save, and a death drops it. Aria's own things keep repeating. VERIFIED: the Skeleton's Missile Tank
+  `sub_080D7308`) give the seed's soul, still certain, with the boss's flag: taking it ends the fight as absorbing the
+  soul does. A soul drop holding nothing ends the fight at once. VERIFIED (`drops-castle` B).
+- **A Samus item at a drop is taken once.** Each item slot has a bit in the shared block's drops row (2 x enemy + slot
+  - 1). Taking the item sets the bit. While the bit is set the slot is empty (money and hearts follow). The bit joins
+  the checkpoint at a save, and a death drops it. Aria's own things keep repeating. VERIFIED: Axe Armor's Missile Tank
   was taken, then 48 more deaths and 24 after a save and a death dropped no Samus item (`drops-castle` K).
-- **Each hero has a record from New, whoever starts.** The patcher writes both heroes' first records into the seed
-  table. Each record holds that hero's new game and the seed's starting items. At New the kernel puts the record of the
-  hero who does not start into the fresh block, marked valid. The hero who starts is built by that engine's own new
-  game, with the same items. VERIFIED (`drops-first-records`), with both records compared byte for byte with the
-  engines' own new games:
-  - New as Samus: Soma has his record, Grave Keeper and Kicker Skeleton included. He works on the station before he
-    has ever been in the castle (`m14-swap.md` 9.2's gap, closed). In the castle his block is that record.
-  - New as Soma: Samus has her record, and a swap into the castle builds her from it.
-- **What lane F left, all built and run:**
-  - Samus taking Aria's things in the castle gets the "Soma: " box ("Soma: Excalibur") and the soul banner ("Soma:
-    Skull Archer"). Both pictures were looked at.
-  - A castle-table soul canister broken by Soma gives the table's Fusion item.
-  - Keycards may lie in the castle. Whoever takes one, the station has that level from Fusion's next start.
-  - His pictures show at the station table's spots while Samus is the hero. She takes them by touch.
-  - Her castle drain and his station drain both run.
-  - A real statue swap, both ways, runs on a `--one-pool` image.
-  - All VERIFIED (section 6).
-- **Nothing else changes.** Every new patch is `"define": "AOF_ONE_POOL"`, and every other change is under that
-  define or in test-only code. VERIFIED: `make demo` 157cdc80, `make demo-mars` 61c787df and `make samus-mode`
-  20c9c9ac are byte for byte lane P's (`m14-patcher.md` 1.4).
+- **Each hero has a record from New, whoever starts** (section 3). VERIFIED (`drops-first-records`).
+- **What lane F left, all built and run** (section 4): Aria's own box and banner when Samus takes Aria's things in the
+  castle (no prefix); a castle-table canister broken by Soma gives the table's Fusion item; keycards in the castle; his
+  pictures at station spots for her, and his soul canisters broken by her shot; both drains; a statue swap on a
+  `--one-pool` image.
+- **Nothing else changes, but for the Charged Swing's box.** Every new patch is `"define": "AOF_ONE_POOL"`, and every
+  other change is under that define or in test-only code, except the Charged Swing's description (the lead's words, in
+  every image with the station table). VERIFIED: `make demo` 157cdc80 and `make demo-mars` 61c787df are as before;
+  `make samus-mode` is fc9a7b0f (20c9c9ac before), INFERRED by the Charged Swing's text alone (section 8).
 
 ## 2. The drops
 
@@ -61,34 +76,42 @@ rolls:
    when the player has none of that soul (7 when `0x020000A1` has a bit of 4-7); +8 when `sub_0804B314(1)` answers
    0x28. The range is `n = 8 rarity - ((s16 luck >> 4) - 32)`, at least 16, with luck the u16 at `0x020131F8`. The soul
    drops when `Mod(RNG() >> 2, n)` is below the threshold. A dropped soul ends the routine.
-2. **Otherwise, the item roll.** It picks item 1 or 2 at their own chances, or money and hearts.
+2. **Otherwise, the item roll** (0x0806852C). `sub_08002028(x, y)` (the drop spot's clip) first: a non-zero answer
+   without bit 3 ends the routine. Then the slot: item 2 (+0x0A, its chance +0x16) when `(RNG() >> 1) & 0xFF` is below
+   0x40 (0x60 when `sub_0804B314(1)` answers 0x27), else item 1 (+0x08, its chance +0x15). An empty slot goes to money
+   and hearts at once. Else the threshold 4 (8 with 0x27), the range `n = 4 chance - ((s16 luck >> 4) - 16)`, at least
+   16; it drops when `Mod(RNG() >> 3, n)` is below it: `sub_08044054(x, y, 0xFF, item, 0)`, and a bit of the enemy
+   list (`sb + 0x154 + 4 (id >> 5) + 16 slot`, bit `id & 31`) is set. Else money and hearts (0x080685FC).
 
-The bosses Headhunter, Death, Legion and Balore have rarity 0. Their boss code calls `sub_080D7308(x, y, id, flag)`,
-which makes the record's soul at once with `+0x30 = flag` and `+0x0B = 2`. Taking such a soul sets bit `flag` of
-`0x0200037E` and clears bit 1 of `0x0200042C` (cvaos `0x08044544`). That ends the fight. VERIFIED (read; the 0x42C bit
-measured in B).
+VERIFIED (read in cvaos `asm/code/code_08060B98.s`; the rolls measured equal to ours in R and R2).
+
+The bosses Headhunter, Death, Legion and Balore have rarity 0 and no item slots. Their boss code calls
+`sub_080D7308(x, y, id, flag)`, which makes the record's soul at once with `+0x30 = flag` and `+0x0B = 2`. Taking such
+a soul sets bit `flag` of `0x0200037E` and clears bit 1 of `0x0200042C` (cvaos `0x08044544`). That ends the fight.
+VERIFIED (read; the bits measured in B).
 
 ### 2.2 As built (`src/samus/drops.c`, `drops_hook.s`; `--one-pool` only)
 
-- **Site `drops-kill`, 0x08068488** (granted): `sm_drop_kill(enemy, record, x, y)` looks up the enemy's entry in the
-  seed table. There are three outcomes:
-  - Kind 0, or a table without drops: Aria's own code, untouched.
-  - Otherwise the roll of 2.1 with the record's own rarity:
-    - a soul: "owns none" is Aria's soul count;
-    - an Aria item: his count of it in the block (+0x38, +0x58, +0x93);
-    - a Samus item: always "none". While its bit is set the slot is empty: no roll, and Aria's item roll follows.
-  - The thing dropped is made where Aria makes the soul:
-    - a soul by `sub_0804459C`;
-    - an Aria item by `sub_08044054(x, y, 0xFF, global id, 0)`, as the enemy's own item drop does;
-    - a Samus item as one of ours (`pickups.c` `sm_pk_drop`: state bit 6, its once-flag index at +0x32). It falls to
-      the floor as Aria's own drop does.
-  - One random number is used, as Aria uses one.
-- **Site `drops-boss`, 0x080D7310** (granted): `sm_drop_boss` makes the seed's thing with the boss's flag (+0x30,
-  +0x0B = 2), as Aria makes the soul. The take ends the fight: Aria's own touch for an Aria thing, `pk_drop_boss` for
-  ours. A Samus item already taken, or nothing at all, sets the boss's flag at once.
+- **Site `drops-kill`, 0x08068488** (granted, unchanged): `sm_drop_kill(enemy, record, x, y)` reads the enemy's three
+  entries of the seed table. An enemy whose three are kind 0 (no location) is Aria's own code, untouched. Otherwise:
+  1. the soul roll of 2.1 for the seed's soul (kind 0: the record's own; kind 4: no roll, no random number, as an
+     enemy without a soul). "Owns none" is Aria's soul count. A soul is made by `sub_0804459C` and ends the routine.
+  2. the item roll: when both item slots are kind 0, Aria's own code from 0x0806852C. Otherwise ours, the same calls in
+     the same order (`sub_08002028`, `sub_0804B314`, the random numbers, `Mod`), with the slot's own chance:
+     - the record's own item there: Aria's own code makes it, from 0x080685C4 with r7 the item and `[sp, #0x1C]` the
+       slot, so the enemy list's bit is set as in vanilla (the gate sets them; sb, r8 and the stack are the routine's,
+       set before the site);
+     - the seed's Aria item: `sub_08044054(x, y, 0xFF, id, 0)`, as the enemy's own item drop;
+     - a Samus item: one of ours (`pickups.c` `sm_pk_drop`: state bit 6, its once-flag index at +0x32), falling to the
+       floor as Aria's own drop does. While its bit is set the slot is empty: no chance roll;
+     - nothing dropped: Aria's money and hearts, from 0x080685FC.
+  No new site: the gate's answer says where Aria goes on (`drops_hook.s`).
+- **Site `drops-boss`, 0x080D7310** (granted): `sm_drop_boss` makes the seed's soul with the boss's flag (+0x30, +0x0B
+  = 2), as Aria makes the soul; Aria's own touch ends the fight. Nothing: the boss's flag is set at once.
 - **Taking a Samus drop** (`pickups.c` `sm_pk_touch` -> `drops.c` `sm_drop_claim`) checks the slot's bit and then sets
   it (`kernel_drop_take`). A copy made while the bit was clear and found taken goes, giving nothing. Then it is her own
-  take (her kit) or the foreign record's (`pk_foreign_take`), as for a table pickup.
+  take (her kit) or the foreign record's (`pk_foreign_take`), as for a table pickup. R2's boss path for a Samus item
+  (`pk_drop_boss`) is gone: no Samus item is at a boss.
 - **Samus's kills** run the same routine: her hits call the enemy's own handler, which calls the death (`samus.c`). Not
   measured with her as the killer (INFERRED from the code: nothing in the routine depends on the hero).
 
@@ -96,18 +119,18 @@ measured in B).
 
 | Offset | Size | What |
 |---|---|---|
-| +0x000 | 1 | version 1 |
+| +0x000 | 1 | version 2 (1 was R2's first, one slot an enemy; the kernel and `drops.c` compare it with `AOF_SEED_DROPS_VERSION`) |
 | +0x001 | 1 | bit 0 the drops, bit 1 Samus's first record, bit 2 Soma's (`AOF_SEED_DROPS_HAVE_*`) |
 | +0x002 | 2 | entries: 113 (Aria's enemy table) |
 | +0x010 | 0x30 | Samus's first record (a whole record with its CRC; `port-hero-records.md`) |
 | +0x040 | 0x1B0 | Soma's first record |
-| +0x200 | 4 x 113 | by enemy id: `u8 kind, u8 a, u16 b`. Kind 0 = the enemy's own; 1 = soul (a type 0-3, b the 1-based soul as the record's +0x18); 2 = Aria item (b the global id 1-136); 3 = Samus item (a MARS's upgrade id, b its once-flag index, the enemy id); 4 = nothing |
+| +0x200 | 12 x 113 | by enemy id, three slots of 4 B (soul, item 1, item 2): `u8 kind, u8 a, u16 b`. Kind 0 = the enemy's own; 1 = soul (soul slot only: a type 0-3, b the 1-based soul as the record's +0x18); 2 = Aria item (item slots only: b the global id 1-136); 3 = Samus item (item slots only: a MARS's upgrade id, b its once-flag index 2 x enemy + slot - 1); 4 = nothing (the soul slot: no soul) |
 
-The writer turns each drop location's item into an entry: souls by Fuse's code, items by kind and index, Samus items by
-MARS's enum. It refuses world items and the charged swing, which the generator never puts at drops: they are needed. It
-writes the table only in one-pool images. Every other image keeps the fill byte. It uses the standard library only and
-holds no ROM byte. VERIFIED: unit tests `tools/tests/test_drops.py` (10), including the generator's seed 1, which has
-110 entries.
+The writer turns each drop location's item into an entry and refuses a kind its slot does not take: anything but a soul
+(or nothing) at a soul drop, a soul, a world item or the charged swing at an item slot. The generator's two empty
+markers are `aria.no_soul` (a soul drop: kind 4) and `aria.own_drop` (an item slot: kind 0). It writes the table only
+in one-pool images; every other image keeps the fill byte. Standard library only, no ROM byte. VERIFIED: unit tests
+`tools/tests/test_drops.py` (11), including the generator's seed 1 (110 soul drops, 96 item slots).
 
 ### 2.4 The drops row (the shared block, version 3)
 
@@ -115,7 +138,7 @@ Written as `R2-ram.md` gives it, `layout.json` `save.shared_block.one_pool`:
 
 - version 3, used 0x2C0;
 - foreign 0x220/0x40;
-- drops_taken 0x260/0x40, 512 bits, no valid flag;
+- drops_taken 0x260/0x40, 512 bits (item slots use 0-225), no valid flag;
 - world 0x2A0/0x08 (lanes GA and GF, their API).
 
 `tools/savelayout.py` defines `AOF_SAVE_SHARED_DROPS_OFF/_SIZE` and `AOF_SAVE_SHARED_WORLD_OFF/_SIZE`, as lane GF's
@@ -124,6 +147,27 @@ copy does. The kernel adds `kernel_drop_taken(i)`, which reads the copy the hero
 writes. Both are compiled into one-pool kernels only. A version 2 chip on a version 3 image is refused, as a version 1
 chip is. VERIFIED: unit tests `OnePoolBlockModelTest`; the bit read from the chip, live and committed (`drops-castle`
 K).
+
+### 2.5 The generator: drops by kind (`tools/rando/logic/world.py`, `tools/rando/gen/fill.py`)
+
+- **Locations.** Lane L's converter (`convert_aria.py`) now keeps, for each enemy, its item slots (slot 1 and 2, only
+  those its record names an item in) and their chance bytes, not the items: 110 enemies, 96 item slots on placed
+  enemies, all of them enemies with a soul too (VERIFIED: run on the user's ROM; `aria-graph.json` and
+  `aria-saves.json` came out byte-identical). The world makes `aria.drop.0xNN.item1`/`.item2` at the enemy's drop node
+  (`slot`, `drop_rate` the chance, `chance: True`, so the sweep never counts them), beside `aria.drop.0xNN` (`slot`
+  "soul"). 450 locations (244 canisters, 110 soul drops, 96 item slots).
+- **The fill.** Needed items go to canisters only, as before. Graham's book copies go to soul drops. The rest of the
+  pool goes, each item to a random empty location that takes its kind: a soul drop a soul, an item slot an item (Aria's
+  or Samus's), a canister anything. A restorative is placed last, so only one can be left out. Then the empty ones: a
+  canister the filler (Potion), an item slot `aria.own_drop` (the enemy's own item), a soul drop `aria.no_soul`
+  (nothing). **Reading** (marked in `fill.py`): the enemy's own items are not pool items; they stay where the fill
+  puts nothing, or are replaced.
+- **Seed 1** (VERIFIED, run): soul drops 63 souls and 47 nothing; item slots 37 Samus tanks, 33 Aria items, weapons
+  and armour, 26 their own item; canisters 47 Potions, 43 of them the filler (24 and 20 before); nothing left out. The
+  books' souls are at Manticore's, Lubicant's and Imp's soul drops. Beatable from both starts.
+- Unit tests (VERIFIED, run): `test_rando.py` `test_drops_by_kind` (new; mutation `AOF_RANDO_MUTATE=drops_any_kind`
+  FAILs it), counts updated in `test_no_logic_item_at_a_drop`, `test_pool_and_placement`, `test_rando_logic.py`
+  `test_drops`. `make test-unit`: 374 tests OK (1 expected failure).
 
 ## 3. Each hero's first record at New
 
@@ -151,14 +195,20 @@ K).
 
 ## 4. What lane F left (`m14-foreign-items.md` 9, 11)
 
-- **"Soma: " for Aria's pickups and souls taken by Samus.**
-  - Site `soma-box`, 0x0800EF98 (granted): Aria's pickup box, replaced whole by `somabox.c` `sm_item_box`. Its four
-    callers are the pickup touch's money, item, weapon and armour cases. While she is the hero, the text is composed as
-    "Soma: " + Aria's string into the granted buffer and shown as id 0x7F40, which the text gate answers.
-  - Site `soma-soul-banner`, 0x0800E708: a soul's banner. While she is the hero, the name's id is marked, and the text
-    gate answers it once, composed.
-  - VERIFIED: `foreign-boxes`; pictures `build/test/foreign-boxes/box.png` and `banner.png` looked at. Money boxes get
-    the prefix too (question 4).
+- **Aria's own box and banner for Samus** (2026-11-22: "Every item and pickup is pretty explicitly Samus or Soma's").
+  R2's prefix ("Soma: Excalibur", "Soma: Skull Archer") is gone: sites `soma-box` (0x0800EF98) and `soma-soul-banner`
+  (0x0800E708), `somabox.c`, the text gate's two ids for it and the 48 B buffer at 0x0203F2B8 are removed. Nothing
+  else used the buffer (searched in `src/` and `tools/`): it is free (`m3-heroes.md` 6). VERIFIED (`foreign-boxes`:
+  both sites are Aria's own bytes in the image; Samus takes Excalibur, his block counts it, her kit is unchanged and
+  the box's id is Aria's own name id for it; a soul flies to her and goes into his block; pictures `box.png`,
+  `banner.png`). The station's "Soma: <name>" box for his things taken by Samus (lane F's, R1) and Soma's "Samus:
+  <name>" box are unchanged: the lead's answer was about Aria's boxes (question for the lead, section 9).
+- **The Charged Swing's box** (the lead: "The charged attack box should probably mention about how it only works on
+  the station"): its description is "Hold B to charge; let go to strike as a charged beam. Works only on the station",
+  in `src/soma/pickups.c` and `tools/soma_pickups.py` `SPECIAL` (the same words; marked lane D). Two rows of the box's
+  small font, 218 and 144 px of 224 (VERIFIED: measured with `soma_pickups.small_rows` on the user's ROM). Neither my
+  branch nor the R2 integration branch gives the swing a box in the castle (VERIFIED: searched). Not looked at in
+  play.
 - **The castle table's canister broken by Soma.** Site `drops-canister`, 0x080448F0, measured inside the granted range.
   A canister the castle table names gives its Fusion item (`sm_pk_from_canister`, as hers does). Any other canister
   gives Aria's own soul. VERIFIED (`foreign-canister`: 00-05's canister gives the table's Missiles, and Soma's take puts
@@ -167,16 +217,36 @@ K).
   - `tools/samus_pickups.py` accepts "Level 0"-"Level 4" (MARS ids 1, 5, 9, 12, 19, drawn with their own graphics and
     MARS's palette 1) with `--one-pool`.
   - Either hero's take sets the foreign record's new levels byte (+0x2D), and the box names the level alone
-    ("Security Level 2").
+    ("Security Level 2", kept: the lead, 2026-11-22).
   - At every start of Fusion, whoever is the hero, `fusion_foreign_drain` ORs the byte into SamusUpgrades +0x0D and
     `SecurityLevelFlash`, as MARS's `ObtainUpgrade` does.
   - VERIFIED (`foreign-keycards`: Soma takes Level 2, Samus takes the Metroid in 00-05; on the station security 0x05
     and MARS's Metroid count 1; picture `level-box.png` looked at).
-- **His pictures at station spots for Samus.** `soma_pk_room_pictures` now shows the BG picture while she is the hero
-  (`--one-pool`). The canister drawn whole, its break and its hits stay his. She takes a pictured spot by touch, as any
-  station item, into the foreign record (question 3). VERIFIED (`foreign-pictures`: Sector 4 room 23's spot slot shows
-  picture code 135, not MARS's tank tiles, and her touch takes it). By data only: the screenshot shows the room's name
-  banner, not the spot.
+- **His pictures at station spots for Samus.** `soma_pk_room_pictures` shows the BG picture while she is the hero
+  (`--one-pool`). She takes a pictured spot by touch, as any station item, into the foreign record. VERIFIED
+  (`foreign-pictures`: Sector 4 room 23's spot slot shows picture code 135, not MARS's tank tiles, and her touch takes
+  it).
+- **His soul canisters broken by her hit** (2026-11-22: "A breaking animation would be better, as she does with
+  canisters in the castle"). In the one item pool a canister of the station's table stands for her as for him: drawn
+  whole (`struct Cn`), her touch refused (`soma_pk_touch`), struck by what of hers breaks Aria's canisters in the castle
+  (`candles.c` `her_reach`: her shots and effects by their point, a bomb on the frame it goes off, the Power Bomb's
+  blast, her body in the Screw Attack, the shinespark or the speed booster; `pickups.c` `soma_pk_step_her`, from
+  `soma_update`'s Samus branch). The taking is MARS's touch's, as his hit's (`hit_take`), into the foreign record; the
+  break is his (`cb_start`: the puffs, Aria's songs, each soul flying out and into her, Fusion's own position; every
+  soul new to her), drawn from her draw (`soma_pk_draw_her`, from `sa_hero_draw`'s Samus branch: the canister and the
+  break's entries from Fusion's next free OAM slot, before hers). The box's text waits until the break is prepared, as
+  his. No new site or RAM: `struct Ht`, `Cn` and `Cb` are his (one hero at a time). VERIFIED (`foreign-canister-break`:
+  Main Deck room 73's canister of four souls stands for her, her touch is refused, her beam from two blocks breaks it,
+  the four souls fly out and all arrive at her, the puffs, MARS's box held and then shown and closed, the foreign record
+  gains the spot, her kit unchanged; pictures `break-f006.png`, `-f016`, `-f030` and `box-text.png`, looked at:
+  a soul flying in beside her, then the box "Soma: Ghost, Witch / Succubus, Siren"). Not looked at in play; her
+  other weapons (bombs, the Power Bomb, her body) were not run, only her beam.
+  - **Station only** (`pickups.c` `on_station`): in the castle the Samus unit runs Fusion's own `SamusDraw` (whose
+    entry is `sa_hero_draw`) inside its IWRAM swap, so these paths of hers ran in Aria too, where this unit's RAM is
+    the Samus unit's code and Aria's EWRAM, and her castle stopped within a second of her arrival (VERIFIED:
+    `foreign-boxes`, `-keycards`, `-swap` and `-station` failed; bisected by build to `soma.c` and `soma_gfx.c`).
+    Each such path now asks `REG_IME != 0`: the castle's swap runs with the interrupts off throughout, the
+    station's main loop with them on. The four checks pass with it.
 - **Not run in R1, now run:**
   - Her castle drain (`foreign-drains` D1: Soma takes her Missile Tank, she is swapped in, missiles 5/5);
   - His station drain (D2: Samus takes his spot, he is swapped in on the station with his record of New, the suit is
@@ -184,6 +254,16 @@ K).
   - A Metroid taken by Samus in the castle (`foreign-keycards`);
   - A real statue swap both ways on a `--one-pool` image (`foreign-swap`: judged as crossings; Samus built from her
     record of New; the swap back gives his record's block).
+- **Lane P's seven locations not held yet** (`m14-patcher.md` 7, seed 1 of before this rework):
+  - **2 keycards at castle pickups: covered by this lane's castle table.** `samus_pickups.resolve` takes "Level
+    0"-"Level 4" in one-pool images (`foreign-keycards` runs one, VERIFIED). Lane P's `compose.castle_doc` lists them as
+    unsupported ("a keycard in the castle (lane D)"); it can put a keycard's name in the row's `gets` instead
+    (INFERRED: not run through `compose`).
+  - **2 of Soma's things at MARS's `LEVEL_1` and `LEVEL_2` security-room spots: not covered.** They are station spots
+    the station table has no row for (lane P's and the station table's).
+  - **3 at castle entities that are not room pickups: not covered.** They are Fuse's three candles: `aria.loc.item_73`
+    (Dance Hall, lower candle, entity type 2), `item_74` (Eastern Reservoir, Arc Demon candle, type 2), `item_75`
+    (Arena, top candle, type 3) (VERIFIED: read from the user's ROM). Nothing of lane D's writes a candle's item.
 
 ## 5. Test support
 
@@ -195,64 +275,93 @@ do not meet it.
 
 | Check | What | Mutations (each FAILs) |
 |---|---|---|
-| `drops-castle` | R (192 deaths, ours = Aria's), K (Samus drop taken once, through a save and a death; an Aria weapon drop), B (Death's and Headhunter's drops with the boss's flag) | `DROPS_MUTATE=repeat` (7 problems), `certain` (1), `own` (6) |
+| `drops-castle` | R (192 deaths of the Bat, the soul roll ours = Aria's), R2 (192 deaths of the Zombie, the item roll ours = Aria's: its own item 1 through Aria's make, item 2 written as the seed's through ours; items of both slots dropped), K (Axe Armor's item slot 1 a Missile Tank, taken once, through a save and a death; Rock Armor's soul drop nothing, Excalibur at its item 2, its own item 1, no soul in all its deaths), B (Death's soul drop the Bat's soul, with the boss's flag; Headhunter's nothing: the fight ends at once) | `DROPS_MUTATE=repeat` (5 problems), `certain` (2: R differs in 168 of 192 deaths, R2 in 188 of 192), `own` (6) |
 | `drops-first-records` | both first records against the engines' new games; Soma on the station before the castle; Samus in the castle from hers | `no-first` (6) |
-| `foreign-boxes` | "Soma: Excalibur", "Soma: Skull Archer" | `FOREIGN_R2_MUTATE=no-box` (2) |
-| `foreign-canister` | 00-05's canister by Soma | `aria-soul` (1) |
-| `foreign-keycards` | Level 2 by Soma, a Metroid by Samus, both on the station | `no-levels` (2) |
-| `foreign-drains` | her castle drain, his station drain | `castle` (2), `station` (1) |
-| `foreign-swap` | the statue swap both ways on a one-pool image | `same-hero` (2), `no-first` (3) |
-| `foreign-pictures` | his picture for her at a station spot | `hers` (1) |
+| `foreign-boxes` | Aria's own box for Excalibur taken by Samus (its own name id), a soul into his block; R2's two box sites Aria's own bytes in the image | none: no code of ours is on that path (compared with the vanilla ROM instead) |
+| `foreign-canister` | 00-05's canister by Soma | `aria-soul` (1; R2's run) |
+| `foreign-keycards` | Level 2 by Soma, a Metroid by Samus, both on the station | `no-levels` (2; R2's run) |
+| `foreign-drains` | her castle drain, his station drain | `castle` (2), `station` (1; R2's runs) |
+| `foreign-swap` | the statue swap both ways on a one-pool image | `same-hero` (2), `no-first` (3; R2's runs) |
+| `foreign-pictures` | his picture for her at a station spot, taken by touch | `hers` (1; R2's run) |
+| `foreign-canister-break` (new) | Main Deck room 73's canister for Samus: stands for her, her touch refused, her beam breaks it, four souls out and into her, the box held then shown ("Soma: Ghost, Witch / Succubus, Siren"), the foreign record | `FOREIGN_R2_MUTATE=touch` (6) |
 
-Each check builds its own image. Each session's chip write trace is clean: 0 violations over every recorded store, for
-example 77,968 in `foreign-drains` D2. Each check takes about a minute or less. Unit tests: `test_drops.py` (10) and
-updated `test_save.py` and `test_samus_pickups.py`.
+Each check builds its own image. Each session's chip write trace is clean (0 violations). Each check takes about a
+minute or less. The mutations marked "R2's run" were run in R2 and not again: the code they break is unchanged.
+Neighbours run on this tree, all PASS: `foreign-station`, `foreign-castle`, `samus-pickups-mars-demo`,
+`soma-canister-break`, `soma-canister-hits`, `soma-canisters-a`, `-b`, `soma-pickup-box`, `-pictures`, `-reveal`,
+`soma-pickups`, `-major`, `-playtest`. Unit tests: `test_drops.py` (11), `test_rando.py` (`test_drops_by_kind` new),
+updated `test_rando_logic.py`; `make test-unit` 374 OK. The full suite at the new head: section 10.
 
 ## 7. Resources taken (all granted, `R2-ram.md`; rows in `m3-heroes.md` 6)
 
 - **Aria patch sites:**
   - 0x08068488 (`drops-kill`, r3);
   - 0x080D7310 (`drops-boss`, r4);
-  - 0x080448F0 (`drops-canister`, r4);
-  - 0x0800EF98 (`soma-box`, r3);
-  - 0x0800E708 (`soma-soul-banner`, r3).
-  All are 8 B and `"define": "AOF_ONE_POOL"`.
+  - 0x080448F0 (`drops-canister`, r4).
+  All are 8 B and `"define": "AOF_ONE_POOL"`. `drops-kill`'s gate also goes on at 0x080685C4 and 0x080685FC (in the same
+  routine: symbols `sm_aria_kill_item_make`, `sm_aria_kill_money`; `sm_aria_place_test` is `sub_08002028`): addresses
+  it jumps to or calls, not sites. **Given back on 2026-11-22:** 0x0800EF98 (`soma-box`) and 0x0800E708
+  (`soma-soul-banner`).
 - **Aria EWRAM:**
-  - 0x0203DCF1-0x0203DCFF, the drops' diagnostics. This is lane F's former reserve, passed to lane D.
-  - 0x0203F2B8-0x0203F2E7, the composed "Soma: " text.
-- **Seed region:** table `drops` 0x097E8000-0x097E9FFF.
+  - 0x0203DCF1-0x0203DCFF, the drops' diagnostics (lane F's former reserve, passed to lane D); +0x32 is now the slot
+    rolled last and +0x3F the item rolls of ours.
+  - **Given back on 2026-11-22:** 0x0203F2B8-0x0203F2E7 (the composed "Soma: " text). Nothing else uses it: free.
+- **Seed region:** table `drops` 0x097E8000-0x097E9FFF (1,868 bytes of it used: 0x200 + 12 x 113).
 - **Save chip:** the block's version 3 rows. The drops row is mine. The world row is laid out only; lane GF owns its
   API.
 - **Foreign record:** +0x2D-+0x2F (the levels), from its reserved bytes.
-- **None:** no Fusion IWRAM, no OBJ tile, no palette row.
+- **The station (Soma unit):** a canister broken by Samus uses his `struct Ht` (+2 values 7-9 new), `struct Cn` and
+  `struct Cb` and the unit's two existing hooks. No new site, RAM, OBJ tile or palette row (asked of me by the
+  coordinating session; none taken).
+- **None:** no Fusion IWRAM, no OBJ tile, no palette row of the Samus unit's.
 
 ## 8. Not done, not run, open
 
-- **The drop rate with Samus as the killer:** not measured (INFERRED the same routine). Rolls were run on a stand-in
+- **The drop rates with Samus as the killer:** not measured (INFERRED the same routine). Rolls were run on a stand-in
   enemy through the probe, not by real hits.
+- **The item roll with the Rare Ring (`sub_0804B314(1)` = 0x27) or the soul roll with the Soul Eater Ring (0x28):**
+  not run (INFERRED: the same calls in the same order; R and R2 ran without either).
+- **Samus's station canister break by bombs, the Power Bomb or her body:** built, not run (her beam is).
+- **The images' hashes** (VERIFIED, built): `make demo` 157cdc80 and `make demo-mars` 61c787df, as before (no station
+  table); `make samus-mode` fc9a7b0f, 20c9c9ac before: INFERRED that only the Charged Swing's text differs (not
+  compared byte for byte).
 - **A Metroid on the station taken by Soma** (MARS's own path): not run, as in R1.
-- **The station canister's break animation for Samus:** not built. Her touch takes it (question 3).
-- **For lane P:**
-  - The seed's Samus starting items must be written into MARS's `StartingItems` (MARS's patcher does that), so that
-    her new game and her first record agree. The drops writer reads `StartingItems` from the image, so it must run
-    after MARS's per-seed writes.
-  - Soma's start (`aria_soma_start`) should come from SeedSpec `starts.soma.items`, so that New as Soma equals his first
-    record. `drops-first-records` sets its SeedSpec's start to the station table's to match until then.
+- **For lane P:** as before (MARS's `StartingItems` before the drops writer; Soma's start from `starts.soma.items`).
+  New: a keycard in the castle can go into the castle table's row (section 4); the drops writer refuses a soul at an
+  item slot and a non-soul at a soul drop.
 - **For lane I:**
   - The block's version 3 edit is in both D's and GF's branches; keep one.
   - The probe's CALL is 0x30.
-  - CLAUDE.md's counts: 10 unit tests (`test_drops.py`) and 8 emulator checks from this lane.
+  - Lane D's image builds are in one place, `tools/emu_checks/drops.py` `seed_build` (the SeedSpec's option there).
+  - Counts: `test_drops.py` 11 unit tests, `test_rando.py` one more (`test_drops_by_kind`): 374 unit tests; 9
+    emulator checks from this lane (`foreign-canister-break` new): 402 in all.
 
-## 9. Questions for the lead (each with my recommendation)
+## 9. The lead's answers (2026-11-22) and what is still open
 
-1. **The rate of a non-soul item at a drop.** I use the enemy's soul roll. "Owns none" means, for an Aria item, his
-   count of it, and for a Samus item, always until it is taken; after that, never. *Recommendation: keep.*
-2. **The bosses' drops** (Headhunter, Death, Legion, Balore) are certain, as their souls are. An item there falls to
-   the floor and must be walked to; the fight ends when it is taken. *Recommendation: keep.* The alternative is the
-   generator putting only souls there.
-3. **A soul canister at a station spot** shows its picture for Samus, and she takes it by touch, as every station item.
-   It has no break animation for her. *Recommendation: keep.* Her shot breaking it would need her draw to run his
-   canister's sequence.
-4. **"Soma: " on every Aria pickup box while Samus is the hero**, money included ("Soma: $50"). *Recommendation:
-   keep.*
-5. **Keycard box wording:** "Security Level 2", with no hero's name, as the Metroid's. *Recommendation: keep.*
+The five questions of R2 were answered ("drops by kind", `00-lead-directives.md`), and built as above:
+
+1. **The rate of a non-soul item at a drop:** "Souls should only ever use the soul chance": soul drops hold souls, item
+   slots hold items at Aria's item chances. Built (section 2).
+2. **The bosses' drops:** "Refer to 1": souls only. Built.
+3. **A soul canister at a station spot for Samus:** "A breaking animation would be better". Built (section 4).
+4. **"Soma: " on Aria's boxes:** not needed; the charged attack's box says it works only on the station. Built.
+5. **The keycard box:** "That's good". Kept.
+
+Open, for the lead (each with my recommendation):
+
+1. **Soul drops left empty.** The pool has fewer surplus souls than there are soul drops (seed 1: 77 souls for 110 soul
+   drops; the needed souls are in canisters), and the fill spreads the surplus over soul drops and canisters alike, so
+   47 enemies of seed 1 drop no soul. The alternative is to put the surplus souls at soul drops first (then about 33
+   enemies would drop none, and a soul in a canister would always be a needed one). *Recommendation: keep the even
+   spread* (a canister's soul tells nothing).
+2. **More canisters hold the filler.** With 96 more locations, 43 canisters of seed 1 hold the filler Potion (20
+   before). The alternative is to fill canisters first and let drops take what is left (then no canister holds the
+   filler, and fewer item slots hold a Samus item). *Recommendation: keep*, unless the lead finds Potions in canisters
+   dull in play.
+3. **The station's "Soma: <name>" box** when Samus takes his things there, and **"Samus: <name>"** when Soma takes hers
+   (lane F's, R1): the lead's reasoning ("every item and pickup is pretty explicitly Samus or Soma's") would drop those
+   prefixes too. *Recommendation: drop them as well*, keeping the Charged Swing's line.
+
+## 10. The full suite at the new head
+
+PENDING

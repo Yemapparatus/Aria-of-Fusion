@@ -1,6 +1,7 @@
-@ Round R2, lane D (drops.c; docs/design/m14-drops.md): the gates of the seed's enemy drops and of the soul canister
-@ broken by Soma. Assembled to nothing unless the image has the one item pool (AOF_ONE_POOL, which needs SM_PICKUPS);
-@ the three patches that reach them name AOF_ONE_POOL (patches.json "define").
+@ Round R2, lane D (drops.c; docs/design/m14-drops.md): the gates of the seed's enemy drops (by kind: the soul drop
+@ and the item drop slots, the lead's "drops by kind", 2026-11-22) and of the soul canister broken by Soma. Assembled to
+@ nothing unless the image has the one item pool (AOF_ONE_POOL, which needs SM_PICKUPS); the three patches that reach
+@ them name AOF_ONE_POOL (patches.json "define").
     .ifdef AOF_ONE_POOL
     .syntax unified
     .thumb
@@ -8,9 +9,11 @@
 
 @ cvaos sub_080683BC (the enemy's death), at 0x08068488, after it has put x in sl and y - 8 in r0, before its soul
 @ roll. r0-r4 are dead there (r4 is written before it is read on every path on). Displaced: str r0, [sp, #0x18];
-@ ldrb r0, [r6, #0x12]; cmp r0, #0; beq 0x0806852C. sm_drop_kill(entity r7, record r6, x, y): 0 Aria's own code
-@ (the displaced test and on), 1 the seed's thing dropped (the epilogue 0x08068678, as after Aria's soul), 2 it did
-@ not (Aria's item roll at 0x0806852C).
+@ ldrb r0, [r6, #0x12]; cmp r0, #0; beq 0x0806852C. sm_drop_kill(entity r7, record r6, x, y), its answer's low byte:
+@ 0 Aria's own code (the displaced test and on), 1 the epilogue 0x08068678 (made, or no drop at all), 2 Aria's item
+@ roll at 0x0806852C, 3 Aria's own item made at 0x080685C4 (r7 the item, from bits 16-31; [sp, #0x1C] its slot, 0 item
+@ 1 or 1 item 2, from bits 8-15: what Aria's item roll leaves there, so its enemy-list bit is set as in vanilla; sb, r8,
+@ sl and [sp, #0x18]/[sp, #0x20] are as the routine set them before the site), 4 its money and hearts at 0x080685FC.
     .global sm_drop_kill_gate
     .type sm_drop_kill_gate, %function
     .thumb_func
@@ -22,10 +25,16 @@ sm_drop_kill_gate:
     adds    r0, r7, #0
     ldr     r4, =sm_drop_kill
     bl      9f
-    cmp     r0, #1
+    lsls    r1, r0, #24
+    lsrs    r1, r1, #24                 @ the answer
+    cmp     r1, #1
     beq     1f
-    cmp     r0, #2
+    cmp     r1, #2
     beq     2f
+    cmp     r1, #3
+    beq     3f
+    cmp     r1, #4
+    beq     4f
     ldrb    r0, [r6, #0x12]             @ displaced
     cmp     r0, #0
     beq     2f
@@ -34,6 +43,14 @@ sm_drop_kill_gate:
 1:  ldr     r4, =sm_aria_kill_end
     bx      r4
 2:  ldr     r4, =sm_aria_kill_no_soul
+    bx      r4
+3:  lsrs    r7, r0, #16                 @ the item, in Aria's r7 there
+    lsls    r1, r0, #16
+    lsrs    r1, r1, #24                 @ its slot
+    str     r1, [sp, #0x1c]
+    ldr     r4, =sm_aria_kill_item_make
+    bx      r4
+4:  ldr     r4, =sm_aria_kill_money
     bx      r4
 9:  bx      r4
     .pool
@@ -89,20 +106,4 @@ sm_canister_soul_gate:
 9:  bx      r4
     .pool
     .size sm_canister_soul_gate, . - sm_canister_soul_gate
-
-@ cvaos sub_0800E708(index, type, z), a soul's banner (site 0x0800E708: somabox.c sm_soul_banner takes the call);
-@ this is the routine itself for sm_soul_banner to call: its displaced push {r4-r7, lr}; mov r7, sl; mov r6, sb;
-@ mov r5, r8, then 0x0800E710 (r4 is pushed and not yet read there: it carries the jump).
-    .global sm_aria_soul_banner_orig
-    .type sm_aria_soul_banner_orig, %function
-    .thumb_func
-sm_aria_soul_banner_orig:
-    push    {r4, r5, r6, r7, lr}
-    mov     r7, sl
-    mov     r6, r9
-    mov     r5, r8
-    ldr     r4, =sm_aria_soul_banner_resume
-    bx      r4
-    .pool
-    .size sm_aria_soul_banner_orig, . - sm_aria_soul_banner_orig
     .endif

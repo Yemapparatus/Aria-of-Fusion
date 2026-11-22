@@ -13,8 +13,9 @@ vanilla door pairs, 7.1 the door records), each with its section. Writes:
     tools/rando/logic/data/aria-saves.json    ours: Aria's save rooms, each attached to the Fuse node of the nearest
                                               room that holds one (by doors; read from the user's Aria ROM, numbers
                                               only). Skipped without the ROM (the committed copy stays).
-    tools/rando/logic/data/aria-drops.json    ours: the enemies that drop a soul, their rooms, the Fuse node of each
-                                              (as the save rooms), from the same ROM reading.
+    tools/rando/logic/data/aria-drops.json    ours: the enemies that drop a soul or an item, their item slots, their
+                                              rooms, the Fuse node of each (as the save rooms), from the same ROM
+                                              reading.
 """
 import json
 import os
@@ -244,7 +245,8 @@ def convert():
 # ------------------------------------------------------------------ the castle's own tables (need the Aria ROM)
 
 ENEMY_TABLE = 0x080E9644          # Aria's enemy records, 36 bytes, 113 of them (research report 03; DSVEdit's
-ENEMY_COUNT = 113                 # ENEMY_DNA_FORMAT: +0x12 soul rarity, +0x17 soul type, +0x18 soul, 0 = none)
+ENEMY_COUNT = 113                 # ENEMY_DNA_FORMAT: +0x12 soul rarity, +0x17 soul type, +0x18 soul, 0 = none;
+                                  # +0x08/+0x0A item 1 and 2, 0 = none; +0x15/+0x16 their chances)
 SOUL_BASE = (0x500, 0x600, 0x700, 0x800)      # soul type 0 red, 1 blue, 2 yellow, 3 ability: Fuse's code = base + soul
 SECTORS = ["Castle Corridor", "Chapel", "Study", "Dance Hall", "Inner Quarters", "Floating Garden", "Clock Tower",
            "Underground Reservoir", "The Arena", "Top Floor", "Forbidden Area", "Chaotic Realm"]
@@ -317,26 +319,34 @@ def save_rooms(C):
 
 
 def drops(C):
-    """One drop per enemy kind whose record names a soul: the soul (Fuse's code), its rarity byte, the rooms the
-    enemy is placed in (room entity lists) and, per room, the Fuse node of the nearest room that has one."""
+    """One entry per enemy kind whose record names a soul or an item drop: the soul (Fuse's code) or None, its rarity
+    byte, the item slots (2026-11-22, the lead's "drops by kind": slot 1 and 2, each kept only when the record names
+    an item there, with its chance byte; not the item), the rooms the enemy is placed in (room entity lists) and, per
+    room, the Fuse node of the nearest room that has one."""
     out = {}
     b = C.A.b
     for eid in range(ENEMY_COUNT):
         o = ENEMY_TABLE - 0x08000000 + 36 * eid
         kind, soul, rarity = b[o + 0x17], b[o + 0x18], b[o + 0x12]
-        if soul == 0 or kind > 3:
+        item1, item2 = struct.unpack_from("<HH", b, o + 0x08)
+        items = [{"slot": n, "chance": b[o + at]} for n, i, at in ((1, item1, 0x15), (2, item2, 0x16)) if i]
+        has_soul = soul != 0 and kind <= 3
+        if not has_soul and not items:
             continue
         places = []
         for room in sorted(C.enemies.get(eid, ())):
             found, away = C.nearest(room)
             if found is not None:
                 places.append({"room": "%02d-%02d" % room, "node": sorted(C.known[found])[0], "doors_away": away})
-        out["0x%02X" % eid] = {"soul": "aria.%03x" % (SOUL_BASE[kind] + soul), "rarity": rarity,
+        out["0x%02X" % eid] = {"soul": "aria.%03x" % (SOUL_BASE[kind] + soul) if has_soul else None,
+                               "rarity": rarity, "items": items,
                                "areas": sorted({SECTORS[int(p["room"][:2])] for p in places
                                                 if int(p["room"][:2]) < len(SECTORS)}),
                                "places": places}
-    return {"comment": "Aria's enemies that drop a soul (the enemy table at 0x080E9644, DSVEdit's field names: the soul "
-                       "type and soul at +0x17/+0x18, its rarity at +0x12), keyed by enemy id, with the rooms that place "
+    return {"comment": "Aria's enemies that drop a soul or an item (the enemy table at 0x080E9644, DSVEdit's field "
+                       "names: the soul type and soul at +0x17/+0x18, its rarity at +0x12; the item slots 1 and 2 at "
+                       "+0x08/+0x0A, each kept only when it names an item, with its chance at +0x15/+0x16, not the "
+                       "item), keyed by enemy id, with the rooms that place "
                        "them (room entity lists, type 1) and the Fuse node each room is attached to as the save rooms "
                        "are (INFERRED). Read from the user's Aria ROM by tools/rando/logic/convert_aria.py; numbers "
                        "only. An enemy with no places is spawned some other way (a boss's, a swarm's): no drop "
@@ -369,8 +379,9 @@ def main(argv):
     print("aria saves: %d, unplaced %s" % (len(s["saves"]), [k for k, v in s["saves"].items() if v is None]))
     d = drops(C)
     write(os.path.join(DATA, "aria-drops.json"), d, indent=1)
-    print("aria drops: %d enemies with a soul, %d placed" % (len(d["drops"]),
-                                                             sum(1 for v in d["drops"].values() if v["places"])))
+    print("aria drops: %d enemies with a soul or an item, %d placed, %d item slots placed" % (
+        len(d["drops"]), sum(1 for v in d["drops"].values() if v["places"]),
+        sum(len(v["items"]) for v in d["drops"].values() if v["places"])))
     return 0
 
 

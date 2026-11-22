@@ -5,10 +5,10 @@ Images as drops-castle's image S (the one item pool, the hero units, the probe, 
 foreign-boxes     Samus in the castle (New as SOMA, then Samus made the hero and handed into the castle by the probe,
                   as a swap is seen by the kernel). An Aria weapon made beside her (Aria's own item routine, through
                   the probe's CALL) and moved onto her: his block counts it, her kit is unchanged, and Aria's box is
-                  asked for the id 0x7F40 whose text is "Soma: <the weapon's name>" (Aria's head and ending kept).
-                  An Aria soul made beside her: it flies to her and is absorbed into his block; its banner's name is
-                  "Soma: <the soul's name>". Pictures of both. Mutation DROPS_MUT_NO_SOMA_BOX (Aria's own texts):
-                  fails.
+                  Aria's own for it (the weapon's own name id: no "Soma: " prefix, the lead, 2026-11-22). An Aria soul
+                  made beside her: it flies to her and is absorbed into his block (its banner Aria's own). R2's two
+                  box sites are Aria's own bytes in the image. Pictures of both. No mutation: no code of ours is left
+                  on that path; the sites are compared with the vanilla ROM.
 foreign-canister  Soma in 00-05 (New as SOMA): the soul canister the castle table names (flag 1, the table's
                   Missiles) broken by his weapon: the table's Fusion item comes out (an entity of ours from the
                   canister), not Aria's soul; taken: the foreign record holds Samus's Missiles (MARS upgrade 2).
@@ -32,7 +32,7 @@ import samus_pickups as SPK_SEED  # noqa: E402
 import soma_pickups as SP  # noqa: E402
 
 ITEM_CREATE, SOUL_CREATE = 0x08044054, 0x0804459C
-BOX_ID, BUF = 0x02000420, 0x0203F2B8
+BOX_ID = 0x02000420
 PKA = 0x0203DCC0
 BLK = 0x0201325C
 G_EQ = 0x03001310
@@ -47,25 +47,36 @@ def mutation(names):
     return m, ({names[m]: 1} if m in names else None)
 
 
-def text(t, n=48):
-    b = bytes(t.mem(BUF, n))
-    return b[:b.find(b"\0", 2) + 1] if b.find(b"\0", 2) >= 0 else b
+def site_bytes(img, vaddr, n=8):
+    """The image's bytes at an Aria site (vanilla address) and the user's Aria ROM's own there."""
+    delta = layout.load().aria_delta
+    b = open(img, "rb").read()
+    rom = SP.aria_rom()
+    o = vaddr + delta - 0x08000000
+    return b[o:o + n], rom[vaddr - 0x08000000:vaddr - 0x08000000 + n]
 
 
 def foreign_boxes(check="foreign-boxes"):
+    """The lead (2026-11-22): no "Soma: " prefix on Aria's boxes while Samus is the hero (every item is plainly one
+    hero's). Samus takes an Aria weapon and an Aria soul in the castle: his block counts each, her kit is unchanged, and
+    the box is Aria's own (the weapon's own name id, not one of ours); the soul's banner is Aria's own routine (R2's two
+    sites, 0x0800EF98 and 0x0800E708, are Aria's own bytes in the image). No mutation: no code of ours is on that path
+    (the check compares with the vanilla ROM instead)."""
     if C.base_unavailable(BASE):
         return C.base_unavailable(BASE)
     out = C.out_dir(check)
-    mut, defs = mutation({"no-box": "DROPS_MUT_NO_SOMA_BOX"})
-    img, info = image(check + ("-mut-" + mut if defs else ""), out, defines=defs)
-    res, problems = {"mutation": mut or None, "base": BASE}, []
+    img, info = image(check, out)
+    res, problems = {"base": BASE}, []
 
     def want(cond, msg, *a):
         if not cond:
             problems.append(msg % a if a else msg)
 
     S = savelayout.load(one_pool=True)
-    names = SP.names(SP.aria_rom())
+    for name, at in (("box", 0x0800EF98), ("soul_banner", 0x0800E708)):
+        got, own = site_bytes(img, at)
+        res["site_" + name] = {"image": got.hex(), "vanilla": own.hex()}
+        want(got == own, "R2's %s site 0x%08X is not Aria's own bytes: %r", name, at, res["site_" + name])
     s = Session(img, info, out, "tmp-boxes")
     t = s.t
     r = res
@@ -89,16 +100,15 @@ def foreign_boxes(check="foreign-boxes"):
             want(s.onto_him(new[0], 60), "the weapon was not taken")
             t.run(3)
             t.shot(os.path.join(out, "box.png"))
-            want_text = b"\x01\x00Soma: " + names["weapon"][WEAPON].encode("latin1") + b"\x06\x0a\x00"
-            r["box"] = {"id": "0x%04X" % t.read(BOX_ID, 16), "text": text(t).hex(), "wanted": want_text.hex()}
-            want(t.read(BOX_ID, 16) == 0x7F40 and text(t) == want_text, "the box: %r", r["box"])
+            want_id = SP.KINDS["weapon"][0] + WEAPON              # the weapon's own name string (Aria's id)
+            r["box"] = {"id": "0x%04X" % t.read(BOX_ID, 16), "wanted": "0x%04X" % want_id}
+            want(t.read(BOX_ID, 16) == want_id, "the box is not Aria's own for the weapon: %r", r["box"])
             blk1, eq1 = bytes(t.mem(BLK, 0x190)), bytes(t.mem(G_EQ, 16))
             r["weapon_count"] = (blk0[0x58 + WEAPON], blk1[0x58 + WEAPON])
             want(blk1[0x58 + WEAPON] == blk0[0x58 + WEAPON] + 1, "his block's count of the weapon: %r",
                  r["weapon_count"])
+            want(eq1 == eq0, "her kit changed: %s -> %s", eq0.hex(), eq1.hex())
         # an Aria soul beside her: it flies to her; its banner
-        for i in range(48):
-            t.write(BUF + i, 8, 0)
         before = s.pool()
         s.call(s.code(SOUL_CREATE), (x + 24) & 0xFFFF, (y - 16) & 0xFFFF, 0, RED_SOUL, 0)
         new = [k for k, v in s.pool().items() if k not in before and v[0] == "soul"]
@@ -114,11 +124,8 @@ def foreign_boxes(check="foreign-boxes"):
             if shot and f > 60:
                 break
         cnt1 = t.read(BLK + 0xC0 + RED_SOUL // 2, 8) >> (4 if RED_SOUL & 1 else 0) & 0xF
-        want_text = b"\x01\x00Soma: " + names["red soul"][RED_SOUL].encode("latin1") + b"\x06\x0a\x00"
-        r["soul"] = {"absorbed": shot, "count": (cnt0, cnt1), "text": text(t).hex(), "wanted": want_text.hex(),
-                     "composed": t.read(PKA + 0x3F, 8)}
+        r["soul"] = {"absorbed": shot, "count": (cnt0, cnt1)}
         want(shot and cnt1 == cnt0 + 1, "the soul was not absorbed into his block: %r", r["soul"])
-        want(text(t) == want_text, "the soul's banner text: %r", r["soul"])
         own_trace(t, out, "boxes", info, S, want, r)
     finally:
         s.close()
@@ -383,16 +390,13 @@ def foreign_swap(check="foreign-swap"):
     from .adventure_play import Session as Play2, choose, launch, wait_screen
     from .swap_statue import open_dialogue, swap
     import sram_trace as T  # noqa: E402
-    from .drops import seedspec
-    from .foreign_items import STATION_SEED
+    from .drops import seedspec, seed_build
     if C.base_unavailable(BASE):
         return C.base_unavailable(BASE)
     out = C.out_dir(check)
     mut, defs = mutation({"same-hero": "ARIA_MUT_SWAP_SAME_HERO", "no-first": "KERNEL_MUT_NO_FIRST_RECORD"})
-    img, info = C.build_variant(check + ("-mut-" + mut if defs else ""), units="all", front_end=True, hero_screen=True,
-                                hero_units=True, links=W.LINKS, samus_pickups=CASTLE, soma_pickups=STATION_SEED,
-                                one_pool=True, seedspec=seedspec(out), defines=defs,
-                                **dict(W.starts(), **C.base_opts(BASE)))
+    img, info = seed_build(check + ("-mut-" + mut if defs else ""), seedspec(out), defs, links=W.LINKS,
+                           samus_pickups=CASTLE, **W.starts())
     P, res = [], {"base": BASE, "mutation": mut or None}
 
     def want(c, msg, *a):
@@ -523,5 +527,145 @@ def foreign_pictures(check="foreign-pictures"):
     return not problems, res
 
 
+# ---------------------------------------------------------------- foreign-canister-break
+
+CB_ = 0x0201A000                        # src/soma/pickups.c struct Cb: +0 on, +1 souls, +2 launched, +3 arrived,
+                                        # +8 the box held, +9 puffs made, +0xC bursts
+CN_ = 0x03006500                        # struct Cn: +0 on (the canister drawn whole), +0xC entries drawn last frame
+HT_ = 0x03006520                        # struct Ht: +0 cans, +4 takes, +5 refused, +7 what struck the last one
+ROOM73 = (0, 73, 170, 6, 10)            # Main Deck room 73 (door 170): the table's canister at block (6, 10) (Ghost,
+                                        # Witch, Succubus, Siren: soma-canister-break's room)
+NAMES73 = ("Ghost", "Witch", "Succubus", "Siren")
+
+
+def foreign_canister_break(check="foreign-canister-break"):
+    """The lead (2026-11-22): "A breaking animation would be better, as she does with canisters in the castle". New as
+    SAMUS (the one item pool), Main Deck room 73 by Fusion's own room load (door 170): the station table's canister
+    there stands for her (struct Ht's bit for its slot, struct Cn on: drawn whole). Her body on its block for three
+    frames takes nothing (her touch refused, struct Ht +5). Two blocks beside it, facing it, her beam (B) breaks it:
+    taken by a shot of hers (struct Ht +7 = 7); the break's sequence runs (struct Cb: its four souls launched and every
+    one arrived at her, puffs made); MARS's box is held until it ends, then shown (its text the four names, the first
+    with lane F's "Soma: ") and closed with A; the foreign record gains the spot's bit; her kit is unchanged. Mutation
+    SOMA_MUT_PK_HER_TOUCH (hers by touch, as before): fails."""
+    from . import soma_quarantine_bay as Q
+    from . import soma_pickups as SOP
+    if C.base_unavailable(BASE):
+        return C.base_unavailable(BASE)
+    out = C.out_dir(check)
+    mut, defs = mutation({"touch": "SOMA_MUT_PK_HER_TOUCH"})
+    img, info = image(check + ("-mut-" + mut if defs else ""), out, defines=defs)
+    res, problems = {"mutation": mut or None, "base": BASE}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    S = savelayout.load(one_pool=True)
+    area, room, door, bx, by = ROOM73
+    s = Session(img, info, out, "tmp-canbreak")
+    t = s.t
+    r = res
+    try:
+        aid = s.p.new(soma=False)
+        want(aid is not None and s.p.fusion_lit(), "New as Samus did not reach the station (%r)", aid)
+        want(t.read(0x03006000, 8) == 0, "not Samus on the station")
+        r["loaded"] = Q.load_room_from(t, area, door)
+        want(r["loaded"] == [area, room], "not in room %d/%d: %r", area, room, r["loaded"])
+        t.run(10)
+        r["stands"] = {"px_slots": t.read(PX, 8), "cans": t.read(HT_, 8), "cn_on": t.read(CN_, 8)}
+        want(r["stands"]["cans"] and r["stands"]["cn_on"], "the canister does not stand for her: %r", r["stands"])
+        side = next((d for d in (-2, 2, -3, 3) if Q.block(t, 0x18, bx + d, by) == 0), -2)
+        r["side"] = side
+        t.write(Q.F_X, 16, (bx + side) * 64 + 32)
+        t.write(Q.F_Y, 16, (by + 1) * 64 - 1)
+        still, last = 0, None
+        for _ in range(150):                      # the camera at rest before anything is judged
+            t.run(1)
+            cam = (t.read(0x03001228, 16), t.read(0x0300122A, 16))
+            still = still + 1 if cam == last else 0
+            last = cam
+            if still >= 10:
+                break
+        v0, fr0 = foreign(S, t.sram())
+        eq0 = bytes(t.mem(G_EQ, 16))
+        ht0 = bytes(t.mem(HT_, 16))
+        # her body on the canister's block: refused
+        for _ in range(3):
+            t.write(Q.F_X, 16, bx * 64 + 32)
+            t.write(Q.F_Y, 16, (by + 1) * 64 - 1)
+            t.run(1)
+        ht1 = bytes(t.mem(HT_, 16))
+        r["touch"] = {"taken": bool(t.read(Q.LAST_TANK, 16)), "refused": (ht1[5] - ht0[5]) & 0xFF}
+        want(not r["touch"]["taken"] and r["touch"]["refused"] > 0, "her touch was not refused: %r", r["touch"])
+        # back beside it, facing it, and her beam
+        t.write(Q.F_X, 16, (bx + side) * 64 + 32)
+        t.write(Q.F_Y, 16, (by + 1) * 64 - 1)
+        t.run(4)
+        t.keys("RIGHT" if side < 0 else "LEFT")
+        t.run(1)
+        t.keys("none")
+        t.run(4)
+        r["before_shot"] = bool(t.read(Q.LAST_TANK, 16))
+        want(not r["before_shot"], "taken before her shot")
+        t.keys("B")
+        t.run(2)
+        t.keys("none")
+        touched, closed, most, held, shown = None, None, {"n": 0, "launched": 0, "arrived": 0, "puffs": 0}, 0, None
+        text = None
+        for f in range(900):
+            lt = t.read(Q.LAST_TANK, 16)
+            if touched is None and lt:
+                touched = f
+            cb = bytes(t.mem(CB_, 16))
+            if cb[0]:
+                most = {"n": max(most["n"], cb[1]), "launched": max(most["launched"], cb[2]),
+                        "arrived": max(most["arrived"], cb[3]), "puffs": max(most["puffs"], cb[9])}
+                held = held or cb[8]
+            spr = bytes(t.mem(Q.SPRITES, 24 * Q.SPR))
+            ban = [spr[i * Q.SPR + 0x24] for i in range(24) if spr[i * Q.SPR] & 1 and spr[i * Q.SPR + 0x1D] == 0x21]
+            if touched is not None and f - touched in (6, 16, 30):
+                t.shot(os.path.join(out, "break-f%03d.png" % (f - touched)))
+            if ban and ban[0] == 0x18 and shown is None:
+                shown = f
+                text = SOP.box_text(t)
+                t.shot(os.path.join(out, "box.png"))
+            if shown is not None and f - shown == 24:
+                t.shot(os.path.join(out, "box-text.png"))
+            if touched is not None and f - touched > 5 and not lt:
+                closed = f
+                break
+            t.keys("A" if shown is not None and f % 20 == 10 else "none")
+            t.run(1)
+        t.keys("none")
+        t.run(10)
+        ht2 = bytes(t.mem(HT_, 16))
+        r["break"] = {"touched": touched, "shown": shown, "closed": closed, "cb": most, "held": held,
+                      "takes": (ht2[4] - ht0[4]) & 0xFF, "by": ht2[7]}
+        want(touched is not None and closed is not None, "the canister was not taken by her shot or its box not "
+             "closed: %r", r["break"])
+        want(r["break"]["takes"] == 1 and r["break"]["by"] == 7, "not taken by a shot of hers: %r", r["break"])
+        want(most["n"] == 4 and most["launched"] == 4 and most["arrived"] == 4 and most["puffs"] >= 8,
+             "the break's sequence: %r (four souls, all arrived at her, the puffs)", most)
+        want(held and shown is not None, "MARS's box not held, then shown: held %r, shown %r", held, shown)
+        r["text"] = text
+        want(text is not None and all(n in " ".join(text) for n in NAMES73),
+             "the box's text does not name the four souls %r: %r", NAMES73, text)
+        v1, fr1 = foreign(S, t.sram())
+        new = [i for i in range(FR_SOMA_MINORS, FR_SOMA_MINORS + 16) if fr0 and fr1 and fr1[i] & ~fr0[i]]
+        r["foreign_new"] = new
+        want(v1 and len(new) == 1, "the foreign record did not gain the spot: %r", r["foreign_new"])
+        eq1 = bytes(t.mem(G_EQ, 16))
+        r["kit"] = (eq0.hex(), eq1.hex())
+        want(eq0 == eq1, "her kit changed: %r", r["kit"])
+        own_trace(t, out, "canbreak", info, S, want, r)
+    finally:
+        s.close()
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
 CHECKS = {"foreign-boxes": foreign_boxes, "foreign-canister": foreign_canister, "foreign-keycards": foreign_keycards,
-          "foreign-drains": foreign_drains, "foreign-swap": foreign_swap, "foreign-pictures": foreign_pictures}
+          "foreign-drains": foreign_drains, "foreign-swap": foreign_swap, "foreign-pictures": foreign_pictures,
+          "foreign-canister-break": foreign_canister_break}

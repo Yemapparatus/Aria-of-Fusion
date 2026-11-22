@@ -13,6 +13,7 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
   tanks_to_drops       the needed tanks put at drops                -> test_surplus_tanks_at_drops
   crossings_ignored    the fill sees no crossings, the check does   -> test_default_crossings_beatable_from_both_starts
   two_way_neighbours   a linked Aria end's way back assumed         -> test_one_way_neighbours
+  drops_any_kind       any item at any drop (before 2026-11-22)     -> test_drops_by_kind
 """
 import ast
 import collections
@@ -118,12 +119,29 @@ class TestDrops(unittest.TestCase):
         for settings, seed in ((SOMA_ALONE, 0), ({}, 1)):
             r = gen(settings, seed)
             drops = [l for l in r.spec["locations"] if l["id"].startswith("aria.drop.")]
-            self.assertEqual(len(drops), 110)
+            self.assertEqual(len(drops), 110 + 96)          # the soul drops and the item drop slots
             ids = {l["id"] for l in drops}
             self.assertEqual([l for l in r.needed_locs if l in ids], [], seed)
             kinds = collections.Counter(l["item"]["kind"] for l in drops)
             self.assertGreater(kinds["weapon"] + kinds["armor"] + kinds["item"], 0)   # not only souls
             self.assertTrue(all(x["drop_progression"] == [] for x in r.report.values()))
+
+    def test_drops_by_kind(self):
+        """The lead (2026-11-22): an enemy's soul drop holds only an Aria soul (or nothing, when the pool has no soul
+        left for it); its item drop slots hold only items, Aria's or Samus's (tanks among them), or the enemy's own
+        item; never a soul."""
+        for settings, seed in ((SOMA_ALONE, 0), ({}, 1)):
+            r = gen(settings, seed)
+            souls = [l["item"] for l in r.spec["locations"] if l["id"].startswith("aria.drop.") and
+                     ".item" not in l["id"][len("aria.drop."):]]
+            items = [l["item"] for l in r.spec["locations"] if l["id"].startswith("aria.drop.") and
+                     ".item" in l["id"][len("aria.drop."):]]
+            self.assertEqual((len(souls), len(items)), (110, 96))
+            self.assertEqual([i for i in souls if i["kind"] not in I.SOUL_KINDS and i["id"] != "aria.no_soul"], [])
+            self.assertEqual([i for i in items if i["kind"] in I.SOUL_KINDS or i["hero"] == "world"
+                              or i["kind"] == "special"], [])
+            self.assertGreater(sum(i["kind"] in I.SOUL_KINDS for i in souls), 0, seed)
+            self.assertGreater(sum(i["kind"] == "tank" for i in items), 0, seed)     # Samus's tanks at item slots
 
     def test_book_souls_at_their_enemy_and_in_a_canister(self):
         """Each book names its soul and the enemy that drops it; that enemy's drop holds the soul, and a canister (a
@@ -268,13 +286,14 @@ class TestOutput(unittest.TestCase):
         self.assertEqual(len(pool), 128 + 203)            # Samus 18 + 4 + 101 + 5 Metroids; Soma's round-6 pool
         r = gen({}, 1)
         self.assertEqual(r.spec["left_out"], [])
-        self.assertEqual(len(r.spec["locations"]), 354)   # lane L's 244 fixed spots and 110 drops
+        self.assertEqual(len(r.spec["locations"]), 450)   # lane L's 244 fixed spots, 110 soul drops, 96 item slots
         got = collections.Counter(l["item"]["id"] for l in r.spec["locations"])
         want = collections.Counter(it.id for it in pool)
         want.update(cat.get("soma", s["soul"]).id for s in r.spec["goal"]["graham"]["souls"].values())
         extra = got - want
         self.assertEqual(want - got, collections.Counter())
-        self.assertEqual(set(extra), {cat.filler.id} if extra else set())
+        # the rest: the filler (a canister), the enemy's own item (an item slot), nothing (a soul drop)
+        self.assertLessEqual(set(extra), {cat.filler.id, "aria.own_drop", "aria.no_soul"})
         for d in r.spec["left_out"]:
             self.assertEqual(d["kind"], "item")
         for colour, soul in r.spec["goal"]["graham"]["souls"].items():

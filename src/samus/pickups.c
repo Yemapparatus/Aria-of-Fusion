@@ -229,24 +229,11 @@ static int pk_may(void)
 #define PK_SOUL_TOO    0x80
 
 #if AOF_ONE_POOL
-/* R2 (lane D, docs/design/m14-drops.md): a Samus item an enemy dropped (drops.c sm_pk_drop): state bit 6; +0x36 its
- * MARS id, +0x32 its once-flag index (the drops row), +0x30 a boss's flag (0 for an ordinary enemy), +0x0B 2 at a
- * boss's drop, as Aria's boss soul carries them (cvaos sub_080D7308). */
+/* R2 (lane D, docs/design/m14-drops.md): a Samus item an enemy dropped at an item drop slot (drops.c sm_pk_drop): state
+ * bit 6; +0x36 its MARS id, +0x32 its once-flag index (the drops row), +0x30 0 (no collected flag). The bosses' certain
+ * drops hold only souls (the lead, 2026-11-22), so no Samus item carries a boss's flag. */
 #define PK_DROP        0x40
-#define BOSS_FLAGS     (*(volatile u16 *)0x0200037Eu)   /* cvaos: the bosses whose soul was taken (0x08044544) */
-#define BOSS_STATE     (*(volatile u32 *)0x0200042Cu)   /* +0x42C: bit 1 cleared when a boss's soul is taken */
 extern u32 sm_drop_claim(u8 *e);                        /* drops.c: 1 = this drop is given now (its bit set) */
-
-/* A boss's drop taken (or found taken already): what Aria's touch does at the end for a boss's soul (cvaos 0x08044544:
- * the boss's bit in +0x37E, +0x42C bit 1 cleared), so the fight ends as it does when the soul is absorbed. */
-static void pk_drop_boss(u8 *e)
-{
-    u32 f = *(volatile u16 *)(e + 0x30);
-    if ((e[0x0A] & PK_DROP) && (e[0x0B] & 2) && f && f < 16) {
-        BOSS_FLAGS |= (u16)(1u << f);
-        BOSS_STATE &= ~2u;
-    }
-}
 #endif
 
 static u32 pk_item(const u8 *e)
@@ -442,11 +429,11 @@ u8 *sm_pk_from_canister(u8 *can)
 }
 
 #if AOF_ONE_POOL
-/* R2 (lane D, docs/design/m14-drops.md): a Samus item an enemy drops (drops.c), where Aria drops its own (the enemy's
- * x, its y - 8): an entity of ours as a room pickup's, set up by its first update and falling to the floor as Aria's
- * own drop falls. Its once-flag index at +0x32; at a boss's drop, the boss's flag at +0x30 and +0x0B 2. 0 when the
- * pool is full (as Aria's create returns). */
-u8 *sm_pk_drop(s32 x, s32 y, u32 up, u32 once, u32 boss_flag)
+/* R2 (lane D, docs/design/m14-drops.md): a Samus item an enemy drops at an item drop slot (drops.c), where Aria drops
+ * its own (the enemy's x, its y - 8): an entity of ours as a room pickup's, set up by its first update and falling to
+ * the floor as Aria's own drop falls. Its once-flag index at +0x32. 0 when the pool is full (as Aria's create
+ * returns). */
+u8 *sm_pk_drop(s32 x, s32 y, u32 up, u32 once)
 {
     u8 *e;
     if (!up || up > U_LAST)
@@ -457,8 +444,8 @@ u8 *sm_pk_drop(s32 x, s32 y, u32 up, u32 once, u32 boss_flag)
     *(volatile s16 *)(e + 0x42) = (s16)x;
     *(volatile s16 *)(e + 0x46) = (s16)y;
     *(volatile u16 *)(e + 0x32) = (u16)once;
-    *(volatile u16 *)(e + 0x30) = (u16)boss_flag;
-    e[0x0B] = boss_flag ? 2 : 0;
+    *(volatile u16 *)(e + 0x30) = 0;
+    e[0x0B] = 0;
     e[0x36] = (u8)up;
     e[0x0A] = PK_DROP;
     e[0x0C] = 0xFF;
@@ -603,7 +590,6 @@ static void pk_foreign_take(u8 *e, u32 up, u32 f)
     }
     if (f && !(e[0x0B] & 2))
         FLAGS[f >> 5] |= 1u << (f & 31);
-    pk_drop_boss(e);
     if ((e[0x0A] & 0x80) && f < 256 && (sm_pk_table[f] & PK_SOUL_TOO)) {
         u8 *soul;
         PK8(1) = 1;
@@ -674,7 +660,6 @@ void sm_pk_touch(u8 *e)
         if (!sm_drop_claim(e)) {         /* drops.c: a copy of it was taken already: it goes, giving nothing */
             e[0x59] |= 8;
             pk_free_cell(e);
-            pk_drop_boss(e);
             return;
         }
     }
@@ -718,9 +703,6 @@ void sm_pk_touch(u8 *e)
 #ifndef SM_PK_MUT_NO_FLAG                /* the check's deliberate breakage: the flag is not set, so it comes back */
     if (f && !(e[0x0B] & 2))             /* as sub_080441F8 sets it (cvaos 0x08044508) */
         FLAGS[f >> 5] |= 1u << (f & 31);
-#endif
-#if AOF_ONE_POOL
-    pk_drop_boss(e);
 #endif
 #ifndef SM_PK_MUT_NO_SOUL
     if ((e[0x0A] & 0x80) && f < 256 && (sm_pk_table[f] & PK_SOUL_TOO)) {

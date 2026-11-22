@@ -298,12 +298,17 @@ class TestForTheGenerator(unittest.TestCase):
         self.assertFalse([l for l in load_world(settings={"drops": False}).locations if l.startswith("aria.drop.")])
         W = load_world()
         drops = {l: L for l, L in W.locations.items() if L["kind"] == "drop"}
-        self.assertEqual(len(drops), 110)
-        self.assertEqual(len({L["vanilla"] for L in drops.values()}), 110)       # one soul each, none twice
-        for L in drops.values():
+        souls = {l: L for l, L in drops.items() if L["slot"] == "soul"}
+        self.assertEqual((len(drops), len(souls)), (110 + 96, 110))           # 2026-11-22: and the item drop slots
+        self.assertEqual(len({L["vanilla"] for L in souls.values()}), 110)       # one soul each, none twice
+        for l, L in drops.items():
             self.assertTrue(L["areas"] and L["rooms"] and L["ref"]["enemy"] == L["enemy"] and L["chance"])
             self.assertIn("drop_rate", L)
             self.assertNotEqual(L["enemy_name"], L["enemy"])                    # DSVEdit's name for each
+            if L["slot"] != "soul":                 # an item slot: at its enemy's drop node, as its soul drop
+                self.assertEqual(l, "aria.drop.%s.%s" % (L["enemy"], L["slot"]))
+                self.assertEqual(L["node"], souls["aria.drop.%s" % L["enemy"]]["node"])
+                self.assertTrue(0 < L["drop_rate"] <= 255)
         self.assertEqual((W.locations["aria.drop.0x00"]["enemy_name"], W.locations["aria.drop.0x21"]["enemy_name"]),
                          ("Bat", "Creaking Skull"))
         self.assertEqual(len(W.enemy_names), 113)
@@ -311,7 +316,7 @@ class TestForTheGenerator(unittest.TestCase):
         self.assertTrue(r.beatable)
         self.assertEqual(sorted(l for l in drops if l not in r.locations_reached), [])
         r0 = sweep(W, {}, start_hero="soma")                      # with nothing: some of them (32, VERIFIED)
-        self.assertTrue(0 < sum(1 for l in drops if l in r0.locations_reached) < 55)
+        self.assertTrue(0 < sum(1 for l in souls if l in r0.locations_reached) < 55)
         # mutation: the first enemy placed only at Graham's node is not reached without his souls
         no_soul = [i for i in everything(W) if i != "aria.707"]
         self.assertIn("aria.drop.0x00", sweep(W, {}, start_hero="soma", starting=no_soul).locations_reached)
