@@ -2,7 +2,8 @@
  *
  * The lead (2026-11-15): "Would it be possible to add an option to return to the station via a dialogue interaction
  * with Arikado or Mina?" Built only into the mode's images until R2 (AOF_SAMUS_MODE; the patch "mode-scene-script" was
- * of group samus-mode), now AOF_WAY_BACK (below). All addresses are VANILLA Aria addresses; every engine symbol is named in symbols.txt.
+ * of group samus-mode), now AOF_WAY_BACK (below). All addresses are VANILLA Aria addresses; every engine symbol is
+ * named in symbols.txt.
  *
  * Where. The castle's start, room 00-00, holds Aria's story scene object (special object 0x20, update Object20Update
  * 0x0805B510), which runs one step of its script each frame through the table at 0x085266D8, indexed by the entity's
