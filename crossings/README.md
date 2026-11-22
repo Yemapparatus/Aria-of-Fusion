@@ -60,6 +60,11 @@ inventory (regenerated into `build/world-links/connectors/` when missing). `worl
 areas reachable from the Main Deck. Details: `docs/design/m2-world-links.md`. `links-demo.json` also says `"rules": "world"`;
 `links.json` and `links-statue-loop.json` keep the basic rules.
 
+A seed's table from the randomizer's crossing options (`world_links.py gen --preset NAME --seed N --out FILE`,
+`docs/design/m14-crossings.md`) also carries its settings under `"crossings"`; the world rules then accept exactly the
+end groups those settings put in play (the passages of preset `all`, for example). Seeds name the `bound-*` records of
+Aria's ends, never the older `dance-hall-03-23*` aliases.
+
 ## What the generator writes (`<out>/gen/`)
 
 | File | Content |

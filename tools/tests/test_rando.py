@@ -11,6 +11,8 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
   book_soul_once       Graham's souls only once in the pool         -> test_book_souls_at_their_enemy_and_in_a_canister
   kicker_start         Soma starts with Kicker Skeleton again       -> test_kicker_skeleton_in_the_pool
   tanks_to_drops       the needed tanks put at drops                -> test_surplus_tanks_at_drops
+  crossings_ignored    the fill sees no crossings, the check does   -> test_default_crossings_beatable_from_both_starts
+  two_way_neighbours   a linked Aria end's way back assumed         -> test_one_way_neighbours
 """
 import ast
 import collections
@@ -166,10 +168,53 @@ class TestDrops(unittest.TestCase):
         self.assertEqual(sum(l["item"]["name"] == "Kicker Skeleton" for l in r.spec["locations"]), 1)
 
 
+class TestCrossings(unittest.TestCase):
+    def test_default_crossings_beatable_from_both_starts(self):
+        """The lead's default crossings (lane X's preset "default": every Aria transition, the six numbered tubes,
+        the six main elevators; pairing "cross-first", provisional) are the default; seeds are beatable from both
+        starts over many seeds, each with its own link table; every preset is offered; SeedSpec holds the table and
+        X's resolved settings; the seed code carries the crossing settings."""
+        tables = set()
+        for seed in range(6):
+            r = gen({}, seed)
+            L = r.spec["links"]
+            self.assertEqual((L["crossings"]["preset"], L["crossings"]["pairing"]), ("default", "cross-first"))
+            self.assertGreaterEqual(len(L["links"]), 30)
+            self.assertTrue(all(x["beatable"] and not x["missing"] for x in r.report.values()), seed)
+            tables.add(json.dumps(L["links"], sort_keys=True))
+        self.assertEqual(len(tables), 6)
+        for preset, n in (("vanilla", 0), ("sectors", 24), ("all", 30)):
+            r = gen({"crossings": {"version": 1, "preset": preset}}, 1)
+            self.assertGreaterEqual(len(r.spec["links"]["links"]), n, preset)
+            if preset == "vanilla":
+                self.assertEqual(r.spec["links"]["links"], [])
+        mine = {"crossings": {"version": 1, "preset": "all", "pairing": "any", "keep_vanilla": ["aria/bound-07-38-left"]}}
+        self.assertEqual(S.decode(S.encode(5, mine, DATA.tag))[1]["crossings"], mine["crossings"])
+
+    def test_one_way_neighbours(self):
+        """Lane X's one-way neighbours (rule W8): a linked Aria end's transition room no longer leads back to its
+        neighbour on that side (lane L's world cuts the exit's vanilla way), while the neighbour still walks in."""
+        n = 0
+        for seed in (0, 1):
+            r = gen({}, seed)
+            W = r.world
+            for ow in r.spec["links"]["one_way_neighbours"]:
+                end = W.ends[ow["linked_end"]]
+                node, far = end["node"], end["side"] == "far"
+                back = [e for e in W.out[node] if e.get("kind") != "crossing" and (e.get("kind") == "pair") == far]
+                self.assertEqual(back, [], (seed, ow["linked_end"]))
+                into = [e for e in W.edges if e["to"] == node and e["from"] != node
+                        and (e.get("kind") == "pair") == far]
+                self.assertTrue(into, (seed, ow["linked_end"]))
+                n += 1
+        self.assertGreater(n, 10)
+
+
 class TestOutput(unittest.TestCase):
     def test_deterministic(self):
         """The same (settings, seed, data) gives the same SeedSpec and spoiler, whatever Python's hash seed; another
-        seed gives another; the seed code gives back the seed and the settings."""
+        seed gives another (the subprocesses have no ROM configured); the seed code gives back the seed and the
+        settings."""
         a, b = core.generate(SOMA_ALONE, 3, DATA), core.generate(SOMA_ALONE, 3, DATA)
         self.assertEqual(a.spec_json(), b.spec_json())
         self.assertEqual(a.spoiler, b.spoiler)
@@ -179,7 +224,8 @@ class TestOutput(unittest.TestCase):
                 % (TOOLS, SOMA_ALONE))
         out = set()
         for hs in ("0", "4242"):
-            env = dict(os.environ, PYTHONHASHSEED=hs)
+            env = dict(os.environ, PYTHONHASHSEED=hs, ARIA_ROM="/nonexistent/aria.gba",   # and no ROM is read
+                       FUSION_ROM="/nonexistent/fusion.gba")
             out.add(subprocess.run([sys.executable, "-c", prog], env=env, capture_output=True, text=True,
                                    check=True).stdout.strip())
         self.assertEqual(out, {hashlib.sha256(a.spec_json().encode()).hexdigest()})
@@ -236,12 +282,14 @@ class TestOutput(unittest.TestCase):
             self.assertTrue(soul["location"].startswith(("fusion.loc.", "aria.loc.")))
 
     def test_browser_safe(self):
-        """The generator imports only Python's standard library and lane L's logic (Pyodide), never subprocess; only
-        the loader opens files."""
-        allowed = {"base64", "binascii", "collections", "copy", "hashlib", "json", "os", "random", "re", "zlib"}
+        """The generator imports only Python's standard library, lane L's logic and lane X's world_links (Pyodide),
+        never subprocess; only the loader opens files; the link generator runs from the crossing ends' data file
+        (no ROM)."""
+        allowed = {"base64", "binascii", "collections", "copy", "hashlib", "json", "os", "random", "re", "zlib",
+                   "world_links"}
         rdir = os.path.join(TOOLS, "rando", "gen")
         for name in sorted(os.listdir(rdir)):
-            if not name.endswith(".py"):
+            if not name.endswith(".py") or name.startswith("make_"):   # build-time scripts
                 continue
             with open(os.path.join(rdir, name), encoding="utf-8") as f:
                 src = f.read()

@@ -6,11 +6,12 @@ import hashlib
 import json
 import os
 
-GENERATOR = "aof-rando r1.4"   # the generator's own version: part of the data version (code changes change seeds)
+GENERATOR = "aof-rando r1.5"   # the generator's own version: part of the data version (code changes change seeds)
 
 # logical name -> path from the repository root
 FILES = {
     "pool": "tools/rando/gen/data/pool.json",
+    "crossing_ends": "tools/rando/gen/data/crossing-ends.json",
     "logic:fusion": "third_party/randovania-fusion/fusion-graph.json",
     "logic:aria": "third_party/fuse-logic/aria-graph.json",
     "logic:caps": "tools/rando/logic/data/capabilities.json",
