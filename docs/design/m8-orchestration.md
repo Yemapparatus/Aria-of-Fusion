@@ -738,3 +738,16 @@ did. The lead's questions are 15.1.
     only the mirror's (as built)?
   - Should the mirror's Chronomage show **Aria's negative palettes** too (lane O's `sight.c` effect)?
   - Keep Aria's **short, downward Cockatrice beam** for the mirror (it throws only within about 40 px), or give it reach?
+- **The final sequence** (lane B, 3417783, `m8-soma-bosses.md` 13): the Omega's 1-HP swipe throws him with Samus's
+  speeds (130 px to the wall; before, Fusion's push slid him 98 px on his knees); every slash after the X costs exactly
+  100; the escape timer and the gunship's beam were spoilt by his hit effects and LEVEL UP sign taking Fusion's escape
+  graphics slot (OBJ tiles 0x3C0-0x3FF, row 15): that slot is Fusion's while an escape is on. For the lead:
+  - **The throw** (Reading): his own hurt picture and fall with her speeds, then Aria's landing picture, about half a
+    second on one knee, before he kneels; Samus kneels the moment she lands. Should he too?
+  - **"Always 100HP"** (Reading): 100 whatever his defence, armour or guarding souls (Final Guard, Iron Golem).
+  - **No room for his pictures in the Omega's room during the escape**: every slot is Fusion's there, so his hit effects
+    and the LEVEL UP sign's picture do not show (its song and pause stay). Acceptable, or borrow tiles elsewhere?
+  - **"Warp tunnel"** (Reading): taken to be the gunship's beam, now repaired; the ending cutscene matched Samus's from
+    its 12th frame. If the lead meant a moment of the ending, which?
+  - Found, not repaired: in the ending's first black frames a one-pixel line at y 19 (white with Samus, green with Soma)
+    for a few frames.
