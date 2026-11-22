@@ -45,6 +45,9 @@ of its own owner, names unique, no two defines alike (unit tests `SeedLayoutTest
   `samus_pickups`, `soma_pickups` (the castle's and the station's pickup tables are in the image), `one_pool`,
   `hero_units`. **An image built without a seed** has no other key: its writers write what such an image needs, or
   nothing (the table keeps the fill byte).
+- **`spec["sources"]`** (added in step 2, commit named in section 2): `{table: data assembly text}` for the tables
+  whose content the composer (the build, or the patcher from a SeedSpec) prepared as the generators' text. Lane P's
+  `asmtables.py` owns them; `write_all` refuses a source for a table no writer owns. Other lanes need not use it.
 - **A table starts with a version byte.** The header's byte 0 is its version, then its magic.
 - **The build runs every writer after the image is assembled** (units, guarded patches, the GBA header), in `TABLES`
   order, and **refuses a writer that writes outside its own tables**: inside the seed region by comparing the bytes,
