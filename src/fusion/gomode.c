@@ -10,19 +10,19 @@
  *    Deck's go-mode room state S0-0D => S0-55, the event's spritesets, the go-mode music) and @CheckSaxShouldSpawn (the
  *    SA-X boss's wake, called at MARS address 0x0801A916) compare MARS's PermanentUpgrades_InfantMetroids with the byte
  *    at RequiredMetroidCount (mars-fusion-asm nonlinear/room-states.s, bosses.s). Their literal-pool words are pointed
- *    at FUSION_GOAL_REQUIRED (patches fusion-mars-req-metroids-event and -sax): the seed's required count when Graham
+ *    at fusion_goal_required (patches fusion-mars-req-metroids-event and -sax): the seed's required count when Graham
  *    has been defeated or the seed does not ask for him, else 0xFF, which no count reaches (the count is a byte of at
- *    most 20; both compare it unsigned-wise as a register value). The three reads that only show the count (the
+ *    most 20, and both compare the two as values 0-255 in registers). The three reads that only show the count (the
  *    Metroid pickup's message in common.s and messages.s, the pause screen's in item-select.s) are pointed at
- *    FUSION_GOAL_SHOWN, the seed's required count itself, so the station never names 255. Both bytes are set at every
+ *    fusion_goal_shown, the seed's required count itself, so the station never names 255. Both bytes are set at every
  *    Fusion start-up with an entry (fusion_arrive calls fusion_goal_arrive first): Graham can be defeated only in the
  *    castle, so the condition cannot change while the hero is on the station. The table is the seed region's
  *    station_goal (tools/rando/patch/goal_fusion.py); a table of another version closes go mode (0xFF).
  * 2. The destruct sequence (m14-goal-station.md 3). OperationsRoomPadStartEscape (mf operations_room_pad.c, 0x08039C1C;
  *    MARS keeps it, only its EventCheckAdvance becomes MARS's SetEvent at 0x08039C42) sets event 0x67
- *    (EVENT_ORBIT_CHANGE_IMPLEMENTED) and spawns message banner 0xB in the same frame. The banner's text hook (lane S2's
- *    TextDrawMessageBanner entry, swap.c fusion_prompt_text) calls fusion_goal_banner at the banner's first stage: with
- *    the event at 0x67 or later it sets world flag bit 1 (KERNEL_WORLD_DESTRUCT) in the live block, once.
+ *    (EVENT_ORBIT_CHANGE_IMPLEMENTED) and spawns message banner 0xB in the same frame. The banner's text hook (lane
+ *    S2's TextDrawMessageBanner entry, swap.c fusion_prompt_text) calls fusion_goal_banner at the banner's first
+ *    stage: with the event at 0x67 or later it sets world flag bit 1 (KERNEL_WORLD_DESTRUCT) in the live block, once.
  * 3. The point of no return. From event 0x67 on, every area connection the hero touches on the station (a crossing end
  *    or Fusion's own elevator, tube or passage) leads back to where it was: crossing.c fusion_try_exit sends it to the
  *    arrival of that same end (fusion_goal_closed_target), so the hero stays in the Main Deck, where the way to the
@@ -31,13 +31,14 @@
  *    escape_window), as built in R1.
  * 4. The flight after the Omega (crossing.c fusion_mode_depart_frame): world flag bits 1 and 2 at its first frame.
  *
- * RAM: FUSION_GOAL_REQUIRED and FUSION_GOAL_SHOWN, EWRAM 0x020334F9 and 0x020334FA (the Fusion unit's own slice
+ * RAM: fusion_goal_required and fusion_goal_shown, EWRAM 0x020334F9 and 0x020334FA (the Fusion unit's own slice
  * 0x020334F0-0x020334FF, symbols.txt; granted to lane GF in R2-ram.md); Fusion's start-up zero-fills them.
  *
- * Breakages for the checks (tools/emu_checks/goal_station.py): FUSION_MUT_GOAL_NO_GRAHAM (go mode on the Metroids alone,
- * MARS's rule), FUSION_MUT_GOAL_NO_METROIDS (on Graham alone), FUSION_MUT_PONR_OPEN (the area connections stay open
- * after the destruct sequence), FUSION_MUT_NO_DESTRUCT_FLAG (bit 1 never set), FUSION_MUT_DESTRUCT_ANY_BANNER (bit 1 at
- * any banner, the event not asked). */
+ * Breakages for the checks (tools/emu_checks/goal_station.py): FUSION_MUT_GOAL_NO_GRAHAM (go mode on the Metroids
+ * alone, MARS's rule), FUSION_MUT_GOAL_NO_METROIDS (on Graham alone), FUSION_MUT_PONR_OPEN (the area connections stay
+ * open after the destruct sequence), FUSION_MUT_NO_DESTRUCT_FLAG (bit 1 never set), FUSION_MUT_DESTRUCT_ANY_BANNER (bit
+ * 1 at any banner, the event not asked), FUSION_MUT_DESTRUCT_EVERY_STAGE (written at every stage of the banner, not
+ * once). */
 #include "kernel.h"
 #include "crossings.h"
 
@@ -85,7 +86,9 @@ void fusion_goal_banner(u32 id)
     if ((id & 0xFF) != MSG_DESTRUCT || gEventCounter < EVENT_ORBIT_CHANGE)
         return;
 #endif
+#ifndef FUSION_MUT_DESTRUCT_EVERY_STAGE
     if (!(kernel_world_flags() & KERNEL_WORLD_DESTRUCT))
+#endif
         kernel_world_set(KERNEL_ENGINE_FUSION, KERNEL_WORLD_DESTRUCT);
 #else
     (void)id;

@@ -1,0 +1,540 @@
+"""Lane GF of round R2: the goal on the station side (docs/design/m14-goal-station.md; src/fusion/gomode.c, crossing.c
+fusion_mode_depart_frame, src/aria/mode.c). Emulator only (mGBA 0.10.5 with its HLE BIOS, through the save-chip
+tracer, tools/sram_trace.py). Every check builds the goal image: the randomizer's composition as far as R2 has it
+(bare MARS base, both hero units, both pickup tables, --one-pool, --ship-depart, the new/continue screen with the hero
+question, New as SAMUS under her ship and New as SOMA at the castle's start) made from seed 1's SeedSpec (the
+generator's, at check time), whose goal asks for Graham and five Metroids. No --samus-mode: AOF_SAMUS_MODE is 0.
+
+goal-gomode    One session, New as SAMUS. Go mode is observed as MARS shows it: the SA-X boss (PSPRITE_SA_X_BOSS 0xC0)
+               in the Operations Deck (Main Deck room 13, loaded through its door 27) only in go mode (MARS's spriteset
+               of event 0x63; without go mode the room holds the missile hatch; measured, tools/spikes/goal-station/
+               probe.py gomode).
+  A  at the start-up the two counts (gomode.c): go mode's 0xFF (Graham not defeated), the shown count 5 (the seed's).
+  G1 five Metroids held (MARS's PermanentUpgrades +3), Graham not defeated: no SA-X boss.
+  R  Graham's defeat written into the live block's world flags as lane GA's kernel_world_set writes it (bit 0, the
+     block resealed), then a Fusion entry (a crossing's exit poked: Fusion hands over to its own docking hall's
+     arrival, as any crossing into Fusion does): the counts are now 5 and 5.
+  G3 four Metroids, Graham defeated: no SA-X boss.
+  G2 five Metroids, Graham defeated: the SA-X boss is there.
+  Mutations: nograham (FUSION_MUT_GOAL_NO_GRAHAM: MARS's rule, the Metroids alone) fails G1; nometroids
+  (FUSION_MUT_GOAL_NO_METROIDS: Graham alone) fails G3.
+
+goal-destruct  One session, New as SAMUS.
+  B  another banner first: the Operations Deck's save station (Main Deck room 44, by its door 192) asks (message
+     0xC, the station's prompt), Cancel: world bit 1 stays clear.
+  D  event 0x66 (the SA-X defeated), the Operations Room (Main Deck room 82, by its door 194), she walks onto the
+     pad: OperationsRoomPadStartEscape sets event 0x67 and shows banner 0xB ("Orbit change implemented. Escape the
+     station."); world flag bit 1 is then set in the live block (read as kernel_world_flags reads it), not in the
+     committed one (a death would take it back with the event); the chip's trace shows bit 1 stored into the world
+     byte exactly once, from 0 to 2.
+  C  the closure: a crossing exit poked to the Main Deck end of the Sector 1 elevator (an arrival there rides in),
+     then RIGHT, DOWN: the ride's exit (linked in this check's links file to the castle's first room) is sent back to
+     its own end's arrival (0x10000 | that arrival in fusion_xing_exit), Fusion hands over and she rides into the same
+     room, in the Main Deck, the event still 0x67.
+  Mutations: noflag (FUSION_MUT_NO_DESTRUCT_FLAG) fails D; anybanner (FUSION_MUT_DESTRUCT_ANY_BANNER: at any banner)
+  fails B; again (FUSION_MUT_DESTRUCT_EVERY_STAGE: at every stage of the banner, not once) fails D's once; open
+  (FUSION_MUT_PONR_OPEN) fails C (the exit crosses to the castle).
+
+goal-flight    One session: New as SOMA, Mina's "Go to the station?" (the way back, in an image without the playtest
+               mode), then soma-boss-omega's story (soma_boss.omega: event 0x68, the Omega, to 0x6C, the ship after
+               the Omega, Fusion's ending).
+  F  the flight shows the station falling: in the ending's first scene the station's sprites (types 1-3 of its OAM
+     table, live) are drawn while it falls (sub-stage 1), the scene reaches its impact (sub-stage 2) and the ship's
+     front view (sub-stage 6 or later), and only then the hand-over to the landing's arrival (ship.landing_arrival),
+     judged as a crossing; the world flags in the live block are 6 (bits 1 and 2: the destruct sequence, the flight).
+  K  Stay at the landing's question: the save (the kernel's commit) keeps them: the committed flags are 6.
+  Mutations: nostation (FUSION_MUT_FLIGHT_NO_STATION: the departure's cut, the station ended) fails F; noflown
+  (FUSION_MUT_NO_FLOWN_FLAG) fails F and K.
+
+goal-way-back  One session, New as SOMA at the castle's start.
+  W  Mina's talk ends with the question (mode.c's phase 1) in this image without the playtest mode; No (B).
+  X  world flag bit 1 written into the live block (the destruct sequence, as gomode.c writes it on the station): her
+     talk again ends without the question (phase 0 for 120 frames after the talk's end).
+  Mutation always (ARIA_MUT_WAY_BACK_ALWAYS: the question regardless) fails X.
+"""
+import json
+import os
+
+from . import _common as C
+from . import adventure_play as AP
+from . import heroes_play as H
+
+import savelayout  # noqa: E402
+import sram_trace as T  # noqa: E402
+
+AREA, ROOM, DOOR = 0x0300002C, 0x0300002D, 0x0300002E
+F_MODE, F_SUB = 0x03000BDE, 0x03000BE0
+F_X, F_POSE = 0x0300125A, 0x03001245
+DOOR_POS, DOOR_OFFSET = 0x03004E0C, 0x03004E38          # mf gDoorPositionStart, gSamusDoorPositionOffset
+SPRITES = 0x03000140                                     # mf gSpriteData[24], 0x38 each
+EVENT = 0x03000B87                                       # mf gEventCounter (MARS's CurrEvent)
+INFANTS = 0x0300003B + 3                                 # MARS PermanentUpgrades +3: the infant Metroids held
+REQUIRED, SHOWN = 0x020334F9, 0x020334FA                 # src/fusion/symbols.txt fusion_goal_required, _shown
+XING_EXIT = 0x020334F0                                   # fusion_xing_exit: 0x10000 | arrival = an exit fading out
+SUB_LOADING_ROOM, SUB_PLAYING = 3, 2
+SPOSE_USING_ELEVATOR = 23
+OPS_DECK, DOOR_INTO_OPS_DECK = 13, 27                    # Main Deck room 13, its door 27
+OPS_ROOM, DOOR_INTO_OPS_ROOM = 82, 194                   # Main Deck room 82 (the Operations Room), its door 194
+SAVE_ROOM, DOOR_INTO_SAVE_ROOM = 44, 192                 # Main Deck room 44 (the Operations Deck's save room), door 192
+SAVE_PAD = 0x1F                                          # mf PSPRITE_SAVE_PAD
+SA_X_BOSS, MISSILE_HATCH, OPS_PAD, BANNER = 0xC0, 0x75, 0x69, 0x21   # mf PrimarySprite ids
+MSG_DESTRUCT = 0x0B
+CS_STAGE, CS_SUBSTAGE = 0x03001484 + 0x008, 0x03001484 + 0x214       # mf gNonGameplayRam.cutscene.stage, subStage
+CS_OAM = 0x03001484 + 0x21C                                          # .oam[20], 0x24 bytes each: +0x10 type,
+#                                                                       +0x18 bit 0 live
+SEED = 1
+MODEL = savelayout.load(one_pool=True)                   # the one-pool block's model (its world row)
+WORLD_GRAHAM, WORLD_DESTRUCT, WORLD_FLOWN = 0x01, 0x02, 0x04   # kernel.h KERNEL_WORLD_*
+
+
+def fusion_arrival(name):
+    """A Fusion arrival's id by its name (crossings/fusion.json: positional)."""
+    with open(os.path.join(C.projconfig.ROOT, "crossings", "fusion.json"), encoding="utf-8") as f:
+        return [a["name"] for a in json.load(f)["arrivals"]].index(name) + 1
+
+
+def seedspec():
+    """Seed 1's SeedSpec, made by the generator now (pure Python, about 2 s)."""
+    from rando.gen import core, data as D
+    return core.generate({}, SEED, D.load_dir()).spec
+
+
+def links_file(out):
+    """This check's links: the Main Deck end of the Sector 1 elevator leads to the castle's first room."""
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, "goal-links.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"comment": "tools/emu_checks/goal_station.py: one crossing exit on the Main Deck",
+                   "links": [{"exit": "fusion/md-s1-elev-md", "arrival": "aria/castle-corridor-00-00"}]}, f, indent=1)
+    return path
+
+
+def image(name, defines=None, links=None):
+    """The goal image (module docstring), with breakage defines. Returns (path, build info)."""
+    sm = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["samus_mode"]
+    opts = dict(units="all", front_end=True, hero_screen=True, hero_units=True, fusion_base="mars",
+                start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
+                samus_pickups="seeds/samus-pickups.json", soma_pickups="seeds/soma-pickups.json", one_pool=True,
+                ship_depart=True, seedspec=seedspec(), links=links or sm["links"])
+    if defines:
+        opts["defines"] = dict(defines)
+    return C.build_variant(name, **opts)
+
+
+def warp(t, area, door):
+    """Load area's room through its door, as Fusion's door code does; the room reached (soma_boss.warp's way)."""
+    t.write(AREA, 8, area)
+    t.write(DOOR, 8, door)
+    t.write(DOOR_POS, 16, 0)
+    t.write(DOOR_OFFSET, 16, 0)
+    t.write(F_SUB, 16, SUB_LOADING_ROOM)
+    for _ in range(400):
+        t.run(1)
+        if t.read(F_SUB, 16) == SUB_PLAYING and t.read(AREA, 8) == area:
+            break
+    t.run(10)
+    return [t.read(AREA, 8), t.read(ROOM, 8)]
+
+
+def enter_by_exit(t, arrival, maxf=900):
+    """A crossing exit poked (fusion_xing_exit, the room load begun): Fusion hands over to its own arrival `arrival`, as
+    an exit into Fusion does. Returns (the tokens seen, in play) once she is in play there again."""
+    t.write(XING_EXIT, 32, 0x10000 | arrival)
+    t.write(F_SUB, 16, SUB_LOADING_ROOM)
+    return follow(t, maxf)
+
+
+def follow(t, maxf, after=60):
+    """Run until Fusion plays again after a hand-over: (tokens seen, in play)."""
+    toks, handed = [], False
+    for i in range(maxf):
+        t.run(1)
+        _, aid, ok = C.read_token(t)
+        if ok and aid and (not toks or toks[-1] != aid):
+            toks.append(aid)
+        if t.read(F_MODE, 16) != 1:
+            handed = True
+        if handed and i > after and t.read(F_MODE, 16) == 1 and t.read(F_SUB, 16) == SUB_PLAYING \
+                and t.read(F_POSE, 8) != SPOSE_USING_ELEVATOR:
+            t.run(20)
+            return toks, True
+    return toks, False
+
+
+def sprites(t):
+    d = t.mem(SPRITES, 24 * 0x38)
+    out = []
+    for i in range(24):
+        s = d[i * 0x38:(i + 1) * 0x38]
+        if s[0] & 1:
+            out.append({"i": i, "id": s[0x1D], "sec": bool(s[0x34] & 0x80), "pose": s[0x24], "slot": s[0x1E],
+                        "x": s[4] | s[5] << 8, "y": s[2] | s[3] << 8})
+    return out
+
+
+def primaries(t):
+    return sorted({s["id"] for s in sprites(t) if not s["sec"]})
+
+
+def world(t):
+    """The world flags as kernel_world_flags reads them (savelayout's model of the chip), the live and the committed
+    copies' own."""
+    chip = t.sram()
+    S = MODEL
+    d = S.parse_directory(chip)[0]
+    f = d["active"] if d else 0
+    out = {"read": S.world_flags(chip, f)}
+    for k, live in (("live", True), ("committed", False)):
+        a = S.shared_row(f, live)
+        b = S.unpack_shared(chip[a:a + S.sb_used])
+        out[k] = b["world"][0] if b else None
+    return out
+
+
+def set_world(t, bits):
+    """Stand in for another engine's kernel_world_set: OR bits into the live block's world byte, the block resealed."""
+    chip = t.sram()
+    d = MODEL.parse_directory(chip)[0]
+    t.sram_load(MODEL.set_world_flags(chip, d["active"] if d else 0, bits))
+
+
+def _session(img, out, timeout=90):
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=timeout)
+    P = []
+    return t, P, AP.Play(t, P)
+
+
+def _mutation(env, table):
+    m = os.environ.get(env, "")
+    if m and m not in table:
+        raise ValueError("%s must be one of %s" % (env, ", ".join(table)))
+    return m
+
+
+# ------------------------------------------------------------------------------------------------- goal-gomode
+
+GOMODE_MUTATIONS = {"nograham": "FUSION_MUT_GOAL_NO_GRAHAM", "nometroids": "FUSION_MUT_GOAL_NO_METROIDS"}
+
+
+def goal_gomode():
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir("goal-gomode")
+    mut = _mutation("GOAL_GOMODE_MUTATE", GOMODE_MUTATIONS)
+    img, info = image("goal-gomode" + ("-mut-" + mut if mut else ""), {GOMODE_MUTATIONS[mut]: 1} if mut else None)
+    res, problems = {"mutation": mut or None, "defines": {k: info["defines"].get(k) for k in
+                     ("AOF_GOAL_FUSION", "AOF_SAMUS_MODE", "AOF_WAY_BACK", "AOF_ONE_POOL")}}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    want(res["defines"] == {"AOF_GOAL_FUSION": "0x1", "AOF_SAMUS_MODE": "0x0", "AOF_WAY_BACK": "0x1",
+                            "AOF_ONE_POOL": "0x1"}, "the image is not the goal image: %r", res["defines"])
+    t, P, p = _session(img, out)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        H.new_game(p, 0, P, "New as SAMUS")
+        t.run(120)
+        a = res["A"] = {"required": t.read(REQUIRED, 8), "shown": t.read(SHOWN, 8), "world": world(t)}
+        want(a["required"] == 0xFF and a["shown"] == 5 and a["world"]["read"] == 0,
+             "A: the start-up's counts are not 0xFF and 5 with no world flag: %r", a)
+
+        def go(tag, n):
+            t.write(INFANTS, 8, n)
+            room = warp(t, 0, DOOR_INTO_OPS_DECK)
+            t.run(30)
+            ids = primaries(t)
+            t.shot(os.path.join(out, "%s.png" % tag))
+            return {"metroids": n, "room": room, "sprites": ["0x%02X" % i for i in ids], "sa_x": SA_X_BOSS in ids,
+                    "required": t.read(REQUIRED, 8)}
+
+        g1 = res["G1"] = go("G1", 5)
+        want(g1["room"] == [0, OPS_DECK] and not g1["sa_x"],
+             "G1: five Metroids without Graham's defeat brought go mode (the SA-X boss in the Operations Deck): %r", g1)
+        set_world(t, WORLD_GRAHAM)
+        toks, ok = enter_by_exit(t, fusion_arrival("md-docking-hall"))
+        r = res["R"] = {"tokens": ["0x%04X" % x for x in toks], "in_play": ok, "required": t.read(REQUIRED, 8),
+                        "shown": t.read(SHOWN, 8), "world": world(t), "room": [t.read(AREA, 8), t.read(ROOM, 8)]}
+        want(ok and r["required"] == 5 and r["shown"] == 5 and r["world"]["read"] == WORLD_GRAHAM,
+             "R: after Graham's defeat a Fusion entry did not make go mode's count the seed's 5: %r", r)
+        g3 = res["G3"] = go("G3", 4)
+        want(g3["room"] == [0, OPS_DECK] and not g3["sa_x"],
+             "G3: four of five Metroids with Graham defeated brought go mode: %r", g3)
+        g2 = res["G2"] = go("G2", 5)
+        want(g2["room"] == [0, OPS_DECK] and g2["sa_x"],
+             "G2: every Metroid and Graham defeated did not bring go mode (no SA-X boss): %r", g2)
+    finally:
+        t.close()
+    res["problems"] = problems + P + p.violations
+    return not res["problems"], res
+
+
+# ------------------------------------------------------------------------------------------------- goal-destruct
+
+DESTRUCT_MUTATIONS = {"noflag": "FUSION_MUT_NO_DESTRUCT_FLAG", "anybanner": "FUSION_MUT_DESTRUCT_ANY_BANNER",
+                      "again": "FUSION_MUT_DESTRUCT_EVERY_STAGE", "open": "FUSION_MUT_PONR_OPEN"}
+
+
+def banners(t):
+    return [s["slot"] for s in sprites(t) if s["id"] == BANNER and not s["sec"]]
+
+
+def goal_destruct():
+    from . import samus_mode as SM
+    from . import ship_swap as SS
+    from . import swap_station as SW
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir("goal-destruct")
+    mut = _mutation("GOAL_DESTRUCT_MUTATE", DESTRUCT_MUTATIONS)
+    img, info = image("goal-destruct" + ("-mut-" + mut if mut else ""),
+                      {DESTRUCT_MUTATIONS[mut]: 1} if mut else None, links=links_file(out))
+    elev = fusion_arrival("md-s1-elev-md")
+    res, problems = {"mutation": mut or None, "elevator_arrival": "0x%04X" % elev}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    t, P, p = _session(img, out)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        H.new_game(p, 0, P, "New as SAMUS")
+        SM.release(t)
+        t.run(30)
+        # ---------------- B: another banner first (the Operations Deck's save station asks), Cancel
+        room = warp(t, 0, DOOR_INTO_SAVE_ROOM)
+        spad = next((s for s in sprites(t) if s["id"] == SAVE_PAD and not s["sec"]), None)
+        n, seen, hops = None, [], 0
+        for _ in range(4):                                # under the pad's middle, then a hop: the pad takes the
+            for _ in range(300):                          # hero who lands on its top (demo_world.to_station_save)
+                x = t.read(F_X, 16)
+                if spad is None or abs(x - spad["x"]) <= 8:
+                    break
+                t.keys("RIGHT" if x < spad["x"] else "LEFT")
+                t.run(1)
+            t.keys("none")
+            t.run(8)
+            t.keys("A")
+            t.run(12)
+            t.keys("none")
+            hops += 1
+            for i in range(200):
+                t.run(1)
+                for m in banners(t):
+                    if m not in seen:
+                        seen.append(m)
+                if SW.cursor_x(t) is not None:
+                    n = i
+                    break
+            if n is not None:
+                break
+        t.keys("none")
+        t.run(12)
+        t.shot(os.path.join(out, "B-prompt.png"))
+        p.press("B", 2, 120)                             # Cancel
+        b = res["B"] = {"room": room, "pad": spad is not None, "hops": hops, "asked_after": n, "banners": seen,
+                        "saves": SS.saves(t), "world": world(t)}
+        want(room == [0, SAVE_ROOM] and n is not None and 0x0C in seen and b["world"]["read"] == 0,
+             "B: the save station's prompt did not come, or a world flag was set by it: %r", b)
+        # ---------------- D: the destruct sequence
+        t.write(EVENT, 8, 0x66)
+        room = warp(t, 0, DOOR_INTO_OPS_ROOM)
+        pad = next((s for s in sprites(t) if s["id"] == OPS_PAD and not s["sec"]), None)
+        t.clear_trace()
+        ev, msgs, f67 = [], [], None
+        for i in range(700):
+            x = t.read(F_X, 16)
+            t.keys(("RIGHT" if x < pad["x"] else "LEFT") if pad and abs(x - pad["x"]) > 8 and f67 is None
+                   else "none")
+            t.run(1)
+            e = t.read(EVENT, 8)
+            if not ev or ev[-1] != e:
+                ev.append(e)
+            if e == 0x67 and f67 is None:
+                f67 = i
+            for m in banners(t):
+                if m not in msgs:
+                    msgs.append(m)
+            if f67 is not None and i >= f67 + 120:
+                break
+        t.keys("none")
+        t.shot(os.path.join(out, "D-banner.png"))
+        trace = os.path.join(out, "D-trace.csv")
+        t.save_trace(trace)
+        row = MODEL.shared_row(0, True) + MODEL.sb_world[0]
+        # every store into the live block's world byte: the block made whole from the committed copy may store it
+        # (its old value back); the flag's own stores are those that write bit 1
+        stores = [(e["frame"], e["old"], e["value"]) for e in T.read_trace(trace) if e["offset"] == row]
+        sets = [x for x in stores if x[2] & WORLD_DESTRUCT]
+        d = res["D"] = {"room": room, "pad": bool(pad), "events": ev, "banners": msgs, "world": world(t),
+                        "world_stores": stores, "flag_stores": sets}
+        want(room == [0, OPS_ROOM] and 0x67 in ev and MSG_DESTRUCT in msgs,
+             "D: the pad did not start the destruct sequence with its banner: %r", d)
+        want(d["world"]["read"] == WORLD_DESTRUCT and d["world"]["live"] == WORLD_DESTRUCT
+             and not d["world"]["committed"],
+             "D: world flag bit 1 is not set in the live block alone after the destruct banner: %r", d["world"])
+        want(len(sets) == 1 and sets[0][1:] == (0, WORLD_DESTRUCT),
+             "D: world flag bit 1 was not stored exactly once, from 0 to 2: %r", stores)
+        # ---------------- C: the closure
+        toks, ok = enter_by_exit(t, elev)
+        c = res["C"] = {"arrival_tokens": ["0x%04X" % x for x in toks], "in_play": ok,
+                        "room": [t.read(AREA, 8), t.read(ROOM, 8)], "event": t.read(EVENT, 8)}
+        p.press("RIGHT", 2, 20)
+        t.keys("DOWN")
+        exits = []
+        for i in range(400):
+            t.run(1)
+            if i == 4:
+                t.keys("none")
+            x = t.read(XING_EXIT, 32)
+            if x and (not exits or exits[-1] != x):
+                exits.append(x)
+            if t.read(F_MODE, 16) != 1 or (exits and i > 200):
+                break
+        toks, ok = follow(t, 900)
+        c.update({"exits": ["0x%05X" % x for x in exits], "tokens": ["0x%04X" % x for x in toks], "back": ok,
+                  "after": [t.read(AREA, 8), t.read(ROOM, 8)], "event_after": t.read(EVENT, 8),
+                  "aria_mode": t.read(C.A_GS, 8)})
+        t.shot(os.path.join(out, "C-back.png"))
+        want(c["in_play"] and c["room"] == [0, 28] and c["event"] == 0x67,
+             "C: the poked exit did not bring her to the elevator's Main Deck end: %r", c)
+        want(c["exits"] == ["0x%05X" % (0x10000 | elev)] and c["tokens"] == ["0x%04X" % elev] and ok
+             and c["after"] == [0, 28] and c["event_after"] == 0x67,
+             "C: after the destruct sequence the elevator's exit did not lead back to its own end: %r", c)
+    finally:
+        t.close()
+    res["problems"] = problems + P + p.violations
+    return not res["problems"], res
+
+
+# ------------------------------------------------------------------------------------------------- goal-flight
+
+FLIGHT_MUTATIONS = {"nostation": "FUSION_MUT_FLIGHT_NO_STATION", "noflown": "FUSION_MUT_NO_FLOWN_FLAG"}
+
+
+def goal_flight():
+    from . import soma_boss as B
+    from . import ship_swap as SS
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir("goal-flight")
+    mut = _mutation("GOAL_FLIGHT_MUTATE", FLIGHT_MUTATIONS)
+    img, info = image("goal-flight" + ("-mut-" + mut if mut else ""), {FLIGHT_MUTATIONS[mut]: 1} if mut else None)
+    landing = int(info["ship"]["landing_arrival"], 16)
+    res, problems = {"mutation": mut or None, "base": "mars", "landing": "0x%04X" % landing}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    t, P, p = _session(img, out, timeout=150)
+    try:
+        B.to_station(t, p, P, want, weapon=B.omega.weapon)
+        B.omega(t, want, res, out)
+        # ---------------- F: the flight
+        sub_max, station, tok, shots, n = -1, 0, None, 0, 0
+        for n in range(1500):
+            t.run(1)
+            if t.read(F_MODE, 16) == 9 and t.read(CS_STAGE, 16) == 2:
+                sub = t.read(CS_SUBSTAGE, 8)
+                sub_max = max(sub_max, sub)
+                if sub == 1:
+                    oam = t.mem(CS_OAM, 20 * 0x24)
+                    if any(oam[k * 0x24 + 0x10] in (1, 2, 3) and oam[k * 0x24 + 0x18] & 1 for k in range(20)):
+                        station += 1
+                        if station in (30, 120):
+                            t.shot(os.path.join(out, "F-falling-%d.png" % station))
+                if sub == 7 and shots == 0:
+                    t.run(60)
+                    t.shot(os.path.join(out, "F-front-view.png"))
+                    shots = 1
+            _, aid, ok = C.read_token(t)
+            if ok and aid:
+                tok = aid
+                break
+        fl = res["F"] = {"ending_frames": n, "station_frames": station, "substage_max": sub_max,
+                         "token": None if tok is None else "0x%04X" % tok, "world_at_handover": world(t)}
+        rows, r = [], None
+        if tok is not None:
+            rows, r = p.until(lambda r: r["lit"] and r["engine"] == "aria" and r["a_gs"] == 4, 600)
+        if r is not None:
+            fl.update(AP.judge_window(rows, None, "aria", "F the flight", P))
+        want(station >= 60 and sub_max >= 6, "F: the flight did not show the station falling and the ship's front "
+             "view: %r", fl)
+        want(tok == landing and r is not None and fl["world_at_handover"]["live"] == WORLD_DESTRUCT | WORLD_FLOWN
+             and fl["world_at_handover"]["read"] == WORLD_DESTRUCT | WORLD_FLOWN,
+             "F: the flight did not hand over to the landing with world flags 6 in the live block: %r", fl)
+        # ---------------- K: Stay, the save
+        rows, r = p.until(lambda r: t.read(SS.A_SWAP_STATE + 5, 8) == SS.L_UP, 200)
+        p.run(12)
+        p.press("A", 4, 30)
+        p.run(300)
+        k = res["K"] = {"asked": r is not None, "saves": SS.saves(t), "world": world(t)}
+        want(r is not None and k["saves"] == 1 and k["world"]["committed"] == WORLD_DESTRUCT | WORLD_FLOWN,
+             "K: Stay at the landing did not commit world flags 6: %r", k)
+    finally:
+        t.close()
+    res["problems"] = problems + P + p.violations
+    return not res["problems"], res
+
+
+# ------------------------------------------------------------------------------------------------- goal-way-back
+
+WAYBACK_MUTATIONS = {"always": "ARIA_MUT_WAY_BACK_ALWAYS"}
+
+
+def goal_way_back():
+    from . import samus_mode as SM
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir("goal-way-back")
+    mut = _mutation("GOAL_WAYBACK_MUTATE", WAYBACK_MUTATIONS)
+    img, info = image("goal-way-back" + ("-mut-" + mut if mut else ""), {WAYBACK_MUTATIONS[mut]: 1} if mut else None)
+    res, problems = {"mutation": mut or None, "samus_mode": info["defines"].get("AOF_SAMUS_MODE")}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    want(res["samus_mode"] == "0x0", "the image is the playtest mode's: %r", res)
+    t, P, p = _session(img, out)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        H.new_game(p, 1, P, "New as SOMA")
+        for _ in range(400):
+            t.run(1)
+            if t.read(C.A_GS, 8) == 4 and t.read(0x02000064, 8) == 1 and t.read(C.A_LOCK, 8):
+                break
+        t.run(30)
+        for _ in range(30):                              # the first conversation, line by line
+            p.press("A", 4, 12)
+        p.press("START", 4, 20)
+        q = res["W"] = SM.talk(p, SM.MINA_X)
+        t.shot(os.path.join(out, "W-question.png"))
+        want(q["presses"] is not None and q["open"]["phase"] == 1,
+             "W: Mina's talk did not end with the question in the goal image: %r", q)
+        p.press("B", 4, 60)                              # No
+        res["W"]["after_no"] = SM.way(t)
+        set_world(t, WORLD_DESTRUCT)
+        x = res["X"] = SM.talk(p, SM.MINA_X, presses=40)
+        quiet = 0
+        for _ in range(120):
+            p.run(1)
+            quiet += t.read(SM.WAY, 8) == 0
+        x.update({"quiet_frames": quiet, "world": world(t)})
+        t.shot(os.path.join(out, "X-no-question.png"))
+        want(x["presses"] is None and quiet == 120 and x["world"]["read"] == WORLD_DESTRUCT,
+             "X: after the destruct sequence (world flag bit 1) Mina's talk still offered the station: %r", x)
+    finally:
+        t.close()
+    res["problems"] = problems + P + p.violations
+    return not res["problems"], res
+
+
+CHECKS = {"goal-gomode": goal_gomode, "goal-destruct": goal_destruct, "goal-flight": goal_flight,
+          "goal-way-back": goal_way_back}

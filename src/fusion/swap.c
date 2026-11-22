@@ -284,7 +284,9 @@ u32 fusion_prompt_text(u32 id, u32 slot, u32 stage)
     id &= 0xFF;
     stage &= 0xFF;
 #if AOF_GOAL_FUSION
+#ifndef FUSION_MUT_DESTRUCT_EVERY_STAGE
     if (stage == 7)
+#endif
         fusion_goal_banner(id);                        /* R2: world flag bit 1 at the destruct sequence's banner */
 #endif
     if (id != MSG_SAVE)
