@@ -3374,3 +3374,21 @@ What this fixes:
   link. A passage is passable for Soma with his slide (Skeleton Blaze) or the Giant Bat, as it is for Samus with the
   Morph Ball, and the logic asks exactly that.
 - **Round R2 starts now** ("no" read as "now", which the lead's next message confirms), run as lanes like R1.
+
+## 2026-11-22: the middle option's links are a random mix
+
+The coordinating session explained that a link can join the station to the castle, the station to itself, or the
+castle to itself, and asked whether the middle option should use only the first. The lead:
+
+> All three options should be valid, and the degree to which the Station and the Castle are linked to eachother or
+> themselves should be randomized
+
+What this fixes (replacing the Reading of the previous entry):
+
+- **The middle option's links may be any of the three kinds,** and how many of each a seed gets is random. Its doors
+  are the sector tubes and the six main elevators on the station, and the castle's transitions on the other side.
+  **Reading:** these are the same castle transitions as the default's, the Forbidden Area's two included, so the
+  middle option and the default have the same doors. They differ in how the links are paired: the default puts
+  station-castle links first (the lead, 2026-11-22, "Station to Castle first"), and the middle option mixes all three
+  kinds at random. "Everything" adds the passages, the Restricted Lab elevator and the side link, also mixed at
+  random. Every seed still keeps the world connected.
