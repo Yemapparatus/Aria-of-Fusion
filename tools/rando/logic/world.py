@@ -29,6 +29,12 @@ MUTATION = os.environ.get("AOF_RANDO_MUTATE", "")     # unit tests' mutations (t
 # R2 (lane GF; lane SX's SO-X ending): the souls the SO-X takes from Soma at the end of the mimic fight, until the
 # Omega: his red, blue and yellow ones (Fuse's codes 0x5nn, 0x6nn, 0x7nn; items.py ARIA_BASE); his ability souls stay
 SOULS_TAKEN = (0x500, 0x800)
+# R2 (lane GF; lane SX, m14-sox.md 10.4, check sox-reach): at the end of the mimic fight the blue core X rests on a
+# middle platform of the Operations Deck (Fusion's own place, 1056, 896), and the room's doors stay locked until it
+# flees. Soma reaches it only by climbing from the floor onto a platform: what his capability table counts as a higher
+# ledge, Fusion's Hi-Jump (Malphas's double jump, or flight), with the souls the SO-X has just taken not held (the
+# Giant Bat's flight is a blue soul). Samus needs nothing more there.
+SOMA_CORE_X_CLIMB = "fusion.Hi-Jump"
 
 # Graham's three souls when the seed rolls none: Aria's own (Flame Demon red 43, Giant Bat blue 2, Succubus yellow 6;
 # names read from the user's ROM in make_caps' way, codes as Fuse writes them).
@@ -253,7 +259,10 @@ class World:
         The lead, 2026-11-22: "You shouldn't be able to swap characters between the SA-X/SO-X and Omega fights": the
         hero who fights the mimic is the hero at the Omega. The sweep's phase after the point of no return walks only
         the finale's nodes, whose first save is the ship after the Omega (goal:ship), so no swap is counted between
-        the two fights (unit test test_mimic_fighter_fights_the_omega; mutation mimic_swap: a swap at the fight)."""
+        the two fights (unit test test_mimic_fighter_fights_the_omega; mutation mimic_swap: a swap at the fight).
+        Soma must also climb to the core X the fight leaves on a platform before the room's doors open: that edge asks
+        him for SOMA_CORE_X_CLIMB ("hero_req", edge_req), passed with the souls taken (unit test
+        test_soma_climbs_to_the_core_x; mutation core_x_floor: not asked)."""
         chain = []
         for a, b in ((SAX, SAX_HATCH), (SAX_HATCH, SAX_DOOR), (SAX_DOOR, CONTROLS_DOOR), (CONTROLS_DOOR, CONTROLS)):
             e = next((e for e in self.edges if e["from"] == a and e["to"] == b), None)
@@ -265,8 +274,11 @@ class World:
         for e in self.edges:
             if e["to"] == SAX:
                 e["ponr"] = True
-        self.edges.append({"from": SAX, "to": CONTROLS, "req": X.all_of(*chain), "game": "fusion", "kind": "goal",
-                           "souls_taken": ("soma",)})
+        route = {"from": SAX, "to": CONTROLS, "req": X.all_of(*chain), "game": "fusion", "kind": "goal",
+                 "souls_taken": ("soma",)}
+        if MUTATION != "core_x_floor":        # the mutation: Soma's climb to the core X not asked
+            route["hero_req"] = {"soma": X.res(SOMA_CORE_X_CLIMB)}
+        self.edges.append(route)
         if MUTATION == "mimic_swap":          # the mutation: the other hero may take over at the mimic's fight
             self.saves.add(SAX)
 
@@ -326,6 +338,8 @@ class World:
             e["req"] = X.fold(e["req"], const)
             if "gate" in e:
                 e["gate"] = X.fold(e["gate"], const)
+            if "hero_req" in e:
+                e["hero_req"] = {h: X.fold(r, const) for h, r in e["hero_req"].items()}
         self.templates = {k: X.fold(v, const) for k, v in self.templates.items()}
         for tab in list(self.cap_tables.values()) + list(self.cap_events.values()):
             for k in tab:
@@ -438,18 +452,20 @@ class World:
 
     def edge_req(self, e, hero):
         """The requirement of edge e for this hero: a boss fight's need replaces the edge's own for a hero whose table
-        names that event (capabilities.json "events")."""
+        names that event (capabilities.json "events"); the edge's gate, and its "hero_req" for this hero (what only
+        that hero needs there: Soma's climb to the core X, _mimic_route), are added."""
         req = e["req"]
         ev = self.event_node.get(e["to"])
         if ev is not None:
             over = self.cap_events.get("%s@%s" % (hero, e["game"]), {})
             if ev in over:
                 req = over[ev]
-        if "gate" in e:
+        extra = [x for x in (e.get("gate"), e.get("hero_req", {}).get(hero)) if x is not None]
+        if extra:
             key = (e["i"], hero)
             got = self._gated.get(key)
             if got is None:
-                got = self._gated[key] = X.all_of(req, e["gate"])
+                got = self._gated[key] = X.all_of(req, *extra)
             return got
         return req
 

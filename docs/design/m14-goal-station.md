@@ -267,6 +267,17 @@ models it:
   counts no swap and no pickup between the fight and the destruct sequence, though the game allows both: it asks less
   of a seed, never more.
 - **The Omega's own fight is left as Randovania has it.** The SO-X gives the souls back during it (lane SX's design).
+  It asks Soma nothing (his table's boss need for the Omega), so the way from the mimic to the Omega needs none of
+  his taken souls: his yellow ones, Undine's walk on water and Skula's under it, are among them.
+- **Soma climbs to the core X** (lane SX, `m14-sox.md` 10.4, check `sox-reach`, relayed by the coordinating session
+  2026-11-22). At the end of the fight the blue core X rests on a middle platform of the Operations Deck (Fusion's own
+  place, 1056, 896), and the room's doors stay locked until it flees. Soma reaches it from that platform with no soul,
+  but climbing from the floor needs Malphas's double jump. The route's edge now asks Soma, and only him, for what his
+  capability table counts as a higher ledge, Fusion's Hi-Jump (`SOMA_CORE_X_CLIMB`): Malphas, or flight. It is passed
+  with the taken souls not held, so the Giant Bat (a blue soul) does not count and Hippogryph (an ability soul) does.
+  The edge carries it as `hero_req`, which `edge_req` adds for that hero; Samus is asked nothing more.
+  The logic only promises that a seed can be won. A player who starts the fight as Soma without the climb is still
+  shut in the room (INFERRED from lane SX's measurement; nothing in the game stops him entering).
 
 VERIFIED (unit tests):
 
@@ -276,7 +287,11 @@ VERIFIED (unit tests):
 - `test_rando` `test_mimic_route_without_souls_refused`: such a world makes the generator refuse seed 0 for Soma alone
   (swap rule never).
 - Breakage `AOF_RANDO_MUTATE=souls_kept` fails both.
-- Seed 1's SeedSpec is unchanged (b24ecb2d).
+- `test_rando_logic` `test_soma_climbs_to_the_core_x`: Soma alone, holding everything but Malphas and Hippogryph, beats
+  the mimic but does not reach the Flight Controls; with either of the two he wins; Samus wins without the rule's
+  help; the route asks Samus only its own requirement; Undine and Skula are taken souls; the Omega's edge asks Soma
+  nothing. Breakages `core_x_floor` (the climb not asked) and `souls_kept` (the Giant Bat counts) fail it.
+- Seed 1's SeedSpec is unchanged (b24ecb2d), and so are seeds 2 and 3 (compared with the rule and with `core_x_floor`).
 
 ## 8. No swap from the mimic's defeat to the Omega's (the lead, 2026-11-22)
 
@@ -353,7 +368,7 @@ VERIFIED:
 | `goal-metroid-text` | The SeedSpec's count 3, room 46's Metroid MARS's own: A the counts 0xFF / 3; P1 the second: "1 more remains."; P2 the third: "Found the last Infant Metroid.", "Defeat Graham." centred; R Graham's bit, a Fusion entry: 3; P3 the third again: MARS's "Return to Operations Deck." | `total` (the literal put back in the built image) | P1 ("more needed"), P2 ("Enough...") |
 | | | `graham` (FUSION_MUT_GOAL_NO_GRAHAM_TEXT) | P2 (MARS's line, drawn from x 14) |
 | unit `test_save` `test_world_flags`, `test_layout_and_header` | the v3 block's parts and defines; the world byte read and written as the kernel does | | |
-| unit `test_rando_logic`, `test_rando` | sections 7 and 8 | `souls_kept`, `mimic_swap` | each its tests |
+| unit `test_rando_logic`, `test_rando` | sections 7 and 8 | `souls_kept`, `mimic_swap`, `core_x_floor` | each its tests |
 | unit `test_patch` | the writers, `station_goal` among them, in P's small layout | | |
 
 Run times: about 18-26 s each (one tracer session); `goal-mimic` about 47 s (two).
