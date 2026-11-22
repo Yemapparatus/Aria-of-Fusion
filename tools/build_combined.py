@@ -280,7 +280,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         mode_ids = (0, 0)
         if samus_mode:
             sm = L.raw["samus_mode"]
-            mode_ids = (0, crossings.parse_arrival(sm["return_arrival"], model))
+            mode_ids = (0, crossings.parse_arrival(L.raw["ship"]["return_arrival"], model))
         # m14 (R1, lane S2): the ship's departure and the flight after the Omega (layout.json ship).
         ship_depart = bool(ship_depart or samus_mode)
         ship_ids = (0, 0)

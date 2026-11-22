@@ -151,13 +151,14 @@
     "base": "mars",
     "links": "crossings/links-samus-mode.json",
     "start_arrival_samus": "fusion:md-docking-bay-ship",
-    "start_arrival_soma": "aria:castle-start-00-00",
-    "return_arrival": "fusion:md-docking-bay-ship"
+    "start_arrival_soma": "aria:castle-start-00-00"
   },
   "ship": {
     "comment": "The ship's departure (docs/design/m14-swap.md 10, m7-samus-mode.md 1): in every image with AOF_SHIP_DEPART (build_combined.py --samus-mode, which implies it, or --ship-depart), the ship's prompt answers \"Return to castle\" with the ship-leaving shots of Fusion's ending and a hand-over to depart_arrival; after the Omega that ending is the flight, and it hands over to landing_arrival, whose record has \"commit\" (the castle asks \"Swap characters?\" and saves there with the hero chosen). Round R2 moves the landing to the room before Julius's fight: only landing_arrival's record (or this name) changes.",
     "depart_arrival": "aria:castle-start-00-00",
-    "landing_arrival": "aria:ship-landing"
+    "landing_arrival": "aria:ship-landing",
+    "return_arrival": "fusion:md-docking-bay-ship",
+    "return_comment": "Round R2, lane GF (docs/design/m14-goal-station.md): Mina's and Arikado's way back to the station (src/aria/mode.c, \"Return to the station?\" at the castle's start) and the ship's release there (hooks.s fusion_hook_gunship_init) are in every image with AOF_SHIP_DEPART too (until R2 the Samus playtest mode's group samus-mode only), as AOF_WAY_BACK; return_arrival (until R2 samus_mode.return_arrival) is where the way back arrives: under the ship, which lowers the hero. Not offered once the destruct sequence has begun (world flag bit 1)."
   },
   "front_end": {
     "comment": "The kernel's new/continue screen (docs/design/m1-front-end.md). An image built without a cold-boot arrival and with the save layer powers on to it (tools/build_combined.py; --boot-selector gives the v0 selector instead, for tests). start_arrival is where New (and a death before the first save) begins the adventure; --start-arrival overrides it. An image with a cold-boot arrival uses that arrival as its start arrival unless --start-arrival says otherwise.",
@@ -231,9 +232,11 @@
       "records": {"samus": ["0x40", "0x30"], "soma": ["0x70", "0x1B0"]},
       "one_pool": {
         "comment": "Images built with --one-pool only (AOF_ONE_POOL; docs/design/m14-foreign-items.md): the block is version 2 and its used part grows by the foreign record, the other hero's items picked up where that hero's own state is out of reach (an opaque record of 0x40 bytes to the kernel, kernel_hero_read/write id 2, its valid bit hero-state flags bit 2). Every other image keeps version 1 and the used size above, so no chip written by them changes meaning.",
-        "version": 2,
-        "used": "0x260",
-        "foreign": ["0x220", "0x40"]
+        "version": 3,
+        "used": "0x2C0",
+        "foreign": ["0x220", "0x40"],
+        "drops_taken": ["0x260", "0x40"],
+        "world": ["0x2A0", "0x08"]
       }
     },
     "aria_window": {

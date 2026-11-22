@@ -373,6 +373,10 @@ static const u32 sb_rows[2][2] = {   /* file, live */
 static const u32 rec_off[3] = {AOF_SAVE_SHARED_SAMUS_OFF, AOF_SAVE_SHARED_SOMA_OFF, AOF_SAVE_SHARED_FOREIGN_OFF};
 static const u32 rec_size[3] = {AOF_SAVE_SHARED_SAMUS_SIZE, AOF_SAVE_SHARED_SOMA_SIZE, AOF_SAVE_SHARED_FOREIGN_SIZE};
 _Static_assert(AOF_SAVE_SHARED_FOREIGN_SIZE == KERNEL_HERO_FOREIGN_SIZE, "kernel.h and layout.json: the foreign one");
+#ifdef AOF_SAVE_SHARED_WORLD_OFF
+#define SB_WORLD_OFF AOF_SAVE_SHARED_WORLD_OFF   /* R2, version 3: the world flags (layout.json one_pool "world") */
+_Static_assert(AOF_SAVE_SHARED_WORLD_OFF + AOF_SAVE_SHARED_WORLD_SIZE <= SB_USED, "layout.json: the world row");
+#endif
 #else
 #define SB_USED AOF_SAVE_SHARED_USED
 #define SB_VERSION AOF_SAVE_SHARED_VERSION
@@ -972,7 +976,15 @@ unsigned kernel_hero_read(unsigned hero, void *buf)
  * make active (HERO_NONE: unchanged). The live copy is made whole first (from the committed one, or fresh), its bit
  * is cleared while it is written and set after it is sealed: a power cut in between leaves the bit clear, and the
  * hero calls then read the committed block (the checkpoint's heroes). */
-static unsigned sb_update(unsigned engine, u32 rec_hero, const void *buf, u32 active)
+#ifdef SB_WORLD_OFF          /* (the extra argument only where the world row is, so that every other image's kernel is
+                              * the same code as before) */
+#define SB_WORLD_ARG , u32 world
+#define SB_WORLD_PASS(w) , (w)
+#else
+#define SB_WORLD_ARG
+#define SB_WORLD_PASS(w)
+#endif
+static unsigned sb_update(unsigned engine, u32 rec_hero, const void *buf, u32 active SB_WORLD_ARG)
 {
     struct dir d;
     struct sb_hdr h;
@@ -1007,6 +1019,14 @@ static unsigned sb_update(unsigned engine, u32 rec_hero, const void *buf, u32 ac
     }
     if (active <= KERNEL_HERO_SOMA)
         state[HS_ACTIVE] = (u8)active;
+#ifdef SB_WORLD_OFF
+    if (world & 0xFFu) {                    /* R2: bits ORed into the world flags' byte 0 (kernel_world_set) */
+        u8 w;
+        chip_read(live + SB_WORLD_OFF, &w, 1);
+        w |= (u8)world;
+        ksram_kernel_copy(&w, (volatile u8 *)(AOF_SAVE_CHIP + live + SB_WORLD_OFF), 1);
+    }
+#endif
     state[HS_WRITER] = (u8)engine;
     ksram_kernel_copy(state, (volatile u8 *)(AOF_SAVE_CHIP + live + AOF_SAVE_SHARED_STATE), 0x20);
     ksave_sb_seal(live, seq);
@@ -1019,12 +1039,38 @@ unsigned kernel_hero_write(unsigned engine, unsigned hero, const void *buf)
 {
     if (hero >= SB_RECORDS)
         return 0;
-    return sb_update(engine, hero, buf, HERO_NONE);
+    return sb_update(engine, hero, buf, HERO_NONE SB_WORLD_PASS(0));
 }
 
 unsigned kernel_hero_set_active(unsigned engine, unsigned hero)
 {
     if (hero > KERNEL_HERO_SOMA)
         return 0;
-    return sb_update(engine, HERO_NONE, 0, hero);
+    return sb_update(engine, HERO_NONE, 0, hero SB_WORLD_PASS(0));
 }
+
+/* Round R2 (the shared notes' R2-ram.md; docs/design/m14-goal-station.md 3): the world flags, byte 0 of the version 3
+ * block's world row (--one-pool images only; kernel.h answers 0 in every other image without calling here). Read from
+ * the copy the hero calls read; written into the live block as a record is, so they join the checkpoint at the next
+ * commit and a death or Continue takes the checkpoint's. */
+#ifdef SB_WORLD_OFF
+unsigned kernel_world_flags(void)
+{
+    struct dir d;
+    struct sb_hdr h;
+    u8 state[0x20], w;
+    u32 row;
+    dir_get(&d);
+    if (!sb_source(&d, d.active, &row, &h, state))
+        return 0;
+    chip_read(row + SB_WORLD_OFF, &w, 1);
+    return w;
+}
+
+unsigned kernel_world_set(unsigned engine, unsigned bits)
+{
+    if (!(bits & 0xFFu))
+        return engine <= KERNEL_ENGINE_ARIA;
+    return sb_update(engine, HERO_NONE, 0, HERO_NONE, bits & 0xFFu);
+}
+#endif
