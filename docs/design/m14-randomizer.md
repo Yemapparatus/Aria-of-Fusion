@@ -100,7 +100,8 @@ New work it adds to section 3:
 
 The lead: "Go for it". Lanes from `m1/crossing-prototype`, each in its own worktree: **I** (integration), **L** (both
 logic sources into one graph), **G** (the generator's core), **X** (the default crossings walkable by both heroes),
-**S** (the save-room dialogue and the in-place swap) as sessions; **F** (foreign items) as an agent of the coordinating
-session (the app runs five sessions at once). RAM: the shared notes' `R1-ram.md`. The goal's own runtime pieces
+**S** (the save-room dialogue and the in-place swap) and **F** (foreign items), all six as background agents of the
+coordinating session (the app does not start sessions while the lead works by Remote Control); their branches are
+`worktree-agent-<id>`. RAM: the shared notes' `R1-ram.md`. The goal's own runtime pieces
 (section 6: the books' text, Arikado's message, go mode's condition, the ship's flight, the sealed room, the point of no
 return, saving during the escape, both heroes against Julius and Chaos) and the patcher are round R2's.
