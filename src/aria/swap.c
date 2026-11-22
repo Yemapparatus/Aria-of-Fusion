@@ -335,6 +335,7 @@ u32 aria_swap_frame(void *statue)
 void aria_landing_commit(void);                 /* crossing.c */
 void aria_landing_swap(void) __attribute__((noreturn));
 extern volatile u32 aria_scene_flags;
+u32 aria_set_player_input(s32 priority, s32 keys);    /* SetPlayerInput (R2 lane GA: the landing's own hold) */
 extern volatile u8 aria_game_mode;
 #define LANDING  aria_swap_state[5]
 #define LCURSOR  aria_swap_state[6]
@@ -406,6 +407,10 @@ void aria_landing_frame(void)
         landing_open();
     }
     aria_scene_flags |= 1;                       /* held while it is up and while it darkens */
+    /* R2 lane GA (docs/design/m14-goal-castle.md): the landing is now 05-07, which holds no story scene (special
+     * object 0x20), and only a scene turns the bit above into a hold (Object20Update's SetPlayerInput): measured, the
+     * hero walked 28 px under the question there. So the landing holds him itself, as a scene does, every frame. */
+    aria_set_player_input(1, 0);
     if (LANDING == L_FADE) {
         if (FADE > 16)
             aria_landing_swap();

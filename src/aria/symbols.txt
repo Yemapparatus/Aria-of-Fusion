@@ -137,3 +137,4 @@ aria_disp_bldy              0x03002CAC  data    # u16 gDisplayRegisters.bldY
 # (code_08040A38.s sub_08041434; code_080D0998.s sub_080D4C98) and confirmed by disassembling the vanilla ROM.
 aria_string_table           0x08506B38  data    # the string table: one pointer per entry (sub_08041434's literal); 28 the scene after Graham with the souls, 374-376 the Ancient Books' descriptions
 aria_graham_check_resume    0x080D4D0E  thumb   # sub_080D4C98 (Graham's first form's hit handler) after its soul comparison: `movs r0, #0xed` (the sound, then the return)
+aria_set_player_input       0x080009A0  thumb   # SetPlayerInput(priority, keys): the player's keys for this frame (cvaos code_080009A0.c); the landing's hold (swap.c)
