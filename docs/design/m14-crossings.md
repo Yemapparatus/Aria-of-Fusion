@@ -1,4 +1,4 @@
-# M14: the crossings of the combined randomizer (lane X, round R1, 2026-11-21)
+# M14: the crossings of the combined randomizer (lane X, round R1, 2026-11-21; round R2, lane X2, 2026-11-22: section 8)
 
 The lead (`00-lead-directives.md`, 2026-11-21, question 6): crossing links at Fusion's elevators and sector tubes and
 Aria's area transition hallways; options so the player chooses how random they are; the default every Aria
@@ -85,6 +85,9 @@ Mutations (`X_MUTATE`, each into its own `--out`), every one run and failing as 
 
 ## 3. The link options
 
+**Round R2 replaces this section's presets, pairings and table counts: section 8.2.** (W8 and `one_way_neighbours` are
+gone; the middle preset is the default's doors with a random mix of links; every castle boundary has two ends.)
+
 `tools/world_links.py` reads a seed's crossing settings and writes its link table. Lane G imports it (the shared
 note `lane-X-R1.md` has the API). Settings, version 1:
 
@@ -141,6 +144,8 @@ The full suite on this branch (`make test JOBS=6`, last run after the final chan
 
 ## 5. Open: one-way castle neighbours (rule W8)
 
+**Built in round R2 (the lead, 2026-11-22: "Build the fix"): section 8.1.** What follows is R1's analysis.
+
 A transition room T between areas A (left) and B (right) is one screen with two doors. When a seed links T's left
 end to X, A's own door still leads into T, but T's left door now leads to X: walking from A into T and turning
 straight back puts the hero in X, and nothing leads from T back into A. **Every linked Aria end leaves its neighbour
@@ -194,3 +199,202 @@ Question 2 below.
 **Answered 2026-11-22** (`00-lead-directives.md`): 1, the Forbidden Area's transitions stay in the default; 4, yes,
 with `vanilla` the ship and Mina's or Arikado's way back are the only links; 5, `cross-first` stays the default.
 Questions 2 and 3 were asked again in plainer words.
+
+**Answered again 2026-11-22:** 2, "Build the fix" (section 8.1); 3, the middle option is the sector tubes and the main
+elevators (and, in the lead's later message, a random mix of links: section 8.2), and "everything" includes every end,
+the passages passable for Soma with his slide or the Giant Bat (section 8.3).
+
+## 8. Round R2 (lane X2, 2026-11-22): two-way castle crossings, the middle option, everything
+
+Branch `worktree-agent-a8ea39af334b77c6d` from m1 5830d00. The lead's entries of 2026-11-22 ("two-way castle
+crossings, the middle option, every end in everything"; "the middle option's links are a random mix", relayed by the
+coordinating session). Everything ran in mGBA 0.10.5 with its HLE BIOS; nothing on hardware.
+
+### 8.1 Two-way castle crossings
+
+**The ends.** Each side of a transition room is now one boundary with two ends, as a Fusion tube's two ends are:
+
+| End | Exit (the door left through) | Arrival |
+|---|---|---|
+| `bound-SS-RR-side` (R1) | the transition room's door on that side | in the transition room at that edge, walking into it |
+| `nbr-SS-RR-side` (new) | the neighbour room's door into the transition room | in the neighbour room at that door, walking away from the transition room |
+
+A seed links both ends of a boundary or neither: linking `nbr-T-left` with X and `bound-T-left` with Y joins the left
+neighbour with X and the transition room (and through it the right side) with Y, both two-way. Walking through any
+crossing and turning straight back returns the hero to the door he left by. Rule W8 (one end per room) is gone: both
+sides of every transition can cross, and no castle door is one-way.
+
+**Records** (`tools/aria_bounds.py`, `append`: appended, nothing moved): 32 arrivals (Aria local 38-69, ids
+0x8026-0x8045) and 32 exits (35-66) in `crossings/aria.json`, derived from the ROM: the room is the transition room's
+door record's destination, the camera that record's camera, the current sector/room bytes the neighbour's own room
+key, the facing away from the transition room, x 236 (walking left) or 4 (walking right), y 111. The exit is the
+neighbour's one door back into the transition room (exactly one per side, VERIFIED). Their 32 rows in
+`crossings/boundary-facts.json` (kind `neighbour door`) copy the needs of the room end whose arrival walks into the
+same neighbour (`tools/spikes/x2-neighbour-ends/facts.py`).
+
+**What a vanilla walk out of a transition room leaves** (VERIFIED, all 32 sides, Soma,
+`tools/spikes/x2-neighbour-ends/measure.py` into `build/x2-measure/soma.json`; `probe_vanilla.py` frame by frame for
+00-04's left side):
+the door load puts him at screen x 239 (walking left) or 1 (walking right), at the y he left with (111 in all 32), the
+camera the door record names (+48 in y, as for every entry), facing the way he walks; the current sector/room bytes
+become the neighbour's own room key; the fade walks him about 5 px in and he has control.
+
+**What a crossing arrival there does** (VERIFIED, `x-nbr-*`, `probe_arrival.py`): placed at x 236 or 4, y 111, the same
+camera, bytes and facing. Then, where the neighbour room has a wooden door at that edge, Aria walks him through it
+(the door opens and closes behind him, input held, about one second) and he has control about 32 px into the room:
+29 of the 32 rooms for Soma (not 02-14, 10-01, 05-10), 14 for Samus (her unit's own handling; 0-4 px in the others). A
+vanilla walk from the transition room finds that door already open and skips this. It reads as walking in through the
+door, so I left it (question 2 below).
+
+**Generator** (`tools/world_links.py`): the neighbour-door ends are the room ends' partners (`boundary_table`,
+`match_records`: their door records come from the ROM through `aria_bounds.ends()`, which the connector inventory does
+not hold; arrivals are matched by room, facing and camera); `gen_options` works on boundaries (an end whose partner
+stays vanilla stays too, so a table never has an orphan, and `gen_options` refuses its own table if one appears); the
+area graph has both ends per side (`graph`); `check` lost W8 and warns of an orphan on either game's ends;
+`one_way_neighbours` is gone and each table says its `kinds`. The older demo generator (`gen --seed`,
+`links-world.json`) links room doors only, as before (its file is unchanged: VERIFIED by regenerating it). The demo
+links files (`links-demo.json`, `links-world.json`) still link room doors alone: one orphan warning per Aria link.
+
+**Logic** (lane L's `tools/rando/logic/world.py`, lane G's `tools/rando/gen/`): Fuse's graph gives each transition room
+one door node, whose pair edge is the room's far door (in all 16 rooms its left door) and whose other edges are the
+way through its near door into the area. The far side's neighbour door is Fuse's partner node already. For the near
+side, `_ends` splits the room's node: a new node `aria:door/SS-RR-side` takes every non-pair edge, joined to the
+room's node by a `near` edge each way (vanilla reachability unchanged). A link cuts exactly its exit's vanilla edge
+(a far end's pair edge, a near end's `near` edge). SeedSpec's `links` lost `one_way_neighbours` and gained `kinds`
+(schema and `m14-seedspec.md` updated; no version bumped); the generator's crossing-ends data regenerated (98 ends,
+scanned against both ROMs in 32-byte windows: no match). Unit tests: `test_two_way_castle_crossings` (every linked
+castle end's partner linked, the links coupled, no linked end keeping its vanilla way; mutation `neighbour_doors_open`,
+R1's one-way neighbours, fails it, VERIFIED), `test_crossing_options.py` (19) and `test_links.py` updated.
+
+### 8.2 The presets and the mix of links
+
+The lead: "All three options should be valid, and the degree to which the Station and the Castle are linked to each
+other or themselves should be randomized"; the default stays station-to-castle first.
+
+| Preset | Doors (groups) | Pairing | Pairs a seed |
+|---|---|---|---|
+| `vanilla` | none | - | 0 |
+| `sectors` (the middle option) | the sector tubes, the six main elevators, every castle transition, the Forbidden Area's too (as the default) | `any` | 44 |
+| `default` | the same | `cross-first` | 44 |
+| `all` (everything) | every end: also the passages, the Restricted Lab elevator, the AQA-ARC side link | `any` | 49 |
+
+`any` draws, once per seed, how many station-castle links the table has: uniformly one of every even number from 2
+(the worlds joined at all) to the smaller side's end count (24 for `sectors`, 34 for `all`); the rest of each game pairs
+inside it, facing-correct, never an end with its own partner or its own transition room, never two ends of one Fusion
+area. `cross-first` crosses every station end (the castle has 64 ends to the station's 24) and pairs the castle's
+other 40 inside the castle. Every table is strongly connected from both starts (the area graph, ignoring items).
+
+**How often each kind comes up, seeds 1-40** (VERIFIED, `x-options`, `build/test/x-options/result.json`):
+
+| Preset | station-castle | station-station | castle-castle | station-castle links per seed |
+|---|---|---|---|---|
+| `sectors` | 544 (31 %) | 208 (12 %) | 1008 (57 %) | every even count 2-24 came up |
+| `default` | 960 (55 %) | 0 | 800 (45 %) | always 24 |
+| `all` | 678 (35 %) | 341 (17 %) | 941 (48 %) | every even count 2-34 came up |
+
+So against the default, the middle option uses the same doors but crosses between 2 and 24 times instead of always
+24, and links the station to itself (up to 11 pairs a seed) where the default never does. The castle now has 64 ends
+to the station's 24 (R1: 16 usable), which is why the default's castle links itself 20 times a seed.
+
+Seed 1 of the generator's defaults (`python3 -m tools.rando generate --seed 1` on this branch): code
+`AOF1--qKLNtSprtVRskhOM1WKBQA`, both starts beatable, **`seedspec.json` SHA-1
+f10d58fa54da1583b24be4423b3b0f7e99878ea9** (spoiler 64e393c9e8fdac6be3aac807d00c0de653fac509): 44 pairs, 24
+station-castle, 20 castle-castle. Every data file the generator reads is in its data version, so other lanes' data
+changes change it again.
+
+### 8.3 Everything: the passages, the Restricted Lab elevator, the side link
+
+**Passages.** The logic asks exactly what the lead said: a crossing edge leaving through or arriving in a one-block
+passage (`md-s2-passage*`, `md-s6-passage*`) requires `fusion.MorphBall`, which Soma's capability table translates to
+Skeleton Blaze or the Giant Bat (`world.py` `_link`). A Fusion exit's crossing edge also keeps its dock's own
+requirement now (the hatch; the MD-S6 passage's Morph Ball sits on Randovania's dock), where R1 put no requirement.
+Arrival poses (VERIFIED, `x-passages-*`): Samus arrives in the morph-ball pose (13) at Fusion's door position, Soma
+crouched (his unit's move 1) at the same position; both get out through the door again (Samus rolling, Soma turning
+crouched and sliding). Without the item (VERIFIED, `tools/spikes/x2-neighbour-ends/passage_no_slide.py`, the playtest
+mode's image on the MARS demo base, `md-s6-passage-s6`): Samus rolls out (the arrival gives her the ball without the
+Morph Ball); **Soma without Skeleton Blaze stays crouched and cannot move at all** (the playtest mode grants the
+back-dash only, the lead's "no free slide"): stuck until a reset (question 1).
+
+The two Main Deck - Sector 2 passages are two versions of one place (rooms 0/55 and 0/68, 2/24 and 2/36).
+VERIFIED on both bases (`passage_version.py`): each version's door leads to its own counterpart (55-24, 68-36), not
+2/24 to 0/68 as `m2-boundaries-fusion.md` 1 recorded. Randovania's graph merges each pair into one node, so the logic
+treats both versions' ends as reachable together; which version the Main Deck's other doors load at which story state
+is not measured (question 3).
+
+**The Restricted Lab elevator** (`md-lab-elev-md` 0/67, `md-lab-elev-s1` 1/31). What its story asks, read in ref/mf
+(INFERRED from the source, not run): the Restricted Zone warning (event at Sector 6 room 23), the lab's explosion
+(Main Deck room 79), 60 seconds to detachment (escape timer), escaped on entering room 77 (the airlock, not the
+elevator), the debrief in room 66; the elevator is in no `sElevatorDisabledEvents` set; its monologue (cutscene 6, at
+`EVENT_NAVIGATION_ROOM_AFTER_RESTRICTED_LABORATORY`) is skipped on a linked end and advances nothing (only cutscene 9
+advances the event counter, `EventCheckPlayCutsceneDuringTransition`). **On MARS, the randomizer's base, the lab is
+detached from the start** (VERIFIED by reading `ref/mars-fusion-asm/src/nonlinear/room-states.s`, case 5F "restricted
+sector detached": always true), and Randovania's graph has no node in rooms 78-80 (VERIFIED, the converted graph):
+the elevator is an ordinary one there (no requirement either way). Walked both ways by both heroes on vanilla and the
+MARS demo base (`x-lab-*`). Nothing in the vanilla story states was run.
+
+**The AQA-ARC side link** (`s4-s5-tube-*`): walked both ways by both heroes on both bases (`x-lab-*`, three blocks in
+and back: the rooms are 64 and 49 blocks wide, and on MARS Samus's longer walk, 46 blocks, did not come back).
+
+### 8.4 Checks (module `tools/emu_checks/x_crossings.py`)
+
+| Check | What | Sessions | Result |
+|---|---|---|---|
+| `x-nbr-samus`, `x-nbr-soma` | the 32 neighbour-door ends in one tour (left and right neighbours by turns, W4), each by a real hand-over: crossing black (27-33 frames), placed at the record's x and y 111, camera and bytes from the ROM, facing away, settled at most 48 px in; a few steps in, back through the door into the crossing | 1 | PASS, 33 of 33 |
+| `x-back-samus`, `x-back-soma` | turning straight back, on coupled links: 00-04's left door to the Arena's door into 07-38 and back to 00-04's left edge; its right door to the Sector 1 elevator (mixed form) and back; 02-06's door into 01-13 to a tube and back, twice | 2 | PASS, 5 of 5 and 4 of 4 |
+| `x-passages-samus`, `x-passages-soma` (and `-mars-demo`) | the six passage ends, each bridged by neighbour-door ends (every hop changes engine) | 1 | PASS, 17 of 17 |
+| `x-lab-samus`, `x-lab-soma` (and `-mars-demo`) | the lab elevator's two ends (riding in, stopped, walked, ridden out) and the side link's two | 1 | PASS, 10 of 10 |
+| `x-options` | 40 seeds of every preset: world rules, no orphan, every boundary whole, coupled, W7 on both bases, strongly connected, `crossings.py`, the tables build, the `all` image builds; the kinds counted | 0 | PASS |
+
+The R1 checks (`x-aria-*`, `x-tubes-*`, `x-elevators-*`) pass unchanged on this branch. Mutations (`X_MUTATE`, each into
+its own `--out`), every one run and failing (VERIFIED):
+
+| Mutation | Run on | Fails at |
+|---|---|---|
+| `nbr-cam`: the tour's neighbour-door arrival records 256 px lower in the camera | `x-nbr-soma` | the first end: `camera` against the ROM's door record |
+| `nbr-exit`: the tour's neighbour-door exit records name no door | `x-nbr-samus` | the second end: no hand-over (the door was vanilla) |
+| `back-oneway`: the first pair's way back leads to another end | `x-back-soma` | the return: no hand-over to the end left by |
+| `passage-stand`: `AOF_FUSION_TEST_PASSAGE_STANDING` and `SOMA_MUT_ARRIVE_STANDING` (test-only, `src/fusion/crossing.c`, `src/soma/soma.c`) | `x-passages-samus`, `x-passages-soma` | the first end: `ball_pose`, `crouched_or_sliding` |
+| `elev-noride` | `x-lab-soma` | the lab elevator: not riding in |
+| `tube-door` | `x-lab-samus` | the side link: `door` and `x` against the ROM's door table |
+| `options-facing`: the matching ignores facing | `x-options` | all 120 non-vanilla tables refused (W4) |
+| `options-oneway`: the pool without the neighbours' doors (R1) | `x-options` | all 120 non-vanilla tables refused (orphans) |
+
+The full suite at this branch's head: see 8.6.
+
+### 8.5 Resources, files
+
+No RAM, no patch site, no OBJ tile, palette row, save-chip byte or seed-region range (nothing for `m3-heroes.md` 6 or
+`layout.json`). Two test-only defines (above). Files: `crossings/aria.json` (appended), `crossings/boundary-facts.json`
+(32 rows), `crossings/README.md`, `tools/aria_bounds.py`, `tools/boundary_facts.py` (kind `neighbour door`),
+`tools/world_links.py`, `tools/rando/logic/world.py`, `tools/rando/gen/{core,seedspec}.py`,
+`tools/rando/gen/data/crossing-ends.json`, `tools/emu_checks/x_crossings.py`, the tests named above,
+`docs/design/m14-seedspec.md`, spikes in `tools/spikes/x2-neighbour-ends/`. For integration: the arrival ids are
+positional; anything another lane appends to `crossings/aria.json` in R2 goes after these 32 (or these after it); every
+tool and check here finds records by name.
+
+### 8.6 Not done, limits
+
+- The neighbour-door arrival's walk-through of a closed wooden door (8.1) differs from a vanilla walk from the
+  transition room (the door already open).
+- Story states: only a fresh game (and MARS's fresh state) was run, as in R1.
+- The two versions of the Main Deck - Sector 2 passage (8.3).
+- Signs and banners unchanged; MARS's own elevator and tube shuffles must stay off (rule W7), as in R1.
+- Full suite (`make test JOBS=10`) at this branch's head: **PASS** (VERIFIED, 2026-11-22, run on commit 55010d5 with
+  only documents changed since): 340 unit tests OK (one expected failure), the rebuild, and 405 of 405 emulator checks,
+  none skipped. The run stopped after 362 checks when the shared disk filled (the image copies of several lanes); the
+  43 checks it had not reached were re-run with `python3 tools/test_emu.py --jobs 10` on the same tree and all passed.
+
+### 8.7 Questions for the lead (round R2)
+
+1. **Soma in a passage without his slide or the Giant Bat** cannot move (the playtest mode gives no free slide), so a
+   crossing into one strands him until a reset. Samus without the Morph Ball rolls out. **Recommendation:** let him
+   slide while crouched under a one-block ceiling, whatever his souls (as Samus rolls without the item); the logic still
+   asks for Skeleton Blaze or the Giant Bat to pass a passage.
+2. **The wooden door at a neighbour-door arrival:** the hero is walked through it (about a second, the door opening and
+   closing), where a vanilla walk from the transition room finds it open. **Recommendation:** keep it; it reads as
+   walking in through the door.
+3. **The Main Deck - Sector 2 passage's two versions in "everything":** the logic treats both as reachable together.
+   **Recommendation:** measure which version the Main Deck's doors load on MARS and leave the other version's two ends
+   vanilla in "everything" (a data change in `world_links.py`).
+4. **The middle option's mix:** the number of station-castle links is drawn evenly from 2 to 24 per seed (a Reading of
+   "randomized"). **Recommendation:** keep it; a weighting (for example towards the default's 24) is one line.

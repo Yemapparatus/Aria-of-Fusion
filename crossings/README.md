@@ -66,6 +66,13 @@ A seed's table from the randomizer's crossing options (`world_links.py gen --pre
 end groups those settings put in play (the passages of preset `all`, for example). Seeds name the `bound-*` records of
 Aria's ends, never the older `dance-hall-03-23*` aliases.
 
+Round R2 (the lead's two-way castle crossings, 2026-11-22; `docs/design/m14-crossings.md` 8): each side of a transition
+room is one boundary with two ends, the room's door (`bound-SS-RR-side`) and the neighbour room's door into it
+(`nbr-SS-RR-side`: the arrival puts the hero in the neighbour room at that door, walking away from the transition room;
+the exit is that door). `tools/aria_bounds.py append` wrote the 32 `nbr-*` arrivals (local 38-69) and exits (35-66)
+after the records before them. A seed links both ends of a boundary or neither, so every crossing is two-way; the
+demo files above still link room doors alone (an orphan warning each, as before).
+
 ## What the generator writes (`<out>/gen/`)
 
 | File | Content |
