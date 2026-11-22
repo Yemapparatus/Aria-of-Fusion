@@ -395,6 +395,24 @@ static u32 sr_crc16(const u8 *p, u32 n)
     return c;
 }
 
+#if AOF_ONE_POOL
+static __attribute__((unused)) u32 sr_valid(const u8 *b)
+{
+    return b[0] == 2 && b[1] == 1 && (b[2] | (u32)b[3] << 8) == SR_PAYLOAD
+        && (b[4] | (u32)b[5] << 8) == sr_crc16(b + SR_HDR, SR_PAYLOAD);
+}
+#endif
+
+/* m14, the one item pool (docs/design/m14-foreign-items.md 5; --one-pool only): Aria's player block is Soma's state
+ * in the castle whoever plays, and his record is his state everywhere, so the two are kept as one.
+ *  - At every store (an exit, a statue, SLEEP), whoever is the hero, his record is written from the block (after
+ *    VISITOR_HOST has put back what Samus's port used of it, H2), so that what Samus took for him in the castle
+ *    (Aria's own pickups, souls, gold) is in his record when he next plays on the station. While she is the hero the
+ *    record's status bytes (lane D's sets, lane C's charged swing) are kept as they were: doppel.c knows them only
+ *    while he plays.
+ *  - At every arrival, whoever is the hero, the whole block (but +0x0A, the character) comes from his valid record
+ *    (soma_native_apply, before doppel.c's boot reads it), so that what the station gave him (its pickups, its
+ *    experience, his menu) is his in the castle too: the open question of m10-doppelganger.md 9. */
 static void soma_native_store(void)
 {
     u32 r[KERNEL_HERO_SOMA_SIZE / 4];
@@ -402,11 +420,26 @@ static void soma_native_store(void)
     const u8 *blk = (const u8 *)aria_player_block;
     u32 i, c;
 
+#if AOF_ONE_POOL && !defined(ARIA_MUT_FR_NO_SYNC)   /* the foreign-items check's breakage: as before m14 */
+    if (aria_visitor_hook[0] == 0x56495331u || kernel_hero_active() != KERNEL_HERO_SOMA) {
+        u32 had = kernel_hero_read(KERNEL_HERO_SOMA, r) && sr_valid(b);
+        u8 st[16];
+        for (i = 0; i < 16; i++)
+            st[i] = had ? p[0x190 + i] : 0;
+        for (i = 0; i < 0x190; i++)
+            p[i] = blk[i];
+        for (i = 0; i < 16; i++)
+            p[0x190 + i] = st[i];
+    } else
+#else
     if (aria_visitor_hook[0] == 0x56495331u || kernel_hero_active() != KERNEL_HERO_SOMA)
         return;
-    for (i = 0; i < 0x190; i++)
-        p[i] = blk[i];
-    aria_dg_status(p + 0x190);                      /* Lane D: the other set (doppel.c), the rest zeros */
+#endif
+    {
+        for (i = 0; i < 0x190; i++)
+            p[i] = blk[i];
+        aria_dg_status(p + 0x190);                  /* Lane D: the other set (doppel.c), the rest zeros */
+    }
     c = sr_crc16(p, SR_PAYLOAD);
     b[0] = 2; b[1] = 1; b[2] = (u8)SR_PAYLOAD; b[3] = (u8)(SR_PAYLOAD >> 8); b[4] = (u8)c; b[5] = (u8)(c >> 8);
     b[6] = 0xA0;
@@ -422,6 +455,19 @@ static void soma_native_apply(void)
     volatile u16 *blk = (volatile u16 *)aria_player_block;
     u32 hp, mp;
 
+#if AOF_ONE_POOL && !defined(ARIA_MUT_FR_NO_SYNC)
+    {
+        volatile u8 *pb = (volatile u8 *)aria_player_block;
+        u32 i;
+        if (!kernel_hero_read(KERNEL_HERO_SOMA, r) || !sr_valid(b))
+            return;
+        for (i = 0; i < 0x190; i++)
+            if (i != 0x0A)                      /* currentCharacter: the castle's (0 while the hero units are in) */
+                pb[i] = p[i];
+        (void)blk; (void)hp; (void)mp;
+        return;
+    }
+#endif
     if (kernel_hero_active() != KERNEL_HERO_SOMA || !kernel_hero_read(KERNEL_HERO_SOMA, r))
         return;
     if (b[0] != 2 || b[1] != 1 || (b[2] | (u32)b[3] << 8) != SR_PAYLOAD
@@ -439,6 +485,85 @@ static void soma_native_apply(void)
 #else
 static void soma_native_store(void) {}
 static void soma_native_apply(void) {}
+#endif
+
+/* m14 (docs/design/m14-foreign-items.md 4; --one-pool only): at every boot of the castle in play, whoever is the
+ * hero, the station spots the foreign record says Samus took for him give him their things now, into the player
+ * block (his castle state), as Aria's own room pickup adds them (cvaos sub_080441F8, read; the same rule as the Soma
+ * unit's on the station, src/soma/pickups.c give): an item, weapon or armour count under 9 up by one; a soul's owned
+ * nibble likewise while its two groups together are under 9; an ability soul also switched on. The station table is
+ * the Soma unit's, built into this unit too (build_combined.py --one-pool). A spot with a thing the castle has no
+ * place for (the station's own "special" things: the charged swing) is left for his next station arrival. The block
+ * goes into his record at the next store (soma_native_store), and the bits are cleared in the kernel's live copy at
+ * once (a death before that brings back the checkpoint's bits and block together). */
+#if AOF_ONE_POOL
+#include "foreign.h"
+extern const u32 soma_pk_count;
+extern const u8 soma_pk_minor[], soma_pk_major[], soma_pk_things[];
+#define FR_MAJOR_COUNT 24u                          /* MARS's MajorLocation enum, as pickups.c MAJOR_COUNT */
+static const u16 FR_OWN[8] = {0, 0x38, 0x58, 0x93, 0xC0, 0xF8, 0x112, 0x136};
+static const u16 FR_OWN2[8] = {0, 0, 0, 0, 0xDC, 0x105, 0x124, 0};
+
+static u32 fr_nib(volatile const u8 *pb, u32 off, u32 i)
+{
+    return (pb[off + i / 2] >> (i & 1 ? 4 : 0)) & 0x0F;
+}
+
+static void fr_give(volatile u8 *pb, u32 kind, u32 i)
+{
+    if (kind < 4) {
+        if (pb[FR_OWN[kind] + i] < 9)
+            pb[FR_OWN[kind] + i]++;
+        return;
+    }
+    if (kind == 5 && i)
+        i--;                                        /* a blue soul's nibble is its byte - 1 (m9-soma-menu.md 4) */
+    if (fr_nib(pb, FR_OWN[kind], i) + (FR_OWN2[kind] ? fr_nib(pb, FR_OWN2[kind], i) : 0) < 9)
+        pb[FR_OWN[kind] + i / 2] = (u8)(pb[FR_OWN[kind] + i / 2] + (i & 1 ? 0x10 : 0x01));
+    if (kind == 7)
+        pb[0x13A + (i >> 3)] |= (u8)(1u << (i & 7));
+}
+
+static void aria_foreign_drain(void)
+{
+    u32 r32[FR_SIZE / 4];
+    u8 *r = (u8 *)r32;
+    volatile u8 *pb = (volatile u8 *)aria_player_block;
+    u32 j, k, n, ok, given = 0;
+    const u8 *t;
+
+#ifdef ARIA_MUT_FR_NO_DRAIN             /* the foreign-items check's breakage: he never gets them in the castle */
+    return;
+#endif
+    if (!kernel_hero_read(KERNEL_HERO_FOREIGN, r) || !fr_soma_pending(r))
+        return;
+    for (j = 0; j < FR_SOMA_MINOR_BITS + FR_SOMA_MAJOR_BITS; j++) {
+        u32 off = j < FR_SOMA_MINOR_BITS ? FR_SOMA_MINORS : FR_SOMA_MAJORS;
+        u32 b = j < FR_SOMA_MINOR_BITS ? j : j - FR_SOMA_MINOR_BITS;
+        if (!(r[off + b / 8] >> (b & 7) & 1))
+            continue;
+        if (off == FR_SOMA_MINORS) {
+            n = b < soma_pk_count ? soma_pk_minor[2 * b + 1] : 0;
+            t = soma_pk_things + 2 * soma_pk_minor[2 * b];
+        } else {
+            n = b < FR_MAJOR_COUNT ? soma_pk_major[2 * b + 1] : 0;
+            t = soma_pk_things + 2 * soma_pk_major[2 * b];
+        }
+        for (k = 0, ok = 1; k < n; k++)
+            if (t[2 * k] < 1 || t[2 * k] > 7)
+                ok = 0;
+        if (!ok)
+            continue;
+        for (k = 0; k < n; k++)
+            fr_give(pb, t[2 * k], t[2 * k + 1]);
+        r[off + b / 8] &= (u8)~(1u << (b & 7));
+        given++;
+    }
+    if (!given)
+        return;
+    fr_inc8(r, FR_N_DRAIN_SOMA_A);
+    kernel_hero_write(KERNEL_ENGINE_ARIA, KERNEL_HERO_FOREIGN, r);
+}
 #endif
 
 /* SaveData_SaveSlotToSram (0x08013620) as every native caller now reaches it (patches.json "save-slot-commit", the
@@ -500,9 +625,19 @@ void aria_player_init(void *entity)
 {
     unsigned st = aria_game_mode_stage;
 
+#if AOF_ONE_POOL
+    /* m14: his whole block from his record at an arrival (whoever is the hero), before doppel.c reads it; then what
+     * Samus took for him on the station, at every boot in play */
+    if (aria_game_mode == GAME_MODE_IN_GAME && (st & ARRIVAL_MARK))
+        soma_native_apply();
+    if (aria_game_mode == GAME_MODE_IN_GAME)
+        aria_foreign_drain();
+    aria_dg_boot();
+#else
     aria_dg_boot();                                 /* Lane D: his two sets from his record, once a boot (doppel.c) */
     if (aria_game_mode == GAME_MODE_IN_GAME && (st & ARRIVAL_MARK))
         soma_native_apply();                        /* his HP and MP from his record, before his entity reads them */
+#endif
     aria_soma_init(entity);
     if (aria_game_mode == GAME_MODE_IN_GAME && (st & ARRIVAL_MARK)) {
         unsigned local = st & ~ARRIVAL_MARK;

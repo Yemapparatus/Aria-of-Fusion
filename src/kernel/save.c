@@ -348,8 +348,8 @@ static u32 healthy(u32 st)
 struct sb_hdr {
     u32 crc;        /* 0x00 CRC-32 (zlib's) of bytes 0x04..used; written last */
     u32 magic;      /* 0x04 AOF_SAVE_SHARED_MAGIC "AoFS" */
-    u16 version;    /* 0x08 AOF_SAVE_SHARED_VERSION */
-    u16 used;       /* 0x0A AOF_SAVE_SHARED_USED */
+    u16 version;    /* 0x08 SB_VERSION */
+    u16 used;       /* 0x0A SB_USED */
     u32 seq;        /* 0x0C +1 on every write of this copy (diagnostic; 0 = fresh) */
 };                  /* 0x10-0x1F: seed hash (not used yet) and reserved, 0 */
 
@@ -362,8 +362,24 @@ static const u32 sb_rows[2][2] = {   /* file, live */
     {AOF_SAVE_SHARED_COMMITTED_0, AOF_SAVE_SHARED_LIVE_0},
     {AOF_SAVE_SHARED_COMMITTED_1, AOF_SAVE_SHARED_LIVE_1},
 };
+/* m14 (docs/design/m14-foreign-items.md): an image built with --one-pool keeps a version 2 block whose used part also
+ * holds the foreign record (KERNEL_HERO_FOREIGN, its valid flag bit 2), read and written as a third record. Every
+ * other image keeps version 1, so a chip it wrote reads as before. A version 1 block on a --one-pool image does not
+ * check (sb_ok): the hero calls then read no block, as for a chip from before the shared block (m3-hero-kernel.md 2). */
+#if AOF_ONE_POOL
+#define SB_USED AOF_SAVE_SHARED_USED_ONE_POOL
+#define SB_VERSION AOF_SAVE_SHARED_VERSION_ONE_POOL
+#define SB_RECORDS 3u
+static const u32 rec_off[3] = {AOF_SAVE_SHARED_SAMUS_OFF, AOF_SAVE_SHARED_SOMA_OFF, AOF_SAVE_SHARED_FOREIGN_OFF};
+static const u32 rec_size[3] = {AOF_SAVE_SHARED_SAMUS_SIZE, AOF_SAVE_SHARED_SOMA_SIZE, AOF_SAVE_SHARED_FOREIGN_SIZE};
+_Static_assert(AOF_SAVE_SHARED_FOREIGN_SIZE == KERNEL_HERO_FOREIGN_SIZE, "kernel.h and layout.json: the foreign one");
+#else
+#define SB_USED AOF_SAVE_SHARED_USED
+#define SB_VERSION AOF_SAVE_SHARED_VERSION
+#define SB_RECORDS 2u
 static const u32 rec_off[2] = {AOF_SAVE_SHARED_SAMUS_OFF, AOF_SAVE_SHARED_SOMA_OFF};
 static const u32 rec_size[2] = {AOF_SAVE_SHARED_SAMUS_SIZE, AOF_SAVE_SHARED_SOMA_SIZE};
+#endif
 _Static_assert(AOF_SAVE_SHARED_SAMUS_SIZE == KERNEL_HERO_SAMUS_SIZE, "kernel.h and layout.json: Samus's record");
 _Static_assert(AOF_SAVE_SHARED_SOMA_SIZE == KERNEL_HERO_SOMA_SIZE, "kernel.h and layout.json: Soma's record");
 
@@ -403,9 +419,9 @@ static u32 chip_crc(u32 off, u32 n)
 static u32 sb_ok(u32 row, struct sb_hdr *h, u8 *state)
 {
     chip_read(row, (u8 *)h, sizeof(*h));
-    if (h->magic != AOF_SAVE_SHARED_MAGIC || h->version != AOF_SAVE_SHARED_VERSION || h->used != AOF_SAVE_SHARED_USED)
+    if (h->magic != AOF_SAVE_SHARED_MAGIC || h->version != SB_VERSION || h->used != SB_USED)
         return 0;
-    if (chip_crc(row + 4u, AOF_SAVE_SHARED_USED - 4u) != h->crc)
+    if (chip_crc(row + 4u, SB_USED - 4u) != h->crc)
         return 0;
     chip_read(row + AOF_SAVE_SHARED_STATE, state, 0x20);
     return state[HS_ACTIVE] <= KERNEL_HERO_SOMA;
@@ -445,11 +461,11 @@ void ksave_sb_seal(u32 row, u32 seq)
 {
     struct sb_hdr h;
     h.magic = AOF_SAVE_SHARED_MAGIC;
-    h.version = AOF_SAVE_SHARED_VERSION;
-    h.used = AOF_SAVE_SHARED_USED;
+    h.version = SB_VERSION;
+    h.used = SB_USED;
     h.seq = seq;
     ksram_kernel_copy((const u8 *)&h.magic, (volatile u8 *)(AOF_SAVE_CHIP + row + 4u), sizeof(h) - 4u);
-    h.crc = chip_crc(row + 4u, AOF_SAVE_SHARED_USED - 4u);
+    h.crc = chip_crc(row + 4u, SB_USED - 4u);
     ksram_kernel_copy((const u8 *)&h.crc, (volatile u8 *)(AOF_SAVE_CHIP + row), 4u);
 }
 
@@ -466,8 +482,8 @@ static void sb_fresh(u32 row, u32 hero)
     z[HS_ACTIVE] = 0;
     z[HS_WRITER] = 0;
     ksram_kernel_copy(z, (volatile u8 *)(AOF_SAVE_CHIP + row + 0x10u), 0x10);   /* header tail: 0 */
-    for (i = AOF_SAVE_SHARED_STATE + 0x20u; i < AOF_SAVE_SHARED_USED; i += SB_CHUNK) {
-        u32 k = AOF_SAVE_SHARED_USED - i < SB_CHUNK ? AOF_SAVE_SHARED_USED - i : SB_CHUNK;
+    for (i = AOF_SAVE_SHARED_STATE + 0x20u; i < SB_USED; i += SB_CHUNK) {
+        u32 k = SB_USED - i < SB_CHUNK ? SB_USED - i : SB_CHUNK;
         ksram_kernel_copy(z, (volatile u8 *)(AOF_SAVE_CHIP + row + i), k);
     }
     ksave_sb_seal(row, 0);
@@ -478,8 +494,8 @@ void ksave_copy_shared(u32 f, u32 to_live)
 {
     u8 buf[SB_CHUNK];
     u32 src = sb_rows[f][!to_live], dst = sb_rows[f][to_live], i;
-    for (i = 0; i < AOF_SAVE_SHARED_USED; i += SB_CHUNK) {
-        u32 k = AOF_SAVE_SHARED_USED - i < SB_CHUNK ? AOF_SAVE_SHARED_USED - i : SB_CHUNK;
+    for (i = 0; i < SB_USED; i += SB_CHUNK) {
+        u32 k = SB_USED - i < SB_CHUNK ? SB_USED - i : SB_CHUNK;
         chip_read(src + i, buf, k);
         ksram_kernel_copy(buf, (volatile u8 *)(AOF_SAVE_CHIP + dst + i), k);
     }
@@ -940,7 +956,7 @@ unsigned kernel_hero_read(unsigned hero, void *buf)
     struct sb_hdr h;
     u8 state[0x20];
     u32 row, i;
-    if (hero > KERNEL_HERO_SOMA)
+    if (hero >= SB_RECORDS)
         return 0;
     dir_get(&d);
     if (sb_source(&d, d.active, &row, &h, state) && (state[HS_FLAGS] & (1u << hero))) {
@@ -984,7 +1000,7 @@ static unsigned sb_update(unsigned engine, u32 rec_hero, const void *buf, u32 ac
         if (src == SB_SOURCE_COMMITTED)
             ksave_copy_shared(f, 1);
     }
-    if (rec_hero <= KERNEL_HERO_SOMA) {
+    if (rec_hero < SB_RECORDS) {
         ksram_kernel_copy((const u8 *)buf, (volatile u8 *)(AOF_SAVE_CHIP + live + rec_off[rec_hero]),
                           rec_size[rec_hero]);
         state[HS_FLAGS] |= (u8)(1u << rec_hero);
@@ -1001,7 +1017,7 @@ static unsigned sb_update(unsigned engine, u32 rec_hero, const void *buf, u32 ac
 
 unsigned kernel_hero_write(unsigned engine, unsigned hero, const void *buf)
 {
-    if (hero > KERNEL_HERO_SOMA)
+    if (hero >= SB_RECORDS)
         return 0;
     return sb_update(engine, hero, buf, HERO_NONE);
 }

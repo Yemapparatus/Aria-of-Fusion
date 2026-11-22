@@ -60,6 +60,19 @@ UPGRADES = {"Missiles": 2, "Morph Ball": 3, "Charge Beam": 4, "Bombs": 6, "Hi-Ju
             "Super Missiles": 10, "Varia Suit": 11, "Ice Missiles": 13, "Wide Beam": 14, "Power Bombs": 15,
             "Space Jump": 16, "Plasma Beam": 17, "Gravity Suit": 18, "Diffusion Missiles": 20, "Wave Beam": 21,
             "Screw Attack": 22, "Ice Beam": 23, "Missile Tank": 24, "Energy Tank": 25, "Power Bomb Tank": 26}
+# m14 (docs/design/m14-foreign-items.md; build_combined.py --one-pool only): the castle may hold an infant Metroid too,
+# the station's for go mode whoever takes it. MARS's upgrade id 28; MARS draws it with its item graphic 30
+# (UpgradeSprite_InfantMetroid, enums.inc), not its id. Without --one-pool a seed naming it is refused, and the
+# generated table is what it was.
+METROID = {"Infant Metroid": 28}
+GRAPHIC = {28: 30}
+
+
+def upgrades(one_pool=False):
+    """The names a seed row may give: MARS's upgrades, and with --one-pool the infant Metroid as well."""
+    return dict(UPGRADES, **METROID) if one_pool else UPGRADES
+
+
 # TankPalettes (tank-majors.s): the items MARS draws with its own second palette; every other one uses palette 0.
 PALETTE1 = {"Speed Booster", "Super Missiles", "Plasma Beam", "Diffusion Missiles"}
 
@@ -138,8 +151,9 @@ def load(path=None):
         return json.load(f)
 
 
-def resolve(seed, rows):
+def resolve(seed, rows, one_pool=False):
     """Seed rows matched to the ROM's pickups: [(rom row, seed row)]. PickupsError unless it is one to one."""
+    ups = upgrades(one_pool)
     by_pos = {(r["room"], r["x"], r["y"]): r for r in rows}
     if len(by_pos) != len(rows):
         raise PickupsError("two pickups share a room and position in the ROM")
@@ -150,8 +164,9 @@ def resolve(seed, rows):
             raise PickupsError("seed row %s %d, %d is not a room pickup of the ROM" % key)
         if key in seen:
             raise PickupsError("seed row %s %d, %d appears twice" % key)
-        if s["gets"] not in UPGRADES:
-            raise PickupsError("seed row %s %d, %d: unknown item %r" % (key + (s["gets"],)))
+        if s["gets"] not in ups:
+            raise PickupsError("seed row %s %d, %d: unknown item %r%s" % (key + (s["gets"],) + (
+                " (an infant Metroid needs --one-pool)" if s["gets"] in METROID else "",)))
         if s.get("soul") and by_pos[key]["subtype"] not in CANISTERS:
             raise PickupsError("seed row %s %d, %d: \"soul\" is for a soul canister's row" % key)
         seen.add(key)
@@ -204,7 +219,7 @@ def colour_error(a, b):
     return sum((x - y) ** 2 for x, y in zip(_rgb(a), _rgb(b))) ** 0.5
 
 
-def her_row_maps(from_, tiles):
+def her_row_maps(from_, tiles, one_pool=False):
     """For every MARS upgrade id: the Aria row of hers (2 or 3) whose colours are nearest to the item's own, the map
     of its 16 indices into that row (index 0 stays transparent), and the largest error over the colours its four
     frames use. The row is the one with the smaller largest error (then the smaller mean). Colours read from the ROM
@@ -212,10 +227,12 @@ def her_row_maps(from_, tiles):
     pals = {0: _pal(from_, COMMON_BG_PAL), 1: _pal(from_, ALT_TANK_PAL)}
     rows = [(r, _pal(from_, a)) for r, a in HER_ROWS]
     out = {}
+    ups = upgrades(one_pool)
     for u in range(32):
-        name = next((n for n, v in UPGRADES.items() if v == u), None)
+        name = next((n for n, v in ups.items() if v == u), None)
         own = pals[1 if name in PALETTE1 else 0]
-        g = from_[tiles - 0x08000000 + 512 * u:tiles - 0x08000000 + 512 * (u + 1)] if name else b""
+        gu = GRAPHIC.get(u, u)
+        g = from_[tiles - 0x08000000 + 512 * gu:tiles - 0x08000000 + 512 * (gu + 1)] if name else b""
         used = sorted(({b & 15 for b in g} | {b >> 4 for b in g}) - {0}) or list(range(1, 16))
         best = None
         for r, rc in rows:
@@ -237,18 +254,19 @@ def palette1_rooms(pairs):
     return sorted({(int(r["room"][:2]), int(r["room"][3:]), r["flag"]) for r, s in pairs if s["gets"] in PALETTE1})
 
 
-def asm(seed_file, from_, A=None):
+def asm(seed_file, from_, A=None, one_pool=False):
     """The unit's generated data (tools/build_combined.py --samus-pickups): the table by flag index and MARS's
     addresses. `from_` is the image base's Fusion ROM (a MARS base)."""
     rows = rom_pickups(A)
-    pairs = resolve(load(seed_file), rows)
+    pairs = resolve(load(seed_file), rows, one_pool)
+    ups = upgrades(one_pool)
     table = [0] * FLAGS
     for r, s in pairs:
         if not 0 < r["flag"] < FLAGS:
             raise PickupsError("flag %d of %s is outside the table" % (r["flag"], r["room"]))
-        table[r["flag"]] = UPGRADES[s["gets"]] | (SOUL_TOO if s.get("soul") else 0)
+        table[r["flag"]] = ups[s["gets"]] | (SOUL_TOO if s.get("soul") else 0)
     tiles = find_tank_tiles(from_)
-    maps = her_row_maps(from_, tiles)
+    maps = her_row_maps(from_, tiles, one_pool)
     p = struct.unpack_from("<I", from_, TANK_INCREMENTS_PTR - 0x08000000)[0]
     if not 0x08000000 <= p < 0x08800000:
         raise PickupsError("MARS's TankIncrementsPointer (0x%08X) holds no ROM address" % TANK_INCREMENTS_PTR)
@@ -282,7 +300,7 @@ def asm(seed_file, from_, A=None):
     lines += ["    .word %d" % len(p1)] + ["    .byte %d, %d\n    .hword %d" % e for e in p1]
     errors = {maps[u]["name"]: {"row": maps[u]["row"], "max": maps[u]["max_error"], "mean": maps[u]["mean_error"],
                                 "worst": maps[u]["worst"]}
-              for u in sorted({UPGRADES[s_["gets"]] for _, s_ in pairs})}
+              for u in sorted({ups[s_["gets"]] for _, s_ in pairs})}
     return "\n".join(lines) + "\n", {"pickups": len(pairs), "tank_tiles": "0x%08X" % tiles,
                                     "tank_increments": "0x%08X" % p, "colour_error": errors}
 
