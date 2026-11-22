@@ -3313,3 +3313,39 @@ What this fixes (and closes the previous entry's open question):
   A death in the castle's finale, Julius's fight included, returns there, or to a later save room, so the escape is
   never replayed.
 - **The castle's save rooms stay on throughout the finale**, the Chaotic Realm's three included.
+
+## 2026-11-22: round R1's questions answered; R1 merged
+
+> 1: merge is fine
+> 2a: Yes
+> 2b: I don't understand this question, clarify
+> 2c:I don't understand this question, clarify
+> 2d: Yes
+> 2e: Station to Castle first
+> 3a: Yes
+> 3b: Yes
+> 3c: Yes
+> 4: Yes
+> 5: Yes, Yes, yes
+
+The questions were the coordinating session's list after round R1 (lanes X, F, L and S2; `m14-crossings.md` 7,
+`m14-foreign-items.md`, `m14-swap.md`).
+
+What this fixes:
+
+- **Round R1 is merged into m1** (lane I's three tested batches).
+- **The Forbidden Area's two transitions (02-13, 10-07) stay in the default crossings.** Lane X's Reading is confirmed.
+- **With crossings set to `vanilla`,** the worlds meet only at the ship's "To castle" and at Mina's or Arikado's
+  "Return to the station?".
+- **The default pairing is station-to-castle first** (`cross-first`): as many station-castle links as the castle's
+  ends allow, the rest inside Fusion.
+- **A Samus item in an enemy drop comes once only.** Aria's own drops keep repeating, as in vanilla.
+- **At New, each hero's starting items go into that hero's own record, whoever starts the game.** This also closes the
+  gap of Soma having no record before he first reaches the castle. Work for R2.
+- **The pickup sound when Soma takes a Samus item stays as built.** **Reading:** "Yes" is read as the sound being
+  fine. The lead's playtest can still change it.
+- **The charged swing is Soma's own item in the pool.**
+- **The ship:** the third answer stays "To castle"; Stay at the castle landing heals the hero (as built); the flight
+  after the Omega also shows the station falling. The falling station is work for R2.
+- **Still open, asked again in plain words:** 2b, the one-way castle doors (`m14-crossings.md` 5), and 2c, the
+  options between no crossings and the default (`m14-crossings.md` 3).
