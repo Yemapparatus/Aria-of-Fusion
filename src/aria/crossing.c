@@ -150,6 +150,9 @@ static unsigned aria_resume(unsigned file)
     return 0;
 }
 
+extern volatile u8 aria_swap_state[];          /* swap.c's state (lane S's RAM): +5 the landing's phase (lane S2) */
+#define aria_swap_state_landing aria_swap_state[5]
+
 static void aria_arrive(unsigned local, const struct AriaArrival *a)
 {
     /* Without the save layer (--no-save-layer: frame-exact comparisons with vanilla) the chip is not shared, so
@@ -205,6 +208,16 @@ static void aria_arrive(unsigned local, const struct AriaArrival *a)
     aria_game_mode = GAME_MODE_IN_GAME;
     aria_game_mode_stage = ARRIVAL_MARK | local;
     aria_game_mode_sub = 0;
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+    /* R1, lane S2: the ship's landing after the Omega (record field "commit"): the castle asks "Swap characters?"
+     * once the hero is in play, and saves there (swap.c aria_landing_frame). Every other arrival never commits.
+     * ARIA_MUT_COMMIT_ORDINARY (a check's breakage): every arrival acts as the landing. */
+#ifdef ARIA_MUT_COMMIT_ORDINARY
+    aria_swap_state_landing = 1;
+#else
+    aria_swap_state_landing = a->commit ? 1 : 0;
+#endif
+#endif
 }
 
 /* Is this boot part of the kernel's adventure? Set on the first main-loop pass of a boot that took an arrival or the
@@ -766,7 +779,78 @@ static unsigned swap_facing_left(unsigned out)
     return (aria_player_flags58 & FLIP_LEFT) != 0;
 }
 
+/* The swap's body, re-entering through `target` (0: the resume entry, facing as the outgoing hero faced). */
+static void swap_leave_to(unsigned target) __attribute__((noreturn));
 void aria_swap_leave(void)
+{
+    swap_leave_to(0);
+}
+
+#if AOF_SAVE_LAYER
+/* R1, lane S2 (swap.c aria_landing_frame; docs/design/m14-swap.md 10): the landing's Swap. The statue's swap, but the
+ * re-entry is the landing's own arrival (the first arrival record with "commit"), so that the incoming hero stands at
+ * the record's place and is asked again; nothing is committed until a Stay. */
+static unsigned landing_local(void)               /* the first arrival record with "commit" (1-based), or 0 */
+{
+    unsigned i;
+
+    for (i = 0; i < aria_arrival_count; i++)
+        if (aria_arrivals[i].commit)
+            return i + 1;
+    return 0;
+}
+
+void aria_landing_swap(void) __attribute__((noreturn));
+void aria_landing_swap(void)
+{
+    unsigned local = landing_local();
+
+    swap_leave_to(local ? KERNEL_ARRIVAL(KERNEL_ENGINE_ARIA, local) : 0);
+}
+
+/* R1, lane S2: the landing's Stay, the save of the ship after the Omega (the lead, 2026-11-21: "treat that moment as a
+ * save"), made in the castle where the flight landed, with the hero standing there:
+ *  - the spot is the landing's arrival record's (its sector and room, camera and position, into the room-entry fields
+ *    a save keeps and a Continue enters by: aria_continue), as the arrival itself set them. Not sub_08012688, the
+ *    statue's own: measured (tools/spikes/swap/landing_probe.py) a save made with it in 00-00 came back with the hero
+ *    outside the room's bounds, a door transition that never ended (that routine takes 0x30 off the camera's y only
+ *    in some rooms; the statue rooms are among them);
+ *  - the summary as a statue's save makes it (sub_080135C0);
+ *  - the hero healed (the lead: the ship is a recharge room; Soma's HP and MP to their maxima here, Samus by
+ *    VISITOR_STATUE inside aria_native_save, as a statue heals her);
+ *  - the save itself: aria_native_save of the file's committed slot, the kernel's commit (both worlds and both heroes'
+ *    records, as at a statue). A death later restores it: the hero comes back where the flight landed. */
+void aria_landing_commit(void)
+{
+    unsigned file = aria_current_save_slot >> 1, local = landing_local();
+    volatile u16 *blk = (volatile u16 *)aria_player_block;
+
+    if (file < KERNEL_SAVE_FILES)
+        kernel_save_set_active_file(file);
+    file = kernel_save_active_file();
+#ifdef ARIA_MUT_LANDING_STATUE_SPOT                 /* the check's breakage: the statue's own spot routine */
+    aria_statue_position((void *)0x02000060);
+    local = 0;
+#endif
+    if (local) {
+        const struct AriaArrival *a = &aria_arrivals[local - 1];
+        aria_cur_sector = a->cur_sector;
+        aria_cur_room = a->cur_room;
+        aria_entry_cam_x = a->cam_x;
+        aria_entry_cam_y = a->cam_y;
+        aria_entry_x = a->x;
+        aria_entry_y = a->y;
+    }
+    aria_statue_summary((void *)0x02000060);
+    if (kernel_hero_active() == KERNEL_HERO_SOMA && aria_visitor_hook[0] != VISITOR_MAGIC) {
+        blk[0x1E / 2] = blk[0x22 / 2];
+        blk[0x20 / 2] = blk[0x24 / 2];
+    }
+    aria_native_save(COMMITTED_SLOT(file));
+}
+#endif
+
+static void swap_leave_to(unsigned target)
 {
     unsigned out = kernel_hero_active(), file = aria_current_save_slot >> 1, ok, left = swap_facing_left(out);
     unsigned in = out == KERNEL_HERO_SOMA ? KERNEL_HERO_SAMUS : KERNEL_HERO_SOMA;
@@ -796,7 +880,9 @@ void aria_swap_leave(void)
 #ifndef ARIA_MUT_SWAP_SAME_HERO
     kernel_hero_set_active(KERNEL_ENGINE_ARIA, in);
 #endif
-    kernel_handover(KERNEL_ARRIVAL(KERNEL_ENGINE_ARIA, left ? KERNEL_LOCAL_RESUME_LEFT : KERNEL_LOCAL_RESUME));
+    if (target == 0)
+        target = KERNEL_ARRIVAL(KERNEL_ENGINE_ARIA, left ? KERNEL_LOCAL_RESUME_LEFT : KERNEL_LOCAL_RESUME);
+    kernel_handover(target);
 }
 #endif
 

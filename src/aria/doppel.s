@@ -62,6 +62,15 @@ aria_dg_hud_hook:
     adds    r5, r0, #0
     ldr     r3, =aria_dg_hud
     bl      .Ldg_call_r3
+.if AOF_SAVE_LAYER && AOF_HERO_UNITS
+    ldr     r3, =aria_swap_state        @ R1 lane S2: the ship's landing question (swap.c aria_landing_frame), only
+    ldrb    r3, [r3, #5]                @ while one is pending or up (aria_swap_state +5 non-zero: never elsewhere)
+    cmp     r3, #0
+    beq     1f
+    ldr     r3, =aria_landing_frame
+    bl      .Ldg_call_r3
+1:
+.endif
     ldr     r3, =aria_hud_draw_resume
     bx      r3
     .size aria_dg_hud_hook, . - aria_dg_hud_hook

@@ -272,5 +272,41 @@ class CrossingsWorldModeTest(unittest.TestCase):
         self.assertEqual(len(m["links"]), 70)
 
 
+class CommitArrivalTest(unittest.TestCase):
+    """R1 lane S2 (docs/design/m14-swap.md 10): a field's default, and no exit may lead to an arrival that commits."""
+    RAW = {"fusion": {"engine": "fusion", "arrival_fields": [], "exit_fields": [], "arrivals": [{"name": "a"}],
+                      "exits": [{"name": "x"}]},
+           "aria": {"engine": "aria", "exit_fields": [], "exits": [{"name": "y"}],
+                    "arrival_fields": [{"name": "commit", "type": "u8", "default": 0}],
+                    "arrivals": [{"name": "plain"}, {"name": "landing", "commit": 1}]}}
+
+    def raw(self, links):
+        return dict(self.RAW, links={"links": links})
+
+    def test_default(self):
+        m = crossings.resolve(self.raw([]), layout.load())
+        self.assertEqual([r["values"]["commit"] for r in m["aria"]["arrivals"]], [0, 1])
+
+    def test_link_to_plain_allowed(self):
+        m = crossings.resolve(self.raw([{"exit": "fusion/x", "arrival": "aria/plain"}]), layout.load())
+        self.assertEqual(m["links"][0]["arrival_id"], "0x8001")
+
+    def test_link_to_commit_refused(self):
+        with self.assertRaisesRegex(crossings.CrossingError, "never commits"):
+            crossings.resolve(self.raw([{"exit": "fusion/x", "arrival": "aria/landing"}]), layout.load())
+
+    def test_repository_landing(self):
+        # the repository's own data: the ship's landing commits, its departure does not, and no link file leads there
+        L = layout.load()
+        ship = L.raw["ship"]
+        for links in (None, "crossings/links-demo.json", L.raw["samus_mode"]["links"]):
+            m = crossings.resolve(crossings.load(links=links), L)
+            land = crossings.parse_arrival(ship["landing_arrival"], m)
+            dep = crossings.parse_arrival(ship["depart_arrival"], m)
+            self.assertEqual(m["aria"]["arrivals"][(land & 0x7FFF) - 1]["values"]["commit"], 1)
+            self.assertEqual(m["aria"]["arrivals"][(dep & 0x7FFF) - 1]["values"]["commit"], 0)
+            self.assertEqual(sum(r["values"]["commit"] for r in m["aria"]["arrivals"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

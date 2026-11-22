@@ -108,7 +108,6 @@ fusion_roomreset_epilogue     0x08064F12  thumb  # RoomReset epilogue (pop {r3-r
 fusion_elev_samus             0x03001244  data   # gSamusData (struct SamusData, mf include/structs/samus.h), both bases
 fusion_elev_prev_y            0x03001344  data   # gPreviousYPosition (mf linker.ld), u16
 # ---- m7, the Samus playtest mode (crossing.c fusion_mode_*, hooks.s; docs/design/m7-samus-mode.md) ----
-fusion_gunship_refill_resume  0x0801FE80  thumb  # GunshipRefill (mf gunship.c, 0x0801FE78) after its four displaced instructions
 fusion_gunship_init_resume    0x0801FC74  thumb  # GunshipInit (mf gunship.c, 0x0801FC18) at `cmp r0, #0` after its gIsLoadingFile load (m7, patch fusion-mode-gunship-release)
 fusion_gunship_init_newgame   0x0801FC8C  thumb  # GunshipInit, the new game's branch: gunship pose 0x18, Samus SPOSE_ON_SAVE_PAD, beam detection
 ColorFadingStartFinalEscape   0x0806DF04  thumb  # mf color_fading.c: fade to black, then gCurrentCutscene 0x80 (the ending)
@@ -119,6 +118,13 @@ gCurrentSprite                0x030006BC  data   # mf linker.ld; the literal of 
 # mf save_pad.c SavePlatformSpawnSavePrompt (0x0801F628), disassembled: the same 184 bytes on vanilla, mars, mars-demo.
 fusion_station_yes_path       0x0801F694  thumb  # its yes path: `strb r0, [r3]` (the platform's work2 := 1), SPOSE_SAVING, sound 0x10D
 fusion_station_no_path        0x0801F6C0  thumb  # its no path: `strb r2, [r3]` (work2 := 0, r2 = 0), SPOSE_FACING_FOREGROUND, lastWallTouchedMidAir 5
+# ---- Round R1, lane S2 (swap.c, swap_hooks.s; docs/design/m14-swap.md 10): the prompt with three answers ----
+fusion_banner_text_resume     0x080797D8  thumb  # TextDrawMessageBanner (mf text.c, 0x080797D0) after its four displaced instructions
+fusion_cursor_resume          0x0802ACF4  thumb  # SaveYesNoCursor (mf message_banner.c, 0x0802ACEC) after its four displaced instructions
+TextDrawLocationTextCharacters 0x08079654 thumb  # mf text.c (static): (line 1 or 2, &text) draws a line into EWRAM 0x02000000 / +0x800; MARS's RenderMessage at the same address on the MARS bases, the same codes (nonlinear/messages.s)
+TextGetCharacterWidth         0x08079118  thumb  # mf text.c: a character code's width in pixels; the same bytes on every base
+SoundPlay                     0x0800270C  thumb  # mf audio_wrappers.c
+gSpriteData                   0x03000140  data   # mf linker.ld: struct SpriteData[24], 0x38 bytes each
 
 # Lane P3 of the Soma mode (docs/design/m8-soma-pickups.md 12.5, tank_index.c): a tank's own spot on the bare MARS base
 mars_GetItemIndex             0x08060F62  thumb  base=mars  # MARS address: optimization/item-check.s GetItemIndex(x, y), the minor-location index of a block of the current room, or -1 (SetTankAsCollected's bl at 0x0806CCFA)

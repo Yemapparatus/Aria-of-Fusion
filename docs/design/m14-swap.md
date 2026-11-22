@@ -15,7 +15,10 @@ This page:
 2. chooses how to build it (section 3);
 3. records what was built in Aria this round (section 4);
 4. designs the Fusion half, the ship and the escape for the next round (section 5);
-5. lists the checks and the breakages (section 6), the resources taken (section 7) and the lead's questions (section 8).
+5. lists the checks and the breakages (section 6), the resources taken (section 7) and the lead's questions (section 8);
+6. batch 2 (section 9): the lead's answers, the station swap, the statue kept, the facing;
+7. batch 3, lane S2 (section 10): Fusion's prompt with three answers, the ship's prompt, the ship after the Omega and
+   its save at the landing.
 
 Everything ran in mGBA 0.10.5 with its HLE BIOS, through `tools/sram_trace.py`. Nothing ran on hardware. Addresses
 are vanilla. Claims are tagged **VERIFIED** (measured or read here, with the method named), **INFERRED** or
@@ -444,7 +447,7 @@ four native MARS checks' frames moved (they failed in the suite at b7c6a4a and p
 lane F's unconditional call. SHA-1: `make samus-mode` b2925e7d..., `make demo-mars` 5193be2f... (without the fix:
 9a042799... and 7e586c37...).
 
-### 9.5 Designed, not built: the three-answer prompt and the ship
+### 9.5 Designed, not built: the three-answer prompt and the ship (built by lane S2: section 10, which wins where they differ)
 
 - **The prompt** (answer 3), sites asked: `TextDrawMessageBanner`'s entry (0x080797D0): for message 0xC at stages 4
   and 5, while the prompt is on, our two lines through Fusion's own `TextDrawLocationTextCharacters` (Fusion's codes:
@@ -475,3 +478,137 @@ lane F's unconditional call. SHA-1: `make samus-mode` b2925e7d..., `make demo-ma
 Resources added in batch 2 (granted, R1-ram.md): Fusion site 0x0801F68C; Aria site 0x08054904; the kernel entry id
 0x7FFC (no RAM); Fusion IWRAM 0x03006FDC-0x03006FDF now used (+0 a swap's fade, +1 the test answer, +2 swaps begun).
 The escape gate's site (0x08060DC8) is released.
+
+## 10. Batch 3 (lane S2, 2026-11-22): the prompt with three answers, the ship, and the ship after the Omega
+
+Files: `src/fusion/swap.c`, `swap_hooks.s`, `crossing.c`, `hooks.s`, `patches.json`, `symbols.txt`; `src/aria/swap.c`,
+`crossing.c`, `doppel.s`; `crossings/aria.json`, `layout.json` (`ship`), `tools/build_combined.py` (`--ship-depart`),
+`tools/crossings.py` (field defaults; no link to an arrival that commits). Checks `swap-station` (rewritten),
+`ship-prompt`, `ship-landing` (`tools/emu_checks/ship_swap.py`). Spikes `tools/spikes/swap/prompt_look.py`,
+`ship_probe.py`, `landing_probe.py`.
+
+### 10.1 Fusion's save station: "Save, or swap characters?" (the lead, answer 3: "One prompt with 3 answers")
+
+- **What the player sees.** Fusion's own banner, two lines: "Save, or swap characters?" over "Save", "Swap" and
+  "Cancel", with Fusion's own cursor. LEFT and RIGHT move it (Fusion's sound 0x1FA, no wrap, as Fusion's Yes/No), A
+  answers (0x1FB), B is Cancel. The cursor starts on Save, where Fusion's starts (Yes), so A saves as before: every
+  check that saves at a station passes unchanged (VERIFIED, the suite, 10.5). Screenshot `build/test/swap-station/
+  P-prompt.png`, looked at.
+- **How it is drawn.** At `TextDrawMessageBanner`'s entry (0x080797D0): for message 0xC, its stage 7 decides the
+  prompt's kind (`prompt_kind`: a station or the ship, the swap rule, whether the image has the departure) into STATE
+  +1; stages 5 and 4 draw our two lines through Fusion's own `TextDrawLocationTextCharacters` (0x08079654; MARS's
+  `RenderMessage` at the same address on the MARS bases, which reads the same codes: VERIFIED by reading MARS's
+  `nonlinear/messages.s` and on screen). Letters are the Soma unit's `fcode`; places are x tags (0x83nn).
+- **Measured** (`ship_probe.py look`, pixel rows of the banner's second line; VERIFIED): Fusion's letters are 8 px
+  wide here and the line is 224 px (28 letters); a text x shows at screen x + 9, the cursor's arrow at its x - 2 to x +
+  5. Vanilla's rule (cursor = text x - 10) leaves 14 px between the arrow and its answer, so with three answers the
+  arrow stood nearer the answer before it. Built: the cursor at text x - 6, the answers 22 to 32 px apart and centred.
+  The station's places: cursor x 20, 84, 148.
+- **The answers.** Save is vanilla's Yes exactly (`Sram_QuickSave(0)` through hook F4, the cursor's own stages finish
+  the save: the kernel's commit). Swap and Cancel go into the banner's work2 (2 and 0), which `fusion_station_answer`
+  (lane S's site) reads: Swap is lane S's swap, unchanged. Lane S's test answer (`FUSION_TEST_STATION_ANSWER`) is gone;
+  the check presses the real keys, which is also how it picks each answer.
+- **The swap rule "never"**: the station's prompt is Fusion's own Yes/No (as Aria's statue is its own).
+
+### 10.2 The ship (the lead: "a recharge room ... with an option to save, swap characters, or return to the castle")
+
+- **Before the destruct sequence.** Fusion's own refill runs again (`fusion-mode-gunship-refill`, which put the
+  departure in its place, is removed), then the same banner asks "Save, or swap characters?" over "Save", "Swap" and
+  "To castle". `GunshipSavePrompt` (0x0801FEC0) is written out in C (`fusion_gunship_save_prompt`): vanilla's two
+  answers as vanilla, plus Swap (the station's swap; the incoming hero stands under the ship: VERIFIED, `ship_probe.py
+  swap` and `ship-prompt` B) and "To castle" (the playtest mode's departure, `fusion_ship_depart`, its scene and
+  hand-over as before). Places: cursor x 14, 69, 124.
+- **Reading (for the lead): "To castle"**, not "Return to castle": with Save and Swap, "Return to castle" (16 letters,
+  128 px) does not fit the banner's 224 px line (measured: it was cut to "Return to cast"). In an image without the
+  departure (both demos) the ship's third answer is Cancel; with the swap rule "never", the ship asks "Save, or go to the
+  castle?" over Save and To castle.
+- **From the destruct sequence until the Omega is defeated** (events 0x67-0x6B: no save, no swap, the lead's option B).
+  Measured (`ship_probe.py window`): with the event set to 0x67 the docking bay's ship still takes her, refills and asks
+  Fusion's own "Save data?" (Fusion's save gate, `EventCheckWith_SaveDisabled`, covers the save pads only). So "Fusion's
+  own rule" does not cover the ship, and the ship's routine now offers nothing there: the banner the refill spawned is
+  ended the frame after its spawn, before its pop-up draws anything (its first 8 frames draw nothing, mf
+  `MessageBannerPopUp`), and she is let go as after vanilla's No (the ship's navigation screen). VERIFIED (`ship-prompt`
+  D: no cursor, no banner frame, no save). Whether the docking bay's ship is reachable at all in the real escape (its
+  room's state at those events) was not measured; the gate holds either way.
+- **After a Save at the ship** Fusion shows the ship's navigation screen (pause screen flag 3, vanilla's); on the bare
+  MARS base its text runs about 1,400 frames with A pressed every 6 frames before she is let go (measured, `ship_probe.py
+  save`). That is vanilla's behaviour, now reachable in the playtest mode.
+
+### 10.3 The ship after the Omega (option B: "give the player an option to swap characters when they get in the ship after beating the Omega, and treat that moment as a save")
+
+- **Finding** (VERIFIED by reading mf `sprite_pointers.c` and `disasm_0x08056140.s`): the ship that takes the hero up
+  in the Omega's room is another sprite, `PSPRITE_GUNSHIP_END` (`GunshipEnd*`, 0x08056A48; its boarding sets event 0x6D),
+  with no save prompt; its take-off starts the final-escape fade into the ending. Its graphics fill OBJ slots 0-6 and the
+  escape's sheet slot 7 (`m8-soma-bosses.md` 13.3-13.4), so no banner can be shown there. The granted site 0x0801FEC0 is
+  never reached after the Omega.
+- **Decided** (the coordinating session, 2026-11-22, option A; to be told to the lead): the question is asked where the
+  flight lands, and the save is made after it, with the hero chosen.
+- **The flight.** The ending's jump-table hook (`fusion-mode-ending`, the departure's) takes the ending's first frame
+  with the Omega defeated (event >= 0x6C) and no departure under way: the live copy and the records are written there
+  (the game's state is still play's), and the departure's scene runs (the ship-leaving shots, the station's sprites
+  removed, as the departure's: Reading, the lead approved those shots for the departure; showing the station fall is a
+  small change if wanted). It hands over to `layout.json` `ship.landing_arrival`, `aria/ship-landing` (0x8025), whose
+  record has `"commit": 1` (`crossings/README.md`). Its place is the departure's (`castle-start-00-00`'s values); R2 moves
+  it to the room before Julius by changing that record alone.
+- **The landing.** Once the hero is in play (30 frames), "Swap characters?" opens over "Swap" and "Stay", drawn as the
+  statue's dialogue (BG0 text in the statue's glyph area), the cursor on Stay, the hero held (`gEwramData+0x42C` bit 0:
+  measured, RIGHT held 20 frames moved him 0 px); A answers after 10 frames; B does nothing (it is the save).
+  - **Stay**: the save, with the hero standing there, healed (the ship is a recharge room: Reading), through
+    `aria_native_save` (the kernel's commit, as a statue's). Its spot is the arrival record's (sector, room, camera,
+    position), not the statue's routine's: measured (`landing_probe.py`), a save whose spot `sub_08012688` recorded in
+    00-00 came back from a death with the hero outside the room's bounds, a door transition that never ended (that
+    routine takes 0x30 off the camera's y only in some rooms, the statue rooms among them). With the record's spot the
+    restore is in play. VERIFIED (`ship-landing` X; its mutation `statuespot` fails X).
+  - **Swap**: the statue's swap (`swap_leave_to`), re-entering through the landing's arrival with the other hero, who
+    is asked again (built: "ask first, then commit", the coordinator's first choice, not the fallback). Nothing is
+    committed until Stay.
+- **The departure out of group samus-mode** (the coordinator: the randomizer's images need it). A define
+  `AOF_SHIP_DEPART` (`build_combined.py --ship-depart`; `--samus-mode` implies it; it needs the hero units and the save
+  layer) now gates the departure's C code and `fusion-mode-ending`; `layout.json` `ship` names both arrivals
+  (`samus_mode.depart_arrival` moved there). Mina's and Arikado's way back to the station and the ship's release stay in
+  group `samus-mode`: a randomizer image that wants them still needs lane I's integration.
+- **Cost.** Nothing new runs while a hero stands or walks elsewhere: the Fusion hooks run only while a "Save data?"
+  banner or its cursor exists or the ship asks; the castle's HUD hook tests one byte (`aria_swap_state` +5) before it
+  calls the landing's code, which is non-zero only from the landing's arrival until its answer. `soma-cost` and
+  `soma-cost-mars-demo`: 10.5.
+
+### 10.4 Checks and breakages (each breakage run, each FAIL; VERIFIED)
+
+| Check | What | Breakage | Fails at |
+|---|---|---|---|
+| `swap-station`, `-mars` | the station's prompt: kind 1, three places, no wrap; Cancel by its answer and by B writes nothing; then lane S's steps with the real keys | `vanilla-prompt` (FUSION_MUT_PROMPT_VANILLA) | P (kind 0, places 54 and 150) and every swap |
+| | | `swap-cancels` (FUSION_MUT_PROMPT_SWAP_IS_CANCEL) | B onwards (no hand-over) |
+| `ship-prompt` | A the ship's prompt (kind 2, three places); B Swap: Soma under the ship, nothing saved; C "To castle": an ordinary arrival, no question, no save; D the destruct sequence's window: no prompt, no save, let go | `vanilla` (FUSION_MUT_PROMPT_VANILLA) | A, B |
+| | | `nodepart` (FUSION_MUT_NO_DEPART) | C, D |
+| | | `ordinary` (ARIA_MUT_COMMIT_ORDINARY: every arrival asks and saves) | C (the question at the ordinary arrival, the save made), D |
+| | | `window` (FUSION_MUT_SHIP_WINDOW) | D (the prompt in the window) |
+| `ship-landing` | soma-boss-omega's story; F the flight to 0x8025; L the question on Stay, held; S Swap: Samus there through 0x8025, asked again; K Stay: save 1 naming Samus, the hold lifted; X her death: back at the landing in play, not asked | `noflight` (FUSION_MUT_OMEGA_NO_FLIGHT) | F and every later step |
+| | | `nocommit` (ARIA_MUT_LANDING_NO_COMMIT) | K, X |
+| | | `statuespot` (ARIA_MUT_LANDING_STATUE_SPOT) | X (the door transition that never ends) |
+| unit `test_links.CommitArrivalTest` | a field's default; a link to an arrival with commit refused; the repository's landing commits, its departure does not, no other arrival commits | the link guard removed | `test_link_to_commit_refused` |
+
+`samus-mode` and `soma-mode` now answer the ship's prompt with "To castle" (`samus_mode.board_and_depart`); both pass.
+Ordinary crossings never commit: `crossing-progress` and `save-ownership` pass (10.5), and `ship-prompt` C with its
+breakage `ordinary` shows the check sees a commit at an arrival.
+
+Not covered: FILE 2; the vanilla-based ship (the ship's checks run on MARS; the routine's bytes are the same on every
+base); the landing in a room other than 00-00 (R2's); a power cut during the landing's save (the statue's journalled
+routines: INFERRED); the post-Omega flight in the Samus playtest mode followed by Mina's way back to the station (the
+live copy is the post-Omega station's: not played).
+
+### 10.5 Resources, the suite, the images
+
+Resources (granted 2026-11-22, R1-ram.md): Fusion sites 0x080797D0, 0x0802ACEC, 0x0801FEC0; the appended arrival
+`aria/ship-landing`. Used without a new grant: lane S's own RAM (Fusion IWRAM 0x03006FDC +1 now the prompt's kind;
+Aria EWRAM `aria_swap_state` +5..+7, its spare bytes, and +2 shared with the statue's darkening); the departure's byte
+0x03006370 gains bit 2. Released: `fusion-mode-gunship-refill` (0x0801FE78). No OBJ tile, palette row, chip row or
+kernel RAM. Rows in `m3-heroes.md` 6.
+
+**The suite** (`make test JOBS=6` at 037176b, the code of this section; VERIFIED): 277 unit tests OK, 380 emulator
+checks PASS (lane S's 378 and `ship-prompt`, `ship-landing`), none failing. `soma-cost` (vanilla base): Soma standing
+8.92 lines a frame on average (10 at most), walking 10.23 (11); `soma-cost-mars-demo`: standing 8.98 (10), walking 10.12
+(11), under its 9.00 budget. Images: `make samus-mode` 175ae906a8cc8722991688f3b5564e58762bcde5, `make demo-mars`
+345b08dbf51144385ae68041063dca909d60764c, `make demo` 0e698f26d3ff7080731a41b1b72935da3c1b60d7.
+
+Open for the lead (not built): a Soma who has never been in the castle has no record (9.2's known gap); whether each
+hero's starting items go into that hero's first record at New. The wording "To castle" (10.2).

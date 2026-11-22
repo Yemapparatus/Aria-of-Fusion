@@ -304,4 +304,146 @@ u32 aria_swap_frame(void *statue)
     return R_STAY;
 }
 
+#if AOF_SAVE_LAYER
+/* ---- Lane S2 of R1: the ship's landing after the Omega (docs/design/m14-swap.md 10) ----
+ * The lead (2026-11-21, option B): "give the player an option to swap characters when they get in the ship after
+ * beating the Omega, and treat that moment as a save, so if the player dies to Julius, they don't have to do the
+ * whole escape sequence again". The ship that takes the hero up after the Omega has no prompt and the Omega's room no
+ * free OBJ slot for one (src/fusion/crossing.c), so the question is asked where the flight lands (the coordinating
+ * session's option A, 2026-11-22: ask first, then commit, so that the save holds the hero the player chose).
+ *  - The landing's arrival record says "commit" (crossings/aria.json ship-landing; crossing.c aria_arrive sets
+ *    LANDING to L_PENDING). Once the room is in play (game mode 4, gEwramData+0x64 1, as the checks read it) and
+ *    L_WAIT frames have passed, "Swap characters?" opens over "Swap" and "Stay", drawn as the statue's dialogue is
+ *    (the same glyph area, rows and palette rows), the cursor on Stay. The player is held (gEwramData+0x42C bit 0:
+ *    slot 0's update is not called) while it is up. LEFT and RIGHT move (sound 0xF1); A answers after the first
+ *    L_QUIET frames (a player pressing on through the flight's last frames does not answer it); B does nothing (the
+ *    question must be answered: it is the save).
+ *  - Stay: the boxes go, the hold is lifted, crossing.c aria_landing_commit makes the save there, with the hero
+ *    standing there: the spot as a statue records it, the hero healed (the ship is a recharge room), the kernel's
+ *    commit (aria_native_save, hook A5's path). A death later in the finale restores it: the hero comes back here.
+ *  - Swap: the picture darkens as at a statue, then crossing.c aria_landing_swap: the statue's swap, but its re-entry
+ *    is this arrival again with the other hero active (the record's place and facing), so the question is asked
+ *    again of the hero who now stands there. Nothing is committed until Stay.
+ * Called from the HP display's draw (src/aria/doppel.s aria_dg_hud_hook, every frame in play; the Samus unit's HUD
+ * draw calls that draw up to three times a frame, so a frame is taken once: LKEY, the frame counter's low byte,
+ * gEwramData+0 as cvaos main.c counts it).
+ * RAM (aria_swap_state, lane S's 8 bytes; its spare +5..+7): +5 LANDING (0 none or answered, L_PENDING, L_UP, L_FADE),
+ * +6 LCURSOR (0 Swap, 1 Stay), +7 LKEY; and +2 (FADE, the statue's darkening counter: never both up, the landing holds
+ * the player and its room has no statue) counts the frames before it opens, since it opened, and of its darkening.
+ * Breakages (tools/emu_checks/ship_landing.py): ARIA_MUT_LANDING_NO_COMMIT (Stay saves nothing), ARIA_MUT_COMMIT
+ * _ORDINARY (crossing.c: every arrival asks). */
+void aria_landing_commit(void);                 /* crossing.c */
+void aria_landing_swap(void) __attribute__((noreturn));
+extern volatile u32 aria_scene_flags;
+extern volatile u8 aria_game_mode;
+#define LANDING  aria_swap_state[5]
+#define LCURSOR  aria_swap_state[6]
+#define LKEY     aria_swap_state[7]
+#define FRAME_COUNTER (*(volatile u8 *)0x02000000)
+#define IN_PLAY  (*(volatile u8 *)0x02000064)
+enum { L_NONE = 0, L_PENDING = 1, L_UP = 2, L_FADE = 3 };
+#define L_WAIT 30
+#define L_QUIET 10
+#define L_SWAP 0
+#define L_STAY 1
+#define LQ_COL 8
+#define LQ_COLS 14
+static const u8 LOPT_COL[2] = { 8, 16 };
+static const char LQUESTION[] = "\x01\x00" "Swap characters?" "\x0A";
+static const char *const LOPTS[2] = { "\x01\x00" "Swap" "\x0A", "\x01\x00" "Stay" "\x0A" };
+
+static void landing_highlight(void)
+{
+    unsigned i;
+
+    for (i = 0; i < 2; i++)
+        cells(O_ROW, 4, LOPT_COL[i], O_COLS, LCURSOR == i ? PAL_ON : PAL_OFF);
+}
+
+static void landing_open(void)
+{
+    u32 keep[0x30 / 4];
+    unsigned i;
+
+    for (i = 0; i < 0x30 / 4; i++)
+        keep[i] = aria_text_state[i];
+    glyphs_clear();
+    aria_text_base((void *)GLYPHS);
+    aria_text_window(0, 0, 0x29, 5);
+    aria_text_fg(FG);
+    box(LQ_COL, LQ_COLS, 1, LQUESTION, BG_BOX);
+    for (i = 0; i < 2; i++)
+        box(LOPT_COL[i], O_COLS, 3, LOPTS[i], BG_OPTION);
+    for (i = 0; i < 0x30 / 4; i++)
+        aria_text_state[i] = keep[i];
+    cells(Q_ROW, 1, LQ_COL, LQ_COLS, PAL_ON);
+    landing_highlight();
+}
+
+static void landing_close(void)
+{
+    unsigned i;
+
+    uncells(Q_ROW, LQ_COL, LQ_COLS);
+    for (i = 0; i < 2; i++)
+        uncells(O_ROW, LOPT_COL[i], O_COLS);
+    glyphs_clear();
+}
+
+void aria_landing_frame(void)
+{
+    u32 pressed;
+
+    if (LANDING == L_NONE || LKEY == FRAME_COUNTER)
+        return;
+    LKEY = FRAME_COUNTER;
+    if (LANDING == L_PENDING) {
+        if (aria_game_mode != 4 || IN_PLAY != 1 || ++FADE < L_WAIT)
+            return;
+        LANDING = L_UP;
+        LCURSOR = L_STAY;
+        FADE = 0;
+        landing_open();
+    }
+    aria_scene_flags |= 1;                       /* held while it is up and while it darkens */
+    if (LANDING == L_FADE) {
+        if (FADE > 16)
+            aria_landing_swap();
+        aria_disp_bldcnt = 0x00FF;
+        aria_disp_bldy = FADE++;
+        return;
+    }
+    if (FADE < L_QUIET) {
+        FADE++;
+        return;
+    }
+    pressed = aria_input_new;
+    if (pressed & (KEY_LEFT | KEY_RIGHT)) {
+        u32 c = pressed & KEY_LEFT ? L_SWAP : L_STAY;
+        if (c != LCURSOR) {
+            LCURSOR = (u8)c;
+            aria_play_song(SONG_MOVE);
+            landing_highlight();
+        }
+        return;
+    }
+    if (!(pressed & KEY_A))
+        return;
+    landing_close();
+    if (LCURSOR == L_SWAP) {
+        aria_play_song(SONG_SWAP);
+        SWAPS++;
+        LANDING = L_FADE;
+        FADE = 1;
+        return;
+    }
+    aria_play_song(SONG_SWAP);
+    aria_scene_flags &= ~1u;
+    LANDING = L_NONE;                           /* answered: the HUD hook no longer calls here (doppel.s) */
+#ifndef ARIA_MUT_LANDING_NO_COMMIT
+    aria_landing_commit();
+#endif
+}
+#endif
+
 #endif

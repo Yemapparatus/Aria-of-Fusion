@@ -31,7 +31,8 @@ All addresses in these files are **vanilla** addresses. No ROM bytes.
 * **Field types:** `u8 s8 u16 s16 u32 s32` and `rom_ptr` (a vanilla ROM address of this engine; the generator adds
   `ARIA_DELTA` for Aria). Values may be numbers or `"0x..."` strings and are range-checked.
 * Every record gives a value for every declared field, plus `name` (lower-case letters, digits and `-`, unique within
-  its list) and an optional `comment`. Unknown keys are refused.
+  its list) and an optional `comment`. Unknown keys are refused. A field may declare a `"default"` (R1, lane S2);
+  a record may then leave that field out and gets the default.
 * The engine track owns its field lists and may change them; the tables and C structs are regenerated on every build.
 
 ## Arrival ids
@@ -112,3 +113,22 @@ is a file load for Fusion: an arrival into a room with a save pad finds the pad'
 save there, and it rises 120 frames after Samus is off it (mf `SavePlatformIdleAfterPrompt`; VERIFIED in the emulator
 with arrival 0x0003, `adventure-station`). A crossing never makes a checkpoint (decision L2). A new arrival
 record therefore needs no save data, and a link can be changed without touching the save layout.
+
+## The arrival that commits: the ship's landing after the Omega (round R1, lane S2)
+
+Aria's field `commit` (u8, default 0; `docs/design/m14-swap.md` 10). One arrival has it set, `aria/ship-landing`
+(`0x8025`, appended at the end of `aria.json` so no id moved): where the flight after the Omega lands (`layout.json`
+`ship.landing_arrival`; `src/fusion/crossing.c` `fusion_mode_depart_frame`). The lead (2026-11-21, option B): boarding
+the ship after the Omega offers a swap and is a save, so a death in the castle's finale returns there. At that arrival,
+once the hero is in play, the castle asks "Swap characters?" (Swap / Stay; `src/aria/swap.c` `aria_landing_frame`):
+
+* **Stay** commits a save there (the kernel's commit, as a statue's), with the hero standing there and the record's
+  own place (sector, room, camera, position), which a Continue or a death's restore enters by.
+* **Swap** re-enters this arrival with the other hero, who is asked again. Nothing is committed until Stay.
+
+Every other arrival has `commit` 0 and never commits (decision L2 stands for crossings). `tools/crossings.py` refuses a
+link from any exit to an arrival with `commit` set, so no crossing can lead there; `build_combined.py` checks that
+`ship.landing_arrival` has it and `ship.depart_arrival` does not. Round R2 moves the landing to the room before Julius's
+fight by changing the `ship-landing` record (or `ship.landing_arrival`) alone. Checks: `ship-landing`, and `ship-prompt`
+step C (an ordinary arrival from the ship neither asks nor saves; its mutation `ordinary` makes every arrival ask, and
+fails); unit tests `test_links.CommitArrivalTest`.
