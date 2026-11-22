@@ -1,4 +1,5 @@
 """Unit tests for lane D's seed table `drops` (tools/rando/patch/drops.py; docs/design/m14-drops.md). No ROMs needed."""
+import json
 import os
 import struct
 import sys
@@ -14,14 +15,19 @@ SIZE = 0x400000                         # 4 MiB: MARS's StartingItems (0x0828D2A
 
 
 def layout():
+    """layout.json's seed section moved to 0x083F0000 in a 4 MiB image, as test_patch.small_layout() moves it (the
+    integration, R2 batch 1: write_all runs every writer of TABLES, so the layout must hold every writer's tables)."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "layout.json"),
+              encoding="utf-8") as f:
+        seed = json.load(f)["seed"]
+    move = lambda v: "0x%08X" % (int(v, 16) - 0x097E0000 + 0x083F0000)  # noqa: E731
+    for kind in ("ranges", "tables"):
+        for t in seed[kind]:
+            t["start"], t["end"] = move(t["start"]), move(t["end"])
     return {"image": {"base": "0x08000000", "size": "0x%X" % SIZE, "fill": "0xFF"},
             "regions": [{"name": "rest", "start": "0x08000000", "end": "0x083F0000"},
                         {"name": "seed", "start": "0x083F0000", "end": "0x08400000"}],
-            "seed": {"region": "seed",
-                     "ranges": [{"start": "0x083F0000", "end": "0x083F8000", "owner": "P"},
-                                {"start": "0x083F8000", "end": "0x083FA000", "owner": "D"}],
-                     "tables": [{"name": "header", "start": "0x083F0000", "end": "0x083F0100", "owner": "P"},
-                                {"name": "drops", "start": "0x083F8000", "end": "0x083FA000", "owner": "D"}]}}
+            "seed": seed}
 
 
 def drop(enemy, item):
