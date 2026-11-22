@@ -226,7 +226,10 @@ def soma_start_asm(path, extra=()):
 # Mina's and Arikado's way back (group samus-mode) is lane GF's to move out of the Samus playtest mode.
 RANDO_OPTIONS = {"units": "all", "hero_units": True, "one_pool": True, "fusion_base": "mars", "ship_depart": True,
                  "start_arrival_samus": "fusion:md-docking-bay-ship", "start_arrival_soma": "aria:castle-start-00-00",
-                 "header": {"title": "AOF RANDO", "game_code": "AOFE"}}
+                 "header": {"title": "AOF RANDO", "game_code": "AOFE"},
+                 # the integration (R2 batch 1): the station's goal (lane GF) in every randomizer image, the release's
+                 # bundle too, which is built without a seed (its code must be every seed's image's code)
+                 "goal": True}
 # The release's bundle is built without a seed; its tables are then the playtest ones (any seed's labels lie where
 # these lie: tools/rando/patch/asmtables.py CAPACITY).
 RANDO_BUNDLE_TABLES = {"samus_pickups": "seeds/samus-pickups.json", "soma_pickups": "seeds/soma-pickups.json"}
@@ -319,7 +322,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
           start_arrival_samus=None, start_arrival_soma=None, cold_boot_hero=None, hero_screen=True, soma_start=None,
           hero_units=False, samus_mode=False, samus_pickups=None, soma_pickups=None, one_pool=False,
           swap_rule=None, ship_depart=False, seedspec=None, bundle=False, header=None, bundle_scan=True,
-          seed_tables=None):
+          seed_tables=None, goal=None):
     """Build one image variant. Returns the info dict also written to <out_dir>/combined.json.
 
     ship_depart: the ship's departure and the flight after the Omega (layout.json ship; docs/design/m14-swap.md 10):
@@ -332,6 +335,10 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     samus_mode, on a MARS base, defines AOF_GOAL_FUSION and applies the patches that name it; with a SeedSpec (either
     option) also AOF_GOAL_SEED (the
     Metroid message's total is the seed's count, its second line says to defeat Graham while the seed asks for him).
+
+    goal: None (the default) for the rule above; True puts the station's goal (AOF_GOAL_FUSION and AOF_GOAL_SEED) into
+    the image with or without a SeedSpec (a MARS base): the randomizer's composition (RANDO_OPTIONS) sets it, so the
+    release's bundle, built without a seed, has the code of every seed's image (the integration, R2 batch 1).
 
     Patches may name the seed region's table and field addresses (AOF_SEED_<TABLE>, AOF_SEED_<TABLE>_<FIELD>) as
     data symbols, for a literal pointed at a table's byte.
@@ -486,10 +493,12 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     # on a MARS base (go mode is MARS's).
     # (the integration, R2 batch 1: "a seed" is either SeedSpec option, --seedspec or --seed-tables; lane GF's checks
     # build with --seed-tables since lane P's step 7)
-    goal_fusion = (writer_spec is not None or bool(samus_mode)) and fbase.family(base, L) == "mars"
+    if goal and fbase.family(base, L) != "mars":
+        raise BuildError("goal=True needs a MARS base (go mode is MARS's)")
+    goal_fusion = (bool(goal) or writer_spec is not None or bool(samus_mode)) and fbase.family(base, L) == "mars"
     # ... and from a seed only: the Metroid message's total and its Graham line (AOF_GOAL_SEED; only a seed asks for
     # Graham, and without one the total stays MARS's own)
-    goal_seed = goal_fusion and writer_spec is not None
+    goal_seed = goal_fusion and (bool(goal) or writer_spec is not None)
     if swap_rule not in SWAP_RULES:
         raise BuildError("--swap-rule must be one of %s" % ", ".join(SWAP_RULES))
     can_front = bool(save_layer) and cold == NO_ARRIVAL
