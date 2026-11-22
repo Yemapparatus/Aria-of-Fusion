@@ -44,6 +44,11 @@ class Layout:
         self.regions = [dict(r, start=_int(r["start"]), end=_int(r["end"])) for r in data["regions"]]
         self.boot_selector = dict(data["boot_selector"], address=_int(data["boot_selector"]["address"]))
         self.relink = data["aria_relink_data"]
+        sd = data.get("seed")
+        self.seed = None if sd is None else {
+            "region": sd["region"],
+            "ranges": [dict(r, start=_int(r["start"]), end=_int(r["end"])) for r in sd.get("ranges", [])],
+            "tables": [dict(t, start=_int(t["start"]), end=_int(t["end"])) for t in sd.get("tables", [])]}
         self.check()
 
     def check(self):
@@ -66,6 +71,57 @@ class Layout:
                 raise ValueError("%s does not fit in the image" % k)
         if self.region_at(self.new_code_base)["start"] != self.new_code_base:
             raise ValueError("new_code_base must start a region")
+        if self.seed is not None:
+            self.check_seed()
+
+    def check_seed(self):
+        """The seed region's ranges and tables (layout.json "seed"): ranges and tables inside the region, neither
+        overlapping its kind, each table inside a range of its own owner, names unique C-identifier words."""
+        reg = next((r for r in self.regions if r["name"] == self.seed["region"]), None)
+        if reg is None:
+            raise ValueError("seed: no region %r" % self.seed["region"])
+        for kind in ("ranges", "tables"):
+            prev = reg["start"]
+            for t in sorted(self.seed[kind], key=lambda t: t["start"]):
+                what = "seed %s %s" % (kind[:-1], t.get("name") or "0x%08X" % t["start"])
+                if not (reg["start"] <= t["start"] < t["end"] <= reg["end"]):
+                    raise ValueError("%s lies outside region %s" % (what, reg["name"]))
+                if t["start"] < prev:
+                    raise ValueError("%s overlaps its predecessor" % what)
+                prev = t["end"]
+        names = set()
+        for t in self.seed["tables"]:
+            n = t.get("name", "")
+            if not n or not all(c.islower() or c.isdigit() or c == "_" for c in n) or not n[0].islower():
+                raise ValueError("seed table %r: the name must be lower-case letters, digits and _" % n)
+            if n in names:
+                raise ValueError("seed table %r is listed twice" % n)
+            names.add(n)
+            if not any(r["owner"] == t.get("owner") and r["start"] <= t["start"] and t["end"] <= r["end"]
+                       for r in self.seed["ranges"]):
+                raise ValueError("seed table %s is not inside a range of its owner %r" % (n, t.get("owner")))
+
+    def seed_table(self, name):
+        """(start, end) bus addresses of the seed table `name` (layout.json "seed")."""
+        for t in (self.seed or {}).get("tables", []):
+            if t["name"] == name:
+                return t["start"], t["end"]
+        raise ValueError("layout.json has no seed table %r" % name)
+
+    def seed_defines(self):
+        """{AOF_SEED_REGION, AOF_SEED_REGION_SIZE, AOF_SEED_<NAME>, AOF_SEED_<NAME>_SIZE}: the build defines every unit
+        gets, so code never hard-codes a table's address."""
+        if self.seed is None:
+            return {}
+        reg = next(r for r in self.regions if r["name"] == self.seed["region"])
+        out = {"AOF_SEED_REGION": reg["start"], "AOF_SEED_REGION_SIZE": reg["end"] - reg["start"]}
+        for t in self.seed["tables"]:
+            for k, v in (("AOF_SEED_" + t["name"].upper(), t["start"]),
+                         ("AOF_SEED_%s_SIZE" % t["name"].upper(), t["end"] - t["start"])):
+                if k in out:
+                    raise ValueError("seed table %s: define %s is made twice (rename the table)" % (t["name"], k))
+                out[k] = v
+        return out
 
     def delta(self, game):
         g = self.games[game]
