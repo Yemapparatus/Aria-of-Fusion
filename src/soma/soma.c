@@ -2668,8 +2668,12 @@ u32 soma_update(void)
         }
         /* Arriving under a low ceiling (a one-block passage, where Samus arrives in morph-ball pose): arrive crouched,
          * as an Aria slide chain ends crouched, rather than standing with the head inside the ceiling. */
+#ifdef SOMA_MUT_ARRIVE_STANDING      /* x-passages-soma's breakage (m14-crossings.md 8): he arrives standing */
+        S.move = 0;
+#else
         S.move = (row_solid(d->xPosition, d->yPosition - HEIGHT + 4) && !row_solid(d->xPosition, d->yPosition - LOW_H))
             ? 1 : 0;
+#endif
         S.moveT = 0;
     }
     S.frames++;

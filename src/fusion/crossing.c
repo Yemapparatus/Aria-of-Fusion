@@ -126,6 +126,10 @@ extern volatile u16 gSamusData_direction;
  * arrives as a morph ball, as she would through it in vanilla; anywhere else she stands. */
 static u32 arrival_pose_at(const u8 *d)
 {
+#ifdef AOF_FUSION_TEST_PASSAGE_STANDING
+    /* TEST ONLY (x-passages' mutation passage-stand, m14-crossings.md 8): the one-block fix undone */
+    return SPOSE_STANDING;
+#endif
     if (d != 0 && d[2] == d[3] && d[4] == d[5])
         return SPOSE_MORPH_BALL;
     return SPOSE_STANDING;
