@@ -3278,3 +3278,17 @@ What this fixes:
 - **No escape-timer rule is needed for saves:** the timer does not start until the Omega room is reached. The save
   stations work from the orbit change (event 103) on. Meltdown and the power outage stay no-save, as in vanilla
   (**Reading**, lane S's).
+
+## 2026-11-21: no saving between the destruct sequence and the Omega
+
+> We'll need to disable save stations on the ship between the Operations deck destruct sequence and the Omega, since
+> the cutscenes will be linked. We'll leave the save rooms in Chaotic Realm on
+
+What this fixes:
+
+- **No saving from the Operations Deck's destruct sequence until the Omega**, because that stretch's cutscenes are
+  linked. This replaces "save rooms usable during the escape" (2026-11-21, the goal) for that window.
+- **The castle's save rooms stay on throughout the finale**, the Chaotic Realm's three included.
+- **Open (asked 2026-11-21):** whether "the ship" here is the gunship alone, or every save station on the station
+  during that window. Lane S's reading of the code (INFERRED, being measured) says the countdown starts at the
+  Operations Room, not the Omega room; a save made during the countdown would then come back with no timer.
