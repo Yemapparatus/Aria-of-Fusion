@@ -396,4 +396,13 @@ Open, for the lead (each with my recommendation):
 
 ## 10. The full suite at the new head
 
-PENDING
+VERIFIED (run, `make test JOBS=10`, mGBA 0.10.5 with its HLE BIOS):
+
+- **7a79666** (this rework and the castle Charged Swing, on lane P's interface 9f8c748): 374 unit tests OK (1
+  expected failure); **403 emulator checks: 403 PASS, 0 FAIL, 0 SKIP**, in 17 min 50 s. The images of the run
+  (`build/test/images-j*`) were deleted after it.
+- 666e170 (before the castle Charged Swing): 374 unit tests OK; 402 emulator checks, 402 PASS.
+- The mutations of section 6 were run on this tree's code (`foreign-swing`'s `lost` again at 7a79666: FAIL, 3
+  problems).
+- Images: `make demo` 157cdc80 and `make demo-mars` 61c787df as before; `make samus-mode` fc9a7b0f (20c9c9ac before
+  this rework: the Charged Swing's text, INFERRED).
