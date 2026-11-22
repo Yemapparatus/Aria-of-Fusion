@@ -7,9 +7,10 @@ samus_late checks) or New as SOMA, then Aria's room request.
 
 goal-books-mars-demo   The books' text (src/aria/goal.c 1; tools/rando/patch/castle_goal.py). Soma in 00-01 holding
   the three Ancient Books: START, DOWN, DOWN, A (ITEM USE, the cursor on Ancient Book 1), DOWN (Ancient Book 3).
-  Judged on the description line (screen rows 141-150, x 30-230): for each book, the seed image's pixels differ from
+  Judged on the description line (screen rows 128-138, x 38-229, right of the icon): for each book, the seed image's pixels differ from
   those of the same image built with the mutation `notext` (Aria's own text); the first line of book 1 differs from
-  book 3's; and the second line (rows 152-161) is blank for both (the seed's texts are one line each, Aria's two).
+  book 3's; and the second line (rows 140-149) is blank for both (the seed's texts are one line each) and not for
+  Aria's (two lines each).
 Mutation: GOAL_CASTLE_MUTATE=notext (ARIA_MUT_GOAL_NO_TEXT): Aria's text; fails.
 
 goal-graham-mars-demo   Graham's rolled souls (goal.c 2). In 09-04: his scene (A tapped, 700 frames), then his
@@ -150,7 +151,7 @@ def finish(check, out, res, P):
 
 # ---------------------------------------------------------------------------------------------------- the books
 
-def _crop(frame, rows, x0=30, x1=230):
+def _crop(frame, rows, x0=38, x1=230):
     w, h, px = frame
     return [px[(y * w + x0) * 3:(y * w + x1) * 3] for y in range(*rows)]
 
@@ -189,12 +190,12 @@ def goal_books(check="goal-books-mars-demo"):
     res, P = {"mutation": mut or None}, []
     s = books_session(image(mut if mut == "notext" else None), out, "S", P)
     v = books_session(image("notext"), out, "V", P)
-    line1, line2 = (141, 151), (152, 162)
+    line1, line2 = (128, 139), (140, 150)
     for b in (1, 3):
         a1, a2, v1 = _crop(s[b], line1), _crop(s[b], line2), _crop(v[b], line1)
         res["book%d" % b] = {"differs_from_aria": a1 != v1, "second_line_blank": _blank(a2),
                              "aria_second_line_blank": _blank(_crop(v[b], line2))}
-        if a1 == v1 or not _blank(a2):
+        if a1 == v1 or not _blank(a2) or res["book%d" % b]["aria_second_line_blank"]:
             P.append("Ancient Book %d: the description is not the seed's one-line text: %r" % (b, res["book%d" % b]))
     if _crop(s[1], line1) == _crop(s[3], line1):
         P.append("Ancient Books 1 and 3 show the same text")
