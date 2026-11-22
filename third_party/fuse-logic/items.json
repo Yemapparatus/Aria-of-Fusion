@@ -1,477 +1,831 @@
 {
- "comment": "Fuse's item locations (fusecv's AoS Randomizer 2), keyed as in logic-defs-b.txt: the room entity record (vanilla Aria USA address) whose item is replaced, and Fuse's area name. Transcribed from the lead's diamondsoul notes (docs/re/fuse-logic.md 4.7). Copied with the lead's permission (2026-11-17); see THIRD-PARTY.md.",
+ "comment": "Fuse's item locations (fusecv's AoS Randomizer 2), keyed as in logic-defs-b.txt: the room entity record (vanilla Aria USA address) whose item is replaced, Fuse's area name, the node of Fuse's graph maps (graph/*.graphml) where the location is collected, and Fuse's own label for it. Transcribed from the lead's diamondsoul notes (docs/re/fuse-logic.md 4.7). Copied with the lead's permission (2026-11-17, 2026-11-21); see THIRD-PARTY.md.",
  "items": {
   "item_00": {
    "entity": "0x085109D8",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "2",
+   "label": "Above Start Lucky Charm"
   },
   "item_01": {
    "entity": "0x08510AEC",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "5",
+   "label": "Above Warp Vajaya"
   },
   "item_02": {
    "entity": "0x08510AF8",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "7",
+   "label": "Above Warp Cestus"
   },
   "item_03": {
    "entity": "0x08510BF4",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "9",
+   "label": "Short Sword"
   },
   "item_04": {
    "entity": "0x08510C0C",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "9",
+   "label": "Cape"
   },
   "item_05": {
    "entity": "0x08510C18",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "9",
+   "label": "Gravekeeper"
   },
   "item_06": {
    "entity": "0x08510DD4",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "13",
+   "label": "Lance"
   },
   "item_07": {
    "entity": "0x08510ED0",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "16",
+   "label": "Hidden Mind Up"
   },
   "item_08": {
    "entity": "0x08510F60",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "21",
+   "label": "Float Gap Potion"
   },
   "item_09": {
    "entity": "0x08510FA8",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "27",
+   "label": "Float Gap Potion 2"
   },
   "item_0a": {
    "entity": "0x08511038",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "28",
+   "label": "Leather Plate"
   },
   "item_0b": {
    "entity": "0x08511140",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "17",
+   "label": "Flying Armor"
   },
   "item_0c": {
    "entity": "0x085114C4",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "35",
+   "label": "Bat Lock Yasutsuna"
   },
   "item_0d": {
    "entity": "0x08511560",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "15",
+   "label": "Map 1"
   },
   "item_0e": {
    "entity": "0x08511614",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "24",
+   "label": "Armor of Fire"
   },
   "item_0f": {
    "entity": "0x08511638",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "30",
+   "label": "Float Gap Upper Potion"
   },
   "item_10": {
    "entity": "0x08511710",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "26",
+   "label": "Cow Room Copper Plate"
   },
   "item_11": {
    "entity": "0x08511734",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "23",
+   "label": "Scarf"
   },
   "item_12": {
    "entity": "0x08511764",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "36",
+   "label": "Far Right Money"
   },
   "item_13": {
    "entity": "0x08511878",
-   "area": "InnerCorridor"
+   "area": "InnerCorridor",
+   "graph_area": "InnerCorridor",
+   "graph_node": "36",
+   "label": "Far Right Potion"
   },
   "item_14": {
    "entity": "0x08512508",
-   "area": "Chapel"
+   "area": "Chapel",
+   "graph_area": "Chapel",
+   "graph_node": "19",
+   "label": "Below Teleport Anti-Venom"
   },
   "item_15": {
    "entity": "0x085125C8",
-   "area": "Chapel"
+   "area": "Chapel",
+   "graph_area": "Chapel",
+   "graph_node": "9",
+   "label": "Top High Mind Up"
   },
   "item_16": {
    "entity": "0x085125D4",
-   "area": "Chapel"
+   "area": "Chapel",
+   "graph_area": "Chapel",
+   "graph_node": "4",
+   "label": "Top Money"
   },
   "item_17": {
    "entity": "0x08512604",
-   "area": "Chapel"
+   "area": "Chapel",
+   "graph_area": "Chapel",
+   "graph_node": "10",
+   "label": "Top Bamboo Sword"
   },
   "item_18": {
    "entity": "0x08512610",
-   "area": "Chapel"
+   "area": "Chapel",
+   "graph_area": "Chapel",
+   "graph_node": "9",
+   "label": "Top High Potion"
   },
   "item_19": {
    "entity": "0x08512664",
-   "area": "Chapel"
+   "area": "Chapel",
+   "graph_area": "Chapel",
+   "graph_node": "7",
+   "label": "Top Mind Up"
   },
   "item_1a": {
    "entity": "0x08512718",
-   "area": "Chapel"
+   "area": "Chapel",
+   "graph_area": "Chapel",
+   "graph_node": "21",
+   "label": "Lower Money"
   },
   "item_1b": {
    "entity": "0x0851279C",
-   "area": "Chapel"
+   "area": "Chapel",
+   "graph_area": "Chapel",
+   "graph_node": "16",
+   "label": "Manticore Top Tallhammer"
   },
   "item_1c": {
    "entity": "0x085128EC",
-   "area": "Chapel"
+   "area": "Chapel",
+   "graph_area": "Chapel",
+   "graph_node": "11",
+   "label": "Far Right Rapier"
   },
   "item_1d": {
    "entity": "0x08512934",
-   "area": "Chapel"
+   "area": "Chapel",
+   "graph_area": "Chapel",
+   "graph_node": "15",
+   "label": "Breakable Ceiling Money"
   },
   "item_1e": {
    "entity": "0x085129C4",
-   "area": "Chapel"
+   "area": "Chapel",
+   "graph_area": "Chapel",
+   "graph_node": "5",
+   "label": "Far Right Money"
   },
   "item_1f": {
    "entity": "0x08512A00",
-   "area": "Chapel"
+   "area": "Chapel",
+   "graph_area": "Chapel",
+   "graph_node": "14",
+   "label": "Below Breakable Silk Robe"
   },
   "item_20": {
    "entity": "0x08513870",
-   "area": "Study"
+   "area": "Study",
+   "graph_area": "Study",
+   "graph_node": "13",
+   "label": "Breakable Wall Melon"
   },
   "item_21": {
    "entity": "0x085138F4",
-   "area": "Study"
+   "area": "Study",
+   "graph_area": "Study",
+   "graph_node": "12",
+   "label": "Bottom Left Money"
   },
   "item_22": {
    "entity": "0x0851390C",
-   "area": "Study"
+   "area": "Study",
+   "graph_area": "Study",
+   "graph_node": "7",
+   "label": "Top Left Uncurse"
   },
   "item_23": {
    "entity": "0x08513AEC",
-   "area": "Study"
+   "area": "Study",
+   "graph_area": "Study",
+   "graph_node": "18",
+   "label": "Malphas"
   },
   "item_24": {
    "entity": "0x08513BDC",
-   "area": "Study"
+   "area": "Study",
+   "graph_area": "Study",
+   "graph_node": "5",
+   "label": "Top Right Hammer"
   },
   "item_25": {
    "entity": "0x08513BF4",
-   "area": "Study"
+   "area": "Study",
+   "graph_area": "Study",
+   "graph_node": "9",
+   "label": "Upper Box Heart Pendant"
   },
   "item_26": {
    "entity": "0x08513C54",
-   "area": "Study"
+   "area": "Study",
+   "graph_area": "Study",
+   "graph_node": "11",
+   "label": "Lower Box Broadsword"
   },
   "item_27": {
    "entity": "0x08513C6C",
-   "area": "Study"
+   "area": "Study",
+   "graph_area": "Study",
+   "graph_node": "17",
+   "label": "Backdash Whip Sword"
   },
   "item_28": {
    "entity": "0x08513D08",
-   "area": "Study"
+   "area": "Study",
+   "graph_area": "Study",
+   "graph_node": "19",
+   "label": "Slide Lock Book"
   },
   "item_29": {
    "entity": "0x08513DF8",
-   "area": "Study"
+   "area": "Study",
+   "graph_area": "Study",
+   "graph_node": "16",
+   "label": "Bottom Right Money"
   },
   "item_2a": {
    "entity": "0x08513EB8",
-   "area": "Study"
+   "area": "Study",
+   "graph_area": "Study",
+   "graph_node": "6",
+   "label": "Top Right Bastard Sword"
   },
   "item_2b": {
    "entity": "0x08515158",
-   "area": "DanceHall"
+   "area": "DanceHall",
+   "graph_area": "DanceHall",
+   "graph_node": "8",
+   "label": "Breakable Wall Samurai Armor"
   },
   "item_2c": {
    "entity": "0x085151A0",
-   "area": "DanceHall"
+   "area": "DanceHall",
+   "graph_area": "DanceHall",
+   "graph_node": "13",
+   "label": "Top Left Money"
   },
   "item_2d": {
    "entity": "0x085152A8",
-   "area": "DanceHall"
+   "area": "DanceHall",
+   "graph_area": "DanceHall",
+   "graph_node": "17",
+   "label": "Upper Slide Cutall"
   },
   "item_2e": {
    "entity": "0x085153EC",
-   "area": "DanceHall"
+   "area": "DanceHall",
+   "graph_area": "DanceHall",
+   "graph_node": "14",
+   "label": "Top Mana Prism"
   },
   "item_2f": {
    "entity": "0x085154A0",
-   "area": "DanceHall"
+   "area": "DanceHall",
+   "graph_area": "DanceHall",
+   "graph_node": "21",
+   "label": "Lower Slide High Potion"
   },
   "item_30": {
    "entity": "0x08515548",
-   "area": "DanceHall"
+   "area": "DanceHall",
+   "graph_area": "DanceHall",
+   "graph_node": "28",
+   "label": "Bottom Skeleton Blaze"
   },
   "item_31": {
    "entity": "0x085155CC",
-   "area": "DanceHall"
+   "area": "DanceHall",
+   "graph_area": "DanceHall",
+   "graph_node": "12",
+   "label": "Top Right Money"
   },
   "item_32": {
    "entity": "0x0851577C",
-   "area": "DanceHall"
+   "area": "DanceHall",
+   "graph_area": "DanceHall",
+   "graph_node": "29",
+   "label": "Breakable Ceiling Sherman Ring"
   },
   "item_33": {
    "entity": "0x08516824",
-   "area": "InnerQuarters"
+   "area": "InnerQuarters",
+   "graph_area": "InnerQuarters",
+   "graph_node": "11",
+   "label": "Timestop Dainslef"
   },
   "item_34": {
    "entity": "0x08516830",
-   "area": "InnerQuarters"
+   "area": "InnerQuarters",
+   "graph_area": "InnerQuarters",
+   "graph_node": "11",
+   "label": "Timestop Book"
   },
   "item_35": {
    "entity": "0x08516968",
-   "area": "InnerQuarters"
+   "area": "InnerQuarters",
+   "graph_area": "InnerQuarters",
+   "graph_node": "5",
+   "label": "Left Ceiling High Mind Up"
   },
   "item_36": {
    "entity": "0x08516AB8",
-   "area": "InnerQuarters"
+   "area": "InnerQuarters",
+   "graph_area": "InnerQuarters",
+   "graph_node": "9",
+   "label": "Breakable Floor High Potion"
   },
   "item_37": {
    "entity": "0x08516C98",
-   "area": "InnerQuarters"
+   "area": "InnerQuarters",
+   "graph_area": "InnerQuarters",
+   "graph_node": "7",
+   "label": "Breakable Wall Ninja Suit"
   },
   "item_38": {
    "entity": "0x08516D04",
-   "area": "InnerQuarters"
+   "area": "InnerQuarters",
+   "graph_area": "InnerQuarters",
+   "graph_node": "13",
+   "label": "Tower Left Hrunting"
   },
   "item_39": {
    "entity": "0x08516D10",
-   "area": "InnerQuarters"
+   "area": "InnerQuarters",
+   "graph_area": "InnerQuarters",
+   "graph_node": "13",
+   "label": "Tower Right Undine"
   },
   "item_3a": {
    "entity": "0x08517148",
-   "area": "InnerQuarters"
+   "area": "InnerQuarters",
+   "graph_area": "InnerQuarters",
+   "graph_node": "18",
+   "label": "Right Mind Up"
   },
   "item_3b": {
    "entity": "0x08517D8C",
-   "area": "FloatingGardens"
+   "area": "FloatingGardens",
+   "graph_area": "FloatingGardens",
+   "graph_node": "3",
+   "label": "Center Map"
   },
   "item_3c": {
    "entity": "0x08517E28",
-   "area": "FloatingGardens"
+   "area": "FloatingGardens",
+   "graph_area": "FloatingGardens",
+   "graph_node": "19",
+   "label": "Dead Warrior Left Money"
   },
   "item_3d": {
    "entity": "0x08517F18",
-   "area": "FloatingGardens"
+   "area": "FloatingGardens",
+   "graph_area": "FloatingGardens",
+   "graph_node": "20",
+   "label": "Dead Warrior Right Money"
   },
   "item_3e": {
    "entity": "0x08518170",
-   "area": "FloatingGardens"
+   "area": "FloatingGardens",
+   "graph_area": "FloatingGardens",
+   "graph_node": "10",
+   "label": "Top Money 1"
   },
   "item_3f": {
    "entity": "0x08518230",
-   "area": "FloatingGardens"
+   "area": "FloatingGardens",
+   "graph_area": "FloatingGardens",
+   "graph_node": "12",
+   "label": "Top Money 2"
   },
   "item_40": {
    "entity": "0x085182FC",
-   "area": "FloatingGardens"
+   "area": "FloatingGardens",
+   "graph_area": "FloatingGardens",
+   "graph_node": "7",
+   "label": "Top Money 3"
   },
   "item_41": {
    "entity": "0x085199CC",
-   "area": "ClockTower"
+   "area": "ClockTower",
+   "graph_area": "ClockTower",
+   "graph_node": "21",
+   "label": "Bottom Spikes Pitch Black Suit"
   },
   "item_42": {
    "entity": "0x08519CA8",
-   "area": "ClockTower"
+   "area": "ClockTower",
+   "graph_area": "ClockTower",
+   "graph_node": "20",
+   "label": "Pendellum Burtgang"
   },
   "item_43": {
    "entity": "0x08519F78",
-   "area": "ClockTower"
+   "area": "ClockTower",
+   "graph_area": "ClockTower",
+   "graph_node": "5",
+   "label": "Boss Skula"
   },
   "item_44": {
    "entity": "0x0851A0F8",
-   "area": "ClockTower"
+   "area": "ClockTower",
+   "graph_area": "ClockTower",
+   "graph_node": "12",
+   "label": "Upper Money"
   },
   "item_45": {
    "entity": "0x0851A3C8",
-   "area": "ClockTower"
+   "area": "ClockTower",
+   "graph_area": "ClockTower",
+   "graph_node": "10",
+   "label": "Breakable Wall Mystletain"
   },
   "item_46": {
    "entity": "0x0851CBF0",
-   "area": "Reservoir"
+   "area": "Reservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "6",
+   "label": "Top Left Pendant"
   },
   "item_47": {
    "entity": "0x0851CD34",
-   "area": "Reservoir"
+   "area": "Reservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "7",
+   "label": "Top Left Tasty Meat"
   },
   "item_48": {
    "entity": "0x0851CD58",
-   "area": "Reservoir"
+   "area": "Reservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "9",
+   "label": "Merman Room Elfin Robe"
   },
   "item_49": {
    "entity": "0x0851CE00",
-   "area": "Reservoir"
+   "area": "Reservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "10",
+   "label": "Top Left Maneater Rahabs Sword"
   },
   "item_4a": {
    "entity": "0x0851D010",
-   "area": "Reservoir"
+   "area": "Reservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "46",
+   "label": "Bottom Left High Mind Up"
   },
   "item_4b": {
    "entity": "0x0851D04C",
-   "area": "Reservoir"
+   "area": "Reservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "48",
+   "label": "Buttom Breakable Wall Pudding"
   },
   "item_4c": {
    "entity": "0x0851D1E4",
-   "area": "Reservoir"
+   "area": "Reservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "36",
+   "label": "Slide Mana Prism"
   },
   "item_4d": {
    "entity": "0x0851D328",
-   "area": "Reservoir"
+   "area": "Reservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "12",
+   "label": "Upper Super Potion"
   },
   "item_4e": {
    "entity": "0x0851D400",
-   "area": "Reservoir"
+   "area": "Reservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "42",
+   "label": "Flesh Golem Super Potion"
   },
   "item_4f": {
    "entity": "0x0851D568",
-   "area": "EasternReservoir"
+   "area": "EasternReservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "18",
+   "label": "Eastern Boat Milicans Sword"
   },
   "item_50": {
    "entity": "0x0851D7FC",
-   "area": "Reservoir"
+   "area": "Reservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "43",
+   "label": "Bottom Right Maneater Armor Of Water"
   },
   "item_51": {
    "entity": "0x0851D820",
-   "area": "Cemetary"
+   "area": "Cemetary",
+   "graph_area": "Cemetary",
+   "graph_node": "9",
+   "label": "Galamoth"
   },
   "item_52": {
    "entity": "0x0851D8E0",
-   "area": "Reservoir"
+   "area": "Reservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "41",
+   "label": "Waterfall Ronginus Spear"
   },
   "item_53": {
    "entity": "0x0851D97C",
-   "area": "EasternReservoir"
+   "area": "EasternReservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "22",
+   "label": "Eastern Boat Money"
   },
   "item_54": {
    "entity": "0x0851D994",
-   "area": "Reservoir"
+   "area": "Reservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "23",
+   "label": "Waterfall Handgun"
   },
   "item_55": {
    "entity": "0x0851DA78",
-   "area": "EasternReservoir"
+   "area": "EasternReservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "33",
+   "label": "Top Right Book"
   },
   "item_56": {
    "entity": "0x0851DACC",
-   "area": "EasternReservoir"
+   "area": "EasternReservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "27",
+   "label": "Far Right Money"
   },
   "item_57": {
    "entity": "0x0851DC28",
-   "area": "EasternReservoir"
+   "area": "EasternReservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "31",
+   "label": "Top Right Rune Ring"
   },
   "item_58": {
    "entity": "0x0851DC70",
-   "area": "EasternReservoir"
+   "area": "EasternReservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "30",
+   "label": "Right Breakable Osafune"
   },
   "item_59": {
    "entity": "0x0851DCE8",
-   "area": "EasternReservoir"
+   "area": "EasternReservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "29",
+   "label": "Eastern Bottom Super Potion"
   },
   "item_5a": {
    "entity": "0x0851DD24",
-   "area": "Reservoir"
+   "area": "Reservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "49",
+   "label": "Waterfall Eversing"
   },
   "item_5b": {
    "entity": "0x0851DD78",
-   "area": "Cemetary"
+   "area": "Cemetary",
+   "graph_area": "Cemetary",
+   "graph_node": "4",
+   "label": "Left Money"
   },
   "item_5c": {
    "entity": "0x0851E258",
-   "area": "Cemetary"
+   "area": "Cemetary",
+   "graph_area": "Cemetary",
+   "graph_node": "7",
+   "label": "Right High Potion"
   },
   "item_5d": {
    "entity": "0x0851E324",
-   "area": "Cemetary"
+   "area": "Cemetary",
+   "graph_area": "Cemetary",
+   "graph_node": "8",
+   "label": "Right Gold Ring"
   },
   "item_5e": {
    "entity": "0x0851F1CC",
-   "area": "Arena"
+   "area": "Arena",
+   "graph_area": "Arena",
+   "graph_node": "19",
+   "label": "Boss Giant Bat"
   },
   "item_5f": {
    "entity": "0x0851F280",
-   "area": "Arena"
+   "area": "Arena",
+   "graph_area": "Arena",
+   "graph_node": "8",
+   "label": "Red Minotaur Laevatain"
   },
   "item_60": {
    "entity": "0x0851F5F8",
-   "area": "Arena"
+   "area": "Arena",
+   "graph_area": "Arena",
+   "graph_node": "10",
+   "label": "Hot Tub Black Cloak"
   },
   "item_61": {
    "entity": "0x0851F8B0",
-   "area": "Arena"
+   "area": "Arena",
+   "graph_area": "Arena",
+   "graph_node": "14",
+   "label": "Lubicant Olroxs Suit"
   },
   "item_62": {
    "entity": "0x0851F8E0",
-   "area": "Arena"
+   "area": "Arena",
+   "graph_area": "Arena",
+   "graph_node": "16",
+   "label": "Medusa Room Balmung"
   },
   "item_63": {
    "entity": "0x0851F904",
-   "area": "Arena"
+   "area": "Arena",
+   "graph_area": "Arena",
+   "graph_node": "18",
+   "label": "DDR Rare Ring"
   },
   "item_64": {
    "entity": "0x0851F940",
-   "area": "Arena"
+   "area": "Arena",
+   "graph_area": "Arena",
+   "graph_node": "6",
+   "label": "Top High Potion"
   },
   "item_65": {
    "entity": "0x08520BAC",
-   "area": "TopFloor"
+   "area": "TopFloor",
+   "graph_area": "TopFloor",
+   "graph_node": "24",
+   "label": "Boss Draculas Tunic"
   },
   "item_66": {
    "entity": "0x08520BB8",
-   "area": "TopFloor"
+   "area": "TopFloor",
+   "graph_area": "TopFloor",
+   "graph_node": "24",
+   "label": "Boss Black Panther"
   },
   "item_67": {
    "entity": "0x08520BD0",
-   "area": "TopFloor"
+   "area": "TopFloor",
+   "graph_area": "TopFloor",
+   "graph_node": "23",
+   "label": "Below Boss Mana Prism"
   },
   "item_68": {
    "entity": "0x08520C30",
-   "area": "TopFloor"
+   "area": "TopFloor",
+   "graph_area": "TopFloor",
+   "graph_node": "18",
+   "label": "Breakable Ceiling Gungner"
   },
   "item_69": {
    "entity": "0x08520D68",
-   "area": "TopFloor"
+   "area": "TopFloor",
+   "graph_area": "TopFloor",
+   "graph_node": "22",
+   "label": "Breakable Wall Hippogryph"
   },
   "item_6a": {
    "entity": "0x08520E04",
-   "area": "TopFloor"
+   "area": "TopFloor",
+   "graph_area": "TopFloor",
+   "graph_node": "9",
+   "label": "Final Guard Satans Ring"
   },
   "item_6b": {
    "entity": "0x085211E8",
-   "area": "TopFloor"
+   "area": "TopFloor",
+   "graph_area": "TopFloor",
+   "graph_node": "19",
+   "label": "Top Right Mana Prism"
   },
   "item_6c": {
    "entity": "0x0852135C",
-   "area": "TopFloor"
+   "area": "TopFloor",
+   "graph_area": "TopFloor",
+   "graph_node": "5",
+   "label": "Bottom Right Super Potion"
   },
   "item_6d": {
    "entity": "0x08521380",
-   "area": "TopFloor"
+   "area": "TopFloor",
+   "graph_area": "TopFloor",
+   "graph_node": "23",
+   "label": "Upper Left Kaladbolg"
   },
   "item_6e": {
    "entity": "0x08521C58",
-   "area": "Forbidden"
+   "area": "Forbidden",
+   "graph_area": "Forbidden",
+   "graph_node": "6",
+   "label": "Breakable Wall Claimh"
   },
   "item_6f": {
    "entity": "0x08521D00",
-   "area": "Forbidden"
+   "area": "Forbidden",
+   "graph_area": "Forbidden",
+   "graph_node": "7",
+   "label": "Joyeuse"
   },
   "item_70": {
    "entity": "0x08523CBC",
-   "area": "Chaotic"
+   "area": "Chaotic",
+   "graph_area": "Chaotic",
+   "graph_node": "10",
+   "label": "Super Potion"
   },
   "item_71": {
    "entity": "0x08523D94",
-   "area": "Chaotic"
+   "area": "Chaotic",
+   "graph_area": "Chaotic",
+   "graph_node": "12",
+   "label": "High Mind Up"
   },
   "item_72": {
    "entity": "0x08523DB8",
-   "area": "Chaotic"
+   "area": "Chaotic",
+   "graph_area": "Chaotic",
+   "graph_node": "3",
+   "label": "Mana Prism"
   },
   "item_73": {
    "entity": "0x08515A04",
-   "area": "DanceHall"
+   "area": "DanceHall",
+   "graph_area": "DanceHall",
+   "graph_node": "24",
+   "label": "Lower Candle"
   },
   "item_74": {
    "entity": "0x0851D928",
-   "area": "EasternReservoir"
+   "area": "EasternReservoir",
+   "graph_area": "Reservoir",
+   "graph_node": "25",
+   "label": "Arc Demon Candle"
   },
   "item_75": {
    "entity": "0x0851F49C",
-   "area": "Arena"
+   "area": "Arena",
+   "graph_area": "Arena",
+   "graph_node": "11",
+   "label": "Top Candle"
   }
  }
 }

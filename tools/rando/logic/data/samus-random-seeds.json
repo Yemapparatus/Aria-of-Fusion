@@ -1,0 +1,149 @@
+{
+ "comment": "tools/samus_random.py's seeds 1-12 (the Samus playtest mode's randomizer: Fuse's defs-b logic with Samus's equivalents), each seed's progression placements (Fuse's location key -> Samus's item) and that tool's own answers (all progression collected, Graham reached). Made from the user's ROMs by a one-off script of lane L (R1); numbers and names only.",
+ "seeds": {
+  "1": {
+   "progression": {
+    "item_29": "Space Jump",
+    "item_30": "Speed Booster",
+    "item_39": "Gravity Suit",
+    "item_3d": "Hi-Jump",
+    "item_3f": "Morph Ball",
+    "item_58": "Ice Beam"
+   },
+   "all": true,
+   "goal": true
+  },
+  "2": {
+   "progression": {
+    "item_0a": "Space Jump",
+    "item_20": "Morph Ball",
+    "item_27": "Gravity Suit",
+    "item_4f": "Speed Booster",
+    "item_5e": "Hi-Jump",
+    "item_6c": "Ice Beam"
+   },
+   "all": true,
+   "goal": true
+  },
+  "3": {
+   "progression": {
+    "item_00": "Space Jump",
+    "item_08": "Ice Beam",
+    "item_46": "Hi-Jump",
+    "item_4e": "Speed Booster",
+    "item_50": "Morph Ball",
+    "item_6a": "Gravity Suit"
+   },
+   "all": true,
+   "goal": true
+  },
+  "4": {
+   "progression": {
+    "item_02": "Ice Beam",
+    "item_08": "Gravity Suit",
+    "item_0b": "Hi-Jump",
+    "item_16": "Space Jump",
+    "item_37": "Speed Booster",
+    "item_3d": "Morph Ball"
+   },
+   "all": true,
+   "goal": true
+  },
+  "5": {
+   "progression": {
+    "item_06": "Speed Booster",
+    "item_0f": "Morph Ball",
+    "item_15": "Hi-Jump",
+    "item_23": "Space Jump",
+    "item_3b": "Gravity Suit",
+    "item_57": "Ice Beam"
+   },
+   "all": true,
+   "goal": true
+  },
+  "6": {
+   "progression": {
+    "item_00": "Gravity Suit",
+    "item_13": "Hi-Jump",
+    "item_36": "Space Jump",
+    "item_40": "Ice Beam",
+    "item_4d": "Morph Ball",
+    "item_56": "Speed Booster"
+   },
+   "all": true,
+   "goal": true
+  },
+  "7": {
+   "progression": {
+    "item_07": "Gravity Suit",
+    "item_0a": "Space Jump",
+    "item_0d": "Ice Beam",
+    "item_30": "Hi-Jump",
+    "item_45": "Speed Booster",
+    "item_6c": "Morph Ball"
+   },
+   "all": true,
+   "goal": true
+  },
+  "8": {
+   "progression": {
+    "item_06": "Space Jump",
+    "item_08": "Hi-Jump",
+    "item_0b": "Speed Booster",
+    "item_22": "Gravity Suit",
+    "item_46": "Ice Beam",
+    "item_5a": "Morph Ball"
+   },
+   "all": true,
+   "goal": true
+  },
+  "9": {
+   "progression": {
+    "item_00": "Gravity Suit",
+    "item_16": "Hi-Jump",
+    "item_17": "Speed Booster",
+    "item_31": "Space Jump",
+    "item_43": "Morph Ball",
+    "item_54": "Ice Beam"
+   },
+   "all": true,
+   "goal": true
+  },
+  "10": {
+   "progression": {
+    "item_1a": "Gravity Suit",
+    "item_20": "Space Jump",
+    "item_24": "Ice Beam",
+    "item_3c": "Hi-Jump",
+    "item_40": "Morph Ball",
+    "item_6d": "Speed Booster"
+   },
+   "all": true,
+   "goal": true
+  },
+  "11": {
+   "progression": {
+    "item_17": "Speed Booster",
+    "item_29": "Space Jump",
+    "item_3f": "Ice Beam",
+    "item_44": "Gravity Suit",
+    "item_51": "Hi-Jump",
+    "item_53": "Morph Ball"
+   },
+   "all": true,
+   "goal": true
+  },
+  "12": {
+   "progression": {
+    "item_01": "Speed Booster",
+    "item_0d": "Hi-Jump",
+    "item_34": "Space Jump",
+    "item_3f": "Gravity Suit",
+    "item_43": "Ice Beam",
+    "item_56": "Morph Ball"
+   },
+   "all": true,
+   "goal": true
+  }
+ }
+}
