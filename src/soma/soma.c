@@ -2088,6 +2088,29 @@ static u32 air_opening(s32 x, s32 y, u32 right)
     return 0;
 }
 
+/* Round R2, lane X2 (m14-crossings.md 8.8; the lead, 2026-11-22: "allow him to slide out if he gets stuck like that,
+ * but not otherwise"). Stuck: crouched under a ceiling he cannot stand up into (the stand-up test's own cell row, as in
+ * a one-block passage where a crossing put him), with no slide (his abilities, +0x22 bit 1) and neither Skeleton Blaze
+ * nor the Giant Bat in his record (hero.c). Then DOWN+A slides as the soul's slide does; a slide that ends still under
+ * the ceiling leaves him crouched and stuck again, so he slides on until he is out and stands. Nothing is kept: from
+ * outside a passage he cannot get under its ceiling crouched (crouched he does not walk, and a standing body stops at
+ * the wall over the mouth, and the test's three probe columns lie 1 px inside his 12 px width), so this never takes
+ * him in.
+ * **Reading:** a vanilla door that loads him inside a passage (its other room's half) counts as stuck too. */
+static u32 passage_stuck(s32 x, s32 y)
+{
+    extern u32 soma_hero_passage_soul(void);
+#if defined(SOMA_MUT_PASSAGE_STUCK)         /* x-passage-stuck's breakage: no slide out, as before */
+    (void)x; (void)y;
+    return 0;
+#elif defined(SOMA_MUT_PASSAGE_SLIDE_ANY)   /* x-passage-stuck's breakage: the free slide wherever he crouches */
+    (void)x; (void)y;
+    return !soma_hero_passage_soul();
+#else
+    return row_solid(x >> 8, (y >> 8) - HEIGHT) && !soma_hero_passage_soul();
+#endif
+}
+
 static void hop_begin(u32 in, volatile struct SamusData *d)
 {
     S.vy = HOP_VY;
@@ -2668,8 +2691,12 @@ u32 soma_update(void)
         }
         /* Arriving under a low ceiling (a one-block passage, where Samus arrives in morph-ball pose): arrive crouched,
          * as an Aria slide chain ends crouched, rather than standing with the head inside the ceiling. */
+#ifdef SOMA_MUT_ARRIVE_STANDING      /* x-passages-soma's breakage (m14-crossings.md 8): he arrives standing */
+        S.move = 0;
+#else
         S.move = (row_solid(d->xPosition, d->yPosition - HEIGHT + 4) && !row_solid(d->xPosition, d->yPosition - LOW_H))
             ? 1 : 0;
+#endif
         S.moveT = 0;
     }
     S.frames++;
@@ -3159,7 +3186,8 @@ u32 soma_update(void)
         } else if (S.move == 1) {
             if (in & KEY_RIGHT) d->direction = KEY_RIGHT;
             else if (in & KEY_LEFT) d->direction = KEY_LEFT;
-            if ((nw & KEY_A) && S.grounded && (S.abil & 2)) {   /* DOWN+A: slide, also chained from a crouch */
+            if ((nw & KEY_A) && S.grounded && ((S.abil & 2) || passage_stuck(x, y))) {   /* DOWN+A: slide, also
+                                                                    * chained from a crouch; stuck in a passage (X2) */
                 AIR_SLIDE = 0;
                 S.move = 2;
                 S.moveT = SLIDE_T;
