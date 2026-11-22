@@ -366,7 +366,10 @@ static const u32 sb_rows[2][2] = {   /* file, live */
 /* m14 (docs/design/m14-foreign-items.md): an image built with --one-pool keeps a version 2 block whose used part also
  * holds the foreign record (KERNEL_HERO_FOREIGN, its valid flag bit 2), read and written as a third record. Every
  * other image keeps version 1, so a chip it wrote reads as before. A version 1 block on a --one-pool image does not
- * check (sb_ok): the hero calls then read no block, as for a chip from before the shared block (m3-hero-kernel.md 2). */
+ * check (sb_ok): the hero calls then read no block, as for a chip from before the shared block (m3-hero-kernel.md 2).
+ * Round R2 (R2-ram.md; docs/design/m14-drops.md): the block is version 3, used 0x2C0, with the drops row (0x260,
+ * kernel_drop_taken / kernel_drop_take) and the world row (0x2A0, lane GF's API) after the foreign record; a version 2
+ * block (R1's) is refused the same way. */
 #if AOF_ONE_POOL
 #define SB_USED AOF_SAVE_SHARED_USED_ONE_POOL
 #define SB_VERSION AOF_SAVE_SHARED_VERSION_ONE_POOL
