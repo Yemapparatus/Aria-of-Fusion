@@ -759,3 +759,10 @@ did. The lead's questions are 15.1.
   earlier seed-only save b7762088, which holds none of the nine)? The guns and Boss Rush prizes are on the HAND list's
   last pages. Seen in passing, not checked: the description shown under Valmanway in the picture reads like a soul's
   ("Creates a bladed vortex..."); to compare with Aria's own text for Valmanway.
+- **The third batch done and merged:** lane I's `claude/r6-integration-269128` at **5abd28f** (P 85ae27e and 2583ae2,
+  S e30c034 and e8692b9, B 3417783 and 5e6b5a1): **271 unit tests OK and 367/367 emulator checks PASS in one run**
+  (lane I, at daa0a18). Merged into `m1/crossing-prototype` as **13eaca7** (the lead: "fix and merge"), code identical
+  to the tested tree; `make samus-mode` **030063c7bdba4ce20034932b15cc33488de6c9e2** (VERIFIED: rebuilt in the main
+  checkout, the same SHA-1 as lane I's). The 100% go-mode save made here by `tools/gomode_save.py` on that image
+  (its check, the menu's nine included, OK; level 30, Death's Sickle, Demon's Mail, Satan's Ring; room 44), `.sav`
+  SHA-1 e3db6920f7171d82daee5a46198224b8ca8ee894; both sent to the lead zipped (`build/playtest/`).
