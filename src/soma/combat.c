@@ -3208,6 +3208,12 @@ static u32 gs_set_free(void)
         for (s = first; s < first + n && s < 8; s++)
             used |= 1u << s;
     }
+    {
+        /* Lane B, third playtest batch (m8-soma-bosses.md 13.3): Fusion's escape holds slot 7 (its timer, the
+         * gunship's beam) while it is on (boss.c) */
+        extern u32 boss_fusion_slots(void);
+        used |= boss_fusion_slots();
+    }
     return ~used & 0xFF;
 }
 
@@ -3314,6 +3320,15 @@ u32 sc_axe_slot(void)
     if (n && (!sc_gfx_slot_held(pick[0]) || GS_AXE == pick[0]))
         return pick[0];
     return 0;
+}
+
+/* Lane B, third playtest batch (m8-soma-bosses.md 13.3): 1 while Fusion's own graphics hold slot s1 - 1 beyond the
+ * room's set (the escape's slot 7 while an escape is on, boss.c boss_fusion_slots): a picture that took it before the
+ * escape began in the room (a companion, blues.c) chooses again. */
+u32 sc_slot_fusion(u32 s1)
+{
+    extern u32 boss_fusion_slots(void);
+    return s1 && s1 <= 8 && (boss_fusion_slots() >> (s1 - 1) & 1);
 }
 
 /* m8-soma-mode.md 63: elemfx.c's effects take the same slot (its columns 8-31). */

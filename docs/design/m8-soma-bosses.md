@@ -1477,3 +1477,191 @@ the coordinating session asked.
   `soma-fixes-1119c`, `soma-elements`, `-b`, `-c` (each also `-mars-demo`: their stand-in B.O.X. 0x62's figures) all
   PASS; mutations `reach` and `boxscale` FAIL their steps. **RAM:** struct B6 +0x16 u16 (0x03006F96-0x03006F97); the
   struct now 0x03006F80-0x03006F97.
+
+## 13. The third playtest batch: the final sequence after the SA-X (the lead, 2026-11-21)
+
+The lead played `make samus-mode` cb304971 with the 100% go-mode save (`00-lead-directives.md`, "the notes from playing
+the second batch's image") and wrote, of the final sequence:
+
+> Soma does a weird slide to the back of the room after he gets hit by the Omega for all his HP but 1, can you make
+> that look more natural?
+>
+> The Timer graphic looks messed up in the final boss
+>
+> The Omega should always do 100HP of damage per slash during the regular fight portion
+>
+> The warp tunnel graphic of the ship looked a little wrong
+
+Lane B's branch `worktree-agent-a93cda490b558316a`, from `m1/crossing-prototype` 5505069. Measured in the playtest image
+as the `soma-boss-omega` checks build it (`make samus-mode`'s, the Samus mode's pickups, not his), New as SOMA (or as
+SAMUS for the comparisons), the station, then the Omega's room as in 10.7. The spike is
+`tools/spikes/soma-bosses/final.py` (scenarios `swipe`, `escape`, `fight`, `ending`; its pictures and raw dumps of
+palettes, OAM and OBJ tiles in `build/soma-bosses/final-<tag>/`, never committed). The scenes with Samus for comparison:
+`final-swipe-samus`, `final-esc-samus` (MARS, the timer), `final-esc-samus-vanilla` (the vanilla base, the timer from
+the operations room), `final-end-samus` and `final-end-samus-vanilla` (the ship and the ending).
+
+| Note | Cause found | Repair |
+|---|---|---|
+| the slide | his throw was his short air knockback; the Omega, waiting for the SA-X, pushes the hero to the wall | his knockback starts with her throw's speeds, so it carries him to the wall as it carries her (13.1) |
+| 100 HP a slash | after the X a swipe cost twice the claw's damage through his drain rule (45 at DEF 13) | exactly 100 of his HP (13.2) |
+| the timer | his pictures (hit effects, the LEVEL UP sign) took graphics slot 7, where Fusion keeps the escape's sheet | slot 7 is never free to them while an escape is on (13.3) |
+| the warp tunnel | the gunship's beam is drawn from the same sheet; his hit effects wrote over its tiles | the same rule (13.4) |
+
+### 13.1 The Omega's first swipe: thrown to the wall, as Samus (no slide)
+
+**Samus** (MARS base, the spike's `swipe`, VERIFIED; mf `sprite_util.c` and `samus.c` read):
+
+| | Samus | Soma before | Soma after |
+|---|---|---|---|
+| Thrown | in her hurt pose (0x11) at the contact code's sideways speed (`SSC_OMEGA_METROID_SWIPING`: -0x12C past 100 px of the screen, -0xC8 from 40, else -0x64; after the X -0x64 or -0x46) and her hurt's upward one (`HURT_Y_VELOCITY` 96, half in the air: 48 measured) | his air knockback (Aria's, 1.5 px a frame back, 2 up) | his air knockback picture (Aria's 17), started with her two speeds |
+| Distance | 513 sub-pixels (128 px) in 14 frames, to the arena's left wall (x 1118), up 24 px | 125 sub-pixels (31 px) in 20 frames, up 8 px | 522 sub-pixels (130 px) in 15 frames, to the wall (x 1119 to 1122), up 18 px |
+| Landing | 34 frames after the swipe, kneeling at once (0x3F; `SamusCopyData` zeroes her speeds) | 20 frames after: Aria's landing (28 frames down on a knee, 6 rising) | 29 frames after, no skid: his landing picture (Aria's 19), no rise |
+| The kneel | at frame 34 | at frame 55, his crouch (Fusion's pose 0x3F) | at frame 57 |
+| While the Omega waits for the SA-X | her place unchanged | pushed 8 sub-pixels a frame for 49 frames, 392 (98 px), kneeling: **the slide** | his place unchanged |
+
+**Why he slid** (mf `omega_metroid.c` `OmegaMetroidWaitingForSaX`, read; measured): every frame of its wait the Omega
+moves the hero a quarter block's eighth (8 sub-pixels) toward the wall until `SpriteUtilCheckCollisionAtPosition` finds a
+solid block a quarter block behind the hero's left edge. Her throw has put her there, so it moves nothing; his short
+knockback left him 98 px off, so it slid him there on his knees 100 frames after he knelt.
+
+**Built** (`soma.c` `omega_throw_begin`, `omega_frame`; `boss.c` `boss_omega_swipe`; struct Fin, 13.6), for every swipe
+(before the X and after it):
+
+- `boss_omega_swipe` asks a throw (Fin +0 = 1) and notes whether he was in the air.
+- The next frame, where his air knockback begins (`KNOCK_START`), its speeds become hers: the sideways speed the contact
+  code has just given Fusion (x 32: Fusion's 1/8 sub-pixel to his 1/256) and her hurt's upward speed (3 px a frame, 1.5
+  in the air). His own gravity and his hurt picture stay. Without the hold or a leftward speed (his death) nothing
+  changes.
+- Landed: no skid (his landing's slide-out is Aria's after an ordinary hit; her landing stops her), his landing picture,
+  and the kneel follows at its last frame instead of Aria's rise.
+- **Reading** (the brief's: "make it end in his own hurt pose and knockback, as a hit throws him elsewhere"): his own
+  pictures and fall, her speeds; the post-X swipes alike. His throw is a little shorter than hers (his gravity: 29
+  frames in the air against her 34, measured; about 270 px of reach at -0x12C against her 320, INFERRED), so a swipe
+  farther than that from the wall would leave him short of it and the Omega's push would finish the distance, as it
+  would for her (INFERRED; with the camera held at the arena's left in this fight, 1088 in every run, the farthest the
+  screen allows is about 232 px).
+
+### 13.2 A slash after the X takes 100 HP
+
+Before: after the X (`EVENT_ICE_BEAM_ABILITY_RECOVERED`, 0x6B) the swipe took twice the sprite's damage from Fusion's
+energy (MARS's rule for her: 2 x 50, measured with Samus in 10.4: 100 of her energy), charged to him by the drain rule:
+45 HP at DEF 13 (measured, 10.4). **Built** (`boss.c` `boss_omega_swipe`): exactly `OMEGA_SLASH` (100) of his HP, whatever
+his DEF or his guarding souls (**Reading** of "always"), Fusion's energy left as it was so that `soma_set_pose`'s own
+measure finds nothing more; a slash that leaves him nothing is his death (Fusion's energy 0, its rule). His hurt and
+throw as 13.1. The Omega's touch (`SSC_OMEGA_METROID_BODY`) is not a slash: the boss rule as before (89 at DEF 13).
+Measured in the checks: two slashes in the fight, 100 each (the mutation: 45 each).
+
+### 13.3 The escape timer
+
+**Fusion** (mf `escape.c`, `particle.c`, `sprite.c`, read): `EscapeStart`, and at every room load while
+`EventCheckOn_Escape` says an escape is on `EscapeCheckReloadGraphics`, copy the escape's sheet (2,048 bytes, 64 tiles) to
+OBJ tiles 0x3C0-0x3FF and its colours to OBJ row 15: sprite graphics slot 7, which the rooms an escape crosses leave out
+of their sets. The timer's particle draws its digits from it (row 15, tile 0x3C0 + the digit and the tile under it).
+**MARS** (`open-escape.s`, `music.s`, read): no countdown from the orbit change; its `EventCheckOn_Escape` answers the
+orbit change's escape only for events 0x69 to 0x6C, and its music sub-event 0x9B, met by the door transition into the
+Omega's room (Main Deck 0x3F, `PlayRoomMusicTrack`), calls `EscapeStart`: 3 minutes from there. The vanilla base runs it
+from the operations room (Main Deck room 82, its pad: event 0x67, message 11; measured with Samus, `final-esc-samus-vanilla`).
+
+**Measured** (VERIFIED, the spike's `escape`, `fight` and `ending`): with Samus slot 7 and row 15 stay as Fusion put
+them through the Omega's story and the ship. With Soma, his first hit on the Omega after its X made an element hit effect in the room's highest free sprite slot,
+slot 7 (the room's set: the husk slots 0-1, the Omega 2-6): row 15 took the colours of Aria's effect row (the digits
+brown) and the effect's tiles went to 0x3C8-0x3C9 and 0x3E8-0x3E9 (digits 8 and 9: an orange slash for an 8), and stayed
+so for the rest of the escape (nothing gives row 15 back); after the kill the LEVEL UP sign's word took 0x3C0-0x3C4
+(digits 0 to 4 showed its letters as the timer rose off the screen at the ship).
+
+**Cause:** `combat.c` `gs_set_free`, the free-slot rule every picture of his asks (the element hit graphics, the LEVEL UP
+sign, the bonk pieces, the blue companions and Shadow Knight, Red Minotaur's axe), counts only the room's sprite set;
+Fusion's escape sheet is not one of its sprites.
+
+**Built:** `boss.c` `boss_fusion_slots` answers bit 7 while Fusion's `EventCheckOn_Escape` (vanilla 0x08060EEC, MARS's
+body at the same entry) says an escape is on; `gs_set_free` adds it to the set's slots. So slot 7 is never free to his
+pictures during an escape, the boiler meltdown's and the restricted lab's countdowns too (the same sheet). A companion
+that took slot 7 before an escape began in its room chooses again (`blues.c`, one condition; `combat.c` `sc_slot_fusion`).
+In the Omega's room no slot is then free: his hit effects are dropped (3 in each check's fight), the LEVEL UP sign of his
+kill shows no picture (its song and the stop stay, as in any room with no free slot), a companion uses its fallback (the
+red souls' tiles and row 2), the axe is drawn partly.
+
+### 13.4 The ship's "warp tunnel"
+
+**Measured** (VERIFIED, the spike's `ending`, Samus and Soma on MARS, Samus on vanilla):
+
+- **The ending** (game mode 9 after the gunship's take-off: the station's fall, the ship leaving, its front view with the
+  light behind it): every 4th frame from its first compared, both palettes, the OAM, all OBJ tiles and the display
+  registers: identical with Samus and with Soma from its 12th frame to its end, about 680 frames. Its first 8 frames are a
+  black screen where a one-pixel line shows at y 19 (OAM entries 2-5 left from play, INFERRED), white with her and green
+  with him: not repaired (a few frames of black screen).
+- **The ship in the Omega's room:** after the Omega's death its gunship (mf `OmegaMetroidDying3`: graphics into slots 0-6,
+  rows 8-14) comes down and its beam takes the hero up; the beam's OAM entries take tiles 0x3CB and 0x3CD of slot 7 (and
+  0x3D2) in the gunship's row 10: the escape's sheet (with Samus on vanilla and MARS, with him in the checks).
+- **Reading:** the lead's "warp tunnel graphic of the ship" is this beam, the column of rings that carries the hero into
+  the ship; the ending itself matches hers.
+- **Before the repair, with Claimh Solais** (Aria's weapon 25, Holy: the strongest weapon of a level-30 Soma with every
+  weapon, as the go-mode save equips him, INFERRED from `gomode_save.py --equip best`'s rule): its hit effect, four
+  columns wide, wrote over tile 0x3CB (VERIFIED, `final-end-soma-mut-claimh`, the mutation's image): the beam was drawn with
+  red blocks and a dark box with the effect's crosses. The Broadsword's plain effect (two columns, 0x3C8-0x3C9) misses
+  the beam's tiles.
+- **Repair:** 13.3's rule; slot 7 is as Fusion left it through the beam (both checks, both bases).
+
+### 13.5 The checks
+
+`soma-boss-omega` and `soma-boss-omega-vanilla` gain four steps; `soma-boss-escape` (new) runs the same story with Claimh
+Solais. On MARS the hero walks into the Omega's room from room 4 (door 4 leads to door 145) with the sub-event at 0x9B,
+so that the countdown starts as in play; slot 7 and row 15 are read 30 frames after the room's load (Fusion's own copy)
+and compared with that.
+
+| Step | Wanted | Mutation (define), where it fails | Measured after the repair |
+|---|---|---|---|
+| `throw` | one throw at Fusion's speed, his hurt picture (KK 2 or 3) in the air, his landing, no rise, the kneel within 70 frames, his place unchanged while the Omega waits | `throw` (`SOMA_MUT_OMEGA_THROW_OLD`): no throw, the rise (6 to 1), the slide (x 1127 ... 1519) | 130 px, landed at 29, knelt at 57, one place (1122; vanilla 1119) |
+| `slash` | every swipe after the X 100 HP | `slash` (`SOMA_MUT_OMEGA_SLASH_OLD`): 45, 45 | 100, 100 |
+| `escape` | slot 7 and row 15 as Fusion left them at each of his hits and every 60 frames, effects dropped; on MARS the countdown running and drawn | `escape` (`SOMA_MUT_ESCAPE_SLOT_FREE`): 0x3C8-0x3C9, 0x3E8-0x3E9 and row 15 changed at his first hit (Claimh: 0x3C8-0x3CB too) | 25 comparisons equal, 3 effects dropped, the timer 16 OAM entries |
+| `ship` | the gunship comes, its beam drawn from slot 7, slot 7 as Fusion left it on those frames, the ending (mode 9) begins | `escape`: slot 7 changed on 15 beam frames; with Claimh the beam's own 0x3CB | 74 beam frames, tiles 0x3CB, 0x3CD, 0x3D2, the ending at frame 1,392 |
+
+Each check about 20-25 s (the fight's health is still three of his hits; the story now runs on to the ending). The
+earlier steps (`immune`, `swipe`, `absorb`, `fight`) are unchanged and pass.
+
+### 13.6 RAM, patch sites, symbols, OBJ, files
+
+- **RAM:** `struct Fin`, IWRAM 0x03006FE0-0x03006FEF, from lane B's range for the final sequence 0x03006FE0-0x03006FFF
+  (the shared notes' `r6-ram.md`); 0x03006FF0-0x03006FFF unused. Lane B's batch range 0x03006F98-0x03006F9F not taken.
+  Row in `m3-heroes.md` 6.
+- **Patch sites:** none. `make guards` not needed (no `patches.json` change).
+- **Symbols:** one appended to `src/soma/symbols.txt`: `sa_EventCheckOn_Escape` (0x08060EEC, mf `event_checks.c`; MARS
+  rewrites its body in place, `.org 08060EECh`).
+- **OBJ tiles, palette rows:** none taken; a rule in `m3-heroes.md` 6 (slot 7 and row 15 are Fusion's while an escape is
+  on).
+- **Code:** `boss.c` (struct Fin after struct Om's defines; `boss_omega_swipe`'s throw request and the slash; at the end
+  `boss_fusion_slots`); `soma.c` (struct Fin and `omega_throw_begin` before `omega_frame`, three tests at `omega_frame`'s
+  head, one call in `soma_update`'s `KNOCK_START` branch); `combat.c` (`gs_set_free`, `sc_slot_fusion`); `blues.c` (one
+  condition in the companion's slot test, one extern).
+- **Checks:** `tools/emu_checks/soma_boss.py` (four steps in the Omega's story, `ship`, `omega_holy`, the check
+  `soma-boss-escape`, three mutation keys). Count lines (`tools/README.md`, `CLAUDE.md`) are lane I's: **+1 emulator check
+  (`soma-boss-escape`), no unit test.**
+- **Spike:** `tools/spikes/soma-bosses/final.py` (new).
+
+### 13.7 What was run
+
+On this branch, VERIFIED, each run here:
+
+- `soma-boss-omega`, `soma-boss-omega-vanilla`, `soma-boss-escape` and the checks of the pictures that ask for a free
+  slot, one run at `--jobs 10`, all 22 PASS: those three, `soma-levelup` (and `-mars-demo`), `soma-fixes-1118`,
+  `soma-fixes-1119f`, `soma-hippo` (and `-mars-demo`), `soma-reds6` (and `-mars-demo`), `soma-souls-sk` (and
+  `-mars-demo`), `soma-souls-pe` (and `-mars-demo`), `soma-souls-fb` (and `-mars`), `soma-elements`, `soma-knock`,
+  `soma-boss-yakuza`, `soma-boss-ridley`, `soma-sax-monster`.
+- The mutations on the final code: `throw` (`soma-boss-omega`) FAILS `throw`; `slash` (`soma-boss-omega-vanilla`) FAILS
+  `slash`; `escape` (`soma-boss-escape`) FAILS `escape` and `ship` (the beam's 0x3CB). Earlier on this branch `escape`
+  also failed `soma-boss-omega`'s `escape` and `ship`.
+- Not run: the whole suite (lane I's, for the batch); `make guards` (no patch site); `make samus-mode` (lane I's image).
+
+### 13.8 For the lead
+
+1. **Reading, the throw:** his own hurt picture and fall with Samus's speeds, so that the swipe carries him to the wall
+   as it carries her and the Omega's wait has nothing to push; then his landing picture (about half a second down on a
+   knee, Aria's) and the kneel. Samus kneels the moment she lands; should he too (no landing picture)? The swipes after
+   the X throw him the same way (her -0x64 or -0x46).
+2. **Reading, "always 100HP":** 100 whatever his DEF, armour or guarding souls (Final Guard, Iron Golem do not lessen it).
+3. **During an escape slot 7 is Fusion's.** In the Omega's room no other slot is free, so the Omega shows no hit effect
+   of his and the LEVEL UP sign of his kill has no picture there (its song and pause stay). Acceptable, or should those
+   pictures find room elsewhere (his own tiles, as the companions' fallback does)?
+4. **Reading, "the warp tunnel":** the gunship's beam in the Omega's room (repaired). The ending's cutscene was measured
+   identical to Samus's from its 12th frame; if the lead saw something wrong in the ending itself, a screenshot or the
+   moment would let it be found.

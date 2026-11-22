@@ -580,6 +580,29 @@ extern void soma_set_pose(u8 pose);             /* soma.c */
 #define F_DIRECTION (*(volatile u16 *)(sa_gSamusData + 0x12))
 #define KEY_RIGHT_ 0x10
 
+/* ---- The third playtest batch, lane B (m8-soma-bosses.md 13; the lead's notes of 2026-11-21): the final sequence ----
+ * State: struct Fin at IWRAM 0x03006FE0-0x03006FEF (lane B's range of the batch for the final sequence,
+ * 0x03006FE0-0x03006FFF, the shared notes' r6-ram.md, on the ASSUMED-free basis of m3-heroes.md 6's rows for
+ * 0x03006C00-0x03006FFF: Fusion's start-up clears it; in Aria the same addresses are the Samus unit's IWRAM code, so
+ * nothing may touch them there); 0x03006FF0-0x03006FFF unused. soma.c (omega_throw_begin, omega_frame) and combat.c
+ * (gs_set_free) use it through boss_fusion_slots and the same layout. */
+struct Fin {                /* at 0x03006FE0 */
+    u8 throwAsk;            /* +0 13.1: 1 a swipe asked his throw (boss_omega_swipe); 2 thrown (soma.c); 3 landed */
+    u8 air;                 /* +1 he was in the air when the swipe met him (her hurt's upward speed is then half) */
+    s16 fvx;                /* +2 Fusion's sideways speed the contact code gave the hero (mf SpriteUtilCheckCollision...
+                             * for SSC_OMEGA_METROID_SWIPING), 1/8 sub-pixel a frame */
+    u8 throws;              /* +4 throws given her speeds */
+    u8 landings;            /* +5 throws ended by the landing (his landing picture, then the hold) */
+    u16 landX;              /* +6 Fusion's x where the last throw landed */
+    u16 slashes;            /* +8 13.2: slashes after the X that took OMEGA_SLASH of his HP */
+    u16 lastSlash;          /* +A what the last one took */
+    u16 slotHeld;           /* +C 13.3: free-slot questions answered "not slot 7" while Fusion's escape is on */
+    u8 escapeWas;           /* +E Fusion's escape (EventCheckOn_Escape) at the last question */
+    u8 pad;
+};
+#define FIN (*(volatile struct Fin *)0x03006FE0)
+#define OMEGA_SLASH 100             /* 13.2: his HP a slash of the Omega takes after its X (the lead) */
+
 void boss_omega_swipe(u32 slot)
 {
     volatile u8 *s;
@@ -598,11 +621,31 @@ void boss_omega_swipe(u32 slot)
     OM.lastEvent = soma_f_event_counter;
     OM.hpBefore = SOMA_HP;
     F_DIRECTION = KEY_RIGHT_;       /* as the contact code turns her after this routine: the Omega swipes leftwards */
+#ifndef SOMA_MUT_OMEGA_THROW_OLD    /* soma-boss-omega's breakage (step throw): his own knockback's speeds, as before */
+    FIN.throwAsk = 1;               /* 13.1: soma.c omega_throw_begin gives his air knockback her throw's speeds */
+    FIN.air = (u8)!SOMA_GROUNDED;
+#endif
     SOMA_GROUNDED = 0;              /* his hurt is then Aria's air knockback (soma.c soma_set_pose): thrown back */
     if (soma_f_event_counter >= EVENT_ICE_BEAM_RECOVERED) {
+#ifdef SOMA_MUT_OMEGA_SLASH_OLD     /* soma-boss-omega's breakage (step slash): twice the claw's damage through his drain
+                                     * rule (45 at his DEF 13), as before 13.2 */
         dmg *= 2;
         F_ENERGY = F_ENERGY > dmg ? (u16)(F_ENERGY - dmg) : 0;
-        soma_set_pose(0xFA);        /* SPOSE_HURT_REQUEST: his cost of the energy taken (soma.c), or his death */
+#else
+        /* 13.2 (the lead, 2026-11-21: "The Omega should always do 100HP of damage per slash during the regular fight
+         * portion"): exactly OMEGA_SLASH of his HP, whatever his DEF; Fusion's energy is left as it was, so soma.c's
+         * measure of the hurt below finds nothing more to charge. A slash that leaves him nothing is his death
+         * (Fusion's rule: a hurt request with no energy). */
+        FIN.slashes++;
+        if (SOMA_HP > OMEGA_SLASH) {
+            SOMA_HP = (u16)(SOMA_HP - OMEGA_SLASH);
+        } else {
+            SOMA_HP = 0;
+            F_ENERGY = 0;
+        }
+        FIN.lastSlash = (u16)(OM.hpBefore - SOMA_HP);
+#endif
+        soma_set_pose(0xFA);        /* SPOSE_HURT_REQUEST: his hurt (or his death) */
     } else {
         OM.lowered++;
         F_ENERGY = 1;
@@ -820,4 +863,37 @@ u32 boss_core_x_soul(u32 slot, u32 red)
     return 1;
 #endif
     return 0;
+}
+
+/* ---- The third playtest batch, lane B (m8-soma-bosses.md 13.3, 13.4; the lead, 2026-11-21: "The Timer graphic looks
+ * messed up in the final boss", "The warp tunnel graphic of the ship looked a little wrong") ----
+ * Fusion's escape (mf escape.c, read): EscapeStart and, at every room load while EventCheckOn_Escape says an escape is
+ * on, EscapeCheckReloadGraphics copy the escape's sheet (2,048 bytes) to OBJ tiles 0x3C0-0x3FF and its colours to OBJ
+ * row 15: sprite graphics slot 7, which every room an escape crosses leaves free in its set. The timer's digits are
+ * drawn from it (EscapeUpdateOam: row 15, tile 0x3C0 + digit), and in the Omega's room the gunship's beam too
+ * (measured: its OAM entries take tiles 0x3CB and 0x3CD of the slot in the gunship's row 10, with Samus on vanilla and
+ * MARS; with him, 0x3D2 too, soma-boss-omega on both bases). His pictures that ask for the highest free slot (the
+ * element hit graphics, the LEVEL UP sign, the bonk pieces, the blue companions and Shadow Knight, Red Minotaur's axe:
+ * combat.c gs_set_free) took slot 7 there, and the colours of Aria's rows went to row 15: the timer turned brown with
+ * an effect's pieces for digits 8 and 9 after his first hit on the Omega, it showed the LEVEL UP sign's letters after
+ * the kill, and Claimh Solais's Holy effect drew over the beam's tile 0x3CB (all measured). MARS (open-escape.s, read)
+ * shows the orbit change's countdown only in the Omega's room (its EventCheckOn_Escape: 3 for events 0x69 to 0x6C),
+ * whose set (husk slots 0-1, the Omega 2-6) leaves no other slot, so there his pictures now have none (the sign's song
+ * and stop are kept, as in any room with no free slot). The rule keeps the boiler meltdown's and the restricted lab's
+ * countdowns too (EventCheckOn_Escape 1 and 2: the same sheet, read). Returns the slots (a bit each) Fusion's own
+ * graphics hold beyond the room's set: bit 7 while an escape is on. */
+extern u32 sa_EventCheckOn_Escape(void);
+u32 boss_fusion_slots(void)
+{
+    u32 e;
+#ifdef SOMA_MUT_ESCAPE_SLOT_FREE    /* soma-boss-omega's and soma-boss-escape's breakage (steps escape, ship): slot 7 is
+                                     * free during an escape, as before */
+    return 0;
+#endif
+    e = sa_EventCheckOn_Escape();
+    FIN.escapeWas = (u8)e;
+    if (!e)
+        return 0;
+    FIN.slotHeld++;
+    return 0x80;
 }
