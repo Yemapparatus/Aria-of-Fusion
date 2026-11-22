@@ -347,28 +347,6 @@
       "define": "AOF_ONE_POOL",
       "guard": {"len": 8, "sha1": "3baac72f75bd48ba9cc8d1c3bb0d51c2c7aeccbc"},
       "why": "R2 lane D (m14-drops.md; granted, within 0x080448E0-0x080448F8): the soul canister's update sub_08044840, broken by Soma's weapon, makes its soul at 0x080448F0: movs r4, #0; str r4, [sp]; bl sub_0804459C (displaced, re-done in drops_hook.s sm_canister_soul_gate). pickups.c sm_pk_canister_soul gives the castle table's Fusion item for a canister the table names (m14-foreign-items.md 9: as hers does through candles.c), else Aria's own soul with the canister's own arguments; Aria goes on at 0x080448F8 with the entity in r0. r4 is overwritten with the result there: it carries the jump. Only with --one-pool."
-    },
-    {
-      "name": "soma-box",
-      "engine": "aria",
-      "at": "0x0800EF98",
-      "kind": "longjump",
-      "reg": "r3",
-      "to": "sm_item_box",
-      "define": "AOF_ONE_POOL",
-      "guard": {"len": 8, "sha1": "e9520c42dc6ae4c5126cd5404d144484725b0b0d"},
-      "why": "R2 lane D (m14-drops.md; granted): cvaos sub_0800EF98(text id), Aria's pickup box (its four callers are the pickup touch sub_080441F8's money, item, weapon and armour cases), replaced whole by drops.c sm_item_box, which does what it does (unless +0x42C & 0x03000200: +0x423 = 1, +0x420 = the id) and, while Samus is the hero, names the owner first: \"Soma: <Aria's text>\" (m14-foreign-items.md 9). A jump: lr is the caller's, so sm_item_box returns for it. r3 carries it (r0 is the only argument; r1-r3 are written before they are read). Only with --one-pool."
-    },
-    {
-      "name": "soma-soul-banner",
-      "engine": "aria",
-      "at": "0x0800E708",
-      "kind": "longjump",
-      "reg": "r3",
-      "to": "sm_soul_banner",
-      "define": "AOF_ONE_POOL",
-      "guard": {"len": 8, "sha1": "68556727b74ed0a028c79e9259ef6a61482de9f1"},
-      "why": "R2 lane D (m14-drops.md; granted): cvaos sub_0800E708(index, type, z), the banner a soul shows when it is absorbed (from the pickup touch's soul case), which asks the text gate for the soul's name. somabox.c sm_soul_banner takes the call: while Samus is the hero it marks the name's id, so the gate answers \"Soma: <name>\", then calls the routine itself (drops_hook.s sm_aria_soul_banner_orig: the displaced push {r4-r7, lr}; mov r7, sl; mov r6, sb; mov r5, r8, then 0x0800E710). r3 carries the jump: the routine has three arguments and loads r3 before it reads it. Only with --one-pool."
     }
   ]
 }

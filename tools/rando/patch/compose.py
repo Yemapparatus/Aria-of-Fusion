@@ -40,11 +40,12 @@ MARS_SOURCES = ("MAIN_DECK_DATA", "ARACHNUS", "CHARGE_CORE_X", "LEVEL_1", "TRO_D
 SOMA_KINDS = {"item", "weapon", "armor", "red soul", "blue soul", "yellow soul", "ability soul", "special"}
 # What the patcher cannot hold yet (docs/design/m14-patcher.md 12): the same list as the generator's placement rule
 # (tools/rando/gen/data/patcher.json; tests/test_patch.py checks they agree). An unheld location may hold only the
-# generator's filler (FILLER, pool.json "filler"), which the patcher leaves out (the place keeps Aria's own thing); a
-# "special" thing (the charged swing) cannot be at a castle pickup. Any other location the image cannot hold makes the
-# patcher refuse the seed: a seed never loses an item.
+# generator's filler (FILLER, pool.json "filler"), which the patcher leaves out (the place keeps Aria's own thing). Any
+# other location the image cannot hold makes the patcher refuse the seed: a seed never loses an item. The charged
+# swing may lie at a castle pickup since lane D's castle table row for it (m14-drops.md 4: "gets": "Charged Swing"):
+# no location prefix keeps "special" things out any more (SPECIAL_NOT_AT empty, as gen/data/patcher.json).
 UNHELD = frozenset({"aria.loc.item_73", "aria.loc.item_74", "aria.loc.item_75"})
-SPECIAL_NOT_AT = ("aria.loc.",)
+SPECIAL_NOT_AT = ()
 FILLER = {"hero": "soma", "kind": "item", "name": "Potion"}
 
 
@@ -61,7 +62,7 @@ def unheld(spec):
         why = None
         if loc["id"] in UNHELD and not is_filler(it):
             why = "an unheld location (a candle, not a room pickup) holds a pool item"
-        elif it["kind"] == "special" and loc["id"].startswith(SPECIAL_NOT_AT):
+        elif it["kind"] == "special" and SPECIAL_NOT_AT and loc["id"].startswith(SPECIAL_NOT_AT):
             why = "a special thing at a castle pickup"
         elif ref.get("engine") == "fusion" and ref.get("mars") == "major" and not it.get("mars") and \
                 ref["source"] == "ARC_DATA_2":
@@ -131,8 +132,9 @@ def castle_writes(spec, aria, unsupported):
         ref, it = loc["ref"], loc["item"]
         if ref.get("engine") != "aria" or "entity" not in ref:
             continue
-        if it["hero"] == "samus" or it.get("mars"):
-            continue                                   # the castle's table (castle_doc): Samus's, a keycard, a Metroid
+        if it["hero"] == "samus" or it.get("mars") or it["kind"] == "special":
+            continue                                   # the castle's table (castle_doc): Samus's, a keycard, a Metroid,
+            #                                            the charged swing
         if loc["id"] in UNHELD and is_filler(it):
             continue                                   # the candle keeps Aria's own thing (the generator's rule)
         code = _fuse_code(it["id"])                    # None for the charged swing ("aria.charged_swing")
@@ -160,8 +162,10 @@ def castle_doc(spec, aria, unsupported):
         ent = int(ref["entity"], 16)
         flag, kind = A.h(ent + 8), A.b[ent - 0x08000000 + 5]
         it = loc["item"]
-        # Samus's items, the infant Metroids and (lane D, m14-drops.md 4) the keycards "Level 0" to "Level 4"
-        ours = it["hero"] == "samus" or (it["hero"] == "world" and it["kind"] in ("metroid", "keycard"))
+        # Samus's items, the infant Metroids and (lane D, m14-drops.md 4) the keycards "Level 0" to "Level 4" and
+        # Soma's charged swing ("gets": "Charged Swing", his whoever takes it)
+        ours = it["hero"] == "samus" or (it["hero"] == "world" and it["kind"] in ("metroid", "keycard")) or \
+            it["kind"] == "special"
         if ours and kind == 4 and flag in by_flag:
             gets[flag] = "Infant Metroid" if it["kind"] == "metroid" else it["name"]
         elif ours:

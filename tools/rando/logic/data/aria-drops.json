@@ -1,9 +1,10 @@
 {
- "comment": "Aria's enemies that drop a soul (the enemy table at 0x080E9644, DSVEdit's field names: the soul type and soul at +0x17/+0x18, its rarity at +0x12), keyed by enemy id, with the rooms that place them (room entity lists, type 1) and the Fuse node each room is attached to as the save rooms are (INFERRED). Read from the user's Aria ROM by tools/rando/logic/convert_aria.py; numbers only. An enemy with no places is spawned some other way (a boss's, a swarm's): no drop location.",
+ "comment": "Aria's enemies that drop a soul or an item (the enemy table at 0x080E9644, DSVEdit's field names: the soul type and soul at +0x17/+0x18, its rarity at +0x12; the item slots 1 and 2 at +0x08/+0x0A, each kept only when it names an item, with its chance at +0x15/+0x16, not the item), keyed by enemy id, with the rooms that place them (room entity lists, type 1) and the Fuse node each room is attached to as the save rooms are (INFERRED). Read from the user's Aria ROM by tools/rando/logic/convert_aria.py; numbers only. An enemy with no places is spawned some other way (a boss's, a swarm's): no drop location.",
  "drops": {
   "0x00": {
    "soul": "aria.502",
    "rarity": 7,
+   "items": [],
    "areas": [
     "Castle Corridor",
     "Chapel",
@@ -65,6 +66,16 @@
   "0x01": {
    "soul": "aria.70c",
    "rarity": 180,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Castle Corridor"
    ],
@@ -84,6 +95,7 @@
   "0x02": {
    "soul": "aria.503",
    "rarity": 8,
+   "items": [],
    "areas": [
     "Castle Corridor",
     "Chapel",
@@ -120,6 +132,7 @@
   "0x03": {
    "soul": "aria.504",
    "rarity": 7,
+   "items": [],
    "areas": [
     "Castle Corridor",
     "Underground Reservoir"
@@ -160,6 +173,12 @@
   "0x04": {
    "soul": "aria.505",
    "rarity": 30,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    }
+   ],
    "areas": [
     "Castle Corridor",
     "Chapel"
@@ -200,6 +219,7 @@
   "0x05": {
    "soul": "aria.506",
    "rarity": 12,
+   "items": [],
    "areas": [
     "Castle Corridor",
     "Study"
@@ -235,6 +255,7 @@
   "0x06": {
    "soul": "aria.706",
    "rarity": 120,
+   "items": [],
    "areas": [
     "Castle Corridor"
    ],
@@ -259,6 +280,12 @@
   "0x07": {
    "soul": "aria.507",
    "rarity": 15,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Castle Corridor",
     "Forbidden Area",
@@ -295,6 +322,12 @@
   "0x08": {
    "soul": "aria.60a",
    "rarity": 180,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Chapel",
     "Dance Hall",
@@ -337,6 +370,7 @@
   "0x09": {
    "soul": "aria.508",
    "rarity": 30,
+   "items": [],
    "areas": [
     "Castle Corridor"
    ],
@@ -356,6 +390,7 @@
   "0x0A": {
    "soul": "aria.604",
    "rarity": 10,
+   "items": [],
    "areas": [
     "Castle Corridor"
    ],
@@ -370,6 +405,7 @@
   "0x0B": {
    "soul": "aria.71a",
    "rarity": 10,
+   "items": [],
    "areas": [
     "Castle Corridor",
     "Chapel",
@@ -401,6 +437,16 @@
   "0x0C": {
    "soul": "aria.509",
    "rarity": 12,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 10
+    },
+    {
+     "slot": 2,
+     "chance": 15
+    }
+   ],
    "areas": [
     "Castle Corridor"
    ],
@@ -430,6 +476,12 @@
   "0x0D": {
    "soul": "aria.716",
    "rarity": 10,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    }
+   ],
    "areas": [
     "Castle Corridor",
     "Chapel",
@@ -476,6 +528,7 @@
   "0x0E": {
    "soul": "aria.50a",
    "rarity": 20,
+   "items": [],
    "areas": [
     "Castle Corridor",
     "Chapel"
@@ -506,6 +559,7 @@
   "0x0F": {
    "soul": "aria.50b",
    "rarity": 10,
+   "items": [],
    "areas": [
     "Castle Corridor",
     "Clock Tower"
@@ -526,6 +580,12 @@
   "0x10": {
    "soul": "aria.50c",
    "rarity": 20,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Castle Corridor",
     "Chapel",
@@ -568,6 +628,16 @@
   "0x11": {
    "soul": "aria.50d",
    "rarity": 40,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Chapel",
     "Dance Hall",
@@ -610,6 +680,16 @@
   "0x12": {
    "soul": "aria.50e",
    "rarity": 69,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 15
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Castle Corridor",
     "Chapel",
@@ -646,6 +726,7 @@
   "0x13": {
    "soul": "aria.606",
    "rarity": 8,
+   "items": [],
    "areas": [
     "Chapel",
     "Study"
@@ -671,6 +752,12 @@
   "0x14": {
    "soul": "aria.501",
    "rarity": 12,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    }
+   ],
    "areas": [
     "Castle Corridor",
     "Chapel",
@@ -703,6 +790,16 @@
   "0x15": {
    "soul": "aria.717",
    "rarity": 15,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 25
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Dance Hall",
     "Study"
@@ -738,6 +835,16 @@
   "0x16": {
    "soul": "aria.50f",
    "rarity": 20,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 25
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Inner Quarters",
     "Study"
@@ -773,6 +880,12 @@
   "0x17": {
    "soul": "aria.510",
    "rarity": 10,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    }
+   ],
    "areas": [
     "Study"
    ],
@@ -787,6 +900,12 @@
   "0x18": {
    "soul": "aria.511",
    "rarity": 25,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Chapel",
     "Dance Hall",
@@ -823,6 +942,16 @@
   "0x19": {
    "soul": "aria.512",
    "rarity": 9,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Dance Hall",
     "Study"
@@ -853,6 +982,12 @@
   "0x1A": {
    "soul": "aria.71b",
    "rarity": 15,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Dance Hall"
    ],
@@ -877,6 +1012,12 @@
   "0x1B": {
    "soul": "aria.714",
    "rarity": 150,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 15
+    }
+   ],
    "areas": [
     "Study"
    ],
@@ -901,6 +1042,12 @@
   "0x1C": {
    "soul": "aria.609",
    "rarity": 50,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Castle Corridor",
     "Dance Hall",
@@ -947,6 +1094,12 @@
   "0x1D": {
    "soul": "aria.722",
    "rarity": 10,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Chapel",
     "Dance Hall"
@@ -967,6 +1120,12 @@
   "0x1E": {
    "soul": "aria.513",
    "rarity": 12,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 20
+    }
+   ],
    "areas": [
     "Dance Hall"
    ],
@@ -991,6 +1150,7 @@
   "0x1F": {
    "soul": "aria.533",
    "rarity": 50,
+   "items": [],
    "areas": [
     "Castle Corridor",
     "Dance Hall",
@@ -1052,6 +1212,16 @@
   "0x20": {
    "soul": "aria.703",
    "rarity": 30,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 15
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Castle Corridor",
     "Chapel",
@@ -1118,6 +1288,7 @@
   "0x21": {
    "soul": "aria.60e",
    "rarity": 40,
+   "items": [],
    "areas": [
     "Castle Corridor",
     "Dance Hall"
@@ -1138,6 +1309,12 @@
   "0x22": {
    "soul": "aria.70b",
    "rarity": 12,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Dance Hall"
    ],
@@ -1157,6 +1334,7 @@
   "0x23": {
    "soul": "aria.709",
    "rarity": 6,
+   "items": [],
    "areas": [
     "Dance Hall"
    ],
@@ -1171,6 +1349,16 @@
   "0x24": {
    "soul": "aria.610",
    "rarity": 50,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Inner Quarters"
    ],
@@ -1215,6 +1403,12 @@
   "0x25": {
    "soul": "aria.71f",
    "rarity": 15,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    }
+   ],
    "areas": [
     "Inner Quarters",
     "The Arena"
@@ -1240,6 +1434,7 @@
   "0x26": {
    "soul": "aria.534",
    "rarity": 40,
+   "items": [],
    "areas": [
     "Dance Hall",
     "Inner Quarters"
@@ -1265,6 +1460,7 @@
   "0x27": {
    "soul": "aria.536",
    "rarity": 30,
+   "items": [],
    "areas": [
     "Inner Quarters"
    ],
@@ -1284,6 +1480,12 @@
   "0x28": {
    "soul": "aria.537",
    "rarity": 6,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    }
+   ],
    "areas": [
     "Inner Quarters"
    ],
@@ -1298,6 +1500,16 @@
   "0x29": {
    "soul": "aria.52e",
    "rarity": 50,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Clock Tower",
     "Inner Quarters"
@@ -1348,6 +1560,16 @@
   "0x2A": {
    "soul": "aria.605",
    "rarity": 7,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 35
+    }
+   ],
    "areas": [
     "Inner Quarters"
    ],
@@ -1367,6 +1589,16 @@
   "0x2B": {
    "soul": "aria.614",
    "rarity": 50,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 35
+    }
+   ],
    "areas": [
     "Inner Quarters"
    ],
@@ -1401,6 +1633,7 @@
   "0x2C": {
    "soul": "aria.514",
    "rarity": 18,
+   "items": [],
    "areas": [
     "Floating Garden"
    ],
@@ -1415,6 +1648,7 @@
   "0x2D": {
    "soul": "aria.71e",
    "rarity": 10,
+   "items": [],
    "areas": [
     "Floating Garden"
    ],
@@ -1439,6 +1673,12 @@
   "0x2E": {
    "soul": "aria.516",
    "rarity": 15,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Floating Garden"
    ],
@@ -1458,6 +1698,12 @@
   "0x2F": {
    "soul": "aria.705",
    "rarity": 8,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 25
+    }
+   ],
    "areas": [
     "Floating Garden"
    ],
@@ -1482,6 +1728,16 @@
   "0x30": {
    "soul": "aria.612",
    "rarity": 32,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Clock Tower",
     "Floating Garden"
@@ -1507,6 +1763,12 @@
   "0x31": {
    "soul": "aria.616",
    "rarity": 15,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    }
+   ],
    "areas": [
     "Floating Garden",
     "Inner Quarters",
@@ -1538,6 +1800,16 @@
   "0x32": {
    "soul": "aria.517",
    "rarity": 20,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Floating Garden"
    ],
@@ -1557,6 +1829,16 @@
   "0x33": {
    "soul": "aria.71c",
    "rarity": 20,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Floating Garden",
     "Underground Reservoir"
@@ -1582,6 +1864,12 @@
   "0x34": {
    "soul": "aria.51e",
    "rarity": 25,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 15
+    }
+   ],
    "areas": [
     "Floating Garden",
     "Inner Quarters",
@@ -1613,6 +1901,12 @@
   "0x35": {
    "soul": "aria.718",
    "rarity": 20,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Clock Tower",
     "Floating Garden"
@@ -1633,6 +1927,12 @@
   "0x36": {
    "soul": "aria.613",
    "rarity": 32,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Chapel",
     "Floating Garden"
@@ -1653,6 +1953,7 @@
   "0x37": {
    "soul": "aria.723",
    "rarity": 15,
+   "items": [],
    "areas": [
     "Clock Tower"
    ],
@@ -1672,6 +1973,7 @@
   "0x38": {
    "soul": "aria.518",
    "rarity": 12,
+   "items": [],
    "areas": [
     "Clock Tower",
     "Forbidden Area"
@@ -1717,6 +2019,7 @@
   "0x39": {
    "soul": "aria.60f",
    "rarity": 120,
+   "items": [],
    "areas": [
     "Chaotic Realm",
     "Clock Tower",
@@ -1789,6 +2092,12 @@
   "0x3A": {
    "soul": "aria.52f",
    "rarity": 60,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    }
+   ],
    "areas": [
     "Clock Tower",
     "Underground Reservoir"
@@ -1824,6 +2133,7 @@
   "0x3B": {
    "soul": "aria.52d",
    "rarity": 56,
+   "items": [],
    "areas": [
     "Clock Tower",
     "Inner Quarters"
@@ -1899,6 +2209,16 @@
   "0x3C": {
    "soul": "aria.608",
    "rarity": 30,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 15
+    },
+    {
+     "slot": 2,
+     "chance": 25
+    }
+   ],
    "areas": [
     "Clock Tower",
     "Study"
@@ -1919,6 +2239,7 @@
   "0x3D": {
    "soul": "aria.519",
    "rarity": 12,
+   "items": [],
    "areas": [
     "Chapel",
     "Underground Reservoir"
@@ -1949,6 +2270,12 @@
   "0x3E": {
    "soul": "aria.70a",
    "rarity": 20,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Underground Reservoir"
    ],
@@ -1973,6 +2300,12 @@
   "0x3F": {
    "soul": "aria.51a",
    "rarity": 15,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Clock Tower",
     "Underground Reservoir"
@@ -2018,6 +2351,12 @@
   "0x40": {
    "soul": "aria.51b",
    "rarity": 15,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 20
+    }
+   ],
    "areas": [
     "Underground Reservoir"
    ],
@@ -2037,6 +2376,7 @@
   "0x41": {
    "soul": "aria.51d",
    "rarity": 12,
+   "items": [],
    "areas": [
     "Chaotic Realm",
     "Forbidden Area",
@@ -2083,6 +2423,12 @@
   "0x42": {
    "soul": "aria.51f",
    "rarity": 20,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    }
+   ],
    "areas": [
     "Underground Reservoir"
    ],
@@ -2102,6 +2448,16 @@
   "0x43": {
    "soul": "aria.719",
    "rarity": 25,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 15
+    },
+    {
+     "slot": 2,
+     "chance": 25
+    }
+   ],
    "areas": [
     "Chaotic Realm",
     "Underground Reservoir"
@@ -2137,6 +2493,7 @@
   "0x44": {
    "soul": "aria.520",
    "rarity": 12,
+   "items": [],
    "areas": [
     "Chaotic Realm",
     "Underground Reservoir"
@@ -2182,6 +2539,12 @@
   "0x45": {
    "soul": "aria.60c",
    "rarity": 15,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 20
+    }
+   ],
    "areas": [
     "Dance Hall",
     "Underground Reservoir"
@@ -2202,6 +2565,16 @@
   "0x46": {
    "soul": "aria.521",
    "rarity": 50,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 30
+    },
+    {
+     "slot": 2,
+     "chance": 35
+    }
+   ],
    "areas": [
     "Forbidden Area",
     "Underground Reservoir"
@@ -2227,6 +2600,12 @@
   "0x47": {
    "soul": "aria.713",
    "rarity": 100,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    }
+   ],
    "areas": [
     "Forbidden Area",
     "Underground Reservoir"
@@ -2252,6 +2631,12 @@
   "0x48": {
    "soul": "aria.712",
    "rarity": 60,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 35
+    }
+   ],
    "areas": [
     "Inner Quarters",
     "The Arena",
@@ -2283,6 +2668,16 @@
   "0x49": {
    "soul": "aria.60b",
    "rarity": 20,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 35
+    }
+   ],
    "areas": [
     "Forbidden Area",
     "Underground Reservoir"
@@ -2308,6 +2703,12 @@
   "0x4A": {
    "soul": "aria.522",
    "rarity": 30,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 25
+    }
+   ],
    "areas": [
     "Underground Reservoir"
    ],
@@ -2322,6 +2723,12 @@
   "0x4B": {
    "soul": "aria.523",
    "rarity": 20,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 25
+    }
+   ],
    "areas": [
     "Forbidden Area",
     "Underground Reservoir"
@@ -2347,6 +2754,7 @@
   "0x4C": {
    "soul": "aria.51c",
    "rarity": 15,
+   "items": [],
    "areas": [
     "Underground Reservoir"
    ],
@@ -2371,6 +2779,12 @@
   "0x4D": {
    "soul": "aria.611",
    "rarity": 60,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Forbidden Area"
    ],
@@ -2385,6 +2799,7 @@
   "0x4E": {
    "soul": "aria.525",
    "rarity": 20,
+   "items": [],
    "areas": [
     "Underground Reservoir"
    ],
@@ -2404,6 +2819,7 @@
   "0x4F": {
    "soul": "aria.526",
    "rarity": 20,
+   "items": [],
    "areas": [
     "Floating Garden",
     "Underground Reservoir"
@@ -2424,6 +2840,16 @@
   "0x50": {
    "soul": "aria.708",
    "rarity": 20,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 15
+    },
+    {
+     "slot": 2,
+     "chance": 25
+    }
+   ],
    "areas": [
     "Underground Reservoir"
    ],
@@ -2443,6 +2869,7 @@
   "0x51": {
    "soul": "aria.615",
    "rarity": 1,
+   "items": [],
    "areas": [
     "Underground Reservoir"
    ],
@@ -2462,6 +2889,16 @@
   "0x52": {
    "soul": "aria.71d",
    "rarity": 25,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 35
+    }
+   ],
    "areas": [
     "Chaotic Realm",
     "The Arena",
@@ -2508,6 +2945,16 @@
   "0x53": {
    "soul": "aria.804",
    "rarity": 2,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Floating Garden"
    ],
@@ -2522,6 +2969,12 @@
   "0x54": {
    "soul": "aria.524",
    "rarity": 20,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 25
+    }
+   ],
    "areas": [
     "The Arena"
    ],
@@ -2546,6 +2999,12 @@
   "0x55": {
    "soul": "aria.535",
    "rarity": 13,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "The Arena"
    ],
@@ -2580,6 +3039,7 @@
   "0x56": {
    "soul": "aria.515",
    "rarity": 11,
+   "items": [],
    "areas": [
     "Forbidden Area"
    ],
@@ -2599,6 +3059,7 @@
   "0x57": {
    "soul": "aria.715",
    "rarity": 180,
+   "items": [],
    "areas": [
     "Forbidden Area",
     "The Arena",
@@ -2666,6 +3127,16 @@
   "0x58": {
    "soul": "aria.530",
    "rarity": 80,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "The Arena",
     "Top Floor"
@@ -2691,6 +3162,7 @@
   "0x59": {
    "soul": "aria.527",
    "rarity": 15,
+   "items": [],
    "areas": [
     "Chaotic Realm",
     "The Arena"
@@ -2736,6 +3208,7 @@
   "0x5A": {
    "soul": "aria.617",
    "rarity": 25,
+   "items": [],
    "areas": [
     "Chaotic Realm"
    ],
@@ -2760,6 +3233,16 @@
   "0x5B": {
    "soul": "aria.528",
    "rarity": 10,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 15
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "The Arena"
    ],
@@ -2779,6 +3262,12 @@
   "0x5C": {
    "soul": "aria.529",
    "rarity": 12,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Chaotic Realm",
     "The Arena"
@@ -2799,6 +3288,7 @@
   "0x5D": {
    "soul": "aria.52a",
    "rarity": 10,
+   "items": [],
    "areas": [
     "Chaotic Realm",
     "The Arena"
@@ -2819,6 +3309,7 @@
   "0x5E": {
    "soul": "aria.720",
    "rarity": 20,
+   "items": [],
    "areas": [
     "The Arena",
     "Top Floor"
@@ -2839,6 +3330,16 @@
   "0x5F": {
    "soul": "aria.707",
    "rarity": 5,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 20
+    },
+    {
+     "slot": 2,
+     "chance": 30
+    }
+   ],
    "areas": [
     "Chaotic Realm",
     "The Arena",
@@ -2880,6 +3381,7 @@
   "0x60": {
    "soul": "aria.711",
    "rarity": 30,
+   "items": [],
    "areas": [
     "Chaotic Realm",
     "Dance Hall",
@@ -2911,6 +3413,12 @@
   "0x61": {
    "soul": "aria.721",
    "rarity": 25,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 35
+    }
+   ],
    "areas": [
     "Chaotic Realm",
     "Top Floor"
@@ -2931,6 +3439,12 @@
   "0x62": {
    "soul": "aria.710",
    "rarity": 120,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 35
+    }
+   ],
    "areas": [
     "Chaotic Realm",
     "The Arena",
@@ -2987,6 +3501,12 @@
   "0x63": {
    "soul": "aria.70d",
    "rarity": 80,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 40
+    }
+   ],
    "areas": [
     "Chaotic Realm",
     "The Arena",
@@ -3018,6 +3538,12 @@
   "0x64": {
    "soul": "aria.70f",
    "rarity": 30,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 35
+    }
+   ],
    "areas": [
     "Chaotic Realm",
     "Top Floor"
@@ -3043,6 +3569,7 @@
   "0x65": {
    "soul": "aria.704",
    "rarity": 20,
+   "items": [],
    "areas": [
     "Chaotic Realm",
     "Top Floor"
@@ -3068,6 +3595,16 @@
   "0x66": {
    "soul": "aria.52b",
    "rarity": 30,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 35
+    },
+    {
+     "slot": 2,
+     "chance": 45
+    }
+   ],
    "areas": [
     "Chaotic Realm"
    ],
@@ -3087,6 +3624,16 @@
   "0x67": {
    "soul": "aria.607",
    "rarity": 30,
+   "items": [
+    {
+     "slot": 1,
+     "chance": 30
+    },
+    {
+     "slot": 2,
+     "chance": 50
+    }
+   ],
    "areas": [
     "Chaotic Realm",
     "Top Floor"
@@ -3117,6 +3664,12 @@
   "0x68": {
    "soul": "aria.52c",
    "rarity": 3,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 35
+    }
+   ],
    "areas": [
     "Forbidden Area",
     "Underground Reservoir"
@@ -3142,6 +3695,12 @@
   "0x69": {
    "soul": "aria.60d",
    "rarity": 20,
+   "items": [
+    {
+     "slot": 2,
+     "chance": 35
+    }
+   ],
    "areas": [
     "Chaotic Realm"
    ],
@@ -3161,6 +3720,7 @@
   "0x6A": {
    "soul": "aria.70e",
    "rarity": 0,
+   "items": [],
    "areas": [
     "Inner Quarters"
    ],
@@ -3175,6 +3735,7 @@
   "0x6B": {
    "soul": "aria.618",
    "rarity": 0,
+   "items": [],
    "areas": [
     "Clock Tower"
    ],
@@ -3189,6 +3750,7 @@
   "0x6C": {
    "soul": "aria.531",
    "rarity": 0,
+   "items": [],
    "areas": [
     "Underground Reservoir"
    ],
@@ -3203,6 +3765,7 @@
   "0x6D": {
    "soul": "aria.532",
    "rarity": 0,
+   "items": [],
    "areas": [
     "The Arena"
    ],

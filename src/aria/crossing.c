@@ -465,6 +465,13 @@ static void soma_native_store(void)
             p[i] = blk[i];
         for (i = 0; i < 16; i++)
             p[0x190 + i] = st[i];
+        {
+            /* lane D, 2026-11-22: the charged swing Samus took for him at a castle pickup (src/samus/pickups.c
+             * pk_swing_take: struct Dg +0xF bit 0, set this boot) goes into his record's status byte +8 */
+            u8 mine[16];
+            aria_dg_status(mine);
+            p[0x190 + 8] |= (u8)(mine[8] & 1);
+        }
     } else
 #else
     if (aria_visitor_hook[0] == 0x56495331u || kernel_hero_active() != KERNEL_HERO_SOMA)
