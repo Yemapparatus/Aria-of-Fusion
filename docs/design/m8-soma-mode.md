@@ -3744,3 +3744,19 @@ ran one suite.
   S's six in `soma_sax6c.py` + lane B's `soma-boss-escape`).
 - The suite (`make test JOBS=10`) at bc4727f, the three pieces in: **271 unit tests OK, 367 of 367 emulator checks
   PASS** in one run (VERIFIED). The lead then answered the batch's questions, and three small pieces followed (below).
+
+| Lane, branch at (the follow-up, on bc4727f) | Merge | What |
+|---|---|---|
+| B 5e6b5a1 | 80e005e | he kneels the moment the Omega's throw lands (`soma.c` `omega_throw_landed`) (`m8-soma-bosses.md` 13.9) |
+| S e8692b9 | 8782e7c | the mirror's Chronomage sets the negative palettes through `sight.c`'s own bit; its Cockatrice aims at him from up to 150 px (one marked line in `souls.c` `cock_angle`, 0 for his own beam) (`m12-sax-soma.md` 16.10) |
+| P 2583ae2 | daa0a18 | the nine items the lead missed in the 100% save's menu: not reproduced (both saves list all nine); `tools/gomode_save.py`'s Continue session now finds each in his EQUIP lists, mutation `listcap` (`SOMA_MUT_EQUIP_LIST_CAP`, `amenu.c`, test builds only) (`m8-soma-pickups.md` 51) |
+
+- No conflict; no new RAM (lane B's in its range), check or patch site. Counts unchanged: 271 unit tests, 367 checks.
+- **The suite** (`make test JOBS=10`) at daa0a18, the batch and its follow-up in: **271 unit tests OK, 367 of 367
+  emulator checks PASS** in one run (VERIFIED). `make samus-mode` SHA-1 **030063c7bdba4ce20034932b15cc33488de6c9e2**
+  (the suite's own build the same; unchanged by lane P's mutation-only `amenu.c` lines); `make demo`
+  93dc3440a4b44a2a1ea958e621614b35ba963af2 (VERIFIED, built at daa0a18).
+- **In that image** (VERIFIED, read as in 69.8): Grave Keeper and Kicker Skeleton owned and on from New, the Charge
+  Core-X gives the charged swing, `soma_chg_worth` multiplies by 3, the five go-mode words point at a 0; the suite's
+  `soma-mode` on it: his abilities 0x09 at the station, no problem.
+
