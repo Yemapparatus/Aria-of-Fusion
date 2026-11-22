@@ -31,7 +31,7 @@ alone with swaps off about 1.3 s.
 | `settings` | the full settings, defaults included (section 8.3) |
 | `swap_rule` | lane S's swap-rule byte, written into the image as is: **0 = never, 1 = save rooms** (the default; the ship counts as one); 2-255 kept for later rules. Named after the byte: lane S's `kernel_swap_rule_byte`, which `build_combined.py --swap-rule never|save-rooms` sets and `combined.json` reports as `swap_rule` (`lane-S-R1.md`) |
 | `starts` | `select`: the heroes the character select offers (default both); per hero its `arrival` (`fusion/md-docking-bay-ship`: Samus at her ship; `aria/castle-start-00-00`: Soma at the castle's start; the lead: "Samus will spawn Samus at her ship and Soma will spawn Soma at the castle") and the `items` owned from New (his and the world's) |
-| `links` | the link table in `crossings/README.md`'s form, `{"rules": "world", "links": [{"exit", "arrival"}]}`; empty with the vanilla crossings |
+| `links` | the link table as a links file of `crossings/README.md`: `{"rules": "world", "links": [{"exit", "arrival"}], "crossings": lane X's resolved settings, "one_way_neighbours": [...]}` (section 5); no links with the vanilla preset |
 | `goal` | section 4 |
 | `chaos_ring` | whether this seed holds the Chaos Ring (drawn in 1 seed in 32; the lead, 2026-11-21) |
 | `left_out` | items the counts force out of the pool, restoratives first (section 2; empty with the defaults) |
@@ -123,12 +123,36 @@ Metroid"), `point_of_no_return` (`"destruct"`), `end` (`"chaos"`).
 
 ## 5. The crossings
 
-Settings `crossings`: `{"mode": "vanilla"}` (every end keeps its vanilla door; the worlds meet at the ship and the
-castle's start, both ways) or `{"mode": "links", "links": [...]}` (a link table, handed to lane L's world; the CLI also
-takes `"path"` to a links file and embeds its links). Lane X's link options (`lane-X-R1.md`: `{"version": 1, "preset":
-"vanilla|sectors|default|all", "groups", "pairing", "keep_vanilla", "seed"}`, made by `tools/world_links.py`
-`gen_options`) replace these when X's branch is merged; until then the default is vanilla, as the brief says. For the
-web page, X's generator must then run from a data file of the ends (no ROM, no `build/`) (asked in `lane-G-R1.md`).
+Settings `crossings` are lane X's options, version 1 (`tools/world_links.py` `resolve_settings` and `gen_options`,
+`docs/design/m14-crossings.md`): `{"version": 1, "preset", "groups", "pairing", "keep_vanilla", "seed"}`.
+
+- **Presets offered:** `vanilla` (no link: the worlds meet only at the ship and the castle's start), `sectors` (the
+  six main elevators' ends into castle transitions), **`default`** (the lead's set, 2026-11-21: every Aria transition,
+  the six numbered tubes, the six main elevators; the Forbidden Area's two rooms included as lane X's Reading) and
+  `all` (every group).
+- **Pairing** is a setting: `cross-first` (as many station-castle pairs as the castle allows, up to 16, the rest
+  inside a game), `cross-only` or `any`. **The default `cross-first` is provisional: an open question for the lead**
+  (section 10), `any` being the alternative.
+- **The default settings are `{"version": 1, "preset": "default", "pairing": "cross-first"}`.** Without its own
+  `seed`, the crossing shuffle's seed is drawn from the seed, so the seed code carries only the crossing settings that
+  differ from the defaults (VERIFIED, `test_default_crossings_beatable_from_both_starts`: a code with preset `all`,
+  pairing `any` and a `keep_vanilla` decodes to the same settings).
+- **No ROM at generation:** lane X's generator needs the ROM-derived connector inventory only to build its end table;
+  `tools/rando/gen/make_crossing_ends.py` writes that table and the record refs (build time) to
+  `tools/rando/gen/data/crossing-ends.json`, and the generator builds world_links' World from it
+  (`gen/crossing_ends.py`). The file holds names and numbers only; scanned against both ROMs before it was committed:
+  no chunk in Fusion, three in Aria that are the area name "Underground Reservoir". VERIFIED: the test runs the
+  generator with both ROM paths pointing nowhere. world_links imports `subprocess` at its top (for the connectors
+  only, never called on this path): for the web page's bundle it should move into `connectors()` (lane X's file).
+- A seed whose link table cannot be won even with every item takes the next crossing shuffle (up to 8).
+- **SeedSpec's `links`** is a links file of `crossings/README.md` (`rules: "world"`, `links`, and X's resolved
+  settings under `crossings`, so a build applies the seed's groups) plus X's `one_way_neighbours`.
+- **One-way neighbours (rule W8):** a linked Aria end's transition room no longer leads back to its neighbour on that
+  side, though the neighbour still walks in. Lane L's world does this already: a link cuts its exit's vanilla way
+  out of the end's node (`_link`: the far side's door pair, or the near side's ways into the area), and leaves every
+  way into the node. VERIFIED (`test_one_way_neighbours`): for every one-way neighbour of two seeds (16 each), no way
+  back from the end's node and some way in. Nothing for lane L to add.
+- A fixed table is still possible: `{"mode": "links", "links": [...]}` (the CLI also takes `"path"` to a links file).
 
 ## 6. The spoiler log
 
@@ -170,7 +194,7 @@ Grave Keeper (a setting).
 
 | Key | Default | Values |
 |---|---|---|
-| `crossings` | `{"mode": "vanilla"}` | vanilla, or links with a link table (lane X's options to come) |
+| `crossings` | `{"version": 1, "preset": "default", "pairing": "cross-first"}` | lane X's options (section 5), or a fixed link table |
 | `metroids` | 5 (the lead, 2026-11-21) | 0-20; go mode needs every one |
 | `swap` | `"save_rooms"` | `save_rooms` (byte 1) or `never` (byte 0) |
 | `starts` | `["samus", "soma"]` | the heroes the character select offers |
@@ -184,19 +208,21 @@ Grave Keeper (a setting).
   with its data files): every random stream is seeded from a hash of the three, and nothing depends on Python's hash
   order (the test runs the generator under two `PYTHONHASHSEED`s).
 - **The seed code** (`AOF1-...`): base64url of a raw deflate of `[seed, the settings that differ from the defaults,
-  the data tag]` with a 16-bit check. With default settings it is 27 characters (seed 1: `AOF1-rKeLNtSprtVRMjRMM1eKBQA`);
-  a whole link table in the settings makes it long (about 600 characters for `links-world.json`), which lane X's
-  options will shorten. A code made with other data warns that the seed may differ.
+  the data tag]` with a 16-bit check. With default settings it is 27 characters (seed 1: `AOF1-KRmLNtSprtVRMkw1NlWKBQA`);
+  a fixed link table in the settings makes it long (about 600 characters for `links-world.json`); lane X's options
+  keep it short, the table being drawn from the seed. A code made with other data warns that the seed may differ.
 - **For the web page** (the lead, 2026-11-21, relayed): the core (`tools/rando/gen/core.py` `generate(settings,
   seed, data)`, or `generate_json(settings_json, seed, texts)`) uses Python's standard library and lane L's logic only,
   no subprocess, no file; `tools/rando/gen/data.py` is the one loader (files by logical name; `load_texts` for a page
   that passes the texts).
 
-### 8.5 Tests and their mutations (`make test-unit`, about 18 s of it; `AOF_RANDO_MUTATE=NAME` breaks one thing)
+### 8.5 Tests and their mutations (`make test-unit`, about 58 s of it; `AOF_RANDO_MUTATE=NAME` breaks one thing)
 
 | Test | Proves | Mutation that fails it (VERIFIED, run) |
 |---|---|---|
-| `test_beatable_from_both_starts` | seeds beatable from both starts: by default, and where the starts differ (no way back from the castle's start to the ship, the worlds joined by `links-world.json`) | `one_start` (the fill checks only Samus's start): seed 0 fails its sweep from Soma's start |
+| `test_default_crossings_beatable_from_both_starts` | the default crossings, 6 seeds with 6 different link tables, each beatable from both starts; presets vanilla, sectors and all; SeedSpec's table and X's settings; the seed code | `crossings_ignored` (the fill sees no crossings, the check does): seed 0 fails its sweep |
+| `test_one_way_neighbours` | every linked Aria end's room has no way back to its neighbour, which still walks in (two seeds, 32 ends) | `two_way_neighbours` (the cut ways put back) |
+| `test_beatable_from_both_starts` | seeds beatable from both starts: by default, and where the starts differ (no way back from the castle's start to the ship, the worlds joined by `links-world.json`) | `one_start` (the fill checks only Samus's start): seed 1 fails its sweep from Soma's start |
 | `test_point_of_no_return` | no needed item in the finale's locations (its pickups and its enemies' drops, L's `after_ponr`) | `ponr_ignored` (the fill may use them): seed 0 has needed items after the point of no return |
 | `test_no_logic_item_at_a_drop` | the 110 drops are locations and hold items (not only souls), never a needed one (the books' second copies aside) | `drops_for_logic` (the fill may use drops): seed 0 has 35 needed items at drops and is unbeatable |
 | `test_book_souls_at_their_enemy_and_in_a_canister` | each book's soul is at the drop of the enemy it names, the text is "Soul (Enemy)", and a second copy is in a canister that the sweep collects | `book_soul_once` (no second copy): the books name no drop |
@@ -211,7 +237,7 @@ Grave Keeper (a setting).
 
 ## 9. Not done in R1 (for R2 or later)
 
-- Lane X's link options, the patcher (R2). Hints other than the books, item messages, placement weighting, spheres in
+- The patcher (R2). Hints other than the books, item messages, placement weighting, spheres in
   the spoiler. Plando. Archipelago.
 
 ## 10. The lead's answers (2026-11-21, "the generator's eight questions"), as built
@@ -234,6 +260,11 @@ Notes for the lead (not questions until asked):
 - A. Only the copies the logic can need go to canisters (the coordinating session's Reading, section 2): with the
   defaults 3 Missile Tanks, 8 Energy Tanks and no Power Bomb Tank; the rest may be at drops.
 - B. The header's code `AOFE` still has to be checked unused (R2).
+
+Open for the lead:
+
+- C. **Crossing pairing:** lane X's `cross-first` (up to 16 station-castle pairs, the rest inside a game) or `any`
+  (any legal pair). The generator has it as a setting with `cross-first` as the provisional default (section 5).
 
 ## 11. The schema
 
@@ -344,12 +375,16 @@ The JSON Schema (draft 2020-12) of SeedSpec version 1, as `tools/rando/gen/seeds
    "type": "object",
    "required": [
     "rules",
-    "links"
+    "links",
+    "one_way_neighbours"
    ],
    "additionalProperties": false,
    "properties": {
     "rules": {
      "const": "world"
+    },
+    "crossings": {
+     "type": "object"
     },
     "links": {
      "type": "array",
@@ -368,6 +403,12 @@ The JSON Schema (draft 2020-12) of SeedSpec version 1, as `tools/rando/gen/seeds
         "type": "string"
        }
       }
+     }
+    },
+    "one_way_neighbours": {
+     "type": "array",
+     "items": {
+      "type": "object"
      }
     }
    }

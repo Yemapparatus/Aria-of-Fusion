@@ -16,8 +16,8 @@ def text(spec, W, placement, report, prog, starting, counted):
     w("")
     w("Seed %d    code %s" % (spec["seed"], spec["seed_code"]))
     w("Data version %s; logic: %s" % (spec["data_version"], spec["graph"]))
-    w("Settings: crossings %s (%d links); %d Metroids; swaps %s (rule byte %d); starts %s; Chaos Ring %s" % (
-        s["crossings"]["mode"], len(spec["links"]["links"]), s["metroids"], s["swap"].replace("_", " "),
+    w("Settings: crossings %s (%d one-way links); %d Metroids; swaps %s (rule byte %d); starts %s; Chaos Ring %s" % (
+        s["crossings"].get("preset", s["crossings"].get("mode")), len(spec["links"]["links"]), s["metroids"], s["swap"].replace("_", " "),
         spec["swap_rule"], " or ".join(HERO_NAME[h] for h in s["starts"]),
         "placed" if spec["chaos_ring"] else "not placed"))
     for h in ("samus", "soma"):

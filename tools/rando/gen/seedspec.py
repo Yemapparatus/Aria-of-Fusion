@@ -43,11 +43,14 @@ SCHEMA = {
             "properties": {
                 "select": {"type": "array", "items": _HERO, "minItems": 1},
                 "samus": {"$ref": "#/$defs/start"}, "soma": {"$ref": "#/$defs/start"}}},
-        "links": {"type": "object", "required": ["rules", "links"], "additionalProperties": False,
+        "links": {"type": "object", "required": ["rules", "links", "one_way_neighbours"],
+                  "additionalProperties": False,
                   "properties": {"rules": {"const": "world"},
+                                 "crossings": {"type": "object"},
                                  "links": {"type": "array", "items": {
                                      "type": "object", "required": ["exit", "arrival"], "additionalProperties": False,
-                                     "properties": {"exit": {"type": "string"}, "arrival": {"type": "string"}}}}}},
+                                     "properties": {"exit": {"type": "string"}, "arrival": {"type": "string"}}}},
+                                 "one_way_neighbours": {"type": "array", "items": {"type": "object"}}}},
         "goal": {
             "type": "object", "required": ["graham", "metroids", "point_of_no_return", "end"],
             "additionalProperties": False,
@@ -125,6 +128,17 @@ def enemy_of(W, cat, lid):
     raise ValueError("drop %s has no enemy name in lane L's world" % lid)
 
 
+def links_block(facts):
+    """The link table as a links file of crossings/README.md (rules "world"; with lane X's resolved settings under
+    "crossings", so a build applies the seed's groups), and lane X's one-way neighbours (rule W8)."""
+    x = facts["crossings"]
+    out = {"rules": "world", "links": [{"exit": l["exit"], "arrival": l["arrival"]} for l in facts["links"]],
+           "one_way_neighbours": x["one_way_neighbours"]}
+    if x["crossings"] is not None:
+        out["crossings"] = x["crossings"]
+    return out
+
+
 def build(W, cat, placement, settings, seed, code, data_version, facts, goal_souls):
     hint_at = facts["hint_at"]
     souls, books = {}, []
@@ -151,8 +165,7 @@ def build(W, cat, placement, settings, seed, code, data_version, facts, goal_sou
         "seed": seed, "seed_code": code, "data_version": data_version,
         "graph": "rando.logic (lane L): Randovania's Fusion database and Fuse's Aria graph",
         "settings": json.loads(canonical(settings)), "swap_rule": SWAP_RULE[settings["swap"]], "starts": starts,
-        "links": {"rules": "world", "links": [{"exit": l["exit"], "arrival": l["arrival"]}
-                                              for l in (settings["crossings"].get("links") or [])]},
+        "links": links_block(facts),
         "goal": {"graham": {"souls": souls, "books": books},
                  "metroids": {"count": settings["metroids"], "required": settings["metroids"]},
                  "point_of_no_return": "destruct", "end": "chaos"},

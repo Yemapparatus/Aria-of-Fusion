@@ -1,9 +1,12 @@
 """The generator's settings: defaults, checking, and the seed code players share.
 
 Settings are JSON. Every key has a default (DEFAULTS); a settings file gives only what it changes. Keys:
-  crossings    {"mode": "vanilla"}: every crossing end keeps its vanilla door (the worlds meet only at the ship and
-               the castle's start); {"mode": "links", "links": [{"exit": ..., "arrival": ...}, ...]}: this link
-               table (crossings/README.md form). Lane X's link options (tools/world_links.py) come later.
+  crossings    lane X's crossing options, version 1 (tools/world_links.py resolve_settings, docs/design/
+               m14-crossings.md): {"version": 1, "preset": "vanilla|sectors|default|all", "groups", "pairing",
+               "keep_vanilla", "seed"}; the default is the lead's set ("default": every Aria transition, the six
+               numbered tubes, the six main elevators) with pairing "cross-first" (provisional, a question for the
+               lead); without "seed" the crossing shuffle's seed comes from the seed. Or {"mode": "links", "links":
+               [{"exit": ..., "arrival": ...}, ...]}: a fixed link table (crossings/README.md form).
   metroids     how many Infant Metroids are in the pool; go mode needs every one (the lead: "find every Metroid")
   swap         where a swap is allowed: "save_rooms" (the lead's default; the ship counts) or "never". SeedSpec
                writes it as lane S's byte (SWAP_RULE)
@@ -27,7 +30,7 @@ from . import items
 
 SWAP_RULE = {"never": 0, "save_rooms": 1}     # lane S's byte; values 2-255 are kept for later rules
 DEFAULTS = {
-    "crossings": {"mode": "vanilla"},
+    "crossings": {"version": 1, "preset": "default", "pairing": "cross-first"},
     "metroids": 5,
     "swap": "save_rooms",
     "starts": ["samus", "soma"],
@@ -37,6 +40,7 @@ DEFAULTS = {
 }
 if os.environ.get("AOF_RANDO_MUTATE") == "kicker_start":     # a unit test's mutation: the old playtest start
     DEFAULTS["start_items"]["soma"].append("Kicker Skeleton")
+CROSSING_KEYS = ("version", "preset", "groups", "pairing", "keep_vanilla", "seed")
 LOGIC_KEYS = ("resources", "energy", "fusion_damage", "ammo", "aria_pairs", "ship_to_castle", "castle_to_ship")
 CODE_PREFIX = "AOF1-"
 MAX_SEED = 2 ** 63 - 1
@@ -60,11 +64,15 @@ def resolve(given=None):
 
 def check(s):
     c = s["crossings"]
-    if not isinstance(c, dict) or c.get("mode") not in ("vanilla", "links"):
-        raise SettingsError("crossings: mode must be vanilla or links")
-    if c["mode"] == "vanilla" and set(c) != {"mode"}:
-        raise SettingsError("crossings: vanilla takes no other key")
-    if c["mode"] == "links":
+    if not isinstance(c, dict):
+        raise SettingsError("crossings: an object")
+    if "mode" not in c:
+        extra = set(c) - set(CROSSING_KEYS)
+        if extra or c.get("version", 1) != 1:
+            raise SettingsError("crossings: lane X's version 1 keys %s" % ", ".join(CROSSING_KEYS))
+    elif c["mode"] != "links":
+        raise SettingsError("crossings: mode must be links (or lane X's options)")
+    else:
         if set(c) != {"mode", "links"} or not isinstance(c["links"], list):
             raise SettingsError("crossings: links needs a list of links")
         for ln in c["links"]:

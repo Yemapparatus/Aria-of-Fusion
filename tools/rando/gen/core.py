@@ -7,10 +7,14 @@ import random
 
 from ..logic import load_world
 from . import counts
+from . import crossing_ends as CE
 from . import fill as F
 from . import items as I
 from . import seedspec, spoiler
 from . import settings as S
+
+
+CROSSING_ATTEMPTS = 8
 
 
 class Result:
@@ -29,13 +33,39 @@ def _stream(seed, settings, data, label):
     return random.Random(int.from_bytes(h[:16], "big"))
 
 
-def world_for(s, goal_souls, data):
-    """Lane L's world for these settings: its own options, the swap rule, Graham's souls, the Metroids, the links."""
+def crossings_for(s, seed, data, attempt):
+    """The seed's link table: a fixed one, or lane X's generator on the crossing ends' data file (no ROM). Returns
+    (links, facts): facts the resolved settings, the pairs and the one-way neighbours (rule W8)."""
+    c = s["crossings"]
+    if c.get("mode") == "links":
+        return [dict(l) for l in c["links"]], {"crossings": None, "pairs": [], "one_way_neighbours": []}
+    WL = CE.wl()
+    try:
+        cfg = WL.resolve_settings(c)
+        xseed = cfg["seed"]
+        if xseed is None:
+            xseed = _stream(seed, s, data, "crossings %d" % attempt).getrandbits(31)
+        doc = WL.gen_options(CE.world(data.json("crossing_ends")), cfg, seed=xseed)
+    except WL.WorldError as e:
+        raise S.SettingsError("crossings: %s" % e)
+    return doc["links"], {"crossings": doc["crossings"], "pairs": doc["pairs"],
+                          "one_way_neighbours": doc["one_way_neighbours"]}
+
+
+def world_for(s, goal_souls, data, links):
+    """Lane L's world for these settings: its own options, the swap rule, Graham's souls, the Metroids, the links
+    (each one way, its exit's vanilla way cut: lane L's _link, so a linked Aria end leaves its neighbour one-way)."""
     ls = dict(s["logic"])
     ls.update({"goal": "combined", "swap": s["swap"], "metroids": s["metroids"], "drops": True,
                "graham_souls": [goal_souls[c].id for c in ("red", "blue", "yellow")]})
-    links = s["crossings"].get("links") if s["crossings"]["mode"] == "links" else None
-    return load_world(settings=ls, links=links, docs=data.logic_docs())
+    W = load_world(settings=ls, links=links or None, docs=data.logic_docs())
+    if F.MUTATION == "two_way_neighbours" and links:        # a unit test's mutation: the way back assumed
+        V = load_world(settings=ls, links=None, docs=data.logic_docs())
+        cut = [e for e in V.edges if any(e["from"] == W.ends[l["exit"]]["node"] for l in links
+                                         if l["exit"].startswith("aria/")) and e not in W.edges]
+        W.edges.extend(dict(e) for e in cut)
+        W._index()
+    return W
 
 
 def generate(settings, seed, data):
@@ -47,7 +77,12 @@ def generate(settings, seed, data):
     cat = I.Catalogue(data.json("pool"))
     pool, facts = I.build_pool(cat, s, _stream(seed, s, data, "chaos ring").random())
     goal_souls = F.roll_goal_souls(cat, _stream(seed, s, data, "graham"), s)
-    W = world_for(s, goal_souls, data)
+    for attempt in range(CROSSING_ATTEMPTS):     # a link table whose world cannot be won even with everything: next
+        links, xfacts = crossings_for(s, seed, data, attempt)
+        W = world_for(s, goal_souls, data, links)
+        if all(F.Filler(W, cat, s).run(h, {}, [it.id for it in pool]).beatable for h in s["starts"]):
+            break
+    W_fill = world_for(s, goal_souls, data, None) if F.MUTATION == "crossings_ignored" else W
     unknown = sorted({it.id for it in pool + cat.start_items(s)} - set(W.items) -
                      {i for i in (it.id for it in pool) if i.startswith("aria.")})
     if unknown:
@@ -66,8 +101,12 @@ def generate(settings, seed, data):
     # the lead (2026-11-21): each of Graham's souls also in a canister, unhinted, besides the copy at the enemy its book
     # names: the pool holds it twice (the fill puts the logic's copy in a canister, the other at a drop)
     hints = {} if F.MUTATION == "book_soul_once" else dict(goal_souls)
-    filler = F.Filler(W, cat, s)
+    filler = F.Filler(W_fill, cat, s)
     placement = filler.fill(needed, junk, _stream(seed, s, data, "fill"), s["starts"], hints)
+    if W_fill is not W:                          # the mutation: the fill saw no crossings; the check sees them
+        checker = F.Filler(W, cat, s)
+        checker.prog_locs, checker.hint_at = filler.prog_locs, filler.hint_at
+        filler = checker
     report = filler.verify(placement, s["starts"])
     for sh, r in report.items():
         if not r["beatable"] or not r["beatable_without_drops"] or r["missing"] or r["finale_progression"] or \
@@ -77,7 +116,8 @@ def generate(settings, seed, data):
                                   seed, sh, r["beatable"], r["beatable_without_drops"], len(r["missing"]),
                                   len(r["finale_progression"]), len(r["drop_progression"])))
     counted = {i: n for i, n in sorted(need.items()) if i in prog and sum(x.id == i for x in pool) > 1}
-    facts.update({"left_out": filler.left_out, "hint_at": filler.hint_at, "counted": counted})
+    facts.update({"left_out": getattr(filler, "left_out", []), "hint_at": filler.hint_at, "counted": counted,
+                  "links": links, "crossings": xfacts})
     spec = seedspec.build(W, cat, placement, s, seed, code, data.version, facts, goal_souls)
     seedspec.validate(spec)
     return Result(spec, spoiler.text(spec, W, placement, report, prog, filler.start, counted),
