@@ -134,9 +134,11 @@ The third playtest batch (m8-soma-bosses.md 13), steps added to soma-boss-omega 
             transition starts the countdown (MARS open-escape.s); slot 7's tiles and row 15 are kept as Fusion put
             them at the room's load (its escape sheet: the timer, the gunship's beam).
   throw     after the first swipe: his air knockback given her throw's speeds (boss.c struct Fin: one throw, Fusion's
-            sideways speed negative), his own hurt picture in the air (KK 2 or 3), his landing picture without Aria's
-            rise, the kneel within 70 frames, his place unchanged while the Omega waits for the SA-X (its push moved
-            him nothing: at the wall, as Samus). Mutation throw (SOMA_MUT_OMEGA_THROW_OLD).
+            sideways speed negative), his own hurt picture in the air (KK 2 or 3), then (the lead: "Kneel at once")
+            his crouch on the landing frame with no landing picture and Fusion's pose 0x3F the frame after, within 45
+            frames of the swipe; his place unchanged while the Omega waits for the SA-X (its push moved him nothing:
+            at the wall, as Samus). Mutations throw (SOMA_MUT_OMEGA_THROW_OLD: his own knockback, the slide) and land
+            (SOMA_MUT_OMEGA_LAND_PICTURE: 3417783's landing picture before the kneel).
   slash     after the fight, every swipe after the X took exactly 100 of his HP. Mutation slash
             (SOMA_MUT_OMEGA_SLASH_OLD: 45 each, the drain rule).
   escape    at each of his hits and every 60 frames of the fight, slot 7 and row 15 as Fusion put them, his element
@@ -2794,7 +2796,8 @@ def omega(t, want, r, out, weapon=None):
             held = i
         if held is None:
             sm = t.mem(0x03006000, 0x40)
-            path.append({"x": pos(t)[0], "y": pos(t)[1], "gr": sm[2], "knock": sm[3], "kk": sm[0x3E]})
+            path.append({"x": pos(t)[0], "y": pos(t)[1], "gr": sm[2], "knock": sm[3], "kk": sm[0x3E],
+                         "mv": sm[0x23]})
         elif freed is None and lock & 0x80 and sax is None:
             x_hold.add(pos(t)[0])           # while the Omega waits for the SA-X (mf OmegaMetroidWaitingForSaX's push)
         if sax is None and find(t, SAX_OMEGA):
@@ -2813,27 +2816,31 @@ def omega(t, want, r, out, weapon=None):
     want(sax is not None and killed is not None, "swipe: the SA-X did not come and die (event 0x6A): %r", sw)
     want(freed is not None and freed > (killed or 0), "swipe: the X did not free him after the SA-X: %r", sw)
     # 13.1, step throw (the lead: "Soma does a weird slide to the back of the room after he gets hit by the Omega for all
-    # his HP but 1"). Measured with Samus: thrown in her hurt pose at the contact code's sideways speed and her hurt's
-    # upward one, 128 px to the arena's left wall in 14 frames, landing kneeling 34 frames after the swipe; the Omega's
-    # wait for the SA-X (mf OmegaMetroidWaitingForSaX) pushes the hero 2 px a frame until a wall is a quarter block
-    # behind, which moves her nothing. Wanted of him: his throw given her speeds (boss.c struct Fin: one throw, Fusion's
-    # sideways speed negative), drawn in his own hurt picture (Aria's air knockback, KK 2 or 3) until he lands, his
-    # landing picture (KK 4) without Aria's rise (its count never 6 or less), the kneel within 70 frames, and his place
-    # unchanged while the Omega waits: the push found him at the wall, as her.
+    # his HP but 1"; answered 2026-11-21: "Kneel at once"). Measured with Samus: thrown in her hurt pose at the contact
+    # code's sideways speed and her hurt's upward one, 128 px to the arena's left wall in 14 frames, landing straight into
+    # her kneel 34 frames after the swipe; the Omega's wait for the SA-X (mf OmegaMetroidWaitingForSaX) pushes the hero
+    # 2 px a frame until a wall is a quarter block behind, which moves her nothing. Wanted of him: his throw given her
+    # speeds (boss.c struct Fin: one throw, Fusion's sideways speed negative), drawn in his own hurt picture (Aria's air
+    # knockback, KK 2 or 3) until he lands; on the landing frame his crouch drawn and no landing picture (no frame of
+    # KK 4 counting down), Fusion's pose 0x3F under the lock the frame after, the kneel within 45 frames of the swipe;
+    # his place unchanged while the Omega waits: the push found him at the wall, as her.
     fin = t.mem(FIN, 8)
-    land = next((k for k, q in enumerate(path) if q["gr"] and q["kk"] == 4), None)
+    land = next((k for k, q in enumerate(path) if k and q["gr"]), None)
     th = r["throw"] = {"throws": fin[4], "fusion_vx": int.from_bytes(fin[2:4], "little", signed=True),
                        "landings": fin[5], "from": path and path[0]["x"], "kneel_x": path and path[-1]["x"],
                        "landed_after": land, "held_after": held,
                        "air_kinds": sorted({q["kk"] for q in path[1:land] if not q["gr"]}),
-                       "rise": [q["knock"] for q in path[land or 0:] if q["kk"] == 4 and 0 < q["knock"] <= 6],
+                       "landing_crouched": land is not None and path[land]["mv"] == 1,
+                       "landing_picture": [q["knock"] for q in path[land or 0:] if q["kk"] == 4 and q["knock"]],
                        "x_while_held": sorted(x_hold)}
     th["px"] = path and (th["from"] - th["kneel_x"]) // 4
     want(th["throws"] == 1 and th["fusion_vx"] < 0 and th["landings"] == 1,
          "throw: his knockback was not given her throw's speeds (Fusion's sideways speed): %r", th)
-    want(land is not None and th["air_kinds"] and set(th["air_kinds"]) <= {2, 3} and not th["rise"]
-         and held is not None and held <= 70,
-         "throw: not his hurt picture in the air, his landing, and the kneel without the rise: %r", th)
+    want(land is not None and th["air_kinds"] and set(th["air_kinds"]) <= {2, 3},
+         "throw: not his hurt picture in the air until he landed: %r", th)
+    want(land is not None and held is not None and th["landing_crouched"] and not th["landing_picture"]
+         and held - land <= 1 and held <= 45,
+         "throw: he did not kneel the moment he landed, as Samus (a landing picture first, or late): %r", th)
     want(len(th["x_while_held"]) == 1,
          "throw: the Omega's wait pushed him along the floor (he was not at the wall, as Samus is): %r", th)
     if freed is None:
@@ -3042,7 +3049,8 @@ MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS
        # round 6's second small batch (m8-soma-bosses.md 12.9)
        "reach": "SOMA_MUT_YAKUZA_REACH_OWN", "boxscale": "SOMA_MUT_BOX_COMMON",
        # the third playtest batch (m8-soma-bosses.md 13)
-       "throw": "SOMA_MUT_OMEGA_THROW_OLD", "slash": "SOMA_MUT_OMEGA_SLASH_OLD", "escape": "SOMA_MUT_ESCAPE_SLOT_FREE"}
+       "throw": "SOMA_MUT_OMEGA_THROW_OLD", "slash": "SOMA_MUT_OMEGA_SLASH_OLD", "escape": "SOMA_MUT_ESCAPE_SLOT_FREE",
+       "land": "SOMA_MUT_OMEGA_LAND_PICTURE"}
 
 
 def soma_boss_charge(check="soma-boss-charge"):

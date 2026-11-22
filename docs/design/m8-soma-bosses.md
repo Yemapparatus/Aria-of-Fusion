@@ -1515,8 +1515,8 @@ the operations room), `final-end-samus` and `final-end-samus-vanilla` (the ship 
 |---|---|---|---|
 | Thrown | in her hurt pose (0x11) at the contact code's sideways speed (`SSC_OMEGA_METROID_SWIPING`: -0x12C past 100 px of the screen, -0xC8 from 40, else -0x64; after the X -0x64 or -0x46) and her hurt's upward one (`HURT_Y_VELOCITY` 96, half in the air: 48 measured) | his air knockback (Aria's, 1.5 px a frame back, 2 up) | his air knockback picture (Aria's 17), started with her two speeds |
 | Distance | 513 sub-pixels (128 px) in 14 frames, to the arena's left wall (x 1118), up 24 px | 125 sub-pixels (31 px) in 20 frames, up 8 px | 522 sub-pixels (130 px) in 15 frames, to the wall (x 1119 to 1122), up 18 px |
-| Landing | 34 frames after the swipe, kneeling at once (0x3F; `SamusCopyData` zeroes her speeds) | 20 frames after: Aria's landing (28 frames down on a knee, 6 rising) | 29 frames after, no skid: his landing picture (Aria's 19), no rise |
-| The kneel | at frame 34 | at frame 55, his crouch (Fusion's pose 0x3F) | at frame 57 |
+| Landing | 34 frames after the swipe, kneeling at once (0x3F; `SamusCopyData` zeroes her speeds) | 20 frames after: Aria's landing (28 frames down on a knee, 6 rising) | 29 frames after, no skid, kneeling at once (his crouch drawn on the landing frame; since 13.9) |
+| The kneel | at frame 34 | at frame 55, his crouch (Fusion's pose 0x3F) | at frame 30 (57 before 13.9) |
 | While the Omega waits for the SA-X | her place unchanged | pushed 8 sub-pixels a frame for 49 frames, 392 (98 px), kneeling: **the slide** | his place unchanged |
 
 **Why he slid** (mf `omega_metroid.c` `OmegaMetroidWaitingForSaX`, read; measured): every frame of its wait the Omega
@@ -1532,8 +1532,8 @@ knockback left him 98 px off, so it slid him there on his knees 100 frames after
   code has just given Fusion (x 32: Fusion's 1/8 sub-pixel to his 1/256) and her hurt's upward speed (3 px a frame, 1.5
   in the air). His own gravity and his hurt picture stay. Without the hold or a leftward speed (his death) nothing
   changes.
-- Landed: no skid (his landing's slide-out is Aria's after an ordinary hit; her landing stops her), his landing picture,
-  and the kneel follows at its last frame instead of Aria's rise.
+- Landed: no skid (his landing's slide-out is Aria's after an ordinary hit; her landing stops her), and (13.9) the
+  kneel at once.
 - **Reading** (the brief's: "make it end in his own hurt pose and knockback, as a hit throws him elsewhere"): his own
   pictures and fall, her speeds; the post-X swipes alike. His throw is a little shorter than hers (his gravity: 29
   frames in the air against her 34, measured; about 270 px of reach at -0x12C against her 320, INFERRED), so a swipe
@@ -1630,8 +1630,9 @@ earlier steps (`immune`, `swipe`, `absorb`, `fight`) are unchanged and pass.
 - **OBJ tiles, palette rows:** none taken; a rule in `m3-heroes.md` 6 (slot 7 and row 15 are Fusion's while an escape is
   on).
 - **Code:** `boss.c` (struct Fin after struct Om's defines; `boss_omega_swipe`'s throw request and the slash; at the end
-  `boss_fusion_slots`); `soma.c` (struct Fin and `omega_throw_begin` before `omega_frame`, three tests at `omega_frame`'s
-  head, one call in `soma_update`'s `KNOCK_START` branch); `combat.c` (`gs_set_free`, `sc_slot_fusion`); `blues.c` (one
+  `boss_fusion_slots`); `soma.c` (struct Fin, `omega_throw_begin` and (13.9) `omega_throw_landed` before `omega_frame`,
+  one test at `omega_frame`'s head (and the mutation's old landing there), one call in `soma_update`'s `KNOCK_START`
+  branch, one in its landing after `S.knock = SOMA_KNOCK_LAND_FRAMES + SOMA_KNOCK_RISE_FRAMES;`); `combat.c` (`gs_set_free`, `sc_slot_fusion`); `blues.c` (one
   condition in the companion's slot test, one extern).
 - **Checks:** `tools/emu_checks/soma_boss.py` (four steps in the Omega's story, `ship`, `omega_holy`, the check
   `soma-boss-escape`, three mutation keys). Count lines (`tools/README.md`, `CLAUDE.md`) are lane I's: **+1 emulator check
@@ -1657,7 +1658,7 @@ On this branch, VERIFIED, each run here:
 1. **Reading, the throw:** his own hurt picture and fall with Samus's speeds, so that the swipe carries him to the wall
    as it carries her and the Omega's wait has nothing to push; then his landing picture (about half a second down on a
    knee, Aria's) and the kneel. Samus kneels the moment she lands; should he too (no landing picture)? The swipes after
-   the X throw him the same way (her -0x64 or -0x46).
+   the X throw him the same way (her -0x64 or -0x46). Answered: "Kneel at once" (built, 13.9).
 2. **Reading, "always 100HP":** 100 whatever his DEF, armour or guarding souls (Final Guard, Iron Golem do not lessen it).
 3. **During an escape slot 7 is Fusion's.** In the Omega's room no other slot is free, so the Omega shows no hit effect
    of his and the LEVEL UP sign of his kill has no picture there (its song and pause stay). Acceptable, or should those
@@ -1665,3 +1666,30 @@ On this branch, VERIFIED, each run here:
 4. **Reading, "the warp tunnel":** the gunship's beam in the Omega's room (repaired). The ending's cutscene was measured
    identical to Samus's from its 12th frame; if the lead saw something wrong in the ending itself, a screenshot or the
    moment would let it be found.
+
+Answered (the lead, 2026-11-21, `00-lead-directives.md` "the third batch's questions answered"): 1 "Kneel at once"
+(13.9); 2 "Correct"; 3 "That's acceptable"; 4 "Correct".
+
+### 13.9 He kneels the moment he lands (the lead: "Kneel at once")
+
+Lane I's `claude/r6-integration-269128` (bc4727f, which holds this lane's 3417783) merged first, as the coordinating
+session asked (a fast-forward).
+
+- **Built** (`soma.c` `omega_throw_landed`, called where his air knockback meets the floor): when the Omega's throw lands
+  (struct Fin +0 = 2) his knockback ends there: no skid, no landing picture, no rise, his crouch (`S.move` 1) drawn on
+  the landing frame; `omega_frame` holds him in Fusion's pose 0x3F from the next frame, as `SamusSetLandingPose` puts
+  Samus into 0x3F on hers. Fin +0 goes back to 0 (3 is now used only by the mutation's old landing).
+- **Measured** (`soma-boss-omega`, VERIFIED): landed 29 frames after the swipe, crouched on that frame, 0x3F at 30 (before:
+  57; Samus kneels at 34, her throw a little longer), at the wall (x 1122), his place unchanged while the Omega waits.
+  Pictures every second frame (the spike's `swipe`, `build/soma-bosses/final-swipe-kneel/`): his hurt picture in the air
+  to frame 28, crouched at the wall from 30.
+- **Step `throw`** now wants: on the landing frame his crouch and no frame of his landing picture (KK 4 counting down),
+  0x3F at most a frame after the landing, the kneel within 45 frames of the swipe (was: the landing picture without the
+  rise, within 70); the rest as before. **Mutations:** `throw` (`SOMA_MUT_OMEGA_THROW_OLD`, his own knockback) still
+  FAILS it (no throw, the landing picture, the slide); new `land` (`SOMA_MUT_OMEGA_LAND_PICTURE`: 3417783's landing,
+  the picture for 28 frames, 0x3F at 57) FAILS it at the kneel.
+- **Run** (VERIFIED, here, after the merge): `soma-boss-omega`, `soma-boss-omega-vanilla`, `soma-boss-escape` PASS;
+  `land` on `soma-boss-omega` and `throw` on `soma-boss-omega-vanilla` FAIL step `throw`. Nothing else touches
+  `omega_throw_landed` (it acts only while struct Fin +0 is 2, set by the Omega's swipe). No RAM, patch site or symbol
+  added; count lines unchanged by this step.
+

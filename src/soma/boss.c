@@ -587,12 +587,13 @@ extern void soma_set_pose(u8 pose);             /* soma.c */
  * nothing may touch them there); 0x03006FF0-0x03006FFF unused. soma.c (omega_throw_begin, omega_frame) and combat.c
  * (gs_set_free) use it through boss_fusion_slots and the same layout. */
 struct Fin {                /* at 0x03006FE0 */
-    u8 throwAsk;            /* +0 13.1: 1 a swipe asked his throw (boss_omega_swipe); 2 thrown (soma.c); 3 landed */
+    u8 throwAsk;            /* +0 13.1: 1 a swipe asked his throw (boss_omega_swipe); 2 thrown (soma.c); 0 again when
+                             * he lands kneeling (3 landed: SOMA_MUT_OMEGA_LAND_PICTURE's landing picture only) */
     u8 air;                 /* +1 he was in the air when the swipe met him (her hurt's upward speed is then half) */
     s16 fvx;                /* +2 Fusion's sideways speed the contact code gave the hero (mf SpriteUtilCheckCollision...
                              * for SSC_OMEGA_METROID_SWIPING), 1/8 sub-pixel a frame */
     u8 throws;              /* +4 throws given her speeds */
-    u8 landings;            /* +5 throws ended by the landing (his landing picture, then the hold) */
+    u8 landings;            /* +5 throws ended by the landing (kneeling at once, then the hold) */
     u16 landX;              /* +6 Fusion's x where the last throw landed */
     u16 slashes;            /* +8 13.2: slashes after the X that took OMEGA_SLASH of his HP */
     u16 lastSlash;          /* +A what the last one took */
