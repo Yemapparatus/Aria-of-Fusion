@@ -3490,3 +3490,49 @@ What this fixes (it refines "Enemies can hold any item, use Aria's drop rates al
   exception: **the charged attack's pickup box says that it works only on the station,** so it is not mistaken for
   Samus's Charge Beam.
 - **The keycard box "Security Level 2", with no hero's name, is kept.**
+
+## 2026-11-22: twelve answers (drops, the castle's finale, the passage, the mimic room, the ROM scan); R2 batch 1 merged; two SO-X notes
+
+The questions were lanes D's (`m14-drops.md` 9), GA's (`m14-goal-castle.md` 9), X2's (`m14-crossings.md` 8.7, its
+fifth), SX's (the mimic room) and P's (`m14-patcher.md` 11, its second), and whether to merge R2's first batch. The
+lead:
+
+> 1: All Aria enemies need to have a soul drop. Excess can go in canisters
+> 2: Fine for now
+> 3: Yes
+> 4: That works
+> 5: Merge now
+> 6: Yes
+> 7: Yes
+> 8: Yes, for now
+> 9: Not sure, it's entered via downward through a vertical transition and has one vertical platform, if that helps
+> 10: Leave it for now
+> 11: Yes
+> 12: Sure
+>
+> Two notes from the SO-X check.
+>
+> The second phase monster gets some odd graphics at the top of its head when hit
+> Make the Omega Metroid weak to all soul abilities, so that the Mimic using Lightning Doll is consistent
+
+What this fixes:
+
+- **Every Aria enemy's soul drop holds a soul;** the souls left over go to canisters (1). This replaces lane D's
+  spread, which left 47 of seed 1's soul drops empty.
+- **The filler Potion in canisters stays as built, for now** (2).
+- **The station's "Soma: <name>" and "Samus: <name>" prefixes go too** (3), by the same reasoning as the castle's.
+- **The castle box "Station: Charged Swing" is kept** (4).
+- **R2's first batch (lanes D, P, GF and X2, lane I's bf17a0f) is merged into m1** (5).
+- **Graham beaten without the three souls gives Aria's bad ending,** as in Aria and Fuse's randomizer (6).
+- **The seal before Julius shows Aria's own dark-smoke barrier** (7), so the player sees why the way holds.
+- **Arikado's last line after Graham is kept as written, for now** (8).
+- **The room before Julius is still to be confirmed** (9): the lead describes it as entered downward through a vertical
+  transition, holding one vertical platform. Lane GA's 05-07 is checked against that description.
+- **The Main Deck to Sector 2 passage stays as built for now** (10, option (a)): "everything" links its start version.
+- **When Soma starts the mimic fight with neither Malphas nor Hippogryph, the blue core X rests low enough to reach
+  from the floor; otherwise it rests at Fusion's own place** (11).
+- **The release check's ROM scan may skip a table computed from a formula and a window made only of RAM, I/O and video
+  addresses,** each listed in the bundle; the page's release check uses the same rules (12).
+- **The SO-X fight's second phase (the monster) shows wrong graphics at the top of its head when hit:** a defect to fix.
+- **The Omega Metroid is hurt by all of Soma's soul abilities,** so the SO-X's Lightning Doll attack on it is
+  consistent.
