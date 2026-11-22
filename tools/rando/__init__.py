@@ -1,1 +1,2 @@
-"""The combined randomizer: lane L's logic (logic/) and lane G's generator (gen/; python3 -m tools.rando)."""
+"""Metroidvania: Aria of Fusion Randomizer (docs/design/m14-randomizer.md): the logic (rando.logic, lane L) and the
+generator (lane G)."""
