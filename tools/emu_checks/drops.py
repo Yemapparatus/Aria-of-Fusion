@@ -113,7 +113,7 @@ class Session:
 
     def call(self, fn, *args):
         t = self.t
-        a = [fn] + list(args) + [0] * (4 - len(args))
+        a = [fn] + list(args) + [0] * (5 - len(args))
         for i, v in enumerate(a):
             t.write(CALL_ARGS + 4 * i, 32, v & 0xFFFFFFFF)
         ok, box = F.probe(t, CMD_CALL)
