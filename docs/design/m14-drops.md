@@ -30,6 +30,10 @@ INFERRED or ASSUMED. Addresses are vanilla. Everything ran in mGBA 0.10.5 with i
 - **No "Soma: " prefix** on Aria's boxes and soul banners for Samus: R2's two sites and their 48 B buffer are given back
   (section 4, 7). **The Charged Swing's box** reads "Hold B to charge; let go to strike as a charged beam. Works only on
   the station".
+- **The Charged Swing at a castle pickup** (the coordinating session: seed 1 with lane GA's landing puts it at
+  `aria.loc.item_3c`, which the image lost): the castle table takes it (`"gets": "Charged Swing"`, id 29), drawn with
+  MARS's anonymous item graphic; whoever takes it, it goes to Soma's record; the box "Station: Charged Swing"
+  (section 4).
 - **Seed 1** (`python3 -m tools.rando generate --seed 1`): code `AOF1-pw6LNtSprtVRMjY1SFOKBQA`, data version
   `350f665993cb5211`, **`seedspec.json` SHA-1 c152b06b4b375d176eae39838f6bcbf0ef5d97a5** (spoiler.txt
   d5e58ef196122eba43325c62f799107ada030f0e). VERIFIED (run). Every placement moved: `aria-drops.json` is one of the
@@ -206,9 +210,32 @@ K).
 - **The Charged Swing's box** (the lead: "The charged attack box should probably mention about how it only works on
   the station"): its description is "Hold B to charge; let go to strike as a charged beam. Works only on the station",
   in `src/soma/pickups.c` and `tools/soma_pickups.py` `SPECIAL` (the same words; marked lane D). Two rows of the box's
-  small font, 218 and 144 px of 224 (VERIFIED: measured with `soma_pickups.small_rows` on the user's ROM). Neither my
-  branch nor the R2 integration branch gives the swing a box in the castle (VERIFIED: searched). Not looked at in
-  play.
+  small font, 218 and 144 px of 224 (VERIFIED: measured with `soma_pickups.small_rows` on the user's ROM). Not looked
+  at in play. At a castle pickup its box is "Station: Charged Swing" (the next bullet but one).
+- **The Charged Swing at a castle pickup** (the coordinating session, 2026-11-22: seed 1 with lane GA's landing puts
+  `aria.charged_swing` at castle room pickup `aria.loc.item_3c`, and the image lost it).
+  - **The castle table's row** (`tools/samus_pickups.py`, the document lane P's `compose.castle_doc` writes; one item
+    pool only): `{"room": "SS-RR", "x": X, "y": Y, "gets": "Charged Swing"}`, as a Samus item's row, the room pickup's
+    own room and position; the name is the SeedSpec item's (`kind` "special", `id` "aria.charged_swing"). The table
+    gives it id 29 (`SPECIALS`; no MARS upgrade has it), drawn with MARS's anonymous item graphic 27 (a "?"). A
+    canister's row (`"soul": true`) works too, as for her items. Without `--one-pool` the name is refused.
+  - **The take** (`src/samus/pickups.c` `pk_swing_take`, `U_SWING`): whoever takes it, bit 0 of the castle's copy of
+    his status byte +8 (`struct Dg` +0xF, EWRAM 0x0203F2FF, lane C's, `m13-charged-swing.md` 6) is set; Aria's own
+    item sound; Aria's flag (it does not come back). While he plays, `aria_dg_status` writes it into his record at
+    every store, as before; while she plays, the store (`src/aria/crossing.c` `soma_native_store`) now ORs that bit
+    into his record's byte +8 (it kept the record's status bytes as they were). His charge then works on the station
+    (`charge.c` reads the record's bit).
+  - **The box:** "Station: Charged Swing". **Reading** of the lead's "it only works on the station": Aria's box holds
+    one short line. "Charged Swing: station only" wrapped and showed only its last letters, and a text beginning with
+    "C" lost the letter's left edge (VERIFIED, pictures), so the castle names it as the station's, as "Samus: " names
+    hers. The station's own box gives the whole sentence.
+  - VERIFIED (`foreign-swing`: 00-05's pickups 17 and 64 made the swing; Soma takes 17, Samus 64 in another session;
+    each time the castle's copy has bit 0, the box is the swing's (id 0x7F3D), his inventory or her kit unchanged, and
+    after the castle's exit (03-23's crossing, a store) his record's status byte +8 has bit 0, which it had not;
+    pictures `swing.png` (the "?" beside him), `swing-box-soma.png`, `swing-box-samus.png` looked at). Mutation
+    `FOREIGN_R2_MUTATE=lost` (`SM_PK_MUT_SWING_LOST`): 3 problems. No new site; no RAM but `struct Dg`'s own byte.
+    Not run: the swing at a canister; the probe's save is no store (it writes Aria's slot directly), so the check
+    crosses to the station.
 - **The castle table's canister broken by Soma.** Site `drops-canister`, 0x080448F0, measured inside the granted range.
   A canister the castle table names gives its Fusion item (`sm_pk_from_canister`, as hers does). Any other canister
   gives Aria's own soul. VERIFIED (`foreign-canister`: 00-05's canister gives the table's Missiles, and Soma's take puts
@@ -283,6 +310,7 @@ do not meet it.
 | `foreign-drains` | her castle drain, his station drain | `castle` (2), `station` (1; R2's runs) |
 | `foreign-swap` | the statue swap both ways on a one-pool image | `same-hero` (2), `no-first` (3; R2's runs) |
 | `foreign-pictures` | his picture for her at a station spot, taken by touch | `hers` (1; R2's run) |
+| `foreign-swing` (new) | the Charged Swing at castle pickups: Soma's take and Samus's both reach his record (through the castle's store) | `FOREIGN_R2_MUTATE=lost` (3) |
 | `foreign-canister-break` (new) | Main Deck room 73's canister for Samus: stands for her, her touch refused, her beam breaks it, four souls out and into her, the box held then shown ("Soma: Ghost, Witch / Succubus, Siren"), the foreign record | `FOREIGN_R2_MUTATE=touch` (6) |
 
 Each check builds its own image. Each session's chip write trace is clean (0 violations). Each check takes about a
@@ -310,6 +338,9 @@ updated `test_rando_logic.py`; `make test-unit` 374 OK. The full suite at the ne
 - **Save chip:** the block's version 3 rows. The drops row is mine. The world row is laid out only; lane GF owns its
   API.
 - **Foreign record:** +0x2D-+0x2F (the levels), from its reserved bytes.
+- **The Charged Swing at a castle pickup:** the Samus unit sets bit 0 of the Aria unit's `struct Dg` +0xF (EWRAM
+  0x0203F2FF) by its address, the byte lane C keeps there for this bit; the Aria unit's store ORs it into his record
+  while she plays. No site, no RAM.
 - **The station (Soma unit):** a canister broken by Samus uses his `struct Ht` (+2 values 7-9 new), `struct Cn` and
   `struct Cb` and the unit's two existing hooks. No new site, RAM, OBJ tile or palette row (asked of me by the
   coordinating session; none taken).
@@ -327,14 +358,15 @@ updated `test_rando_logic.py`; `make test-unit` 374 OK. The full suite at the ne
   compared byte for byte).
 - **A Metroid on the station taken by Soma** (MARS's own path): not run, as in R1.
 - **For lane P:** as before (MARS's `StartingItems` before the drops writer; Soma's start from `starts.soma.items`).
-  New: a keycard in the castle can go into the castle table's row (section 4); the drops writer refuses a soul at an
-  item slot and a non-soul at a soul drop.
+  New: a keycard in the castle can go into the castle table's row (section 4); so can the Charged Swing, `"gets":
+  "Charged Swing"` (section 4: the row format); the drops writer refuses a soul at an item slot and a non-soul at a
+  soul drop.
 - **For lane I:**
   - The block's version 3 edit is in both D's and GF's branches; keep one.
   - The probe's CALL is 0x30.
   - Lane D's image builds are in one place, `tools/emu_checks/drops.py` `seed_build` (the SeedSpec's option there).
-  - Counts: `test_drops.py` 11 unit tests, `test_rando.py` one more (`test_drops_by_kind`): 374 unit tests; 9
-    emulator checks from this lane (`foreign-canister-break` new): 402 in all.
+  - Counts: `test_drops.py` 11 unit tests, `test_rando.py` one more (`test_drops_by_kind`): 374 unit tests; 10
+    emulator checks from this lane (`foreign-canister-break` and `foreign-swing` new): 403 in all.
 
 ## 9. The lead's answers (2026-11-22) and what is still open
 

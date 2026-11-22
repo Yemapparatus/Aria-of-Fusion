@@ -125,8 +125,12 @@ typedef void (*entity_fn)(u8 *e);
 #include "kernel.h"
 #include "foreign.h"
 #define U_METROID      28u
-#define U_LAST         28u
-#define PK_GFX(up)     ((up) == U_METROID ? 30u : (up))
+/* Lane D, 2026-11-22: Soma's charged swing may lie at a castle pickup too (the seed's "special"; tools/samus_pickups.py
+ * SPECIALS): id 29, no MARS upgrade's, drawn with MARS's anonymous item graphic 27 (UpgradeSprite_Anonymous). Whoever
+ * takes it, it is his (pk_swing_take). */
+#define U_SWING        29u
+#define U_LAST         29u
+#define PK_GFX(up)     ((up) == U_METROID ? 30u : (up) == U_SWING ? 27u : (up))
 #else
 #define U_LAST         26u
 #define PK_GFX(up)     (up)
@@ -193,13 +197,18 @@ static const char n_metroid[] = NAME("Infant Metroid");
 static const char n_l0[] = NAME("Security Level 0"), n_l1[] = NAME("Security Level 1"),
                   n_l2[] = NAME("Security Level 2"), n_l3[] = NAME("Security Level 3"),
                   n_l4[] = NAME("Security Level 4");
+/* lane D, 2026-11-22: the charged swing, whoever takes it; the lead: "The charged attack box should probably mention
+ * about how it only works on the station". Aria's box holds one short line (measured: "Charged Swing: station only"
+ * wrapped and showed its last letters; a first letter "C" lost its left edge), so it is named as the station's, as
+ * "Samus: " names hers; the station's box gives the whole sentence (src/soma/pickups.c) */
+static const char n_swing[] = NAME("Station: Charged Swing");
 const char *const sm_pk_texts_more[32] = {
     n_none, n_l0, SNAME("Missiles"), SNAME("Morph Ball"), SNAME("Charge Beam"), n_l1, SNAME("Bombs"),
     SNAME("Hi-Jump"), SNAME("Speed Booster"), n_l2, SNAME("Super Missiles"), SNAME("Varia Suit"), n_l3,
     SNAME("Ice Missiles"), SNAME("Wide Beam"), SNAME("Power Bombs"), SNAME("Space Jump"), SNAME("Plasma Beam"),
     SNAME("Gravity Suit"), n_l4, SNAME("Diffusion Missiles"), SNAME("Wave Beam"), SNAME("Screw Attack"),
     SNAME("Ice Beam"), SNAME("Missile Tank"), SNAME("Energy Tank"), SNAME("Power Bomb Tank"), n_none, n_metroid,
-    n_none, n_none, n_none,
+    n_swing, n_none, n_none,
 };
 #endif
 
@@ -647,6 +656,36 @@ void sm_pk_drain(void)
 #endif
 
 /* Aria's contact rule calls this when the player touches the item (as it calls sub_080441F8 for its own). */
+#if AOF_ONE_POOL
+/* Lane D, 2026-11-22: Soma's charged swing at a castle pickup, taken by either hero, is his: bit 0 of his record's
+ * status byte +8 (lane C, docs/design/m13-charged-swing.md 6), through the castle's copy of that byte, the Aria unit's
+ * struct Dg +0xF (src/aria/doppel.c; EWRAM 0x0203F2FF), which goes into his record at every store
+ * (src/aria/crossing.c soma_native_store: aria_dg_status while he plays; while she plays, its bit 0 ORed into the
+ * record's byte). Aria's own item sound, the box "Station: Charged Swing", Aria's flag set as for every take. */
+#define DG_ST8         (*(volatile u8 *)0x0203F2FFu)
+static void pk_swing_take(u8 *e, u32 f)
+{
+    u32 id = TEXT_FIRST + 32 + U_SWING;
+    e[0x59] |= 8;
+#ifndef SM_PK_MUT_SWING_LOST             /* the foreign-swing check's breakage: the castle's swing is lost, as before */
+    DG_ST8 |= 1;
+#endif
+    PK8(0x2B) = (u8)U_SWING;
+    if (!(PK8(0) & 4))
+        sm_aria_play_song(SND_ARIA_ITEM);
+    if (!(PK8(0) & 2)) {
+        sm_aria_item_box(id);
+        PK16(0x2E) = (u16)id;
+    }
+    if (f && !(e[0x0B] & 2))
+        FLAGS[f >> 5] |= 1u << (f & 31);
+    pk_free_cell(e);
+    PK16(8)++;
+    PK16(0x0A) = (u16)f;
+    PK8(0x0C) = (u8)U_SWING;
+}
+#endif
+
 void sm_pk_touch(u8 *e)
 {
     u32 up = pk_item(e), f = *(volatile u16 *)(e + 0x30);
@@ -662,6 +701,10 @@ void sm_pk_touch(u8 *e)
             pk_free_cell(e);
             return;
         }
+    }
+    if (up == U_SWING) {                 /* lane D, 2026-11-22: his charged swing, whoever takes it */
+        pk_swing_take(e, f);
+        return;
     }
     if (up && (!pk_her() || up == U_METROID || fr_level(up) >= 0)) {   /* R2: keycards are the station's too */
         pk_foreign_take(e, up, f);

@@ -24,7 +24,7 @@ from . import samus_breakables as SB_
 from . import samus_pickups as SPK
 from . import soma_visitor as V
 from .drops import Session, image, P0, SLOT
-from .foreign_items import BASE, CASTLE_SEED as CASTLE, foreign, own_trace, aria_in_play, to_room
+from .foreign_items import BASE, CASTLE_SEED as CASTLE, foreign, own_trace, aria_in_play, to_room, save
 
 import layout  # noqa: E402
 import savelayout  # noqa: E402
@@ -666,6 +666,132 @@ def foreign_canister_break(check="foreign-canister-break"):
     return not problems, res
 
 
+# ---------------------------------------------------------------- foreign-swing
+
+SWING_ID = 0x7F00 + 32 + 29             # src/samus/pickups.c U_SWING's box id (sm_pk_texts_more[29])
+DG_ST8 = 0x0203F2FF                     # src/aria/doppel.c struct Dg +0xF: his record's status byte +8 in the castle
+REC_ST8 = 0x10 + 0x190 + 8              # his record: header, then the payload's status bytes from +0x190
+
+
+def swing_bit(t):
+    """His record's status byte +8 bit 0 as the kernel holds it (the probe's read), or None."""
+    from .drops import hero_read
+    rec = hero_read(t, V.SOMA)
+    return None if rec is None else rec[REC_ST8] & 1
+
+
+def close_box(t):
+    """Aria's item box closed (A, until its draw flag at gEwramData + 0x423 is clear), so the game runs on."""
+    for _ in range(12):
+        if not t.read(0x02000423, 8):
+            break
+        t.press("A", 4, 20)
+    t.run(30)
+
+
+def cross_to_station(s, want, tag):
+    """03-23 by Aria's room request, then RIGHT through its crossing into the station (the castle's exit stores his
+    record: src/aria/crossing.c soma_native_store; the probe's save writes Aria's slot without it)."""
+    t = s.t
+    want(to_room(t, 3, 23, 200, 111), "%s: 03-23 was not entered", tag)
+    t.keys("RIGHT")
+    aid = F.catch_entry(t, 500)
+    t.keys("none")
+    want(aid is not None and not aid & 0x8000 and s.p.fusion_lit(), "%s: RIGHT through 03-23 made no crossing (%r)",
+         tag, aid)
+
+
+def foreign_swing(check="foreign-swing"):
+    """Lane D, 2026-11-22 (seed 1 puts the Charged Swing at a castle room pickup): a castle table naming 00-05's
+    pickups 17 and 64 "Charged Swing" (id 29, the one item pool). S: New as SOMA, 00-05: the entity of ours for 17
+    (MARS's anonymous item graphic), taken by him: the castle's copy of his status byte +8 (struct Dg +0xF) has bit 0,
+    the box is the swing's ("Station: Charged Swing"), his inventory unchanged; his record's status byte +8 has
+    bit 0 after the castle's exit (03-23's crossing to the station: a store); it had none before. M: New as SOMA
+    again, Samus made the hero in the castle (the probe), 00-05's 64 taken by her: her kit unchanged, the box the
+    swing's; after the same exit his record's status byte +8 has bit 0 (the store ORs it in while she plays). Pictures
+    of the item and both boxes. Mutation SM_PK_MUT_SWING_LOST (the castle's swing is lost, as before): fails."""
+    if C.base_unavailable(BASE):
+        return C.base_unavailable(BASE)
+    out = C.out_dir(check)
+    mut, defs = mutation({"lost": "SM_PK_MUT_SWING_LOST"})
+    img, info = image(check + ("-mut-" + mut if defs else ""), out, defines=defs,
+                      castle=castle_seed(out, {17: "Charged Swing", 64: "Charged Swing"}))
+    res, problems = {"mutation": mut or None, "base": BASE}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    S = savelayout.load(one_pool=True)
+    # S: Soma takes it
+    s = Session(img, info, out, "tmp-swing-s")
+    t = s.t
+    r = res.setdefault("S", {})
+    try:
+        aid = s.p.new(soma=True)
+        want(aid is not None and aria_in_play(t), "S: New as Soma did not reach the castle (%r)", aid)
+        r["record_before"] = swing_bit(t)
+        want(not r["record_before"], "S: his record has the charged swing before he took it: %r", r["record_before"])
+        want(to_room(t, 0, 5, 215, 300), "S: 00-05 was not entered")
+        t.run(10)
+        ours = [v for v in s.pool().values() if v[0] == "ours" and v[4] == 17]
+        r["entity"] = ours
+        want(len(ours) == 1, "S: 00-05's pickup 17 is not an entity of ours: %r", ours)
+        slot = next((k for k, v in s.pool().items() if v[0] == "ours" and v[4] == 17), None)
+        if slot is not None:                      # the item 40 px beside him for its picture
+            a = P0 + slot * SLOT
+            for _ in range(6):
+                t.write(a + 0x42, 16, (t.read(P0 + 0x42, 16) - 40) & 0xFFFF)
+                t.write(a + 0x46, 16, (t.read(P0 + 0x46, 16) - 8) & 0xFFFF)
+                t.run(1)
+        t.shot(os.path.join(out, "swing.png"))
+        blk0 = bytes(t.mem(BLK, 0x190))
+        want(take_flag(s, 17), "S: Soma did not take the swing")
+        t.run(20)
+        t.shot(os.path.join(out, "swing-box-soma.png"))
+        r["after"] = {"st8": t.read(DG_ST8, 8), "box": "0x%04X" % t.read(PKA + 0x2E, 16)}
+        want(r["after"]["st8"] & 1, "S: the castle's copy of his status byte +8 lacks the swing: %r", r["after"])
+        want(t.read(PKA + 0x2E, 16) == SWING_ID, "S: the box is not the swing's: %r", r["after"])
+        want(bytes(t.mem(BLK + 0x38, 0x104)) == blk0[0x38:0x13C], "S: his inventory changed with the swing")
+        close_box(t)
+        cross_to_station(s, want, "S")      # a store: the castle's exit
+        r["record_after"] = swing_bit(t)
+        want(r["record_after"] == 1, "S: after the exit his record lacks the swing: %r", r["record_after"])
+        own_trace(t, out, "swing-s", info, S, want, r)
+    finally:
+        s.close()
+    # M: Samus takes it for him
+    s = Session(img, info, out, "tmp-swing-m")
+    t = s.t
+    r = res.setdefault("M", {})
+    try:
+        aid = s.p.new(soma=True)
+        want(aid is not None and aria_in_play(t), "M: New as Soma did not reach the castle (%r)", aid)
+        as_samus_in_castle(s, info, want, "M")
+        want(to_room(t, 0, 5, 215, 300), "M: 00-05 was not entered as Samus")
+        t.run(10)
+        r["record_before"] = swing_bit(t)
+        want(not r["record_before"], "M: his record has the charged swing before: %r", r["record_before"])
+        eq0 = SPK.her(t)
+        want(take_flag(s, 64), "M: Samus did not take the swing")
+        t.run(20)
+        t.shot(os.path.join(out, "swing-box-samus.png"))
+        r["after"] = {"st8": t.read(DG_ST8, 8), "box": "0x%04X" % t.read(PKA + 0x2E, 16), "kit_same": SPK.her(t) == eq0}
+        want(t.read(PKA + 0x2E, 16) == SWING_ID and r["after"]["kit_same"], "M: her take: %r", r["after"])
+        close_box(t)
+        cross_to_station(s, want, "M")      # a store: the castle's exit
+        r["record_after"] = swing_bit(t)
+        want(r["record_after"] == 1, "M: after the exit his record lacks the swing she took: %r",
+             r["record_after"])
+        own_trace(t, out, "swing-m", info, S, want, r)
+    finally:
+        s.close()
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
 CHECKS = {"foreign-boxes": foreign_boxes, "foreign-canister": foreign_canister, "foreign-keycards": foreign_keycards,
           "foreign-drains": foreign_drains, "foreign-swap": foreign_swap, "foreign-pictures": foreign_pictures,
-          "foreign-canister-break": foreign_canister_break}
+          "foreign-canister-break": foreign_canister_break, "foreign-swing": foreign_swing}
