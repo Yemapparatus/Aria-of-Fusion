@@ -694,6 +694,9 @@ void sa_hero_draw(void)
 {
     unsigned slot, prio, p, need, lv;
     if (!S_ON) {
+#if defined(SOMA_PICKUPS) && AOF_ONE_POOL
+        { extern void soma_pk_draw_her(void); soma_pk_draw_her(); }  /* lane D (pickups.c): a canister, its break */
+#endif
         sa_SamusDraw_orig();            /* soma-fix: flag clear, Samus is drawn by Fusion's own routine */
         return;
     }

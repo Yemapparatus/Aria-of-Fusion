@@ -9,6 +9,7 @@ from ..logic import load_world
 from . import counts
 from . import crossing_ends as CE
 from . import fill as F
+from . import unheld as UH
 from . import items as I
 from . import seedspec, spoiler
 from . import settings as S
@@ -35,10 +36,11 @@ def _stream(seed, settings, data, label):
 
 def crossings_for(s, seed, data, attempt):
     """The seed's link table: a fixed one, or lane X's generator on the crossing ends' data file (no ROM). Returns
-    (links, facts): facts the resolved settings, the pairs and the one-way neighbours (rule W8)."""
+    (links, facts): facts the resolved settings, the pairs and their kinds (station-castle, station-station,
+    castle-castle). Every crossing is two-way (round R2: lane X2, the lead's two-way castle crossings)."""
     c = s["crossings"]
     if c.get("mode") == "links":
-        return [dict(l) for l in c["links"]], {"crossings": None, "pairs": [], "one_way_neighbours": []}
+        return [dict(l) for l in c["links"]], {"crossings": None, "pairs": [], "kinds": None}
     WL = CE.wl()
     try:
         cfg = WL.resolve_settings(c)
@@ -48,21 +50,21 @@ def crossings_for(s, seed, data, attempt):
         doc = WL.gen_options(CE.world(data.json("crossing_ends")), cfg, seed=xseed)
     except WL.WorldError as e:
         raise S.SettingsError("crossings: %s" % e)
-    return doc["links"], {"crossings": doc["crossings"], "pairs": doc["pairs"],
-                          "one_way_neighbours": doc["one_way_neighbours"]}
+    return doc["links"], {"crossings": doc["crossings"], "pairs": doc["pairs"], "kinds": doc["kinds"]}
 
 
 def world_for(s, goal_souls, data, links):
     """Lane L's world for these settings: its own options, the swap rule, Graham's souls, the Metroids, the links
-    (each one way, its exit's vanilla way cut: lane L's _link, so a linked Aria end leaves its neighbour one-way)."""
+    (each one way, its exit's vanilla way cut: lane L's _link; lane X2's tables link both ends of every boundary, so
+    no way is left one-way)."""
     ls = dict(s["logic"])
     ls.update({"goal": "combined", "swap": s["swap"], "metroids": s["metroids"], "drops": True,
                "graham_souls": [goal_souls[c].id for c in ("red", "blue", "yellow")]})
     W = load_world(settings=ls, links=links or None, docs=data.logic_docs())
-    if F.MUTATION == "two_way_neighbours" and links:        # a unit test's mutation: the way back assumed
+    if F.MUTATION == "neighbour_doors_open" and links:      # a unit test's mutation: R1's one-way neighbours
         V = load_world(settings=ls, links=None, docs=data.logic_docs())
         cut = [e for e in V.edges if any(e["from"] == W.ends[l["exit"]]["node"] for l in links
-                                         if l["exit"].startswith("aria/")) and e not in W.edges]
+                                         if l["exit"].startswith("aria/nbr-")) and e not in W.edges]
         W.edges.extend(dict(e) for e in cut)
         W._index()
     return W
@@ -101,10 +103,11 @@ def generate(settings, seed, data):
     # the lead (2026-11-21): each of Graham's souls also in a canister, unhinted, besides the copy at the enemy its book
     # names: the pool holds it twice (the fill puts the logic's copy in a canister, the other at a drop)
     hints = {} if F.MUTATION == "book_soul_once" else dict(goal_souls)
-    filler = F.Filler(W_fill, cat, s)
+    rules = UH.Rules(data.json("patcher"))       # R2 lane P: the patcher's unheld locations (gen/unheld.py)
+    filler = F.Filler(W_fill, cat, s, rules)
     placement = filler.fill(needed, junk, _stream(seed, s, data, "fill"), s["starts"], hints)
     if W_fill is not W:                          # the mutation: the fill saw no crossings; the check sees them
-        checker = F.Filler(W, cat, s)
+        checker = F.Filler(W, cat, s, rules)
         checker.prog_locs, checker.hint_at = filler.prog_locs, filler.hint_at
         filler = checker
     report = filler.verify(placement, s["starts"])

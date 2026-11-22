@@ -44,7 +44,14 @@ class TestPlacement(unittest.TestCase):
         names = set(S.MAJORS_AT_CANISTERS.values()) | set(S.MAJORS_ELSEWHERE.values())
         self.assertEqual(len(names), 18)
         self.assertTrue(names <= set(S.UPGRADES))
-        self.assertTrue(S.PALETTE1 <= names)
+        self.assertTrue(S.PALETTE1 - set(S.LEVELS) <= names)
+        # R2 (lane D): the security levels (one pool only) are drawn with MARS's palette 1 (TankPalettes)
+        self.assertTrue(set(S.LEVELS) <= S.PALETTE1 and set(S.LEVELS) <= set(S.upgrades(one_pool=True)))
+        self.assertFalse(set(S.LEVELS) & set(S.upgrades()))
+        # lane D, 2026-11-22: the charged swing (one pool only): id 29, no MARS upgrade's, MARS's anonymous graphic 27
+        self.assertEqual((S.upgrades(one_pool=True)["Charged Swing"], S.GRAPHIC[29]), (29, 27))
+        self.assertNotIn("Charged Swing", S.upgrades())
+        self.assertNotIn(29, set(S.UPGRADES.values()) | set(S.METROID.values()) | set(S.LEVELS.values()))
 
 
 class TestResolve(unittest.TestCase):

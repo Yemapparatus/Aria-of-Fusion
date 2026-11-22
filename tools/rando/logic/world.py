@@ -25,6 +25,16 @@ FILES = {"fusion": os.path.join(ROOT, "third_party", "randovania-fusion", "fusio
          "crossings_fusion": os.path.join(ROOT, "crossings", "fusion.json"),
          "crossings_aria": os.path.join(ROOT, "crossings", "aria.json")}
 HEROES = ("samus", "soma")
+MUTATION = os.environ.get("AOF_RANDO_MUTATE", "")     # unit tests' mutations (tools/tests/test_rando_logic.py)
+# R2 (lane GF; lane SX's SO-X ending): the souls the SO-X takes from Soma at the end of the mimic fight, until the
+# Omega: his red, blue and yellow ones (Fuse's codes 0x5nn, 0x6nn, 0x7nn; items.py ARIA_BASE); his ability souls stay
+SOULS_TAKEN = (0x500, 0x800)
+# R2 (lane GF; lane SX, m14-sox.md 10.4, check sox-reach): at the end of the mimic fight the blue core X rests on a
+# middle platform of the Operations Deck (Fusion's own place, 1056, 896), and the room's doors stay locked until it
+# flees. Soma reaches it only by climbing from the floor onto a platform: what his capability table counts as a higher
+# ledge, Fusion's Hi-Jump (Malphas's double jump, or flight), with the souls the SO-X has just taken not held (the
+# Giant Bat's flight is a blue soul). Samus needs nothing more there.
+SOMA_CORE_X_CLIMB = "fusion.Hi-Jump"
 
 # Graham's three souls when the seed rolls none: Aria's own (Flame Demon red 43, Giant Bat blue 2, Succubus yellow 6;
 # names read from the user's ROM in make_caps' way, codes as Fuse writes them).
@@ -47,11 +57,18 @@ DEFAULTS = {
 
 # Fusion's endgame in Randovania's database, and the combined goal's own nodes.
 SAX = "fusion:Main Deck/Operations Deck/Event - SA-X"
+SAX_HATCH = "fusion:Main Deck/Operations Deck/Beside Operations Room Hatch"
+SAX_DOOR = "fusion:Main Deck/Operations Deck/Door to Operations Room"
+CONTROLS_DOOR = "fusion:Main Deck/Operations Room/Door to Operations Deck"
 CONTROLS = "fusion:Main Deck/Operations Room/Event - Flight Controls"
 OMEGA = "fusion:Main Deck/Docking Bay Hangar/Event - Omega Metroid"
 VICTORY = "fusion:Main Deck/Docking Bay Hangar/Event - Victory"
 SHIP = "fusion:Main Deck/Docking Bay Hangar/Ship"
 CASTLE_START = "aria:InnerCorridor/Start"
+# Fusion's one-block passages: their crossing ends' names (m2-boundaries-fusion.md 1: md-s2-passage-*, md-s6-passage-*)
+# and what passing one asks of a hero (the Morph Ball; Soma's table translates it to his slide or the Giant Bat)
+PASSAGE_TAG = "-passage-"
+PASSAGE_ITEM = "fusion.MorphBall"
 CHAOTIC_DOOR = "aria:Chaotic/Door_1"
 GARDEN_DOOR3 = "aria:FloatingGardens/Door_3"
 CHAOS_END = "aria:Chaotic/End"
@@ -165,23 +182,34 @@ class World:
         it): one per enemy kind with a soul, its node reached from the Fuse node of every room that places the enemy
         (one way: a drop is no way through). Defeating an ordinary enemy asks nothing more (ASSUMED: Fuse's maps hold
         no enemy); a boss's room is its trigger node, whose edges carry the fight's skill. A drop is `chance`: what it
-        holds never counts for the logic (the sweep does not take it), so nothing needed may be put there."""
+        holds never counts for the logic (the sweep does not take it), so nothing needed may be put there.
+        The lead (2026-11-22, "drops by kind"): the soul drop (`aria.drop.0xNN`, slot "soul") holds only an Aria soul, at
+        the soul's chance; the enemy's one or two item drop slots (`aria.drop.0xNN.item1`, `.item2`: those its record
+        names an item in) are locations too, holding an item (Aria's or a Samus item), at Aria's own chance of that
+        slot. All of an enemy's drops are at its drop node."""
         for eid, d in doc["drops"].items():
             if not d["places"]:
                 continue
-            nid, lid = "aria:drop/%s" % eid, "aria.drop.%s" % eid
+            nid = "aria:drop/%s" % eid
             srcs = sorted({p["node"] for p in d["places"]})
             self.nodes[nid] = {"kind": "drop", "game": "aria", "area": self.nodes[srcs[0]]["area"], "name": eid}
             for s in srcs:
                 self.edges.append({"from": s, "to": nid, "req": True, "game": "aria", "kind": "drop"})
             name = names.get(eid, eid)              # DSVEdit's enemy name (aria-enemy-names.json)
-            self.locations[lid] = {"node": nid, "label": "%s's drop (%s)" % (name, ", ".join(d["areas"])),
-                                   "enemy_name": name,
-                                   "kind": "drop", "enemy": eid, "areas": d["areas"], "rooms": [p["room"] for p in
-                                   d["places"]], "vanilla": d["soul"], "rarity": d["rarity"],
-                                   "drop_rate": d["rarity"], "chance": True,
-                                   "ref": {"engine": "aria", "enemy": eid, "soul": d["soul"]}}
-            self.items.setdefault(d["soul"], {"name": d["soul"], "owner": "soma", "max": 1})
+            where = ", ".join(d["areas"])
+            common = {"node": nid, "enemy_name": name, "kind": "drop", "enemy": eid, "areas": d["areas"],
+                      "rooms": [p["room"] for p in d["places"]], "chance": True}
+            if d["soul"]:
+                self.locations["aria.drop.%s" % eid] = dict(
+                    common, label="%s's soul drop (%s)" % (name, where), slot="soul", vanilla=d["soul"],
+                    rarity=d["rarity"], drop_rate=d["rarity"],
+                    ref={"engine": "aria", "enemy": eid, "slot": "soul", "soul": d["soul"]})
+                self.items.setdefault(d["soul"], {"name": d["soul"], "owner": "soma", "max": 1})
+            for it in d.get("items", ()):
+                self.locations["aria.drop.%s.item%d" % (eid, it["slot"])] = dict(
+                    common, label="%s's item drop %d (%s)" % (name, it["slot"], where), slot="item%d" % it["slot"],
+                    vanilla=None, drop_rate=it["chance"],
+                    ref={"engine": "aria", "enemy": eid, "slot": it["slot"]})
 
     def _cut(self, pred):
         self.edges = [e for e in self.edges if not pred(e)]
@@ -202,9 +230,7 @@ class World:
         omega_req = X.any_of(*[e["req"] for e in omega]) if omega else True
         # the Fusion finale moves into the goal's own nodes; nothing leads back from the destruct sequence
         self._cut(lambda e: e["to"] in (OMEGA, VICTORY) or e["from"] in (OMEGA, VICTORY, CONTROLS))
-        for e in self.edges:
-            if e["to"] == CONTROLS:
-                e["ponr"] = True
+        self._mimic_route()
         # the room before Julius is sealed: the way from the Floating Garden to the Chaotic Realm is cut
         self._cut(lambda e: (e["from"], e["to"]) in ((GARDEN_DOOR3, CHAOTIC_DOOR), (CHAOTIC_DOOR, GARDEN_DOOR3)))
         G = {"goal:escape": {"name": "escape"}, "goal:omega": {"name": "Omega Metroid", "event":
@@ -219,23 +245,69 @@ class World:
         self.events["goal.chaos"] = [CHAOS_END]
         self.events["goal.julius"] = ["goal:julius"]
         self.events["fusion.event.OmegaMetroid"] = ["goal:omega"]
-        for a, b, req, game in ((CONTROLS, "goal:escape", True, "fusion"), ("goal:escape", "goal:omega", omega_req,
-                                "fusion"), ("goal:omega", "goal:ship", True, "fusion"),
+        self.edges.append({"from": CONTROLS, "to": "goal:escape", "req": True, "game": "fusion", "kind": "goal",
+                           "souls_taken": ("soma",)})
+        for a, b, req, game in (("goal:escape", "goal:omega", omega_req, "fusion"),
+                                ("goal:omega", "goal:ship", True, "fusion"),
                                 ("goal:ship", "goal:before-julius", True, "fusion"),
                                 ("goal:before-julius", "goal:julius", True, "aria"),
                                 ("goal:julius", CHAOTIC_DOOR, True, "aria")):
             self.edges.append({"from": a, "to": b, "req": req, "game": game, "kind": "goal"})
         self.saves.add("goal:ship")
-        self.after_ponr = {CONTROLS} | set(G) | {k for k, v in self.nodes.items() if v.get("area") == "Chaotic"}
+        self.after_ponr = {SAX, CONTROLS} | set(G) | {k for k, v in self.nodes.items() if v.get("area") == "Chaotic"}
         if self.settings["ship_to_castle"]:
             self.edges.append({"from": SHIP, "to": CASTLE_START, "req": True, "game": "fusion", "kind": "ship"})
         if self.settings["castle_to_ship"]:
             self.edges.append({"from": CASTLE_START, "to": SHIP, "req": True, "game": "aria", "kind": "ship"})
 
+    def _mimic_route(self):
+        """Round R2 (lane GF, docs/design/m14-goal-station.md 7; lane SX's SO-X ending, m14-sox.md): at the end of the
+        mimic fight the SO-X takes Soma's red, blue and yellow souls until the Omega, so the way from the mimic fight to
+        the destruct sequence must not need them. The mimic fight is the logic's point of no return now (its edge
+        "ponr": the sweep fights it only when everything before it is reached), and its way to the Flight Controls is
+        one edge from the fight's node, whose requirement is the room's own chain (the hatch, the SA-X's event, the
+        Operations Room's door), passed by Soma without those souls ("souls_taken"; edge_cost). The Operations Room is
+        reached only that way (its other edges cut), and nothing but the finale's nodes is walked after the fight, so no
+        swap and no pickup is counted between the fight and the destruct sequence (both allowed in play: the logic asks
+        less of a seed than the game allows). The Omega's own fight is left as Randovania has it: the SO-X gives the
+        souls back during it (lane SX's design).
+        The lead, 2026-11-22: "You shouldn't be able to swap characters between the SA-X/SO-X and Omega fights": the
+        hero who fights the mimic is the hero at the Omega. The sweep's phase after the point of no return walks only
+        the finale's nodes, whose first save is the ship after the Omega (goal:ship), so no swap is counted between
+        the two fights (unit test test_mimic_fighter_fights_the_omega; mutation mimic_swap: a swap at the fight).
+        Soma must also climb to the core X the fight leaves on a platform before the room's doors open: that edge asks
+        him for SOMA_CORE_X_CLIMB ("hero_req", edge_req), passed with the souls taken (unit test
+        test_soma_climbs_to_the_core_x; mutation core_x_floor: not asked)."""
+        chain = []
+        for a, b in ((SAX, SAX_HATCH), (SAX_HATCH, SAX_DOOR), (SAX_DOOR, CONTROLS_DOOR), (CONTROLS_DOOR, CONTROLS)):
+            e = next((e for e in self.edges if e["from"] == a and e["to"] == b), None)
+            if e is None:
+                raise WorldError("the mimic's way to the Flight Controls has no edge %s -> %s" % (a, b))
+            chain.append(e["req"])
+        self._cut(lambda e: e["from"] in (SAX, CONTROLS_DOOR) or e["to"] in (CONTROLS_DOOR, CONTROLS)
+                  or (e["from"], e["to"]) == (SAX_HATCH, SAX_DOOR))
+        for e in self.edges:
+            if e["to"] == SAX:
+                e["ponr"] = True
+        route = {"from": SAX, "to": CONTROLS, "req": X.all_of(*chain), "game": "fusion", "kind": "goal",
+                 "souls_taken": ("soma",)}
+        if MUTATION != "core_x_floor":        # the mutation: Soma's climb to the core X not asked
+            route["hero_req"] = {"soma": X.res(SOMA_CORE_X_CLIMB)}
+        self.edges.append(route)
+        if MUTATION == "mimic_swap":          # the mutation: the other hero may take over at the mimic's fight
+            self.saves.add(SAX)
+
     def _ends(self, cf, ca, F):
         """Each crossing end (crossings/*.json) placed on a node: Fusion's by its door (Randovania's dock node with
         that door index), Aria's on Fuse's door node of its transition room ('far': the end whose door is that
-        Fuse door's own record, leading to the partner area; 'near': the room's other end, leading into the area)."""
+        Fuse door's own record, leading to the partner area; 'near': the room's other end, leading into the area).
+        Round R2 (lane X2; the lead's two-way castle crossings, 2026-11-22): each side of a transition room is one
+        boundary with two ends, the room's door (bound-SS-RR-side) and the neighbour's door into the room
+        (nbr-SS-RR-side). On the far side the neighbour's door is Fuse's partner door node ('far' too: its own
+        record). On the near side Fuse has no node for the neighbour's door (the room is part of the area), so one is
+        made here, aria:door/SS-RR-side: the room's node keeps its pair edge, the new node takes every other edge of
+        the room's node (the way through the near door into the area, with its requirements), and the two are joined
+        by a vanilla 'near' edge each way. Vanilla reachability is unchanged; a link cuts one of those edges."""
         doors = F["doors"]
         for kind in ("exits", "arrivals"):
             for e in cf[kind]:
@@ -248,10 +320,15 @@ class World:
         rec = {int(v["record"], 16): k for k, v in self.nodes.items() if v.get("record")}
         arr = {a["name"]: int(a["room"], 16) for a in ca["arrivals"]}
         ex = {e["name"]: int(e["door"], 16) for e in ca["exits"]}
+        near = self._near_doors(rec, ex)
         for name in sorted(set(arr) | set(ex)):
             node, side = None, None
             if ex.get(name) in rec:
                 node, side = rec[ex[name]], "far"
+            elif name in near:
+                node, side = near[name], "nbr-near"
+            elif name.startswith("nbr-"):
+                pass            # a neighbour's door of a room Fuse's graph does not know: no node
             elif name in arr:
                 for other in ex:
                     if other != name and arr.get(other) == arr[name] and ex[other] in rec:
@@ -263,19 +340,67 @@ class World:
             if node:
                 self.ends["aria/" + name] = {"game": "aria", "node": node, "side": side}
 
+    def _near_doors(self, rec, ex):
+        """{nbr end name: its new node} for each transition room's near side (the side whose room door is not a Fuse
+        door record), after splitting the room's node (see _ends)."""
+        out = {}
+        for name, door in sorted(ex.items()):
+            if not (name.startswith("bound-") and door in rec):
+                continue
+            room, side = name[len("bound-"):].rsplit("-", 1)
+            other = "right" if side == "left" else "left"
+            nbr = "nbr-%s-%s" % (room, other)
+            if nbr not in ex or ex[nbr] in rec:
+                continue
+            tn, nn = rec[door], "aria:door/%s-%s" % (room, other)
+            if nn in self.nodes:
+                continue
+            self.nodes[nn] = {"kind": "door", "game": "aria", "area": self.nodes[tn].get("area"),
+                              "name": "%s's door into %s" % (nbr, room), "record": "0x%08X" % ex[nbr],
+                              "split_from": tn}
+            for e in self.edges:
+                if e.get("kind") == "pair":
+                    continue
+                if e["from"] == tn and e["to"] != tn:
+                    e["from"] = nn
+                if e["to"] == tn and e["from"] not in (tn, nn):
+                    e["to"] = nn
+            for a, b in ((tn, nn), (nn, tn)):
+                self.edges.append({"from": a, "to": b, "req": True, "game": "aria", "kind": "near"})
+            out[nbr] = nn
+        return out
+
     def _link(self, exit_end, arrival_end):
-        """One crossing link: leaving through exit_end goes to arrival_end. The exit's vanilla way out is cut."""
+        """One crossing link: leaving through exit_end goes to arrival_end. The exit's vanilla way out is cut: a far
+        end's (the room's door to the partner area, or the partner's door into the room) its pair edge; the room's
+        near door its near edge into the area's new node; the near neighbour's door its near edge into the room. So a
+        boundary linked whole (both its ends, as every seed's table links them) leaves no one-way door. A Fusion
+        exit's crossing edge keeps the dock's own requirement (the hatch, or a one-block passage's Morph Ball, which
+        Randovania puts on the dock), as leaving through the end still passes that door."""
         if exit_end not in self.ends or arrival_end not in self.ends:
             raise WorldError("no node for crossing end %s or %s" % (exit_end, arrival_end))
         x, a = self.ends[exit_end], self.ends[arrival_end]
         n = x["node"]
+        req = True
         if x["game"] == "fusion":
+            docks = [e for e in self.edges if e["from"] == n and e.get("kind") == "dock"]
+            if docks and len({json.dumps(e["req"], sort_keys=True) for e in docks}) == 1:
+                req = docks[0]["req"]
             self._cut(lambda e: e["from"] == n and e.get("kind") == "dock")
         elif x["side"] == "far":
             self._cut(lambda e: e["from"] == n and e.get("kind") == "pair")
         elif x["side"] == "near":
-            self._cut(lambda e: e["from"] == n and e.get("kind") != "pair")
-        self.edges.append({"from": n, "to": a["node"], "req": True, "game": x["game"], "kind": "crossing",
+            self._cut(lambda e: e["from"] == n and e.get("kind") == "near")
+        elif x["side"] == "nbr-near":
+            self._cut(lambda e: e["from"] == n and e.get("kind") == "near")
+        game = x["game"]
+        if PASSAGE_TAG in exit_end or PASSAGE_TAG in arrival_end:
+            # the lead (2026-11-22): a one-block passage is passable for Samus with the Morph Ball, for Soma with his
+            # slide (Skeleton Blaze) or the Giant Bat (his capability table's translation of the Morph Ball), and the
+            # logic asks exactly that, leaving through one and arriving in one (Soma arrives crouched in the tunnel)
+            req = X.res(PASSAGE_ITEM) if req is True else X.all_of(req, X.res(PASSAGE_ITEM))
+            game = "fusion"
+        self.edges.append({"from": n, "to": a["node"], "req": req, "game": game, "kind": "crossing",
                            "end": exit_end, "arrival": arrival_end})
         self.links.append((exit_end, arrival_end))
 
@@ -288,6 +413,8 @@ class World:
             e["req"] = X.fold(e["req"], const)
             if "gate" in e:
                 e["gate"] = X.fold(e["gate"], const)
+            if "hero_req" in e:
+                e["hero_req"] = {h: X.fold(r, const) for h, r in e["hero_req"].items()}
         self.templates = {k: X.fold(v, const) for k, v in self.templates.items()}
         for tab in list(self.cap_tables.values()) + list(self.cap_events.values()):
             for k in tab:
@@ -400,24 +527,39 @@ class World:
 
     def edge_req(self, e, hero):
         """The requirement of edge e for this hero: a boss fight's need replaces the edge's own for a hero whose table
-        names that event (capabilities.json "events")."""
+        names that event (capabilities.json "events"); the edge's gate, and its "hero_req" for this hero (what only
+        that hero needs there: Soma's climb to the core X, _mimic_route), are added."""
         req = e["req"]
         ev = self.event_node.get(e["to"])
         if ev is not None:
             over = self.cap_events.get("%s@%s" % (hero, e["game"]), {})
             if ev in over:
                 req = over[ev]
-        if "gate" in e:
+        extra = [x for x in (e.get("gate"), e.get("hero_req", {}).get(hero)) if x is not None]
+        if extra:
             key = (e["i"], hero)
             got = self._gated.get(key)
             if got is None:
-                got = self._gated[key] = X.all_of(req, e["gate"])
+                got = self._gated[key] = X.all_of(req, *extra)
             return got
         return req
 
     def edge_cost(self, e, hero, inv, events):
-        """The damage edge e costs this hero (0 for none or where damage is not counted), or None: impassable."""
+        """The damage edge e costs this hero (0 for none or where damage is not counted), or None: impassable. On an
+        edge with "souls_taken" naming this hero (the way from the mimic fight to the destruct sequence: Soma's red,
+        blue and yellow souls taken by the SO-X; _mimic_route) those souls count as not held."""
+        if hero in e.get("souls_taken", ()) and MUTATION != "souls_kept":
+            inv = {k: n for k, n in inv.items() if not self.taken_soul(k)}
         return X.cost(self.edge_req(e, hero), Ctx(self, hero, e["game"], inv, events))
+
+    def taken_soul(self, rid):
+        """One of the souls the SO-X takes (Soma's red, blue and yellow ones), by its Fuse code."""
+        if not rid.startswith("aria.") or self.owner(rid) != "soma":
+            return False
+        try:
+            return SOULS_TAKEN[0] <= int(rid[5:], 16) < SOULS_TAKEN[1]
+        except ValueError:
+            return False
 
     def counts_energy(self, hero, game):
         return self.native[hero] == game == "fusion"

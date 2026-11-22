@@ -42,7 +42,8 @@ Kinds (KINDS below; add one with @kind("name") and a function (patch, ctx, site)
                -> ldr reg, =to ; bx reg (8 bytes in Thumb at a 4-aligned site, 10 otherwise; 12 in ARM). Clobbers
                reg. A jump, not a call: lr is untouched, so the target either returns for the patched function
                (replacing it) or re-does the displaced instructions and jumps back.
-Symbols: the unit's own globals, its symbols.txt (engine addresses, translated) and the kernel's globals.
+Symbols: the unit's own globals, its symbols.txt (engine addresses, translated) and the kernel's globals; in a build,
+also the seed region's table and field addresses (AOF_SEED_<TABLE>, AOF_SEED_<TABLE>_<FIELD>; tools/build_combined.py).
 """
 import hashlib
 import json
@@ -232,7 +233,17 @@ def apply(patches, roms, L, img, ctx_for, fusion_base="vanilla"):
     ctx_for(unit name) -> Context. fusion_base: the base roms["fusion"] is; patches that do not apply to it are
     skipped, and each Fusion guard is the one for that base.
     """
-    report, taken = [], []
+    report, built = build_all(patches, roms, L, ctx_for, fusion_base)
+    for p in built:
+        off = L.offset(p["image_at"])
+        img[off:off + len(p["data"])] = p["data"]
+    return report
+
+
+def build_all(patches, roms, L, ctx_for, fusion_base="vanilla"):
+    """As apply(), without an image: (the report list, [{"name", "engine", "at", "image_at", "guard", "data"}]),
+    the parts tools/rando/patch/image.py place() writes (R2, lane P: the one code bundle holds them)."""
+    report, taken, built = [], [], []
     for p in patches:
         if not applies(p, fusion_base):
             continue
@@ -255,14 +266,15 @@ def apply(patches, roms, L, img, ctx_for, fusion_base="vanilla"):
             if lo < b and a < hi:
                 raise PatchError("%s overlaps %s" % (p["what"], other))
         taken.append((lo, hi, p["what"]))
-        off = L.offset(image_at)
-        img[off:off + len(data)] = data
+        built.append({"name": p.get("name") or p["what"], "engine": eng, "at": p["at"], "image_at": image_at,
+                      "guard": dict(g), "data": bytes(data)})
         rec = {"name": p.get("name"), "unit": p["unit"], "engine": eng, "kind": p["kind"],
-               "vanilla_at": "0x%08X" % p["at"], "image_at": "0x%08X" % image_at, "bytes": len(data)}
+               "vanilla_at": "0x%08X" % p["at"], "image_at": "0x%08X" % image_at, "bytes": len(data),
+               "guard": dict(g)}
         if eng == "fusion" and fusion_base != "vanilla":
             rec["fusion_base"] = fusion_base
         report.append(rec)
-    return report
+    return report, built
 
 
 def main(argv):

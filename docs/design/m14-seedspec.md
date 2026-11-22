@@ -31,7 +31,7 @@ alone with swaps off about 1.3 s.
 | `settings` | the full settings, defaults included (section 8.3) |
 | `swap_rule` | lane S's swap-rule byte, written into the image as is: **0 = never, 1 = save rooms** (the default; the ship counts as one); 2-255 kept for later rules. Named after the byte: lane S's `kernel_swap_rule_byte`, which `build_combined.py --swap-rule never|save-rooms` sets and `combined.json` reports as `swap_rule` (`lane-S-R1.md`) |
 | `starts` | `select`: the heroes the character select offers (default both); per hero its `arrival` (`fusion/md-docking-bay-ship`: Samus at her ship; `aria/castle-start-00-00`: Soma at the castle's start; the lead: "Samus will spawn Samus at her ship and Soma will spawn Soma at the castle") and the `items` owned from New (his and the world's) |
-| `links` | the link table as a links file of `crossings/README.md`: `{"rules": "world", "links": [{"exit", "arrival"}], "crossings": lane X's resolved settings, "one_way_neighbours": [...]}` (section 5); no links with the vanilla preset |
+| `links` | the link table as a links file of `crossings/README.md`: `{"rules": "world", "links": [{"exit", "arrival"}], "crossings": lane X's resolved settings, "kinds": {"station-castle", "station-station", "castle-castle": n}}` (section 5; R2, lane X2: R1's `one_way_neighbours` are gone, every crossing is two-way, `m14-crossings.md` 8); no links with the vanilla preset |
 | `goal` | section 4 |
 | `chaos_ring` | whether this seed holds the Chaos Ring (drawn in 1 seed in 32; the lead, 2026-11-21) |
 | `left_out` | items the counts force out of the pool, restoratives first (section 2; empty with the defaults) |
@@ -146,12 +146,15 @@ Settings `crossings` are lane X's options, version 1 (`tools/world_links.py` `re
   only, never called on this path): for the web page's bundle it should move into `connectors()` (lane X's file).
 - A seed whose link table cannot be won even with every item takes the next crossing shuffle (up to 8).
 - **SeedSpec's `links`** is a links file of `crossings/README.md` (`rules: "world"`, `links`, and X's resolved
-  settings under `crossings`, so a build applies the seed's groups) plus X's `one_way_neighbours`.
-- **One-way neighbours (rule W8):** a linked Aria end's transition room no longer leads back to its neighbour on that
-  side, though the neighbour still walks in. Lane L's world does this already: a link cuts its exit's vanilla way
-  out of the end's node (`_link`: the far side's door pair, or the near side's ways into the area), and leaves every
-  way into the node. VERIFIED (`test_one_way_neighbours`): for every one-way neighbour of two seeds (16 each), no way
-  back from the end's node and some way in. Nothing for lane L to add.
+  settings under `crossings`, so a build applies the seed's groups) plus X's `kinds` (how many pairs join station and
+  castle, station and station, castle and castle).
+- **Two-way castle crossings (round R2, lane X2; `m14-crossings.md` 8):** R1's one-way neighbours (rule W8) are gone.
+  Each side of a transition room is one boundary with two ends, the room's door (`bound-SS-RR-side`) and the
+  neighbour's door into the room (`nbr-SS-RR-side`); a seed links both or neither. Lane L's world puts the near
+  side's neighbour door on a node of its own (`_ends`: the room's Fuse node split, `aria:door/SS-RR-side`), and a
+  link cuts its exit's vanilla way (`_link`: a far end's pair edge, a near end's `near` edge). VERIFIED
+  (`test_two_way_castle_crossings`): in two seeds every linked castle end's boundary partner is linked, the links are
+  coupled, and no linked end keeps its vanilla way out.
 - A fixed table is still possible: `{"mode": "links", "links": [...]}` (the CLI also takes `"path"` to a links file).
 
 ## 6. The spoiler log
@@ -221,7 +224,7 @@ Grave Keeper (a setting).
 | Test | Proves | Mutation that fails it (VERIFIED, run) |
 |---|---|---|
 | `test_default_crossings_beatable_from_both_starts` | the default crossings, 6 seeds with 6 different link tables, each beatable from both starts; presets vanilla, sectors and all; SeedSpec's table and X's settings; the seed code | `crossings_ignored` (the fill sees no crossings, the check does): seed 0 fails its sweep |
-| `test_one_way_neighbours` | every linked Aria end's room has no way back to its neighbour, which still walks in (two seeds, 32 ends) | `two_way_neighbours` (the cut ways put back) |
+| `test_two_way_castle_crossings` | every linked castle end's boundary partner linked too, the links coupled, no linked end keeping its vanilla way (two seeds; R2, lane X2) | `neighbour_doors_open` (the linked neighbour doors' vanilla ways put back, R1's one-way neighbours) |
 | `test_beatable_from_both_starts` | seeds beatable from both starts: by default, and where the starts differ (no way back from the castle's start to the ship, the worlds joined by `links-world.json`) | `one_start` (the fill checks only Samus's start): seed 1 fails its sweep from Soma's start |
 | `test_point_of_no_return` | no needed item in the finale's locations (its pickups and its enemies' drops, L's `after_ponr`) | `ponr_ignored` (the fill may use them): seed 0 has needed items after the point of no return |
 | `test_no_logic_item_at_a_drop` | the 110 drops are locations and hold items (not only souls), never a needed one (the books' second copies aside) | `drops_for_logic` (the fill may use drops): seed 0 has 35 needed items at drops and is unbeatable |
@@ -375,8 +378,7 @@ The JSON Schema (draft 2020-12) of SeedSpec version 1, as `tools/rando/gen/seeds
    "type": "object",
    "required": [
     "rules",
-    "links",
-    "one_way_neighbours"
+    "links"
    ],
    "additionalProperties": false,
    "properties": {
@@ -405,10 +407,10 @@ The JSON Schema (draft 2020-12) of SeedSpec version 1, as `tools/rando/gen/seeds
       }
      }
     },
-    "one_way_neighbours": {
-     "type": "array",
-     "items": {
-      "type": "object"
+    "kinds": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer"
      }
     }
    }

@@ -35,8 +35,33 @@ x-elevators-HERO  the 12 ends of the six main elevators, each followed by a cast
                   elevator arrival comes after a hand-over from Aria (SP-24).
 x-tubes-HERO-mars-demo, x-elevators-HERO-mars-demo  the same on the seeded MARS base (skipped without the MARS patch).
 x-options    no emulator: every preset of world_links.py on today's data, 40 seeds each, passes the world rules
-             (world_links.check with the seed's groups, rule W7 on vanilla and the MARS demo base, crossings.py) and
-             is strongly connected; each preset's seed 1 makes the build's tables; the "all" seed builds an image.
+             (world_links.check with the seed's groups, rule W7 on vanilla and the MARS demo base, crossings.py), has
+             no orphan, links every castle boundary whole (both its ends, round R2), is coupled and strongly
+             connected; the mix of station-castle, station-station and castle-castle pairs per preset is recorded;
+             each preset's seed 1 makes the build's tables; the "all" seed builds an image.
+
+Round R2 (lane X2, docs/design/m14-crossings.md 8; the lead's two-way castle crossings and "everything"):
+x-nbr-HERO        the 32 neighbour-door ends (nbr-SS-RR-side: the neighbour room's door into a transition room), in
+                  one tour alternating the left and right neighbours (W4). Arrival: in the neighbour room the ROM's
+                  door record names, with that record's camera (+48 in y, as every entry), the room's own sector/room
+                  bytes, at the door's edge (x 236 walking left, 4 walking right) at y 111 (a vanilla walk out of the
+                  transition room leaves y as it was: 111 in all 32, measured, tools/spikes/x2-neighbour-ends),
+                  facing away from the door. Walk: a few steps into the room, then back through the door (its
+                  wooden door opens) into the crossing.
+x-back-HERO       turning straight back returns the hero where he was: two sessions on coupled links (a seed's shape):
+                  from a transition room out through its left door into a neighbour's door and straight back, then
+                  out through its right door into a main elevator (the mixed form) and straight back; and from a
+                  neighbour's door into a tube and straight back. Each return lands at the end he left by.
+x-passages-HERO   the six one-block passage ends, each followed by castle ends (so every hop changes engine). Arrival
+                  at Fusion's door position: Samus in the morph ball pose (13), Soma crouched (his unit's move 1).
+                  Walk: Samus rolls in and back out; Soma slides (DOWN+A) in, turns crouched and slides back out.
+x-lab-HERO        the Restricted Lab elevator's two ends (as the main elevators: riding in, stopped facing the
+                  screen, a walk, ridden out) and the AQA-ARC side link's two ends (as the tubes).
+x-passages-HERO-mars-demo, x-lab-HERO-mars-demo  the same on the seeded MARS base.
+x-passage-stuck   (and -mars-demo) the lead's answer 1 of 2026-11-22: Soma in the playtest mode's image (his grant the
+                  back-dash only; no Skeleton Blaze, no Giant Bat in his record) arrives by a real hand-over in each of
+                  the four passage ends a seed may link: stuck (holding the way in does not move him), DOWN+A slides
+                  him on until he stands out of the passage, and back at its mouth DOWN+A does not take him in again.
 
 Mutations (X_MUTATE, built into the image under the check's own folder, never a source file):
   aria-cur      every Aria arrival record of the tour writes the next room number as its current room (as the old
@@ -46,8 +71,23 @@ Mutations (X_MUTATE, built into the image under the check's own folder, never a 
                 there, not at the tube): x-tubes-* must fail (positions are judged against the ROM's door table).
   elev-noride   AOF_FUSION_TEST_NO_ELEVATOR_ARRIVAL: no ride-in after a hand-over (the hero stands mid-shaft and the
                 exit hook takes her straight back): x-elevators-* fails.
-  options-facing (x-options) world_links' matching gives a walk-left Fusion end the castle end walked into
-                rightwards (and the other way round): the world rules (W4) must refuse every such table.
+  options-facing (x-options) world_links' matching ignores facing (any two ends may pair): the world rules
+                (W4) must refuse the tables.
+  options-oneway (x-options) the pool leaves out the neighbours' doors (R1's one-way castle neighbours): every
+                table with a castle link must be refused (an orphan per linked room door).
+  nbr-cam       every neighbour-door arrival record of the tour gives the camera 256 px lower: x-nbr-* must fail (the
+                camera is judged against the ROM's door record).
+  nbr-exit      every neighbour-door exit record of the tour names no door (the table's door field 0): walking back
+                through the neighbour's door is then vanilla (into the transition room), x-nbr-* must fail.
+  back-oneway   x-back-*: the turn-back link of the first pair leads to another end (R1's one-way neighbour): the
+                return must fail.
+  passage-stand AOF_FUSION_TEST_PASSAGE_STANDING and SOMA_MUT_ARRIVE_STANDING: Samus arrives standing in a passage
+                (the fix of m2-boundaries-fusion 3 undone), and Soma standing (his crouched arrival under a low ceiling
+                undone): x-passages-samus and x-passages-soma must fail.
+  stuck-noslide SOMA_MUT_PASSAGE_STUCK: no slide out of a passage without the souls (as before the lead's answer):
+                x-passage-stuck must fail at the slide out.
+  stuck-anywhere SOMA_MUT_PASSAGE_SLIDE_ANY: the free slide wherever he crouches without the souls, not only when
+                stuck: x-passage-stuck must fail at the re-entry.
 """
 import json
 import os
@@ -74,9 +114,16 @@ POSE_STANDING, POSE_BALL, POSE_RIDING, POSE_FACING = 0, 13, 23, 57
 BLOCK = 64
 WATCH = [(TOKEN, 32), (C.A_GS, 8), (C.A_MENU, 8), (A_PRIO, 8), (C.A_PUPD, 32), (C.A_HP, 16), (C.A_ROOM, 32),
          (F_MODE, 16), (F_SUB1, 16), (F_AREA, 8), (F_ROOM, 8), (F_POSE, 8), (F_XING, 32)]
-W_TOK, W_GS, W_MENU, W_PRIO, W_PUPD, W_HP, W_AROOM, W_FMODE, W_FSUB, W_FAREA, W_FROOM, W_POSE, W_XING = range(13)
+WATCH += [(P + 0x42, 16), (P + 0x46, 16)]      # Aria's player screen x, y (the neighbour-door ends' placement)
+W_TOK, W_GS, W_MENU, W_PRIO, W_PUPD, W_HP, W_AROOM, W_FMODE, W_FSUB, W_FAREA, W_FROOM, W_POSE, W_XING, W_PX, W_PY = \
+    range(15)
 HEROES = ("samus", "soma")
-MUTATIONS = ("aria-cur", "tube-door", "elev-noride", "options-facing")
+MUTATIONS = ("aria-cur", "tube-door", "elev-noride", "options-facing", "options-oneway", "nbr-cam", "nbr-exit",
+             "back-oneway", "passage-stand", "stuck-noslide", "stuck-anywhere")
+SIDE_LINK = "s4-s5-tube-"                     # the AQA-ARC side link's end names (group side-link)
+SOMA_MOVE = 0x03006023                        # the Soma unit's move: 0 normal, 1 crouched, 2 sliding (soma.c)
+X_AT = {"left": 4, "right": 236}              # an Aria door entry's settled screen x at a left / right edge
+Y_DOOR = 111                                  # the y a vanilla walk out of a transition room keeps (all 32, measured)
 
 
 def _mutation():
@@ -106,9 +153,17 @@ def aria_rom_facts():
     entry leaves}} from the ROM (tools/aria_bounds.py), never from the records."""
     import aria_bounds
     rooms = aria_bounds.aria_doors.Aria().rooms()
-    return {"aria/" + aria_bounds.name(e): {"walks_into": rooms[e["other"]], "cur": [e["room_key"][0],
-                                                                                    e["room_key"][1]]}
-            for e in aria_bounds.ends()}
+    out = {}
+    for e in aria_bounds.ends():
+        out["aria/" + aria_bounds.name(e)] = {"walks_into": rooms[e["other"]], "cur": [e["room_key"][0],
+                                                                                      e["room_key"][1]]}
+        # the neighbour-door end of this side: the room the transition room's door leads to, that door record's
+        # camera (+48 in y on entry), the neighbour's own room key, walking away from the transition room
+        cam = e["door"]["dest_camera"]
+        out["aria/" + aria_bounds.nbr_name(e)] = {
+            "room": e["door"]["dest"], "camera": [cam[0], cam[1] + 48], "cur": list(e["neighbour"]),
+            "facing_left": e["side"] == "left", "x": X_AT["right" if e["side"] == "left" else "left"], "y": Y_DOOR}
+    return out
 
 
 def fusion_rom(base):
@@ -212,6 +267,54 @@ def tour_elevators():
     return order, by
 
 
+def tour_nbr():
+    """One tour of the 32 neighbour-door ends: a left neighbour's door (walked out of rightwards) then a right
+    neighbour's door (walked into rightwards), and so on (W4)."""
+    ends = _ends_of(("transition", "forbidden"))
+    by = {e["name"]: e for e in ends}
+    ls = sorted(e["name"] for e in ends if e["class"] == "neighbour" and e["key"][2] == "left")
+    rs = sorted(e["name"] for e in ends if e["class"] == "neighbour" and e["key"][2] == "right")
+    rs = rs[1:] + rs[:1]                  # no hop from a room's left neighbour to its own right neighbour
+    order = [n for pair in zip(ls, rs) for n in pair]
+    assert _cycle_ok(order, by), order
+    return order, by
+
+
+def _bridged(fusion, castle):
+    """A W4 cycle through the Fusion ends `fusion` (in order), each followed by one castle end it faces, or two where
+    the next Fusion end walks out the same way as the castle end does. Castle ends come from `castle` (end dicts),
+    each used once."""
+    import world_links as W
+    pool = list(castle)
+    order = []
+
+    def take(pred):
+        for i, c in enumerate(pool):
+            if pred(c):
+                return pool.pop(i)
+        raise AssertionError("no castle end left")
+    for i, f in enumerate(fusion):
+        g = fusion[(i + 1) % len(fusion)]
+        order.append(f["name"])
+        c = take(lambda c: W.facing_ok(f, c) and W.facing_ok(c, g)) if any(
+            W.facing_ok(f, c) and W.facing_ok(c, g) for c in pool) else take(lambda c: W.facing_ok(f, c))
+        order.append(c["name"])
+        if not W.facing_ok(c, g):
+            order.append(take(lambda d: W.facing_ok(c, d) and W.facing_ok(d, g))["name"])
+    return order
+
+
+def tour_everything(groups):
+    """The Fusion ends of `groups` (passages; or the lab elevator and the side link), each bridged into the castle by
+    neighbour-door ends (the cheapest castle ends to walk)."""
+    fus = _ends_of(groups)
+    castle = [e for e in _ends_of(("transition", "forbidden")) if e["class"] == "neighbour"]
+    order = _bridged(fus, castle)
+    by = dict({e["name"]: e for e in castle}, **{e["name"]: e for e in fus})
+    assert _cycle_ok(order, by), order
+    return order, by
+
+
 def write_links(path, order):
     links = [{"exit": order[i], "arrival": order[(i + 1) % len(order)]} for i in range(len(order))]
     with open(path, "w", encoding="utf-8") as f:
@@ -272,6 +375,7 @@ class Tour:
                     "first_lit": rows[lit]["frame"]})
         if not cold and lit - fb > BUDGET:
             problems.append("%d black frames at the crossing (budget %d)" % (lit - fb, BUDGET))
+        self.last_rows = rows[ho:]           # from the hand-over on (the placement frame of an Aria end)
         return res, problems, rows[lit:]
 
     # -- the hero in play
@@ -356,6 +460,136 @@ class Tour:
         res["exit_trigger_frame"] = fr
         return res, problems
 
+    # -- Aria neighbour-door end (round R2)
+    def nbr_arrive(self, rec, rows, name):
+        t = self.t
+        met = any(r["v"][W_GS] == GS_IN_GAME and r["v"][W_MENU] == 1 and r["v"][W_PRIO] >> 2 == 0 and r["v"][W_PUPD]
+                  and r["v"][W_HP] > 0 for r in rows)
+        if not met:
+            for _ in range(40):
+                t.run(3)
+                if (t.read(C.A_GS, 8) == GS_IN_GAME and t.read(C.A_MENU, 8) == 1 and t.read(A_PRIO, 8) >> 2 == 0
+                        and t.read(C.A_PUPD) and t.read(C.A_HP, 16) > 0):
+                    met = True
+                    break
+        t.run(6)
+        st = {"room": "0x%08X" % t.read(C.A_ROOM), "px": [sx(t.read(P + 0x42, 16)), sx(t.read(P + 0x46, 16))],
+              "camera": [t.read(A_CAM_X, 16), t.read(A_CAM_Y, 16)], "facing_left": bool(t.read(P + 0x58, 8) & 0x40),
+              "cur": [t.read(A_CUR, 8), t.read(A_CUR + 1, 8)]}
+        ok, upd = self.hero_ok("aria")
+        st["update"] = upd
+        rf = self.rom_aria[name]
+        # placed at the door's edge (the frame the room is set); then, where the room's wooden door stands, Aria walks
+        # him through it (input held for about a second, door opening and closing) before he has control: settled
+        # inside the room within 48 px of the edge (a vanilla walk out of the transition room finds that door open
+        # and settles about 5 px in; m14-crossings.md 8)
+        room = image_room(rf["room"])
+        placed = next((r for r in getattr(self, "last_rows", []) if r["v"][W_AROOM] == room), None)
+        st["placed"] = [sx(placed["v"][W_PX]), sx(placed["v"][W_PY])] if placed else None
+        inward = -1 if rf["facing_left"] else 1
+        st["settled_in"] = (st["px"][0] - rf["x"]) * inward
+        checks = {"control": met, "hero": ok, "room": st["room"] == "0x%08X" % room,
+                  "placed": st["placed"] == [rf["x"], rf["y"]], "settled_x": 0 <= st["settled_in"] <= 48,
+                  "camera": st["camera"] == rf["camera"],
+                  "facing": st["facing_left"] == rf["facing_left"], "cur_as_vanilla_entry": st["cur"] == rf["cur"]}
+        return st, ["arrival: %s (%r, want %r)" % (k, st, rf) for k, v in checks.items() if not v]
+
+    def nbr_walk_and_exit(self, rec, name, nxt, steps=12):
+        """A few steps into the neighbour room, then back through its door into the transition room's side: the
+        crossing."""
+        t = self.t
+        inward = "LEFT" if rec["facing"] else "RIGHT"
+        outward = "RIGHT" if inward == "LEFT" else "LEFT"
+        sign = -1 if inward == "LEFT" else 1
+        room0, tok0 = t.read(C.A_ROOM), t.read(TOKEN) & 0xFFFFFF
+        x0 = sx(t.read(P + 0x42, 16)) + t.read(A_CAM_X, 16)
+        t.keys(inward)
+        t.run(steps)
+        t.keys("none")
+        t.run(4)
+        x1 = sx(t.read(P + 0x42, 16)) + t.read(A_CAM_X, 16)
+        res, problems = {"walked": (x1 - x0) * sign}, []
+        if res["walked"] < 8:
+            problems.append("walk: %d px into the neighbour room (want 8 or more)" % res["walked"])
+        if t.read(C.A_ROOM) != room0 or (t.read(TOKEN) & 0xFFFFFF) not in (0, tok0):
+            problems.append("walk: left the neighbour room or handed over")
+        # back to the door, jumping now and then: where the door stands on a step (04-16's door into 00-34 is 32 px
+        # above the floor the walk-through drops him to), as a player would
+        met, fr = False, None
+        for i in range(24):
+            t.keys(outward + "+A" if i % 3 == 2 else outward)
+            m, f = t.until(12, C.A_MENU, 8, "==", 3)
+            if m:
+                met, fr = True, f
+                break
+        t.keys("none")
+        res["exit_trigger_frame"] = fr
+        if not met:
+            problems.append("exit: the neighbour's door never triggered")
+        return res, problems
+
+    # -- Fusion one-block passage end (round R2)
+    def passage_arrive(self, rec, rows, name):
+        exp = fusion_door_facts(rec, self.rom_fusion)
+        placed, playing = self.fusion_place(rec, rows)
+        ok, on = self.hero_ok("fusion")
+        move = self.t.read(SOMA_MOVE, 8)
+        for _ in range(15):          # his unit sets him up on its first update in play, a few frames after this
+            if self.hero != "soma" or move in (1, 2):
+                break
+            self.t.run(2)
+            move = self.t.read(SOMA_MOVE, 8)
+        st = {"placed": placed, "soma_switch": on, "soma_move": move,
+              "expected": {k: exp[k] for k in ("x", "y", "inward")}}
+        if placed is None or not playing:
+            return st, ["arrival: never in play in area %d room %d" % (rec["area"], rec["room"])]
+        checks = {"hero": ok, "door": placed["door"] == rec["door"], "x": placed["x"] == exp["x"],
+                  "y": placed["y"] == exp["y"]}
+        if self.hero == "samus":
+            checks["ball_pose"] = placed["pose"] == POSE_BALL
+        else:
+            checks["crouched_or_sliding"] = move in (1, 2)
+        return st, ["arrival: %s (%r)" % (k, st) for k, v in checks.items() if not v]
+
+    def passage_walk_and_exit(self, rec, name, nxt):
+        """Samus rolls a block into the tunnel and back out; Soma turns crouched and slides back out (DOWN+A). Short
+        on purpose: three of the six passages are one-way past their mouth in Fusion's own design (crumble blocks,
+        port-terrain-fit.md 2), so going further in would leave no way back to the door."""
+        t = self.t
+        exp = fusion_door_facts(rec, self.rom_fusion)
+        inward = exp["inward"]
+        outward = "RIGHT" if inward == "LEFT" else "LEFT"
+        sign = 1 if inward == "RIGHT" else -1
+        x0 = t.read(F_X, 16)
+        far = x0
+        if self.hero == "samus":
+            t.keys(inward)
+            for _ in range(3):
+                t.run(2)
+                far = max(far, t.read(F_X, 16)) if sign > 0 else min(far, t.read(F_X, 16))
+            t.keys("none")
+            t.run(4)
+        res = {"walked": (far - x0) * sign}
+        problems = []
+        if t.read(F_ROOM, 8) != rec["room"]:
+            problems.append("walk: left the passage's room")
+        if self.hero == "samus":
+            t.keys(outward)
+            met, fr = t.until(600, F_XING, 32, "!=", 0)
+        else:
+            met, fr = False, None
+            for i in range(40):
+                t.keys("DOWN+A+" + outward if i % 2 == 0 else "DOWN+" + outward)
+                t.run(2 if i % 2 == 0 else 12)
+                if t.read(F_XING) != 0:
+                    met, fr = True, i
+                    break
+        t.keys("none")
+        res["exit_frame"] = fr
+        if not met:
+            problems.append("exit: back through the passage never reached the exit hook")
+        return res, problems
+
     # -- Fusion tube end
     def fusion_place(self, rec, rows, maxf=120):
         """(placed state at the fade-in, playing reached) from the rows after the first lit frame and on."""
@@ -407,6 +641,8 @@ class Tour:
                     break
             if t.read(F_ROOM, 8) != rec["room"]:
                 break
+            if SIDE_LINK in name and (far - x0) * sign >= 3 * BLOCK:
+                break           # the side link's rooms are large (64 and 49 blocks): three blocks in, then back
         res = {"walked": (far - x0) * sign}
         problems = []
         if res["walked"] < 2 * BLOCK:
@@ -496,11 +732,35 @@ class Tour:
             problems.append("exit: %s on the platform never reached the exit hook" % key)
         return res, problems
 
+    def leave(self, how, name, by):
+        """x-back: leave the end the hero stands at. "across": hold the way he faces until a door triggers (an Aria
+        transition room's other door); "back": turn straight round and leave through the end he arrived by."""
+        t = self.t
+        rec = self.recs[name]
+        kind = self.kind(name, by)
+        if kind in ("aria", "nbr"):
+            inward = "LEFT" if rec["facing"] else "RIGHT"
+            key = inward if how == "across" else ("RIGHT" if inward == "LEFT" else "LEFT")
+            t.keys(key)
+            met, _ = t.until(600, C.A_MENU, 8, "==", 3)
+            t.keys("none")
+            return [] if met else ["leave (%s): no door triggered" % how]
+        if kind == "tube":
+            exp = fusion_door_facts(rec, self.rom_fusion)
+            t.keys("RIGHT" if exp["inward"] == "LEFT" else "LEFT")
+            met, _ = t.until(600, F_XING, 32, "!=", 0)
+            t.keys("none")
+            return [] if met else ["leave (back): the tube's door never reached the exit hook"]
+        _, p = self.elevator_walk_and_exit(rec, name, None)
+        return p
+
     def kind(self, name, by):
         e = by[name]
         if e["engine"] == "aria":
-            return "aria"
-        return "elevator" if e["kind"] == "elevator" else "tube"
+            return "nbr" if e.get("class") == "neighbour" else "aria"
+        if e["kind"] == "elevator":
+            return "elevator"
+        return "passage" if e.get("class") == "passage" else "tube"
 
     def run(self, order, by, shots=True):
         """The tour: power-on into order[0], then every end once and order[0] again (resumed) at the end."""
@@ -514,7 +774,8 @@ class Tour:
             hop["problems"] = list(p)
             if hop["cross"]["handover_frames"] is None or any("no lit" in x for x in p):
                 break
-            arrive = {"aria": self.aria_arrive, "tube": self.tube_arrive, "elevator": self.elevator_arrive}[kind]
+            arrive = {"aria": self.aria_arrive, "tube": self.tube_arrive, "elevator": self.elevator_arrive,
+                      "nbr": self.nbr_arrive, "passage": self.passage_arrive}[kind]
             hop["arrival"], p = arrive(rec, rows, name)
             hop["problems"] += p
             if shots:
@@ -522,7 +783,8 @@ class Tour:
             if i == len(visits) - 1 or hop["problems"]:
                 break
             walk = {"aria": self.aria_walk_and_exit, "tube": self.tube_walk_and_exit,
-                    "elevator": self.elevator_walk_and_exit}[kind]
+                    "elevator": self.elevator_walk_and_exit, "nbr": self.nbr_walk_and_exit,
+                    "passage": self.passage_walk_and_exit}[kind]
             hop["walk"], p = walk(rec, name, visits[i + 1])
             hop["problems"] += p
             if p:
@@ -546,11 +808,21 @@ def _mutate_records(img, info, order, recs, out, mut, rom_fusion):
         model = json.load(f)
     with open(img, "rb") as f:
         data = bytearray(f.read())
-    eng = "aria" if mut == "aria-cur" else "fusion"
+    eng = "aria" if mut in ("aria-cur", "nbr-cam", "nbr-exit") else "fusion"
     lay = model[eng]
     table = unit_symbol(info, eng, eng + "_arrivals") & ~1
     offs = {f["name"]: f["offset"] for f in lay["arrival_layout"]}
     n = 0
+    if mut == "nbr-exit":
+        # the exits table: {u16 target; door}; the tour's neighbour-door exits get door 0, which no door record is
+        xt = unit_symbol(info, eng, eng + "_exits") & ~1
+        xoffs = {f["name"]: f["offset"] for f in lay["exit_layout"]}
+        for i, x in enumerate(model[eng]["exits"]):
+            if ("aria/" + x["name"]) in order and x["name"].startswith("nbr-"):
+                at = xt - 0x08000000 + i * lay["exit_size"] + xoffs["door"]
+                data[at:at + 4] = bytes(4)
+                n += 1
+        order = ()
     for name in order:
         rec = recs.get(name)
         if not rec or rec["engine"] != eng:
@@ -559,6 +831,11 @@ def _mutate_records(img, info, order, recs, out, mut, rom_fusion):
         if mut == "aria-cur":
             data[at + offs["cur_room"]] = (rec["cur_room"] + 1) & 0xFF
             n += 1
+        elif mut == "nbr-cam":
+            if name.startswith("aria/nbr-"):
+                v = rec["cam_y"] + 256
+                data[at + offs["cam_y"]:at + offs["cam_y"] + 2] = bytes([v & 0xFF, v >> 8])
+                n += 1
         else:
             doors = fusion_doors.doors(rom_fusion, rec["area"])
             other = next((i for i, d in enumerate(doors) if d["room"] == rec["room"] and i != rec["door"]), None)
@@ -581,12 +858,13 @@ def run_tours(check, tours, by, base=None, heroes=HEROES):
     rom_fusion = fusion_rom(base)
     res = {"base": base or "vanilla", "mutation": mut, "sessions": []}
     problems = []
-    defines = {"AOF_FUSION_TEST_NO_ELEVATOR_ARRIVAL": 1} if mut == "elev-noride" else None
+    defines = {"AOF_FUSION_TEST_NO_ELEVATOR_ARRIVAL": 1} if mut == "elev-noride" else \
+        {"AOF_FUSION_TEST_PASSAGE_STANDING": 1, "SOMA_MUT_ARRIVE_STANDING": 1} if mut == "passage-stand" else None
     for hero in heroes:
         for ti, order in enumerate(tours):
             tag = "%s%d" % (check.split("-")[1], ti)
-            img, info = _image(tag + ("-mut-noride" if defines else ""), hero, order, base, out, defines)
-            if mut in ("aria-cur", "tube-door"):
+            img, info = _image(tag + ("-mut-" + mut if defines else ""), hero, order, base, out, defines)
+            if mut in ("aria-cur", "tube-door", "nbr-cam", "nbr-exit"):
                 img, n = _mutate_records(img, info, order, recs, out, mut, rom_fusion)
                 res.setdefault("mutated_records", {})["%s-%d" % (hero, ti)] = n
             t = T.Tracer(img, os.path.join(out, "scratch"), timeout=TIMEOUT)
@@ -627,6 +905,111 @@ def x_elevators(hero, base=None):
     return run_tours("x-elevators-%s%s" % (hero, C.base_suffix(base)), [order], by, base, heroes=(hero,))
 
 
+def x_nbr(hero):
+    order, by = tour_nbr()
+    return run_tours("x-nbr-" + hero, [order], by, heroes=(hero,))
+
+
+def x_passages(hero, base=None):
+    order, by = tour_everything(("passage",))
+    return run_tours("x-passages-%s%s" % (hero, C.base_suffix(base)), [order], by, base, heroes=(hero,))
+
+
+def x_lab(hero, base=None):
+    order, by = tour_everything(("lab-elevator", "side-link"))
+    return run_tours("x-lab-%s%s" % (hero, C.base_suffix(base)), [order], by, base, heroes=(hero,))
+
+
+# ---------------------------------------------------------------- turning straight back (round R2)
+
+def back_plans():
+    """The x-back sessions: (start end, coupled pairs, steps). A step is (how to leave the end the hero is at, the
+    end he must arrive at): "across" walks across the transition room and out through its other door; "back" turns
+    straight round and leaves through the end he arrived by."""
+    import world_links as W
+    castle = {e["name"]: e for e in _ends_of(("transition", "forbidden"))}
+    tubes = {e["name"]: e for e in _ends_of(("tube",))}
+    elev = {e["name"]: e for e in _ends_of(("elevator",))}
+    t1 = "00-04"
+    r_l, r_r = "aria/bound-%s-left" % t1, "aria/bound-%s-right" % t1
+    n2 = "aria/nbr-07-38-left"                       # 08-20 (the Arena), its door into 07-38
+    e1 = "fusion/md-s1-elev-s1"
+    n3 = "aria/nbr-01-13-right"                      # 02-06 (Study), its door into 01-13
+    g = next(n for n, e in sorted(tubes.items()) if W.facing_ok(castle[n3], e) and W.facing_ok(e, castle[n3]))
+    by = dict(castle, **tubes, **elev)
+    assert W.facing_ok(by[r_l], by[n2]) and W.facing_ok(by[n2], by[r_l]) and W.facing_ok(by[r_r], by[e1])
+    a = {"start": r_r, "pairs": [(r_l, n2), (r_r, e1)],
+         "steps": [("across", n2), ("back", r_l), ("across", e1), ("back", r_r)]}
+    b = {"start": n3, "pairs": [(n3, g)], "steps": [("back", g), ("back", n3), ("back", g)]}
+    return [a, b], by
+
+
+def x_back(hero):
+    out = C.out_dir("x-back-" + hero)
+    mut = _mutation()
+    plans, by = back_plans()
+    recs = records()
+    rom_aria = aria_rom_facts()
+    rom_fusion = fusion_rom(None)
+    res, problems = {"mutation": mut, "sessions": []}, []
+    for si, plan in enumerate(plans):
+        links = []
+        for x, y in plan["pairs"]:
+            links += [{"exit": x, "arrival": y}, {"exit": y, "arrival": x}]
+        if mut == "back-oneway" and si == 0:
+            # the first pair's way back leads elsewhere: R1's one-way neighbour
+            links[1]["arrival"] = "aria/bound-07-38-left"
+        path = os.path.join(out, "links-back%d.json" % si)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"comment": "TEST links of x_crossings.x_back: coupled pairs", "links": links}, f, indent=1)
+        img, info = C.build_variant("x-back%d-%s" % (si, hero), units="all", hero_units=True,
+                                    cold_boot_arrival=plan["start"].replace("/", ":", 1), cold_boot_hero=hero,
+                                    links=path)
+        t = T.Tracer(img, os.path.join(out, "scratch"), timeout=TIMEOUT)
+        tour = Tour(t, out, hero, info, None, rom_aria, rom_fusion, recs)
+        hops = tour.hops
+        try:
+            here = plan["start"]
+            visits = [(None, here)] + list(plan["steps"])
+            for i, (how, name) in enumerate(visits):
+                if how is not None:
+                    p = tour.leave(how, here, by)
+                    hops[-1]["problems"] += p
+                    if p:
+                        break
+                rec = recs[name]
+                kind = tour.kind(name, by)
+                hop = {"end": name, "kind": kind, "how": how, "id": "0x%04X" % rec["id"]}
+                hops.append(hop)
+                hop["cross"], p, rows = tour.cross(rec, cold=(i == 0), maxf=260 if i == 0 else 200)
+                hop["problems"] = list(p)
+                if hop["cross"]["handover_frames"] is None or any("no lit" in x for x in p):
+                    break
+                arrive = {"aria": tour.aria_arrive, "tube": tour.tube_arrive, "elevator": tour.elevator_arrive,
+                          "nbr": tour.nbr_arrive}[kind]
+                hop["arrival"], p = arrive(rec, rows, name)
+                hop["problems"] += p
+                t.shot(os.path.join(out, "%s-%d-%02d-%s.png" % (hero, si, i, name.split("/", 1)[1])))
+                if hop["problems"]:
+                    break
+                here = name
+        except RuntimeError as e:
+            problems.append("%s session %d: %s" % (hero, si, e))
+        finally:
+            t.close()
+        want = len(plan["steps"]) + 1
+        done = sum(1 for h in hops if not h["problems"])
+        res["sessions"].append({"plan": plan, "hops": hops, "passed": done, "of": want})
+        for h in hops:
+            problems += ["%s session %d %s: %s" % (hero, si, h["end"], x) for x in h["problems"]]
+        if done != want and not any(h["problems"] for h in hops):
+            problems.append("%s session %d: stopped after %d of %d" % (hero, si, len(hops), want))
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w", encoding="utf-8") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
 # ---------------------------------------------------------------- the options on today's data (no emulator)
 
 def x_options():
@@ -638,22 +1021,34 @@ def x_options():
     raw = W.load_raw()
     world = W.World(raw)
     res, problems = {"mutation": mut, "presets": {}}, []
+    patched = {}
     if mut == "options-facing":
-        # the matching gives a walk-left Fusion end the castle end walked into rightwards: the rules must refuse it
-        orig = W._aria_side_for
-        W._aria_side_for = lambda f: None if f["kind"] == "elevator" else ("left" if f["out"] == "left" else "right")
+        # the matching ignores facing (any two ends that are not partners may pair): the rules must refuse it
+        patched["_compatible"] = W._compatible
+        W._compatible = lambda x, y: x["key"] != y["key"] and x.get("partner") != y["key"] and (
+            x["engine"] != "fusion" or y["engine"] != "fusion" or x["kind"] == y["kind"])
+    if mut == "options-oneway":
+        # the pool leaves out the neighbours' doors and keeps the room doors without them (R1's one-way neighbours)
+        patched["_pool"] = W._pool
+
+        def oneway(world_, cfg):
+            pool, un = patched["_pool"](world_, cfg)
+            return [e for e in pool if e.get("class") != "neighbour"], un
+        W._pool = oneway
     fusion_roms = {"vanilla": verify_roms.verified_rom("fusion")}    # bytes; W7 per base
     if not C.base_missing("mars-demo"):
         import fusion_base
         fusion_roms["mars-demo"] = fusion_base.rom("mars-demo")
     try:
         for preset in W.PRESETS:
-            facts = {"seeds": 0, "pairs": set(), "attempts_max": 0}
+            facts = {"seeds": 0, "pairs": set(), "attempts_max": 0,
+                     "kinds": {"station-castle": 0, "station-station": 0, "castle-castle": 0}, "station_castle": set()}
             for seed in range(1, 41):
                 try:
                     doc = W.gen_options(world, {"preset": preset}, seed)
-                except W.WorldError as e:
-                    problems.append("%s seed %d: %s" % (preset, seed, str(e).splitlines()[0]))
+                except (W.WorldError, KeyError) as e:     # KeyError: a mutation's pool without partners
+                    problems.append("%s seed %d: %s: %s" % (preset, seed, type(e).__name__,
+                                                            str(e).splitlines()[0] if str(e) else ""))
                     continue
                 errors, warnings = W.check(doc["links"], world, groups=doc["crossings"]["groups"])
                 errors += ["warning: %s" % w for w in warnings]
@@ -661,6 +1056,17 @@ def x_options():
                     errors += W.exit_door_types(doc["links"], rom, name)
                 if errors:
                     problems.append("%s seed %d: %s" % (preset, seed, errors[:3]))
+                # round R2: coupled, and every castle boundary linked whole (no one-way door)
+                to = {ln["exit"]: ln["arrival"] for ln in doc["links"]}
+                if any(to.get(a) != x for x, a in to.items()):
+                    problems.append("%s seed %d: a link without its way back" % (preset, seed))
+                linked = {world.end("exit", x)["key"] for x in to}
+                half = sorted(world.table[k]["label"] for k in linked if world.table[k].get("partner") not in linked)
+                if half:
+                    problems.append("%s seed %d: boundaries linked by one end only: %s" % (preset, seed, half[:2]))
+                for k, n in doc["kinds"].items():
+                    facts["kinds"][k] += n
+                facts["station_castle"].add(doc["kinds"]["station-castle"])
                 ok, conn = W.strongly_connected(doc["links"], world)
                 if doc["links"] and not ok:
                     problems.append("%s seed %d: not strongly connected %r" % (preset, seed, conn))
@@ -678,6 +1084,7 @@ def x_options():
                         json.dump(doc, f, indent=1)
                     facts["seed1"] = os.path.relpath(p, C.projconfig.ROOT)
             facts["pairs"] = sorted(facts["pairs"])
+            facts["station_castle"] = sorted(facts["station_castle"])
             res["presets"][preset] = facts
         # The tables a build makes from each preset's seed 1 (crossings.generate, the build's own step), and one whole
         # image from the preset with the most links (every group: the passages and the Restricted Lab elevator too).
@@ -695,8 +1102,183 @@ def x_options():
         except Exception as e:      # noqa: BLE001
             problems.append("all: the image does not build: %s" % e)
     finally:
-        if mut == "options-facing":
-            W._aria_side_for = orig
+        for k, v in patched.items():
+            setattr(W, k, v)
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w", encoding="utf-8") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
+# ---------------------------------------------------------------- Soma stuck in a passage (round R2, the lead's answer 1)
+
+STUCK_ENDS = ("fusion/md-s2-passage-md", "fusion/md-s2-passage-s2", "fusion/md-s6-passage-md",
+              "fusion/md-s6-passage-s6")       # the passage ends a seed may link (the after-Nettori version is not)
+SOMA_ABIL = 0x03006022                         # the Soma unit's abilities: bit 1 the slide (soma.c SomaState +0x22)
+SOMA_RECVALID = 0x03006122                     # hero.c SomaHero +2: his record was valid at the arrival
+
+
+def stuck_walk(t, rec, rom_fusion):
+    """After a passage arrival as Soma without the slide: (1) holding the way in does not move him (crouched, he only
+    turns: stuck); (2) DOWN+A slides him on into the room until he stands (out of the passage); (3) walked back to
+    the mouth, DOWN+A does not take him in again (he did not get in from outside)."""
+    exp = fusion_door_facts(rec, rom_fusion)
+    inward = exp["inward"]
+    outward = "RIGHT" if inward == "LEFT" else "LEFT"
+    sign = 1 if inward == "RIGHT" else -1
+    st = {"abilities": t.read(SOMA_ABIL, 8), "record_valid": t.read(SOMA_RECVALID, 8), "inward": inward}
+    problems = []
+    if st["abilities"] & 2:
+        problems.append("setup: he has the slide (abilities 0x%02X), not the playtest mode's grant" % st["abilities"])
+    x0 = t.read(F_X, 16)
+    t.keys(inward)
+    t.run(30)
+    t.keys("none")
+    t.run(4)
+    st["held_in"] = {"moved": (t.read(F_X, 16) - x0) * sign, "move": t.read(SOMA_MOVE, 8)}
+    if abs(st["held_in"]["moved"]) > 4 or st["held_in"]["move"] != 1:
+        problems.append("setup: not stuck: holding %s moved him %d (move %d)" % (
+            inward, st["held_in"]["moved"], st["held_in"]["move"]))
+    # Slide on until he stands. A long passage goes on through a vanilla door into the next room (0/55's runs into
+    # 0/49), where he arrives crouched under the same ceiling: that is still the passage, so the slides go on there.
+    slides, out = [], False
+    floor_y = t.read(F_Y, 16)
+    for _ in range(16):
+        t.keys("DOWN+A+" + inward)
+        t.run(2)
+        t.keys("none")
+        slid = False
+        for _ in range(22):
+            t.run(2)
+            slid = slid or t.read(SOMA_MOVE, 8) == 2
+        m = t.read(SOMA_MOVE, 8)
+        s = {"room": t.read(F_ROOM, 8), "x": t.read(F_X, 16), "y": t.read(F_Y, 16), "move": m, "slid": slid}
+        slides.append(s)
+        if t.read(F_XING) or t.read(F_AREA, 8) != rec["area"]:
+            break
+        if m == 0:
+            out = True
+            break
+        floor_y = s["y"]                    # crouched under the ceiling: the passage's floor
+    st["slides"] = slides
+    if t.read(F_XING) or t.read(F_AREA, 8) != rec["area"]:
+        problems.append("slide out: crossed or left the area (%r)" % slides[-1])
+        return st, problems
+    if not out:
+        problems.append("slide out: still not standing after %d presses of DOWN+A (%r)" % (len(slides), slides))
+        return st, problems
+    if not slides[0]["slid"]:
+        problems.append("slide out: the first DOWN+A did not slide (%r)" % slides[0])
+    same_room = slides[-1]["room"] == rec["room"]
+    st["out_by"] = (t.read(F_X, 16) - x0) * sign if same_room else None
+    if same_room and st["out_by"] < 64:
+        problems.append("slide out: stands %d sub-pixels in from the arrival (want a block or more)" % st["out_by"])
+    # Back in from outside: only where the mouth has a floor in front of it (he stands at the passage floor's
+    # height). Where the passage opens high on a wall (three of the four), the slide out drops him to the floor below,
+    # and no ground slide reaches the mouth (the mid-air slide still needs his own slide, soma.c); that is recorded,
+    # not judged.
+    if slides[-1]["y"] != floor_y or slides[-1]["room"] != slides[max(0, len(slides) - 2)]["room"]:
+        st["re_entry"] = {"tried": False, "why": "no floor in front of the mouth: he stood at y %d in room %d, the "
+                                                 "passage floor is y %d" % (slides[-1]["y"], slides[-1]["room"],
+                                                                            floor_y)}
+        return st, problems
+    # back to the mouth: walk the way out until he stops (the wall over the passage)
+    t.keys(outward)
+    prev = None
+    for _ in range(40):
+        t.run(3)
+        x = t.read(F_X, 16)
+        if x == prev:
+            break
+        prev = x
+    t.keys("none")
+    t.run(4)
+    xb = t.read(F_X, 16)
+    st["mouth_x"] = xb
+    if same_room and (x0 - xb) * sign > 0:
+        problems.append("re-entry: walking back took him past the arrival (x %d, arrived at %d)" % (xb, x0))
+    if t.read(F_Y, 16) != floor_y or t.read(SOMA_MOVE, 8) != 0:
+        problems.append("re-entry: walking back to the mouth did not leave him standing at the passage floor (y %d,"
+                        " floor %d)" % (t.read(F_Y, 16), floor_y))
+        return st, problems
+    deepest, slid = 0, False
+    for _ in range(4):
+        t.keys("DOWN+A+" + outward)
+        t.run(2)
+        t.keys("DOWN+" + outward)
+        for _ in range(20):
+            t.run(2)
+            slid = slid or t.read(SOMA_MOVE, 8) == 2
+            deepest = max(deepest, (xb - t.read(F_X, 16)) * sign)
+        t.keys("none")
+        t.run(6)
+    st["re_entry"] = {"tried": True, "deepest": deepest, "slid": slid, "crossed": t.read(F_XING) != 0}
+    if slid or deepest > 16 or st["re_entry"]["crossed"]:
+        problems.append("re-entry: from outside he went into the passage (%r)" % st["re_entry"])
+    return st, problems
+
+
+def x_passage_stuck(base=None):
+    """The lead's answer 1 (2026-11-22, m14-crossings.md 8.8): Soma in the playtest mode's image (no slide granted, no
+    soul in his record) arrives by a real hand-over in each passage end a seed may link, gets out by sliding, and
+    cannot slide back in from outside. One session per end: a castle neighbour door, linked both ways with the
+    passage end, is the cold-boot arrival; walking back through it crosses into the passage."""
+    check = "x-passage-stuck%s" % C.base_suffix(base)
+    if base and C.base_unavailable(base):
+        return C.base_unavailable(base)
+    import world_links as W
+    out = C.out_dir(check)
+    mut = _mutation()
+    defines = {"SOMA_MUT_PASSAGE_STUCK": 1} if mut == "stuck-noslide" else \
+        {"SOMA_MUT_PASSAGE_SLIDE_ANY": 1} if mut == "stuck-anywhere" else None
+    recs = records()
+    rom_aria = aria_rom_facts()
+    rom_fusion = fusion_rom(base)
+    pas = {e["name"]: e for e in _ends_of(("passage",))}
+    castle = [e for e in _ends_of(("transition", "forbidden")) if e["class"] == "neighbour"]
+    res = {"base": base or "vanilla", "mutation": mut, "sessions": []}
+    problems = []
+    for pname in STUCK_ENDS:
+        p = pas[pname]
+        c = next(e for e in castle if W.facing_ok(e, p) and W.facing_ok(p, e))
+        order = [c["name"], pname]
+        links = write_links(os.path.join(out, "links-%s.json" % pname.split("/")[1]), order)
+        img, info = C.build_variant("x-stuck-%s%s%s" % (pname.split("/")[1], "-mut-" + mut if defines else "",
+                                                        C.base_suffix(base)),
+                                    units="all", hero_units=True, samus_mode=True,
+                                    cold_boot_arrival=c["name"].replace("/", ":", 1), cold_boot_hero="soma",
+                                    links=links, defines=defines, **C.base_opts(base))
+        t = T.Tracer(img, os.path.join(out, "scratch"), timeout=TIMEOUT)
+        tour = Tour(t, out, "soma", info, base, rom_aria, rom_fusion, recs)
+        sess = {"end": pname, "via": c["name"]}
+        p_here = []
+        try:
+            crec, prec = recs[c["arrival"]], recs[p["arrival"]]
+            sess["cold"], pr, rows = tour.cross(crec, cold=True, maxf=260)
+            p_here += pr
+            if not pr:
+                sess["castle"], pr = tour.nbr_arrive(crec, rows, c["name"])
+                p_here += pr
+            if not p_here:
+                sess["leave"], pr = tour.nbr_walk_and_exit(crec, c["name"], pname)
+                p_here += pr
+            if not p_here:
+                sess["cross"], pr, rows = tour.cross(prec)
+                p_here += pr
+            if not p_here:
+                sess["arrival"], pr = tour.passage_arrive(prec, rows, pname)
+                p_here += pr
+            if not p_here:
+                sess["stuck"], pr = stuck_walk(t, prec, rom_fusion)
+                p_here += pr
+            t.shot(os.path.join(out, "%s.png" % pname.split("/")[1]))
+        except RuntimeError as e:
+            p_here.append(str(e))
+        finally:
+            t.close()
+        sess["problems"] = p_here
+        res["sessions"].append(sess)
+        problems += ["%s: %s" % (pname, x) for x in p_here]
     res["problems"] = problems
     with open(os.path.join(out, "result.json"), "w", encoding="utf-8") as f:
         json.dump(res, f, indent=1, default=str)
@@ -704,8 +1286,14 @@ def x_options():
 
 
 CHECKS = {"x-options": x_options}
+for _b in (None, "mars-demo"):
+    CHECKS["x-passage-stuck%s" % C.base_suffix(_b)] = (lambda b: lambda: x_passage_stuck(b))(_b)
 for _h in HEROES:
     CHECKS["x-aria-" + _h] = (lambda h: lambda: x_aria(h))(_h)
+    CHECKS["x-nbr-" + _h] = (lambda h: lambda: x_nbr(h))(_h)
+    CHECKS["x-back-" + _h] = (lambda h: lambda: x_back(h))(_h)
     for _b in (None, "mars-demo"):
         CHECKS["x-tubes-%s%s" % (_h, C.base_suffix(_b))] = (lambda h, b: lambda: x_tubes(h, b))(_h, _b)
         CHECKS["x-elevators-%s%s" % (_h, C.base_suffix(_b))] = (lambda h, b: lambda: x_elevators(h, b))(_h, _b)
+        CHECKS["x-passages-%s%s" % (_h, C.base_suffix(_b))] = (lambda h, b: lambda: x_passages(h, b))(_h, _b)
+        CHECKS["x-lab-%s%s" % (_h, C.base_suffix(_b))] = (lambda h, b: lambda: x_lab(h, b))(_h, _b)

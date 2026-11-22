@@ -34,9 +34,9 @@ import importlib
 TABLES = (
     "asmtables",        # lane P: the tables moved out of compiled code (crossings, Soma's start, both pickup tables)
     "header",           # lane P: magic, versions, the seed and its code, the settings bytes the code reads
-    # lane D: "drops"
+    "drops",            # lane D: each Aria enemy's drop and each hero's first record (docs/design/m14-drops.md)
     "castle_goal",      # lane GA: Graham's three souls, the books' text, Arikado's message (m14-goal-castle.md)
-    # lane GF: "station_goal"
+    "goal_fusion",      # lane GF: go mode's condition on the station (table station_goal; m14-goal-station.md 2)
 )
 
 IMAGE_KEYS = ("swap_rule", "samus_pickups", "soma_pickups", "one_pool", "hero_units")

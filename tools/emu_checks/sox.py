@@ -1,0 +1,706 @@
+"""The SO-X ending (lane SX, round R2; docs/design/m14-sox.md; src/soma/sox.c and mirror.c soma_sox_omega; the lead,
+2026-11-21: "When Soma comes near it, have it stun him and steal all his souls and leave, using the same animation that
+Chaos Phase 1 uses ... Disallow all soul use from then until Soma reaches the Omega fight. Instead of the SA-X, have the
+SO-X run in, attack the Omega with Lightning Doll, and then get swiped. When he gets swiped, make him explode into all
+the souls which fly out of him and back into Soma, which gives him his souls back and makes the Omega vulnerable").
+
+sox-steal (MARS, about 25 s)   soma-sax-monster's start (make samus-mode's options; New as SOMA with Durandal, go mode,
+  the Operations Deck, the mirror; its health 0, Fusion's monster, ended by his charged swing; the Ice Beam Core-X).
+  His record and his live state are given a red (the Skeleton, 3), blue (Black Panther, 3) and yellow (Skula, 2) soul,
+  and a canary is written over EWRAM 0x02019FC0-0x02019FFF (past struct Sox). Then:
+  throw0   (the yardstick) UP+B throws his red soul: one of his six slots (combat.c Cmb +0x28) is out.
+  rest     The core's eye's health 0 (its own death path); he is kept at the arena's left end; within 600 frames the
+           core rests (pose 0x37) at Fusion's own place, the room's Core-X target's (1056, 896), within 8 sub-pixels
+           (the lead's answer 4: not moved; sox-reach shows the way up to it).
+  stun     He is put on the middle left platform (880, 1151: sox-reach's last hop) and jumps RIGHT toward it: the
+           core's pose becomes the steal's (0x39) when Fusion's own near test is met (3 blocks both ways); from then
+           until it flees his place does not change though RIGHT is held, and struct Mx +1 (his update skipped) is set
+           on every frame but the first.
+  souls    13 souls made (struct Sox +5), 13 arrived (+6) and none by the timeout (+0x20); 13 bursts and 13 songs (Aria's
+           0xBC, struct Mir's song record); each soul's speed and turn step on each of its frames are Aria's rule
+           (sub_08044BB4, measured by lane P on the canister's soul: 3 px a frame plus 0x1800 a frame to 8 px, the turn
+           0x2A a frame to 0x4000); OAM entries with OBJ tiles 0x380-0x3FF and rows 14 or 15 seen; on no frame of the
+           steal (nor of the core's rest before it) does an entry name those tiles with another row, or those rows with
+           other tiles (nothing else holds them then: the grant's condition, m14-sox.md 6).
+  flee     Then pose 0x38 (Fusion's flee); the core gone within 300 frames, MARS's story flag 8 (SaxDefeated) set.
+  lock     His record's status byte +8 (EWRAM 0x0203E9A8) has bit 1; his live red, blue and yellow souls (combat.c Cmb +5,
+           struct Guard +1, struct Water +0) are 0 while his record keeps 3, 3, 2; UP+B for 40 frames throws nothing.
+  canary   0x02019FC0-0x02019FFF unchanged.
+Mutations (SOX_MUTATE): steal (SOX_MUT_NO_STEAL: Fusion's flee at once) fails stun and souls; lock (SOX_MUT_NO_LOCK:
+no bit, no lock) fails lock.
+
+sox-reach (MARS, about 25 s)   The lead's answer 4 (2026-11-22): "Soma should be able to reach it just fine via the
+  platforms in the middle of the room". The same start; the core rests at Fusion's own place, the room's Core-X target
+  (1056, 896) (rest). Then the way up, hop by hop, each from a standing start where the hop before ends (room 13's map,
+  tools/spikes/sox/room13.py: floor top 1856; the low left platform, blocks 6-11, top 1600; the wall step, block 7,
+  top 1472; the middle platforms, blocks 11-14 and 19-22, top 1152): with no movement soul his jump from the floor
+  under the core does not meet Fusion's near test, and does not reach the low platform; with Malphas's double jump it
+  does; the wall step by a plain jump; the middle platform not by a plain jump, by the double jump; and from the middle
+  platform a plain jump meets the near test (the steal begins). So he needs Malphas (or a higher rise) to leave the
+  floor, and nothing more. Mutation SOX_MUTATE=moved (SOX_MUT_REST_MOVED: the first build's resting place above the
+  floor's middle) fails rest and floor_jump (his jump from the floor then meets it).
+
+sox-lock-castle (about 15 s)   The demo image, New as SOMA (the castle's start). His MP read; then the Aria unit's
+  struct Dg +0xF (EWRAM 0x0203F2FF: his record's status byte +8 as this boot read it) given bit 1, as a crossing after
+  the steal carries it: within 2 frames his MP (0x0201327C) is 0 and stays 0 for 120 frames (Aria's MP regeneration
+  runs); bit 1 taken away again: his MP rises. Mutation SOX_MUTATE=castle (ARIA_MUT_SOX_NO_LOCK) fails.
+
+sox-omega (MARS, about 30 s)   soma-boss-omega's start (New as SOMA with the Broadsword, the station, event 0x68, MARS's
+  music sub-event 0x9B, Main Deck room 4 walked into room 63, the husk woken, his swings until the Omega's swipe holds
+  him), his souls taken as the steal leaves them (his record's bit 1 set, his record wearing 3, 3, 2, his live souls 0).
+  Then every frame until the SO-X and its souls are gone:
+  drawn    while it is the SO-X (struct Mh +0xE 2): eight or more OAM entries in OBJ 0x200-0x23F with row 8 on 90 % of
+           its frames, row 8's colours red (each colour's red the largest of its three), gSaXData.screenFlag 0 (the
+           SA-X's own picture off); frame time recorded (Fusion's 8-bit counter's missed steps).
+  doll     no SSPRITE_SA_X_ICE_BEAM (secondary 0) ever exists; it throws at least two dolls (struct Mir +0x54), a slot of
+           struct Mir +0x100 holds reds.c's K_DOLL on more than 10 frames, with entries from OBJ 0x240, row 9, drawn.
+  swipe    the Omega swipes it (its pose 0x47 or 0x48: the Omega sets 0x47, mf OmegaMetroidSwipingSaX).
+  tiles    on no frame from its coming to its souls' end does an entry name OBJ 0x200-0x27F with another row than 8 or 9,
+           or rows 8, 9 with other tiles (nothing else holds them then: the grant's condition).
+  return   struct Sox: mode 2, 13 souls made and arrived (none by the timeout), entries drawn from OBJ 0x200-0x27F.
+  vulnerable  the event 0x6B, the pose lock cleared, the Omega's immune-to-projectiles bit gone within 300 frames, and
+           no Fusion X (0x4D) left.
+  souls    his record's bit clear, his live souls 3, 3, 2 again, and UP+B throws.
+Mutations: omega (SOX_MUT_OMEGA_OLD: Fusion's SA-X and its X for him) fails drawn, doll and return; return
+(SOX_MUT_NO_RETURN: the souls fly but the bit stays) fails souls; heal (SOX_MUT_NO_HEAL: no heal of Fusion's energy
+as the X gives it) fails vulnerable.
+
+sox-omega-samus (MARS, about 30 s)   The same Omega with New as SAMUS (her energy held at 1 to 999 as the yardstick of
+  soma-boss-omega): Fusion's own SA-X (0xC9) through the AI table entry, its picture (gSaXData.screenFlag 2), its Ice
+  Beam (secondary 0), and then Fusion's X (0x4D) with the event 0x6A; struct Mh +0xE never set. Frame time recorded.
+
+Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
+"""
+import json
+import os
+import struct
+
+from . import _common as C
+from . import adventure_play as AP
+from . import demo_world as W
+from . import heroes_play as H
+from . import soma_boss as B
+from . import soma_sax as S
+
+import sram_trace as T  # noqa: E402
+
+SOX = 0x02019E00                        # sox.c struct Sox
+CANARY, CANARY_N = 0x02019FC0, 0x40
+MX_SKIP = 0x03006FC1                    # mirror.c struct Mx +1
+REC = 0x0203E800                        # hero.c: his record buffer
+R_RED, R_BLUE, R_YELLOW = REC + 0x10 + 0x0D, REC + 0x10 + 0x0E, REC + 0x10 + 0x0F
+R_STATUS8 = REC + 0x1A8
+LIVE_RED, LIVE_BLUE, LIVE_YELLOW = 0x03006205, 0x030061C5, 0x03006390
+STORY = 0x030006AC + 0x0C               # MARS MiscProgress_StoryFlags (bit 8 SaxDefeated)
+REST = (1056, 896)                      # the room's Core-X target (PSPRITE_CORE_X_TARGET 0x0E): Fusion's own place
+STEAL_POSE, WAIT_POSE, FLEE_POSE = 0x39, 0x37, 0x38
+SKELETON, PANTHER, SKULA = 3, 3, 2
+MUT = {"steal": "SOX_MUT_NO_STEAL", "lock": "SOX_MUT_NO_LOCK",
+       "castle": "ARIA_MUT_SOX_NO_LOCK", "omega": "SOX_MUT_OMEGA_OLD", "return": "SOX_MUT_NO_RETURN",
+       "heal": "SOX_MUT_NO_HEAL"}
+OAM_HW = 0x07000000
+F_FRAME8 = 0x03000BE5                   # gFrameCounter8Bit
+
+
+def sox(t):
+    d = bytes(t.mem(SOX, 0x50))
+    return {"magic": struct.unpack_from("<I", d, 0)[0], "mode": d[4], "made": d[5], "arrived": d[6],
+            "cells": d[7], "t": struct.unpack_from("<H", d, 8)[0], "sparks": struct.unpack_from("<H", d, 0x1C)[0],
+            "bursts": struct.unpack_from("<H", d, 0x1E)[0], "timeouts": struct.unpack_from("<H", d, 0x20)[0],
+            "songs": struct.unpack_from("<H", d, 0x22)[0], "steals": struct.unpack_from("<H", d, 0x24)[0],
+            "returns": struct.unpack_from("<H", d, 0x26)[0], "oamMax": d[0x28], "odd": d[0x29], "held": d[0x2A],
+            "locks": struct.unpack_from("<H", d, 0x2C)[0],
+            "unlocks": struct.unpack_from("<H", d, 0x2E)[0]}
+
+
+def souls(t):
+    d = bytes(t.mem(SOX + 0x50, 8 * 24))
+    out = []
+    for i in range(8):
+        x, y, spd, ang, turn, age, on, var = struct.unpack_from("<iiHHHHBB", d, 24 * i)
+        if on:
+            out.append({"i": i, "spd": spd << 4, "turn": turn, "age": age, "var": var})
+    return out
+
+
+def oam_entries(t):
+    raw = bytes(t.mem(OAM_HW, 1024))
+    out = []
+    for k in range(128):
+        a0, a1, a2 = struct.unpack_from("<HHH", raw, 8 * k)
+        if (a0 & 0x300) == 0x200:
+            continue
+        out.append((a2 & 0x3FF, a2 >> 12))
+    return out
+
+
+def owned_wrongly(ents, tiles, rows):
+    """Entries that name the act's tiles with another row, or its rows with other tiles."""
+    return [e for e in ents if (tiles[0] <= e[0] < tiles[1]) != (e[1] in rows)]
+
+
+def his_slots(t):
+    return [b for b in bytes(t.mem(S.CMB + 0x28, 6 * 0x18))[::0x18]]
+
+
+def throw_test(t, frames=40):
+    """UP+B pressed (2 frames of every 20): his slots that came out."""
+    seen = 0
+    for i in range(frames):
+        t.keys("UP+B" if i % 20 < 2 else "none")
+        t.run(1)
+        seen = max(seen, sum(1 for b in his_slots(t) if b))
+    t.keys("none")
+    return seen
+
+
+def image(check, mut):
+    sm = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["samus_mode"]
+    opts = dict(C.base_opts("mars"))
+    opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
+                     samus_mode=True, samus_pickups="seeds/samus-pickups.json"))
+    defines = {MUT[mut]: 1} if mut in MUT else None
+    img, _ = C.build_variant(check + ("-mut-" + mut if defines else ""), units="all", front_end=True,
+                             hero_screen=True, hero_units=True, links=sm["links"], defines=defines, **opts)
+    return img
+
+
+def finish(check, out, res, problems):
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
+def to_core(t, p, P, want, res, out):
+    """soma-sax-monster's start to the Ice Beam Core-X, his souls given, the canary written."""
+    S.to_fight(t, p, P, want, res, weapon=S.DURANDAL)
+    if not S.appear(t, want, res, weapon=S.DURANDAL):
+        return False
+    t.write(S.REC_CHG, 8, t.read(S.REC_CHG, 8) | 1)
+    s = S.sax(t)
+    t.write(B.SPRITES + 0x38 * s["i"] + 0x14, 16, 0)
+    if not S.monster(t, want, res):
+        return False
+    S.corex(t, want, res, out)
+    if not B.find(t, S.ICE_CORE):
+        return False
+    for a, v in ((R_RED, SKELETON), (R_BLUE, PANTHER), (R_YELLOW, SKULA), (LIVE_RED, SKELETON),
+                 (LIVE_BLUE, PANTHER), (LIVE_YELLOW, SKULA)):
+        t.write(a, 8, v)
+    for i in range(CANARY_N // 4):
+        t.write(CANARY + 4 * i, 32, 0xC0DE0000 | i)
+    return True
+
+
+def sox_steal(check="sox-steal"):
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir(check)
+    mut = os.environ.get("SOX_MUTATE", "")
+    img = image(check, mut)
+    res, problems = {"mutation": mut or None}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=170)
+    P = []
+    p = AP.Play(t, P)
+    try:
+        if not to_core(t, p, P, want, res, out):
+            want(False, "start: the Ice Beam Core-X was not reached: %r", B.sprites(t))
+            return finish(check, out, res, problems)
+        t.write(S.SOMA_HP, 16, 9999)
+        res["throw0"] = throw_test(t)
+        want(res["throw0"] >= 1, "throw0: UP+B threw nothing before the steal (the test sees no throw): %r", res)
+        t.run(60)
+        eye = B.find(t, S.ICE_EYE, sec=True)
+        want(eye is not None, "rest: no eye to end: %r", B.sprites(t))
+        if eye:
+            t.write(B.SPRITES + 0x38 * eye["i"] + 0x14, 16, 0)
+        rest, wrong_rest = None, []
+        for i in range(600):
+            c = B.find(t, S.ICE_CORE)
+            t.write(B.F_X, 16, S.FLOOR_FAR[0])
+            t.write(B.F_Y, 16, S.FLOOR_FAR[1])
+            t.run(1)
+            if i % 4 == 0:
+                wrong_rest += owned_wrongly(oam_entries(t), (0x380, 0x400), (14, 15))
+            c = B.find(t, S.ICE_CORE)
+            if c and c["pose"] == WAIT_POSE:
+                rest = c
+                break
+        res["rest"] = rest and {k: rest[k] for k in ("x", "y", "pose")}
+        want(rest is not None and abs(rest["x"] - REST[0]) <= 8 and abs(rest["y"] - REST[1]) <= 8,
+             "rest: the core did not rest at Fusion's own place %r: %r", REST, res["rest"])
+        want(not wrong_rest, "rest: before the steal OBJ 0x380-0x3FF or rows 14-15 were named otherwise: %r",
+             wrong_rest[:6])
+        if rest is None:
+            return finish(check, out, res, problems)
+        # stun and souls
+        start = steal_x = None
+        xs, skips, wrong, seen, rule_bad, n_souls = set(), [], [], 0, [], 0
+        t.write(B.F_X, 16, 880)                 # the middle left platform (sox-reach's last hop)
+        t.write(B.F_Y, 16, 1151)
+        t.write(0x03006010, 32, 0)
+        t.run(20)
+        t.keys("RIGHT")
+        for i in range(900):
+            if i == 10:
+                t.keys("RIGHT+A")
+            t.run(1)
+            c = B.find(t, S.ICE_CORE)
+            pose = c and c["pose"]
+            if start is None and pose == STEAL_POSE:
+                start = i
+                steal_x = t.read(B.F_X, 16)
+                t.shot(os.path.join(out, "steal-start.png"))
+            if start is not None and pose == STEAL_POSE:
+                xs.add(t.read(B.F_X, 16))
+                skips.append(t.read(MX_SKIP, 8))
+                ents = oam_entries(t)
+                wrong += owned_wrongly(ents, (0x380, 0x400), (14, 15))
+                seen = max(seen, sum(1 for e in ents if 0x380 <= e[0] < 0x400))
+                for s in souls(t):
+                    n_souls += 1
+                    want_spd = min(0x30000 + 0x1800 * s["age"], 0x80000)
+                    want_turn = min(0x2A * s["age"], 0x4000)
+                    if s["spd"] != want_spd or s["turn"] != want_turn:
+                        rule_bad.append(s)
+                if i - start in (24, 48, 72):
+                    t.shot(os.path.join(out, "steal-%03d.png" % (i - start)))
+            if start is not None and pose != STEAL_POSE:
+                break
+            if start is None and i > 400:
+                break
+        t.keys("none")
+        sx = sox(t)
+        skips = skips[1:]                   # (the steal begins in the core's update, after his: from the next frame)
+        res["stun"] = {"start": start, "x_at": steal_x, "xs": sorted(xs), "frames": len(skips),
+                       "skipped": sum(1 for v in skips if v)}
+        res["souls"] = dict(sx, oam_seen=seen, soul_frames=n_souls, rule_bad=rule_bad[:4], wrong=wrong[:6])
+        want(start is not None, "stun: the core did not take the steal's pose (0x39) when he came near: %r",
+             B.sprites(t))
+        want(start is not None and len(xs) == 1 and res["stun"]["skipped"] == len(skips) and len(skips) > 40,
+             "stun: he was not held still through the steal: %r", res["stun"])
+        want(sx["made"] == 13 and sx["arrived"] == 13 and sx["timeouts"] == 0 and sx["bursts"] == 13
+             and sx["songs"] == 13 and sx["odd"] == 0,
+             "souls: not 13 souls made and arrived at the core, each with its burst and song: %r", sx)
+        want(n_souls > 60 and not rule_bad, "souls: a soul's speed or turn step left Aria's rule: %r", rule_bad[:4])
+        want(seen >= 2 and not wrong, "souls: the souls' entries in OBJ 0x380-0x3FF (rows 14, 15) not seen, or those "
+             "tiles or rows named otherwise: seen %d, %r", seen, wrong[:6])
+        # flee
+        gone = None
+        for i in range(300):
+            t.run(1)
+            if not B.find(t, S.ICE_CORE):
+                gone = i
+                break
+        res["flee"] = {"gone_after": gone, "story": t.read(STORY, 16)}
+        want(gone is not None and res["flee"]["story"] & 0x100, "flee: the core did not flee and go (MARS's flag 8): %r",
+             res["flee"])
+        # lock
+        t.run(30)
+        res["lock"] = {"rec_bit": t.read(R_STATUS8, 8), "live": [t.read(a, 8) for a in (LIVE_RED, LIVE_BLUE,
+                                                                                         LIVE_YELLOW)],
+                       "rec": [t.read(a, 8) for a in (R_RED, R_BLUE, R_YELLOW)]}
+        res["lock"]["throw"] = throw_test(t)
+        lk = res["lock"]
+        want(lk["rec_bit"] & 2 and lk["live"] == [0, 0, 0] and lk["rec"] == [SKELETON, PANTHER, SKULA]
+             and lk["throw"] == 0, "lock: his souls were not taken (the record's bit, his live souls, a throw): %r", lk)
+        cn = [t.read(CANARY + 4 * i, 32) for i in range(CANARY_N // 4)]
+        res["canary_ok"] = cn == [0xC0DE0000 | i for i in range(CANARY_N // 4)]
+        want(res["canary_ok"], "canary: EWRAM 0x02019FC0-0x02019FFF (past struct Sox) was written")
+        t.shot(os.path.join(out, "end.png"))
+        res["problems_play"] = P + p.violations
+    finally:
+        t.close()
+    return finish(check, out, res, problems)
+
+
+def sox_lock_castle(check="sox-lock-castle"):
+    out = C.out_dir(check)
+    mut = os.environ.get("SOX_MUTATE", "")
+    opts = W.starts()
+    defines = {MUT[mut]: 1} if mut == "castle" else None
+    img, _ = C.build_variant(check + ("-mut-" + mut if defines else ""), units="all", front_end=True,
+                             hero_screen=True, hero_units=True, links=W.LINKS, defines=defines, **opts)
+    res, problems = {"mutation": mut or None}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    MP, DG_ST8, DG_ON = 0x0201327C, 0x0203F2FF, 0x0203F2F1
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=120)
+    P = []
+    p = AP.Play(t, P)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        H.new_game(p, 1, P, "New as SOMA")
+        p.run(120)
+        res["before"] = {"mp": t.read(MP, 16), "dg_on": t.read(DG_ON, 8), "st8": t.read(DG_ST8, 8)}
+        t.write(DG_ST8, 8, t.read(DG_ST8, 8) | 2)
+        mps = []
+        for i in range(122):
+            t.run(1)
+            mps.append(t.read(MP, 16))
+        res["locked"] = {"first": mps[:3], "max_after_2": max(mps[2:])}
+        t.write(DG_ST8, 8, t.read(DG_ST8, 8) & ~2)
+        t.run(240)
+        res["after"] = t.read(MP, 16)
+        want(res["before"]["dg_on"] == 1 and res["before"]["mp"] > 0,
+             "start: Soma not the hero of the castle's boot, or no MP: %r", res["before"])
+        want(res["locked"]["max_after_2"] == 0, "castle: his MP was not held at 0 while the bit was set: %r",
+             res["locked"])
+        want(res["after"] > 0, "castle: his MP did not come back once the bit was gone: %r", res["after"])
+        res["problems_play"] = P + p.violations
+    finally:
+        t.close()
+    return finish(check, out, res, problems)
+
+
+CHECKS = {"sox-steal": sox_steal, "sox-lock-castle": sox_lock_castle}
+
+
+# ---- the SO-X at the Omega (m14-sox.md 5.3, 5.4) ----
+SAX_OMEGA, ICE_X, OMEGA = 0xC9, 0x4D, 0xC3
+MH_ON, MH_ACT = 0x03006C41, 0x03006C4E
+MIR = 0x02019C00
+MIR_THROWS = MIR + 0x54                 # struct Mir +0x54 (counters: swings, swingHits, throws)
+K_DOLL = 0x24                           # reds.c K_DOLL (Lightning Doll), struct Mir +0x100 six struct Spear (+0 on)
+SAX_SCREEN = 0x03001458                 # gSaXData +0 screenFlag
+PAL_ROW8 = 0x05000200 + 8 * 32
+EVENT = 0x03000B87
+POSE_LOCK = 0x03001243
+SP_IMMUNE = 0x40
+
+
+def to_omega(t, p, P, want, res, samus=False):
+    """soma-boss-omega's start (event 0x68, MARS's music sub-event 0x9B, room 4 walked into room 63, the husk woken)
+    to the Omega's swipe holding the hero."""
+    if samus:
+        from . import samus_mode as SM
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        H.new_game(p, 0, P, "New as SAMUS")
+        SM.release(t)
+    else:
+        B.to_station(t, p, P, want, weapon=B.BROADSWORD)
+        # his souls taken, as the steal leaves them (sox-steal): the record keeps what he wears, bit 1 set
+        for a, v in ((R_RED, SKELETON), (R_BLUE, PANTHER), (R_YELLOW, SKULA), (LIVE_RED, 0), (LIVE_BLUE, 0),
+                     (LIVE_YELLOW, 0)):
+            t.write(a, 8, v)
+        t.write(R_STATUS8, 8, t.read(R_STATUS8, 8) | 2)
+    t.write(EVENT, 8, 0x68)
+    t.write(B.SUBEVENT, 16, 0x9B)
+    B.warp(t, 0, 4)
+    for i in range(600):
+        if t.read(B.ROOM, 8) == 63 and t.read(B.F_SUB, 16) == B.SUB_PLAYING:
+            break
+        B.hold(t, "RIGHT", 1)
+    t.run(30)
+    res["room"] = [t.read(B.AREA, 8), t.read(B.ROOM, 8)]
+    for i in range(600):
+        husk = B.find(t, B.OMEGA_HUSK)
+        if husk is None or husk["pose"] != 1 or husk["x"] - B.pos(t)[0] <= 200:
+            break
+        B.hold(t, "RIGHT", 1)
+    for i in range(600):
+        om = B.find(t, OMEGA)
+        if om and om["pose"] != 0x37:
+            break
+        B.hold(t, "LEFT", 1)
+    if samus:
+        for i in range(1500):
+            t.write(0x03001310, 16, 999)
+            t.run(1)
+            if t.read(POSE_LOCK, 8) & 0x80:
+                break
+    else:
+        B.omega_bot(t, lambda: None if t.read(POSE_LOCK, 8) & 0x80 else B.find(t, OMEGA), 1500)
+    t.keys("none")
+    res["held"] = bool(t.read(POSE_LOCK, 8) & 0x80)
+    want(res["room"] == [0, 63] and res["held"], "start: the Omega's swipe did not hold the hero in room 63: %r", res)
+    return res["held"]
+
+
+def secondaries(t, sid):
+    return [s for s in B.sprites(t) if s["sec"] and s["id"] == sid]
+
+
+def red_colours(t):
+    d = bytes(t.mem(PAL_ROW8, 32))
+    cols = [d[2 * i] | d[2 * i + 1] << 8 for i in range(1, 16)]
+    return all(c == 0 or (c & 31) >= ((c >> 5) & 31) and (c & 31) >= ((c >> 10) & 31) for c in cols), cols
+
+
+def sox_omega(check="sox-omega"):
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir(check)
+    mut = os.environ.get("SOX_MUTATE", "")
+    img = image(check, mut)
+    res, problems = {"mutation": mut or None}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=170)
+    P = []
+    p = AP.Play(t, P)
+    try:
+        if not to_omega(t, p, P, want, res):
+            return finish(check, out, res, problems)
+        first = body_frames = body_drawn = screen_bad = beams = 0
+        poses, wrong, doll_seen, doll_oam, red_ok, ret_seen, ret_wrong = set(), [], 0, 0, None, 0, []
+        swiped = back = None
+        fc_runs = fc_steps = 0                  # frame time while it lives: Fusion's 8-bit counter against ours
+        for i in range(2400):
+            fc = t.read(F_FRAME8, 8)
+            t.run(1)
+            s = B.find(t, SAX_OMEGA)
+            act = t.read(MH_ACT, 8)
+            if s:
+                fc_runs += 1
+                fc_steps += (t.read(F_FRAME8, 8) - fc) & 0xFF
+                poses.add(s["pose"])
+                if not first:
+                    first = i
+                if s["pose"] in (0x47, 0x48) and swiped is None:
+                    swiped = i
+                    t.shot(os.path.join(out, "swiped.png"))
+            beams += len(secondaries(t, 0))
+            if i % 2 == 0 and (s or act):
+                ents = oam_entries(t)
+                wrong += owned_wrongly(ents, (0x200, 0x280), (8, 9))
+                if act == 2:
+                    body_frames += 1
+                    if sum(1 for e in ents if 0x200 <= e[0] < 0x240 and e[1] == 8) >= 8:
+                        body_drawn += 1
+                    if t.read(SAX_SCREEN, 8) != 0:
+                        screen_bad += 1
+                    doll = [b for b in bytes(t.mem(MIR + 0x100, 6 * 0x18))[::0x18] if b == K_DOLL]
+                    if doll:
+                        doll_seen += 1
+                        doll_oam += sum(1 for e in ents if 0x240 <= e[0] < 0x280 and e[1] == 9) > 0
+                        if doll_seen == 6:
+                            t.shot(os.path.join(out, "doll.png"))
+                    if red_ok is None and body_frames == 40:
+                        red_ok = red_colours(t)
+                        t.shot(os.path.join(out, "sox.png"))
+                if act == 3:
+                    ret_seen = max(ret_seen, sum(1 for e in ents if 0x200 <= e[0] < 0x280))
+                    if ret_seen and back is None:
+                        back = i
+                        t.shot(os.path.join(out, "return.png"))
+                    if back is not None and i - back in (30, 60, 90):
+                        t.shot(os.path.join(out, "return-%02d.png" % (i - back)))
+            if first and not s and not act:
+                break
+        sx = sox(t)
+        res["sox"] = {"first": first, "poses": sorted(poses), "body_frames": body_frames, "body_drawn": body_drawn,
+                      "screen_bad": screen_bad, "ice_beams": beams, "throws": t.read(MIR_THROWS, 16),
+                      "doll_frames": doll_seen, "doll_oam_frames": doll_oam, "red": red_ok and red_ok[0],
+                      "swiped": swiped, "wrong": wrong[:6], "missed": fc_runs - fc_steps, "of": fc_runs}
+        want(first and body_frames > 100 and body_drawn >= body_frames * 9 // 10 and screen_bad == 0 and red_ok
+             and red_ok[0], "drawn: the SO-X (his body in OBJ 0x200-0x23F, row 8, red; the SA-X's picture off) was "
+             "not drawn: %r", res["sox"])
+        want(beams == 0 and res["sox"]["throws"] >= 2 and doll_seen > 10 and doll_oam >= doll_seen // 2,
+             "doll: Lightning Doll was not thrown (reds.c K_DOLL, entries from 0x240, row 9), or the SA-X's Ice Beam "
+             "was: %r", res["sox"])
+        want(swiped is not None, "swipe: the Omega never swiped the SO-X (pose 0x47): %r", res["sox"])
+        want(not wrong, "tiles: OBJ 0x200-0x27F or rows 8-9 named otherwise while the SO-X lived: %r", wrong[:6])
+        res["return"] = dict(sx, oam_seen=ret_seen, first=back)
+        want(sx["mode"] == 2 and sx["made"] == 13 and sx["arrived"] == 13 and sx["timeouts"] == 0 and ret_seen >= 2,
+             "return: 13 souls did not fly from the SO-X back into him: %r", res["return"])
+        # the Omega vulnerable, him freed and healed, his souls his again
+        vuln = None
+        for i in range(300):
+            t.run(1)
+            om = B.find(t, OMEGA)
+            if om and not om["pr"] & SP_IMMUNE and vuln is None:
+                vuln = i
+                break
+        om = B.find(t, OMEGA)
+        res["after"] = {"event": t.read(EVENT, 8), "lock": t.read(POSE_LOCK, 8), "omega": om, "vulnerable_after": vuln,
+                        "hp": t.read(B.SOMA_HP, 16), "rec_bit": t.read(R_STATUS8, 8),
+                        "live": [t.read(a, 8) for a in (LIVE_RED, LIVE_BLUE, LIVE_YELLOW)],
+                        "ice_x": B.find(t, ICE_X), "energy": [t.read(0x03001310, 16), t.read(0x03001312, 16)]}
+        a = res["after"]
+        want(a["event"] >= 0x6B and not a["lock"] & 0x80 and vuln is not None and a["ice_x"] is None,
+             "vulnerable: no event 0x6B, the lock not cleared, the Omega still immune, or Fusion's X left: %r", a)
+        # the X's heal (IceBeamAbilityGettingAbsorbed): Fusion's energy to its maximum, which the Omega's later holds
+        # need before they let him go (soma.c omega_frame); measured: without it the fight could not be won
+        want(a["energy"][0] == a["energy"][1], "vulnerable: Fusion's energy was not filled, as the X fills it: %r",
+             a["energy"])
+        t.run(30)
+        a["throw"] = throw_test(t)
+        want(not a["rec_bit"] & 2 and a["live"] == [SKELETON, PANTHER, SKULA] and a["throw"] >= 1,
+             "souls: his souls are not his again (the record's bit, his live souls, a throw): %r", a)
+        t.shot(os.path.join(out, "end.png"))
+        res["problems_play"] = P + p.violations
+    finally:
+        t.close()
+    return finish(check, out, res, problems)
+
+
+def sox_omega_samus(check="sox-omega-samus"):
+    """New as SAMUS, the same Omega: Fusion's own SA-X through the AI table entry (its picture, screenFlag 2, its Ice
+    Beam), Fusion's X after it (0x4D) and the event 0x6A; nothing of the SO-X's (struct Mh +0xE stays 0)."""
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir(check)
+    img = image(check, "")
+    res, problems = {}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=170)
+    P = []
+    p = AP.Play(t, P)
+    try:
+        if not to_omega(t, p, P, want, res, samus=True):
+            return finish(check, out, res, problems)
+        seen = screen2 = beams = acts = 0
+        x_after = ev = None
+        missed = 0
+        for i in range(1800):
+            fc = t.read(F_FRAME8, 8)
+            t.run(1)
+            if t.read(0x03001310, 16) < 2:
+                t.write(0x03001310, 16, 1)
+            s = B.find(t, SAX_OMEGA)
+            acts += t.read(MH_ACT, 8) != 0
+            if s:
+                missed += 1 - ((t.read(F_FRAME8, 8) - fc) & 0xFF)
+                seen += 1
+                screen2 += t.read(SAX_SCREEN, 8) == 2
+                beams += len(secondaries(t, 0))
+            if seen and not s and B.find(t, ICE_X):
+                x_after = i
+                ev = t.read(EVENT, 8)
+                break
+        res["samus"] = {"sax_frames": seen, "missed": missed, "screen2": screen2, "beam_frames": beams, "x_after": x_after,
+                        "event": ev, "sox_frames": acts}
+        r = res["samus"]
+        want(seen > 200 and screen2 > seen // 2 and beams > 0 and x_after is not None and ev == 0x6A
+             and acts == 0, "samus: Fusion's own SA-X, its Ice Beam and its X did not come as before: %r", r)
+        res["problems_play"] = P + p.violations
+    finally:
+        t.close()
+    return finish(check, out, res, problems)
+
+
+CHECKS.update({"sox-omega": sox_omega, "sox-omega-samus": sox_omega_samus})
+
+
+# ---- reaching the core (the lead's answer 4, 2026-11-22; m14-sox.md 3, 5.1) ----
+TARGET = (1056, 896)                    # the room's Core-X target (PSPRITE_CORE_X_TARGET 0x0E): Fusion's own place
+SOMA_ABIL, SOMA_VY = 0x03006022, 0x03006010
+ABIL_DJ = 4                             # soma.c +0x22 bit 2: Malphas's double jump
+LOW_TOP, STEP_TOP, MIDDLE_TOP = 1599, 1471, 1151    # his feet standing on each (room13.py's map: tops 1600, 1472, 1152)
+MIDDLE_X = (704, 959)                   # the middle left platform, blocks 11-14
+HOPS = [
+    # name, abilities, start (x, y) standing, keys [(frames, keys)], goal (his feet's y standing on the next surface,
+    # or "near": Fusion's near test met), reached (wanted)
+    ("floor_jump", 0, (1054, 1855), [(40, "A"), (40, "none")], "near", False),
+    ("floor_to_low", 0, (840, 1855), [(2, "LEFT"), (24, "LEFT+A"), (40, "LEFT")], LOW_TOP, False),
+    ("floor_to_low_dj", ABIL_DJ, (840, 1855),
+     [(2, "LEFT"), (20, "LEFT+A"), (3, "LEFT"), (20, "LEFT+A"), (40, "LEFT")], LOW_TOP, True),
+    ("low_to_step", 0, (600, 1599), [(2, "LEFT"), (20, "LEFT+A"), (40, "LEFT")], STEP_TOP, True),
+    ("step_to_middle", 0, (480, 1471), [(2, "RIGHT"), (24, "RIGHT+A"), (40, "RIGHT")], MIDDLE_TOP, False),
+    ("step_to_middle_dj", ABIL_DJ, (480, 1471),
+     [(2, "RIGHT"), (20, "RIGHT+A"), (3, "RIGHT"), (22, "RIGHT+A"), (14, "RIGHT"), (40, "none")], MIDDLE_TOP, True),
+    ("middle_to_core", 0, (880, 1151), [(10, "RIGHT"), (24, "RIGHT+A"), (40, "none")], "near", True),
+]
+
+
+def sox_reach(check="sox-reach"):
+    """The core rests at Fusion's own place, and the way there, hop by hop (each from a standing start where the hop
+    before ends): with no movement soul he cannot leave the floor; with Malphas's double jump the low left platform,
+    the wall step (a plain jump) and the middle platform; from the middle platform a plain jump meets Fusion's near test
+    (the steal begins)."""
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir(check)
+    mut = os.environ.get("SOX_MUTATE", "")
+    img = image(check, mut if mut == "moved" else "")
+    res, problems = {"mutation": mut or None}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=170)
+    P = []
+    p = AP.Play(t, P)
+    try:
+        if not to_core(t, p, P, want, res, out):
+            want(False, "start: the Ice Beam Core-X was not reached: %r", B.sprites(t))
+            return finish(check, out, res, problems)
+        eye = B.find(t, S.ICE_EYE, sec=True)
+        if eye:
+            t.write(B.SPRITES + 0x38 * eye["i"] + 0x14, 16, 0)
+        rest = None
+        for i in range(700):
+            t.write(B.F_X, 16, S.FLOOR_FAR[0])
+            t.write(B.F_Y, 16, S.FLOOR_FAR[1])
+            t.write(S.SOMA_HP, 16, 9999)
+            t.run(1)
+            c = B.find(t, S.ICE_CORE)
+            if c and c["pose"] == WAIT_POSE:
+                rest = c
+                break
+        tgt = [s for s in B.sprites(t) if s["id"] == 0x0E]
+        res["rest"] = {"core": rest and [rest["x"], rest["y"]], "target": [(s["x"], s["y"]) for s in tgt]}
+        want(rest is not None and abs(rest["x"] - TARGET[0]) <= 8 and abs(rest["y"] - TARGET[1]) <= 8
+             and res["rest"]["target"] == [TARGET],
+             "rest: the core did not rest at Fusion's own place, the room's Core-X target %r: %r", TARGET, res["rest"])
+        for name, abil, (x0, y0), keys, goal, reach in HOPS:
+            c = B.find(t, S.ICE_CORE)
+            if not c or c["pose"] != WAIT_POSE:
+                res[name] = {"skipped": "the core is not waiting", "core": c}
+                want(False, "%s: the core was no longer waiting before this hop: %r", name, c)
+                continue
+            t.write(SOMA_ABIL, 8, abil)
+            t.write(B.F_X, 16, x0)
+            t.write(B.F_Y, 16, y0)
+            t.write(SOMA_VY, 32, 0)
+            t.keys("none")
+            t.run(20)
+            top, near = 0xFFFF, None
+            for n, k in keys:
+                t.keys(k)
+                for i in range(n):
+                    t.run(1)
+                    top = min(top, t.read(B.F_Y, 16))
+                    c = B.find(t, S.ICE_CORE)
+                    if near is None and c and c["pose"] != WAIT_POSE:
+                        near = c["pose"]
+            t.keys("none")
+            t.run(20)
+            end = [t.read(B.F_X, 16), t.read(B.F_Y, 16)]
+            res[name] = {"abil": abil, "start": [x0, y0], "end": end, "top": top, "core_pose": near}
+            t.shot(os.path.join(out, name + ".png"))
+            if goal == "near":
+                got = near == STEAL_POSE
+            else:
+                got = end[1] == goal and near is None and (goal != MIDDLE_TOP or MIDDLE_X[0] <= end[0] <= MIDDLE_X[1])
+            res[name]["reached"] = got
+            want(got == reach, "%s: %s %s (abilities %#x): %r", name, "did not reach" if reach else "reached",
+                 "Fusion's near test" if goal == "near" else "the surface at y %d" % goal, abil, res[name])
+        res["problems_play"] = P + p.violations
+    finally:
+        t.close()
+    return finish(check, out, res, problems)
+
+
+CHECKS["sox-reach"] = sox_reach
+MUT["moved"] = "SOX_MUT_REST_MOVED"

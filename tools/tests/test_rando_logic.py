@@ -224,6 +224,78 @@ class TestCombinedWorld(unittest.TestCase):
         self.assertFalse(r.beatable)
         self.assertNotIn("fusion.event.Controls", r.events)
 
+    def test_souls_taken_from_the_mimic_to_the_destruct(self):
+        """R2 (lane GF, m14-goal-station.md 7; lane SX's SO-X ending): the SO-X takes Soma's red, blue and yellow souls
+        at the end of the mimic fight, until the Omega, so his way from the fight to the Flight Controls is passed
+        without them. The repository's way needs none (Soma alone wins with everything); a world whose way needs one
+        (here the Missiles, his red soul 0x520 in his capability table) is lost by Soma alone, holding everything, and
+        still won by Samus. Mutation souls_kept (the souls still counted there) fails it."""
+        from rando.logic import world as WM
+        W = load_world()
+        route = [e for e in W.edges if e["from"] == WM.SAX]
+        self.assertEqual([(e["to"], e.get("souls_taken")) for e in route], [(WM.CONTROLS, ("soma",))])
+        self.assertTrue(all(e.get("ponr") for e in W.edges if e["to"] == WM.SAX))
+        self.assertEqual([e["from"] for e in W.edges if e["to"] == WM.CONTROLS], [WM.SAX])
+        self.assertTrue(W.taken_soul("aria.520") and W.taken_soul("aria.602") and W.taken_soul("aria.707"))
+        self.assertFalse(W.taken_soul("aria.802") or W.taken_soul("fusion.Missiles"))
+        self.assertTrue(sweep(W, {}, start_hero="soma", heroes=["soma"], starting=self.ALL).beatable)
+        route[0]["req"] = X.all_of(route[0]["req"], X.res("fusion.Missiles"))
+        W._deps, W._gated = {}, {}
+        r = sweep(W, {}, start_hero="soma", heroes=["soma"], starting=self.ALL)
+        self.assertFalse(r.beatable)
+        self.assertIn("fusion.event.SA-X", r.events)
+        self.assertNotIn("fusion.event.Controls", r.events)
+        self.assertTrue(sweep(W, {}, start_hero="samus", heroes=["samus"], starting=self.ALL).beatable)
+
+    def test_soma_climbs_to_the_core_x(self):
+        """R2 (lane GF, m14-goal-station.md 7; lane SX, m14-sox.md 10.4): at the end of the mimic fight the core X rests
+        on a platform of the Operations Deck, whose doors stay locked until it flees; Soma climbs there only with what
+        his table counts as Fusion's Hi-Jump (Malphas's double jump, or flight), with the SO-X's taken souls not held:
+        the Giant Bat's flight (blue soul 0x602) does not count, Hippogryph (ability 0x805) does. Samus is asked
+        nothing more. His yellow souls (Undine 0x701, Skula 0x702) are among the taken ones, and the Omega's edge asks
+        him nothing, so the way from the mimic to the Omega needs none of them. Mutation core_x_floor (the climb not
+        asked) fails it."""
+        from rando.logic import world as WM
+        W = load_world()
+        route = next(e for e in W.edges if e["from"] == WM.SAX)
+        self.assertEqual(W.edge_req(route, "samus"), route["req"])
+        self.assertTrue(W.taken_soul("aria.701") and W.taken_soul("aria.702"))
+        omega = [e for e in W.edges if e["to"] == "goal:omega"]
+        self.assertTrue(omega and all(W.edge_req(e, "soma") is True for e in omega))
+        malphas, hippogryph, giant_bat = "aria.803", "aria.805", "aria.602"
+        self.assertTrue(all(i in self.ALL for i in (malphas, hippogryph, giant_bat)))
+
+        def soma_alone(without):
+            return sweep(W, {}, start_hero="soma", heroes=["soma"], starting=[i for i in self.ALL if i not in without])
+        r = soma_alone((malphas, hippogryph))
+        self.assertFalse(r.beatable)
+        self.assertIn("fusion.event.SA-X", r.events)
+        self.assertNotIn("fusion.event.Controls", r.events)
+        self.assertTrue(soma_alone((hippogryph,)).beatable)
+        self.assertTrue(soma_alone((malphas,)).beatable)
+        self.assertTrue(sweep(W, {}, start_hero="samus", heroes=["samus"], starting=self.ALL).beatable)
+
+    def test_mimic_fighter_fights_the_omega(self):
+        """R2 (lane GF, m14-goal-station.md 8; the lead, 2026-11-22: "You shouldn't be able to swap characters between
+        the SA-X/SO-X and Omega fights"): the hero who fights the mimic is the hero at the Omega. With everything held
+        and the save-room swap: a world where only Samus can fight the mimic and only Soma can beat the Omega is lost;
+        where Samus can do both it is won. Mutation mimic_swap (a swap at the fight) fails it."""
+        from rando.logic import world as WM
+        W = load_world()
+        orig = W.edge_cost
+
+        def blocked(rule):
+            def cost(e, h, inv, events):
+                if (h, e["to"]) in rule:
+                    return None
+                return orig(e, h, inv, events)
+            return cost
+        W.edge_cost = blocked({("soma", WM.SAX), ("samus", "goal:omega")})
+        self.assertFalse(sweep(W, {}, start_hero="samus", starting=self.ALL, swap="save_rooms").beatable)
+        self.assertFalse(sweep(W, {}, start_hero="soma", starting=self.ALL, swap="save_rooms").beatable)
+        W.edge_cost = blocked({("soma", WM.SAX)})
+        self.assertTrue(sweep(W, {}, start_hero="soma", starting=self.ALL, swap="save_rooms").beatable)
+
     def test_graham_by_either_hero(self):
         """The lead, 2026-11-21: Samus equips the rolled souls from Soma's menu, so either hero beats Graham when Soma's
         inventory holds them and the books are found."""
@@ -298,12 +370,17 @@ class TestForTheGenerator(unittest.TestCase):
         self.assertFalse([l for l in load_world(settings={"drops": False}).locations if l.startswith("aria.drop.")])
         W = load_world()
         drops = {l: L for l, L in W.locations.items() if L["kind"] == "drop"}
-        self.assertEqual(len(drops), 110)
-        self.assertEqual(len({L["vanilla"] for L in drops.values()}), 110)       # one soul each, none twice
-        for L in drops.values():
+        souls = {l: L for l, L in drops.items() if L["slot"] == "soul"}
+        self.assertEqual((len(drops), len(souls)), (110 + 96, 110))           # 2026-11-22: and the item drop slots
+        self.assertEqual(len({L["vanilla"] for L in souls.values()}), 110)       # one soul each, none twice
+        for l, L in drops.items():
             self.assertTrue(L["areas"] and L["rooms"] and L["ref"]["enemy"] == L["enemy"] and L["chance"])
             self.assertIn("drop_rate", L)
             self.assertNotEqual(L["enemy_name"], L["enemy"])                    # DSVEdit's name for each
+            if L["slot"] != "soul":                 # an item slot: at its enemy's drop node, as its soul drop
+                self.assertEqual(l, "aria.drop.%s.%s" % (L["enemy"], L["slot"]))
+                self.assertEqual(L["node"], souls["aria.drop.%s" % L["enemy"]]["node"])
+                self.assertTrue(0 < L["drop_rate"] <= 255)
         self.assertEqual((W.locations["aria.drop.0x00"]["enemy_name"], W.locations["aria.drop.0x21"]["enemy_name"]),
                          ("Bat", "Creaking Skull"))
         self.assertEqual(len(W.enemy_names), 113)
@@ -311,7 +388,7 @@ class TestForTheGenerator(unittest.TestCase):
         self.assertTrue(r.beatable)
         self.assertEqual(sorted(l for l in drops if l not in r.locations_reached), [])
         r0 = sweep(W, {}, start_hero="soma")                      # with nothing: some of them (32, VERIFIED)
-        self.assertTrue(0 < sum(1 for l in drops if l in r0.locations_reached) < 55)
+        self.assertTrue(0 < sum(1 for l in souls if l in r0.locations_reached) < 55)
         # mutation: the first enemy placed only at Graham's node is not reached without his souls
         no_soul = [i for i in everything(W) if i != "aria.707"]
         self.assertIn("aria.drop.0x00", sweep(W, {}, start_hero="soma", starting=no_soul).locations_reached)

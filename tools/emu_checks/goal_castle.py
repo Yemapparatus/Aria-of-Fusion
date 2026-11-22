@@ -120,7 +120,7 @@ def image(mut=None):
     img, info = C.build_variant("goal-castle" + C.base_suffix(BASE) + ("-mut-" + mut if mut else ""), units="all",
                                 front_end=True, hero_screen=True, hero_units=True, links=W.LINKS,
                                 samus_pickups="seeds/samus-pickups.json", soma_pickups="seeds/soma-pickups.json",
-                                one_pool=True, goal=True, seedspec=path, **opts)
+                                one_pool=True, goal=True, seed_tables=path, **opts)
     return img
 
 

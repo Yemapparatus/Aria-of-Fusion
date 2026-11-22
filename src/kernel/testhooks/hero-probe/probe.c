@@ -5,6 +5,7 @@
  *   8 HERO_READ     kernel_hero_read([1], HBUF): [4] = result; the record is in HBUF (EWRAM 0x0203E800)
  *   9 HERO_WRITE    kernel_hero_write(this engine, [1], HBUF): [4] = result (the check fills HBUF first)
  *  10 HERO_ACTIVE   kernel_hero_set_active(this engine, [1]): [4] = result
+ *  0x30 CALL       (R2, lane D) the function at EWRAM 0x0203E980 called with the five words after it; [4..7] its result
  *  11 HERO_EXIT     an exit as the engine contract has it: kernel_hero_write(this engine, [1], HBUF), then
  *                   kernel_handover([2] | [3] << 8) (no engine live copy is written: a test of the kernel alone)
  * HBUF: EWRAM 0x0203E800-0x0203E9AF, left alone by both games over 60 frames of play (port-hero-records.md).
@@ -56,6 +57,11 @@ extern int fp_aria_load_slot(int slot);
 
 enum { CMD_SAVE = 1, CMD_DEATH, CMD_RESET, CMD_ACCEPT, CMD_HANDOVER, CMD_STATE,
        CMD_HERO_STATE, CMD_HERO_READ, CMD_HERO_WRITE, CMD_HERO_ACTIVE, CMD_HERO_EXIT };
+/* R2 (lane D, tools/emu_checks/drops.py): 0x30 CALL: the function at CALL_ARGS[0] (an address with the Thumb bit)
+ * called with CALL_ARGS[1..5] (the fifth on the stack, as a five-argument routine takes it; the check writes them
+ * first), its result in [4..7]. A number apart from the others', so that other lanes' new commands do not meet it. */
+#define CMD_CALL 0x30
+#define CALL_ARGS 0x0203E980u
 #define HBUF ((void *)0x0203E800)
 
 static void done(unsigned cmd, unsigned engine_tag)
@@ -103,6 +109,14 @@ static void common(unsigned cmd, unsigned engine)
         kernel_hero_write(engine, BOX[1], HBUF);
         BOX[0] = 0;
         kernel_handover(to);
+    }
+    if (cmd == CMD_CALL) {
+        volatile unsigned *a = (volatile unsigned *)CALL_ARGS;
+        unsigned r = ((unsigned (*)(unsigned, unsigned, unsigned, unsigned, unsigned))a[0])(a[1], a[2], a[3], a[4], a[5]);
+        BOX[4] = (unsigned char)r;
+        BOX[5] = (unsigned char)(r >> 8);
+        BOX[6] = (unsigned char)(r >> 16);
+        BOX[7] = (unsigned char)(r >> 24);
     }
 }
 

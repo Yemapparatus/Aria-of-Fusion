@@ -189,6 +189,26 @@ static void dialogue_close(void)
     glyphs_clear();
 }
 
+/* R2 (lane GF, docs/design/m14-goal-station.md 8; the lead, 2026-11-22: "You shouldn't be able to swap characters
+ * between the SA-X/SO-X and Omega fights"): the statue offers the swap only while the seed's rule allows it and the
+ * world flags do not say the mimic is beaten (bit 3, set on the station) with the Omega still to come (bit 2, the
+ * flight after it, not yet set). kernel_world_flags answers 0 in images without the world row. ARIA_MUT_MIMIC_SWAP
+ * is the check's breakage (the world flags not asked). */
+static u32 swap_offered(void)
+{
+#ifndef ARIA_MUT_MIMIC_SWAP
+    u32 w;
+#endif
+    if (kernel_swap_rule() != KERNEL_SWAP_SAVE_ROOMS)
+        return 0;
+#ifndef ARIA_MUT_MIMIC_SWAP
+    w = kernel_world_flags();
+    if ((w & KERNEL_WORLD_MIMIC) && !(w & KERNEL_WORLD_FLOWN))
+        return 0;
+#endif
+    return 1;
+}
+
 /* sub_08054280's replacement (swap_hooks.s aria_swap_prompt_hook): 1 = the dialogue is drawn; 0 = draw the vanilla
  * prompt. The statue's own prompt loads its palette rows first; so does this. The text engine's state is put back. */
 u32 aria_swap_prompt(void)
@@ -199,7 +219,7 @@ u32 aria_swap_prompt(void)
 #ifdef ARIA_MUT_SWAP_NO_DIALOGUE
     return 0;
 #endif
-    if (aria_adventure_word != ARIA_ADVENTURE_MAGIC || kernel_swap_rule() != KERNEL_SWAP_SAVE_ROOMS)
+    if (aria_adventure_word != ARIA_ADVENTURE_MAGIC || !swap_offered())
         return 0;
     PHASE = 1;
     CURSOR = OPT_SAVE;
@@ -240,7 +260,7 @@ u32 aria_swap_keep(volatile u8 *statue)
 #ifdef ARIA_MUT_SWAP_RETIRE
     return 0;
 #endif
-    if (aria_adventure_word != ARIA_ADVENTURE_MAGIC || kernel_swap_rule() != KERNEL_SWAP_SAVE_ROOMS)
+    if (aria_adventure_word != ARIA_ADVENTURE_MAGIC || !swap_offered())
         return 0;
     aria_obj_palette_load(aria_statue_box_palette, 5, 1, 14);
     *(volatile u8 *)(ENTITY_BASE + ENTITY_SIZE * statue[0x35] + 0x58) |= 0x20;

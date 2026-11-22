@@ -1,4 +1,4 @@
-# M14: round R1's integration (lane I, 2026-11-21)
+# M14: the integration of rounds R1 and R2 (lane I, 2026-11-21 and 22)
 
 Lane I merges round R1's lanes (`m14-randomizer.md` 4 and 7) on one branch, in the order the coordinating session
 sends their heads, runs one full suite per batch, and records here what was merged, how the conflicts were resolved,
@@ -316,3 +316,163 @@ crossing data is edited by lanes that never touch the generator.
   that wants them needs them taken out of that group (R2, the patcher's images; `m14-swap.md` 10.3).
 - The landing's room moves in R2 (4.1: it must have no statue).
 - Not run: a swap on a `--one-pool` image.
+
+## Round R2's integration (lane I, 2026-11-22)
+
+Lane I merges round R2's lanes (`m14-randomizer.md` 8-10; the lanes, owned files and grants are in the coordinating
+session's shared notes, `R2-ram.md`) as R1's were: one branch, the heads in the order the coordinating session sends
+them, `git merge --no-ff` each, one full suite per batch. The branch is `worktree-agent-ad696af453b9874aa`, from
+`m1/crossing-prototype` 0d6160f (R1 merged at 5830d00, then the directives). It is never pushed and never merged into
+m1 from here. Claims are tagged as above.
+
+## 5. Batch 1 (2026-11-22): lanes D, P, GF and X2
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | Lane D, drops and foreign items (`worktree-agent-ab4125d36f52451be` c3172cd; `m14-drops.md`), which holds lane P's seed-region skeleton cc13e67 and the shared block v3 | dca94fd | none |
+| 2 | Lane P, the patcher (`worktree-agent-ac8c69628d8c7bf1a` 03ed938; `m14-patcher.md`): the interface 9f8c748, then steps 2-7 (seed data out of compiled code, one code bundle, the image in pure Python, MARS's writes in process, the header and `python3 -m tools.rando patch`) | 870ebfd | `docs/README.md`: P's newer `m14-patcher` row, D's `m14-drops` row. `tools/README.md`: D's check rows and P's `rando-*` row, all kept |
+| - | The integration's fix: `test_drops`'s layout (5.3) | 1366a0a | - |
+| - | The integration's fix: `build_combined.py --seed-tables` (5.3) | 12b82b7 | - |
+| 3 | Lane GF, the goal on the station side (`worktree-agent-abe736bcb37f524e1` aad5e94; `m14-goal-station.md`), which holds cc13e67 and its own copy of the block v3 | fa3f8a9 | eight files, 5.1 |
+| - | The integration's fix: the goal in every randomizer image (5.3) | 2baa12c | - |
+| 4 | `m1/crossing-prototype` ed31f1c (documents only: the directives of 2026-11-22 on drops) | 48f81d5 | none |
+| 5 | Lane X2, the crossings (`worktree-agent-a8ea39af334b77c6d` e32c3d8; `m14-crossings.md` 8): the 32 neighbour-door ends, two-way castle crossings, the passages, the Restricted Lab elevator, Soma's slide out of a passage he is stuck in | abec917 | `tools/tests/test_rando.py`'s mutation table: X2's `neighbour_doors_open` (in place of R1's `two_way_neighbours`) and GF's `souls_kept`, `mimic_swap`, all kept |
+
+### 5.1 Where the lanes meet (VERIFIED by reading the merged source unless marked)
+
+- **The shared block v3, kept once.** D's and GF's branches each made `layout.json`'s `one_pool` edit exactly as
+  `R2-ram.md` gives it; D's copy is kept, with its `v3_comment`, to which world bit 3 (the mimic beaten, no swap from
+  it until the Omega) is added. `tools/savelayout.py` had two models of the same rows; D's (the owner's) is kept. It
+  sets `sb_world`, which GF's `world_flags` and `set_world_flags` (kept) read; the unit tests of both are kept and
+  joined (`test_save.py`).
+- **`src/kernel/save.c`.** D ORs a byte of the drops row through `sb_update` (`SB_OR_BYTE`); GF gave `sb_update` a
+  world argument where the world row is (`SB_WORLD_ARG`, `SB_WORLD_PASS`). Both are kept; D's `kernel_drop_take` now
+  passes `SB_WORLD_PASS(0)` as the other callers do. `kernel.h` has D's `kernel_drop_taken` / `kernel_drop_take` and
+  GF's `KERNEL_WORLD_*`, `kernel_world_flags` / `kernel_world_set`, merged by themselves.
+- **`src/fusion/crossing.c`.** D's keycard drain in `fusion_foreign_drain` (SamusUpgrades +0x0D and MARS address
+  0x0300001C, `--one-pool` only, which refuses the vanilla base) and GF's goal calls (`fusion_arrive`,
+  `fusion_store_live`, the flight in `fusion_mode_depart_frame`, the closed connections in `fusion_try_exit`) are in
+  different functions and merged by themselves. X2 adds a test-only define there (`AOF_FUSION_TEST_PASSAGE_STANDING`).
+- **P's `build_combined.py` and the others.** P's step 7 gave `--seedspec` its full meaning (the randomizer image
+  composed from the seed) and refuses explicit links, Soma's start or pickup tables beside it. D's eight checks and
+  GF's six were written against cc13e67, where `--seedspec` only fed the writers, and pass their own tables beside a
+  SeedSpec: they no longer built. The integration's `--seed-tables` (5.3) restores that meaning under its own name;
+  D's three and GF's one build call use it. GF's `AOF_GOAL_FUSION` / `AOF_GOAL_SEED` key on either option. GF's data
+  symbols for patches (`ctx_for`: `AOF_SEED_<TABLE>[_<FIELD>]` addresses in the seed region) merged into P's version by
+  itself; P's `AOF_SWAP_RULE` define is gone (the swap rule is the header's byte), so GF's three new defines went in
+  without it. `samus_mode.return_arrival` is now `ship.return_arrival` (GF); every reader on the merged tree uses the
+  new key (grep of `tools/`, `src/`, `layout.json`, `Makefile`).
+- **The one code bundle and GF's goal.** GF put the goal into an image only when it has a SeedSpec; P's release
+  bundle is built without one, so `rando-equal` failed after the GF merge (5.3). Fixed by `RANDO_OPTIONS` `goal`.
+- **D's writer and P's rules.** `drops` is in `TABLES` after P's `asmtables` and `header`; it owns only its table and
+  reads no `sources`, so `write_all`'s rules pass it. MARS's per-seed writes (D's note 1) make the Fusion base before
+  `place()` and `write_all()`, on both paths (`m14-patcher.md` 8). With the composition's one pool the seed's drops
+  are written into every randomizer image (seed 1's image changed with D's merge, 5.6).
+- **`crossings/aria.json`.** X2's 32 neighbour-door arrivals and exits are appended after S2's `aria/ship-landing`
+  (arrival 37, 0x8025, as `layout.json` `ship.landing_arrival` names it): X2's are arrivals 38-69 (0x8026-0x8045).
+  **They fit P's table:** Aria's crossing table takes 0x8A8 of `crossings_aria`'s 0x1000 bytes (69 arrivals, 67
+  exits; 0x758 free), Fusion's 0x214 of 0x1000 (VERIFIED: `asmtables.blob()` on `crossings.emit_asm()` at the merged
+  tree, the default links and `links-world.json` alike; the records are fixed-size). No range changed.
+- **The logic.** GF's edge field `hero_req` (Soma's climb to the core X after the mimic fight) and X2's split of the
+  castle transition rooms' nodes (`_near_doors`) are in different parts of `tools/rando/logic/world.py` and merged by
+  themselves; the merged unit tests (`test_rando_logic.py`, `test_rando.py`) pass.
+
+### 5.2 RAM, patch sites, rows (VERIFIED: the branches' diffs read against `R2-ram.md`'s grants, `m3-heroes.md` 6 and `layout.json`)
+
+| Lane | Taken | Granted | Recorded |
+|---|---|---|---|
+| D | Aria sites 0x08068488 (`drops-kill`), 0x080D7310 (`drops-boss`), 0x080448F0 (`drops-canister`, inside the granted 0x080448E0-0x080448F8), 0x0800EF98 (`soma-box`), 0x0800E708 (`soma-soul-banner`): longjumps, `define AOF_ONE_POOL` | yes | `m3-heroes.md` 6 |
+| D | Aria EWRAM 0x0203DCF1-0x0203DCFF (the drops' diagnostics) and 0x0203F2B8-0x0203F2E7 (the composed "Soma: " text) | yes | `m3-heroes.md` 6 |
+| D | the block v3's drops row (+0x260, 0x40 B); the foreign record's +0x2D-+0x2F (keycards; D's own `foreign.h`); the seed table `drops` 0x097E8000-0x097E9FFF | yes | `layout.json` |
+| P | the seed region 0x097E0000-0x097EFFFF from `samus_in_aria`; its five tables 0x097E0100-0x097E48FF in P's range; no RAM, site or chip byte | yes | `layout.json` `seed` |
+| GF | Fusion EWRAM 0x020334F9-0x020334FA; 0x03006370 bit 3; world bits 1-3; the seed table `station_goal` | yes | `m3-heroes.md` 6, `layout.json` |
+| GF | MARS-base sites 0x08083DCC (word, `fusion-mars-total-metroids-message`, granted) and **0x080798E0** (longjump through r3, `fusion-goal-item-text`, TextDisplayMessage's entry, for the lead's answer 1): **not in `R2-ram.md`'s grants** (GF's page says so; `R2-ram.md`'s "GF as used" row lists no site but the literal). Neither overlaps any patch site in the `patches.json` files of m1, of the merged tree, or of the heads of SX (c108d3a), GA (e273988), X2 (e32c3d8) and D's rework (bfa32f1) (VERIFIED: every unit's `patches.json` read at each head, each site's span against 0x08083DCC+4 and 0x080798E0+8) | one of two | `m3-heroes.md` 6 |
+| X2 | no RAM, site, tile or row: its code reads Soma's record through `hero.c`'s buffer; data only (`crossings/`, `tools/rando/gen/data/`) and two test-only defines (`SOMA_MUT_PASSAGE_STUCK`, `SOMA_MUT_PASSAGE_SLIDE_ANY`) | - | - |
+
+`make guards`: 391 of 391 sites ok on vanilla, mars and mars-demo (VERIFIED, run at fa3f8a9 and again at abec917; X2
+adds no site), and every build of the suite passed the build's overlap test.
+
+### 5.3 The integration's three fixes
+
+- **1366a0a, `tools/tests/test_drops.py`.** D's tests used a made-up seed section with only `header` and `drops`;
+  P's `write_all` runs every writer of `TABLES`, `asmtables` among them, which looks up P's five tables, so four tests
+  errored. The test now moves `layout.json`'s real seed section into its 4 MiB image, as `test_patch.small_layout()`
+  does; the drops table's addresses are those it had.
+- **12b82b7, `build_combined.py --seed-tables FILE`** (`build(seed_tables=...)`, on the coordinating session's word):
+  a SeedSpec handed only to the seed region's writers, for test images. Its swap rule is the image's; the links,
+  Soma's start, both pickup tables and the Fusion base stay the caller's; refused with `--seedspec` and with `--rando`
+  (both refusals run). `--seedspec` keeps P's meaning. Documented in `tools/README.md` and `m14-patcher.md` 7.
+  VERIFIED: D's eight checks pass with it; `DROPS_MUTATE=repeat` still fails `drops-castle` (7 problems) and
+  `no-first` `drops-first-records` (6), the counts of D's page.
+- **2baa12c, the goal in every randomizer image.** After the GF merge `rando-equal` failed: seed 1 the build's way
+  9fcb96d7, the patcher's way b73de78d, eight Fusion pages apart, because the release's bundle (built without a seed)
+  lacked GF's goal code. `RANDO_OPTIONS` now sets `build(goal=True)`, which gives both goal defines with or without a
+  seed (a MARS base only). After it `rando-equal` gives 9fcb96d7 both ways (the build's way unchanged) and `rando-boot`
+  passes (VERIFIED).
+
+### 5.4 The suite (`make test JOBS=10` at abec917)
+
+- **385 unit tests OK (one expected failure, 2.6); 423 of 423 emulator checks PASS** in one run (VERIFIED; 20 min 42
+  s). Judged against `python3 tools/test_emu.py --list` at the same tree: 423 names, and the PASS lines name each of
+  them once (compared name by name), none failed, skipped or missing. 423 = R1's 393 + 8 of lane D (`drops-castle`,
+  `drops-first-records`, `foreign-boxes`, `foreign-canister`, `foreign-keycards`, `foreign-drains`, `foreign-swap`,
+  `foreign-pictures`) + 2 of lane P (`rando-equal`, `rando-boot`) + 6 of lane GF (`goal-gomode`, `goal-destruct`,
+  `goal-flight`, `goal-mimic`, `goal-way-back`, `goal-metroid-text`) + 14 of lane X2 (`x-nbr-samus`, `x-nbr-soma`,
+  `x-back-samus`, `x-back-soma`, `x-lab-*` and `x-passages-*` for each hero on vanilla and the MARS demo,
+  `x-passage-stuck` and its `-mars-demo`; `m14-crossings.md` 8). The checks where
+  the lanes meet passed in it: D's eight on `--seed-tables`, GF's six, `rando-equal` (seed 1 the build's way and the
+  patcher's: **b068950871db0fd5149c9c255e47c7774cabeebf** both), `rando-boot`, `foreign-station`, `foreign-castle`,
+  `swap-*`, `ship-*`, `samus-mode`, `soma-mode`, `crossing-progress`, `save-ownership`.
+- Before X2 (VERIFIED, early runs, not the batch's suite): at fa3f8a9 (the GF merge) D's eight, GF's six, `rando-*`,
+  `foreign-station`, `foreign-castle`, `samus-mode`, `soma-mode`, `crossing-progress` and `save-ownership`: 21 of 22
+  passed (3 min 37 s), `rando-equal` failed (5.3); at 2baa12c `rando-equal` and `rando-boot` passed. `make test-unit`
+  383 OK (one expected failure) and `make guards` 391 of 391 at fa3f8a9.
+- **Frame time** (the suite's run): `soma-cost-mars-demo` standing 8.98, walking 10.17 (budget 9.5 and 10.5);
+  `soma-cost` 8.95 and 10.25; 60 of 60 game frames each. R1's last record was 9.00 and 10.15 (4.2). The MARS swing
+  budget (65.2's runs) was not measured in this batch.
+- About 18 GB of the run's images (`build/test/images-j*`) were deleted after it.
+- Count lines (`CLAUDE.md`, `tools/README.md`) at 385 and 423.
+
+### 5.5 The images (VERIFIED, built at abec917 after the suite)
+
+| Target | SHA-1 | Against R1's last (4.3) |
+|---|---|---|
+| `make samus-mode` | **2d11cdced089886f1ee9c1884899d2166f3afd92** | changed (7635fffb) |
+| `make demo` | da7ff46fda384659dea64d2afd02659fc793c616 | changed (736119a5) |
+| `make demo-mars` | ce11ee8d79304c9ca46ec84495fc7737ef031638 | changed (84de7320) |
+
+The causes, INFERRED from the lanes' pages and not separated by building each alone: lane P moved every image's
+generated tables into the seed region and reads the swap rule from its header (`m14-patcher.md` 2.3: every image
+changes); lane GF's `station_goal` table is written into every image's seed region and its goal code is in `make
+samus-mode` (`AOF_GOAL_FUSION` with `--samus-mode` on a MARS base); lane X2's 32 Aria ends are in every image's
+crossing table and Soma's passage slide in every image with the hero units. Lane D's code is behind `--one-pool`,
+which none of the three passes. The lanes' own records (P 6b447c4a / 9fb954fc / 60bd49dd, GF a0d4677a / fa359a15 /
+825d55cb, samus-mode / demo / demo-mars) each lack the others' work, so the merged images differ from all of them, as
+expected. `make guards`: 391 of 391 sites ok on vanilla, mars and mars-demo at abec917 (VERIFIED).
+
+### 5.6 Seed 1
+
+`python3 -m tools.rando generate --seed 1` at abec917: code **`AOF1-0keLNtSprtVRMrOwNFSKBQA`**, "samus: beatable, soma:
+beatable", **`seedspec.json` SHA-1 e2345f7bdea04f231f434c45aa1e5aa9be37c36e** (spoiler.txt
+726403b5abe7024a4ded513633fbd1e44995b168). A second run into another directory and `generate --code` give the same
+bytes (VERIFIED). Its data version is 68911d3ed26e7e6b (R1's last, b24ecb2d's, was e23973ccdd3b7391): X2's 32 ends in
+`crossings/aria.json` and its `crossing-ends.json` change it, as 4.4 says any crossing data edit does, so it replaces
+R1's b24ecb2d / `AOF1-0YuLNtSprtVRSjUytlSKBQA` as the recorded seed 1. Its crossings: lane X's `default` preset,
+pairing cross-first, 88 links; 354 locations; swap rule 1; five Metroids, all required; Graham's souls Ghost, Sky
+Fish and Gremlin.
+
+Its image: **b068950871db0fd5149c9c255e47c7774cabeebf** the build's way and the patcher's way alike (`rando-equal` in the
+suite, 5.4); 7 locations of the seed are not held by the image yet (`patch-report.json` `unsupported`, as at lane P's
+head: `m14-patcher.md` 7). Lane P's record of seed 1 (608fbcb6) is of the older data version and lacks D's, GF's and
+X2's work.
+
+### 5.7 Left for later batches
+
+- Batch 2 (the coordinating session's plan): lane GA, lane D's rework for the lead's new answers (drops by kind, Samus
+  breaks station canisters, no "Soma: " prefix, the charged attack's box; m1 ed31f1c), lane SX (c108d3a).
+- GF's site 0x080798E0 wants its row in `R2-ram.md` (5.2).
+- `m14-patcher.md` 1.1's `castle_goal` row still says "no writer yet" (lane GA's, batch 2); the `drops` and
+  `station_goal` rows now name D's and GF's writers, and the `make samus-mode` row of `tools/README.md` names GF's
+  `AOF_WAY_BACK` and `AOF_GOAL_FUSION` (the integration, documents only).
+- Not run: a seed's image played (none of its items, crossings or swaps; `m14-patcher.md` 8), and a swap on a
+  `--one-pool` image beyond D's `foreign-swap`.

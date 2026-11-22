@@ -199,31 +199,55 @@ class CheckpointModelTest(unittest.TestCase):
 
 
 class OnePoolBlockModelTest(unittest.TestCase):
-    """m14 (docs/design/m14-foreign-items.md): the --one-pool block, version 3 (R2) with the foreign record at 0x220,
-    the drops taken at 0x260 and the world flags at 0x2A0."""
+    """m14 (docs/design/m14-foreign-items.md): the --one-pool block, the foreign record at 0x220; version 3 since R2
+    (R2-ram.md; docs/design/m14-drops.md) with the drops row at 0x260 and the world row at 0x2A0."""
 
     def test_layout_and_header(self):
         S1, S2 = savelayout.load(), savelayout.load(one_pool=True)
-        self.assertEqual((S1.sb_version, S1.sb_used, S1.sb_foreign), (1, 0x220, None))
+        self.assertEqual((S1.sb_version, S1.sb_used, S1.sb_foreign, S1.sb_drops, S1.sb_world),
+                         (1, 0x220, None, None, None))
         self.assertEqual((S2.sb_version, S2.sb_used, S2.sb_foreign), (3, 0x2C0, (0x220, 0x40)))
+        self.assertEqual((S2.sb_drops, S2.sb_world), ((0x260, 0x40), (0x2A0, 0x08)))
         self.assertLessEqual(S2.sb_used, S2.sb_row)
         h = S1.header()                    # one header for every image; save.c picks under AOF_ONE_POOL
         for d in ("AOF_SAVE_SHARED_USED 0x220u", "AOF_SAVE_SHARED_USED_ONE_POOL 0x2C0u",
                   "AOF_SAVE_SHARED_VERSION_ONE_POOL 0x3u", "AOF_SAVE_SHARED_FOREIGN_OFF 0x220u",
-                  "AOF_SAVE_SHARED_FOREIGN_SIZE 0x40u", "AOF_SAVE_SHARED_WORLD_OFF 0x2A0u",
-                  "AOF_SAVE_SHARED_WORLD_SIZE 0x8u", "AOF_SAVE_SHARED_DROPS_OFF 0x260u",
-                  "AOF_SAVE_SHARED_DROPS_SIZE 0x40u"):
+                  "AOF_SAVE_SHARED_FOREIGN_SIZE 0x40u", "AOF_SAVE_SHARED_DROPS_OFF 0x260u",
+                  "AOF_SAVE_SHARED_DROPS_SIZE 0x40u", "AOF_SAVE_SHARED_WORLD_OFF 0x2A0u",
+                  "AOF_SAVE_SHARED_WORLD_SIZE 0x8u"):
             self.assertIn("#define " + d, h)
+
+    def test_world_flags(self):
+        """R2 (docs/design/m14-goal-station.md 3): the world byte read as kernel_world_flags reads it, and the stand-in
+        for another lane's kernel_world_set that the goal checks use."""
+        S1, S2 = savelayout.load(), savelayout.load(one_pool=True)
+        rec = S2.pack_directory(4, live=(4, 0), flags=(3, 0), committed=(4, 0), heroes=0x01)
+        c = bytearray(sram_trace.pattern(3))
+        c[0x0100:0x0120] = c[0x6D00:0x6D20] = rec
+        c[0x6000:0x6000 + 0x2C0] = S2.pack_shared(0, flags=1)
+        c[0x5C00:0x5C00 + 0x2C0] = S2.pack_shared(0, flags=1)
+        self.assertEqual(S2.world_flags(bytes(c), 0), 0)
+        c2 = S2.set_world_flags(bytes(c), 0, 0x01)
+        self.assertEqual(S2.world_flags(c2, 0), 0x01)
+        self.assertEqual(S2.unpack_shared(c2[0x6000:0x6000 + 0x2C0])["world"], b"\x01" + b"\0" * 7)
+        self.assertEqual(S2.world_flags(S2.set_world_flags(c2, 0, 0x06), 0), 0x07)
+        self.assertEqual(S1.world_flags(c2, 0), 0)            # no world row without --one-pool
+        with self.assertRaises(ValueError):
+            S1.set_world_flags(c2, 0, 1)
 
     def test_round_trip_and_versions(self):
         S1, S2 = savelayout.load(), savelayout.load(one_pool=True)
-        fr = bytes(range(0x40))
-        b = S2.pack_shared(0, flags=1 | savelayout.FOREIGN_FLAG_VALID, records={"foreign": fr})
+        fr, dr = bytes(range(0x40)), bytes(range(0x40, 0x80))
+        b = S2.pack_shared(0, flags=1 | savelayout.FOREIGN_FLAG_VALID, records={"foreign": fr, "drops_taken": dr})
         self.assertEqual(len(b), 0x2C0)
         u = S2.unpack_shared(b)
         self.assertTrue(u["valid"]["foreign"] and u["records"]["foreign"] == fr and u["valid"]["samus"])
-        self.assertIsNone(S1.unpack_shared(b))          # a version 2 block is no version 1 block
+        self.assertEqual((u["drops_taken"], u["world"]), (dr, b"\0" * 8))
+        self.assertIsNone(S1.unpack_shared(b))          # a version 3 block is no version 1 block
         self.assertIsNone(S2.unpack_shared(S1.pack_shared(0, flags=1).ljust(0x2C0, b"\0")))   # nor the other way
+        v2 = bytearray(b)                               # nor is a version 2 one (R1's) a version 3 one
+        v2[8], v2[0x0A:0x0C] = 2, (0x260).to_bytes(2, "little")
+        self.assertIsNone(S2.unpack_shared(bytes(v2)))
         u = S2.unpack_shared(S2.pack_shared(1, flags=2))
         self.assertFalse(u["valid"]["foreign"])
         self.assertEqual(u["records"]["foreign"], b"\0" * 0x40)

@@ -78,9 +78,11 @@ struct Fg {                 /* at 0x03006410 */
 /* Round 5: a canister struck by his hit (soma_pk_clip), the box's small text (small_line). RAM: IWRAM
  * 0x03006520-0x0300653F, lane P's round-2 reserve after struct Cn (0x03006534-0x0300653F unused). */
 struct Ht {                 /* at 0x03006520 */
-    u8 cans;                /* +00 bit k: room tank slot k is a canister of his (set at the room's load) */
+    u8 cans;                /* +00 bit k: room tank slot k is a canister of his (set at the room's load; in the one
+                             * item pool for Samus too, lane D 2026-11-22) */
     u8 pending;             /* +01 slot + 1 of a canister struck: taken at the start of his next update */
-    u8 by;                  /* +02 what struck it: 1 his swing's box, 2 a block test of his */
+    u8 by;                  /* +02 what struck it: 1 his swing's box, 2 a block test of his (3-6 soma_pk_box's;
+                             * 7 a shot of Samus's, 8 her body, 9 a Power Bomb's blast: soma_pk_step_her) */
     u8 caa;                 /* +03 that test's action (6 beam, 7 bomb, 8 missile, 9 Power Bomb) */
     u8 takes;               /* +04 canisters taken by a hit */
     u8 refused;             /* +05 touches of a canister refused */
@@ -271,7 +273,9 @@ static u32 thing_text(u8 *d, u32 kind, u32 i, u32 desc)
     if (kind == 8) {
         /* lane C, round 6: the station's own things (Aria has no name for them); the same words as the generator's
          * (tools/soma_pickups.py SPECIAL). 0 the charged swing. */
-        static const char NM[] = "Charged Swing", DS[] = "Hold B to charge; let go to strike as a charged beam";
+        /* lane D, 2026-11-22 (the lead: the charged attack's box says it works only on the station) */
+        static const char NM[] = "Charged Swing",
+                          DS[] = "Hold B to charge; let go to strike as a charged beam. Works only on the station";
         (void)i;
 #if AOF_ONE_POOL
         if (!desc && FG.whose == 1 && kind == FG.k0)
@@ -712,6 +716,18 @@ static void cb_room(void);
 #include "kernel.h"
 #include "foreign.h"
 #define MAJORS_PTR (*(const u8 *const *)0x087FF008)   /* MARS MajorLocationsPointer: 4 bytes each, +0 the upgrade */
+#define REG_IME       (*(volatile u16 *)0x04000208)
+
+/* Lane D, 2026-11-22: on the station, not inside the castle's Samus frame. In the castle the Samus unit runs Fusion's
+ * own Samus code (src/samus/samus.c sm_update: SamusDraw among it, whose entry is sa_hero_draw) inside its IWRAM swap,
+ * with the interrupts off (REG_IME 0) all through; there this unit's RAM (0x03006500-0x0300667F, 0x0201A000) is the
+ * Samus unit's code and Aria's EWRAM, never ours (measured: without this test her castle stopped within a second of
+ * her arrival, foreign-boxes). On the station Fusion calls her update and draw from its main loop, the interrupts on.
+ * Asked by every path of Samus's own that this lane added to the unit (her canister's hit, draw, touch and take). */
+static u32 on_station(void)
+{
+    return REG_IME != 0;
+}
 
 static void fg_spot(u32 off, u32 bit)
 {
@@ -851,8 +867,19 @@ void soma_pk_obtain(u32 idx)
             EQUIP[i] = e[i];
         for (i = 0; i < 4; i++)
             PERM[i] = p[i];
+        if (on_station() && HT.fromHit)              /* lane D, 2026-11-22: a canister she broke: the break, as his */
+            cb_start(idx, soma_pk_things + 2 * soma_pk_minor[2 * idx], n);
         fg_spot(FR_SOMA_MINORS, idx);
         FG.lastSpot = (u8)idx;
+        if (on_station() && HT.lazy) {               /* the box's text once the break is prepared, as his (defer) */
+            FG.whose = 1;
+            FG.k0 = soma_pk_things[2 * soma_pk_minor[2 * idx]];
+            FG.i0 = soma_pk_things[2 * soma_pk_minor[2 * idx] + 1];
+            HT.defer |= 1;
+            HT.deferFirst = soma_pk_minor[2 * idx];
+            HT.deferN = (u8)n;
+            return;
+        }
         fg_message(soma_pk_things + 2 * soma_pk_minor[2 * idx], n);
         return;
     }
@@ -1095,6 +1122,9 @@ void soma_pk_room_pictures(void)
     const u8 *m;
     volatile u16 *bg1;
     u32 k, idx, code, off;
+#if AOF_ONE_POOL
+    u32 her = 0;
+#endif
 
     if (NONGAMEPLAY)                                 /* MARS's function did nothing: neither do we */
         return;
@@ -1108,8 +1138,18 @@ void soma_pk_room_pictures(void)
 #ifdef SOMA_MUT_PK_PIC                  /* the soma-pickup-pictures check's breakage: MARS's tanks, as before P6 */
     return;
 #endif
+#if AOF_ONE_POOL && !defined(SOMA_MUT_PK_PIC_HERS)
+    /* R2 (lane D, docs/design/m14-drops.md): his things' pictures for Samus too, in the one item pool, where every
+     * spot of the table is his whoever takes it; what she takes goes into the foreign record (soma_pk_obtain). A
+     * picture she takes by touch, as every station item; a canister (2026-11-22) is drawn whole for her too and
+     * broken by her hit, with the break and its souls flying to her, as his (soma_pk_step_her, soma_pk_draw_her) */
+    her = kernel_hero_active() == KERNEL_HERO_SAMUS;
+    if (!her && (!SOMA_ON || !SH_RECVALID))
+        return;
+#else
     if (!SOMA_ON || !SH_RECVALID)
         return;
+#endif
     for (k = 0; k < 3; k++) {
         idx = ROOM_TANKS[4 * k + 2];
         code = idx < soma_pk_count ? soma_pk_pic[idx] : 0;
@@ -1131,6 +1171,12 @@ void soma_pk_room_pictures(void)
             PX.switched++;
         }
         draw_slot(k);
+#if AOF_ONE_POOL && defined(SOMA_MUT_PK_HER_TOUCH)   /* foreign-canister-break's breakage: hers by touch, as before */
+        if (her)
+            continue;
+#endif
+        /* (lane D, 2026-11-22: for Samus too, in the one item pool: the lead, "A breaking animation would be better,
+         * as she does with canisters in the castle": her shots and her damaging body break it, soma_pk_step_her) */
         if (code >= PIC_CANISTER)
             HT.cans |= (u8)(1u << k);                /* round 5: a canister breaks by his hit (soma_pk_clip) */
         if (code >= PIC_CANISTER && !CN.on)
@@ -1140,7 +1186,10 @@ void soma_pk_room_pictures(void)
         put_row(1);
         PX.rooms++;
     }
-    cb_room();                                       /* P7: a canister's animations ready before he can break it */
+#if AOF_ONE_POOL && defined(SOMA_MUT_PK_HER_TOUCH)
+    if (!her)
+#endif
+        cb_room();                                   /* P7: a canister's animations ready before he can break it */
 }
 
 /* From soma_pk_anim_entry, in MARS's UpdateTankAnimation at the step that would copy slot k's next frame: 1 when the
@@ -1713,6 +1762,10 @@ static void cb_start(u32 idx, const u8 *t, u32 n)
         }
         k = CB.n++;
         CB.s[k].st = 0, CB.s[k].var = KIND_VAR[kind - 4], CB.s[k].isNew = own == 0;
+#if AOF_ONE_POOL
+        if (kernel_hero_active() == KERNEL_HERO_SAMUS)
+            CB.s[k].isNew = 1;           /* lane D: Samus takes his souls into the foreign record: new to her */
+#endif
         CB.s[k].launch = (u8)(SOUL_GAP * k), CB.s[k].age = 0, CB.s[k].out = 0;
     }
     if (!CB.n)
@@ -2423,12 +2476,17 @@ u32 soma_pk_clip(u16 y, u16 x)
 }
 
 /* From soma_pk_touch_entry, at MARS's tank touch in place of MinimapCheckIsTileVisited(x, y): its answer, but no for
- * a standing canister's spot block while Soma is the hero (HT.cans is his only). */
+ * a standing canister's spot block while Soma is the hero (HT.cans is his only), or Samus in the one item pool (lane
+ * D, 2026-11-22: she breaks it by a hit too). */
 u32 soma_pk_touch(u32 x, u32 y)
 {
     u32 v = soma_pk_tile_visited(x, y), k, sx, sy;
 #ifndef SOMA_MUT_PK_TOUCH
+#if AOF_ONE_POOL
+    if (v && (SOMA_ON || (on_station() && kernel_hero_active() == KERNEL_HERO_SAMUS)) && (HT.cans & ~PX.broken))
+#else
     if (v && (HT.cans & ~PX.broken) && SOMA_ON)
+#endif
         for (k = 0; k < 3; k++)
             if (can_spot(k, &sx, &sy) && sx == x && sy == y) {
                 if (HT.refused < 255)
@@ -2553,6 +2611,106 @@ void soma_pk_step(void)
     if (HT.pending)
         hit_take();
 }
+
+#if AOF_ONE_POOL
+/* Lane D, 2026-11-22 (the lead: "A breaking animation would be better, as she does with canisters in the castle"): in
+ * the one item pool Samus breaks a soul canister of the station's table by a hit, as she breaks Aria's soul canisters
+ * in the castle (src/samus/candles.c sm_canister_hit, her_reach: the same rule), and its break and souls are his (cb_*:
+ * the souls fly to her, Fusion's own position, and go into the foreign record). Her touch is refused (soma_pk_touch).
+ * What of hers strikes a standing canister (16 x 32 px: its spot block and the one above), Fusion sub-pixels:
+ *   - her shots and effects by their point (mf gProjectileData, 16 x 0x20 B: +0 status bit 0, +8 y, +0xA x, +0xF the
+ *     type), a bomb (16) only on the frame it goes off (+0x12 3 and status bit 4), it and the flare (15) 16 px each
+ *     way; not a laid Power Bomb (17): its blast (mf gCurrentPowerBomb: +0 animationState, +4 x, +6 y, +8..+F its box,
+ *     not the SA-X's, +0x11) does;
+ *   - her body in a damaging pose: the Screw Attack (pose 30), the shinespark (36), the speed booster (gSamusData +6),
+ *     12 px each side of her middle, from her feet up 40 px.
+ * struct Ht +2 (by): 7 a shot of hers (+3 its type), 8 her body (+3 its pose), 9 the Power Bomb's blast. No RAM, no
+ * site: struct Ht's, the existing hooks (soma.c soma_update and soma_gfx.c sa_hero_draw, while she is the hero). */
+extern volatile u8 sa_gProjectileData[];
+extern volatile u8 sa_gCurrentPowerBomb[];
+extern volatile u8 sa_gSamusOnTopOfBackgrounds;
+extern volatile u8 sa_gNextOamSlot;
+u32 soma_pk_draw(u32 slot, u32 prio);                /* below */
+#define F_POSE        (*(volatile u8 *)0x03001245)   /* mf gSamusData.pose */
+#define F_SPEED       (*(volatile u8 *)0x0300124A)   /* mf gSamusData.speedboostingCounter */
+#define HER_POSE_SCREW 30
+#define HER_POSE_SPARK 36
+#define HER_POSE_DYING 0x3E                          /* soma_gfx.c SPOSE_DYING: Fusion draws her alone at slot 0 */
+#define POSE_DYING()  (F_POSE == HER_POSE_DYING)
+
+static u32 her_over(s32 l, s32 r, s32 t, s32 b, u32 sx, u32 sy)
+{
+    return r >= (s32)sx * 64 && l < (s32)(sx + 1) * 64 && b >= (s32)(sy - 1) * 64 && t < (s32)(sy + 1) * 64;
+}
+
+static void her_strike(void)
+{
+    u32 k, sx, sy, i, pose = F_POSE, body = pose == HER_POSE_SCREW || pose == HER_POSE_SPARK || F_SPEED;
+    volatile u8 *pb = sa_gCurrentPowerBomb;
+    for (k = 0; k < 3; k++) {
+        if (!can_spot(k, &sx, &sy))
+            continue;
+        for (i = 0; i < 16; i++) {
+            volatile u8 *pr = sa_gProjectileData + 0x20 * i;
+            u32 ty = pr[0x0F];
+            s32 px, py, rr = 0;
+            if (!(pr[0] & 1) || ty == 17)
+                continue;
+            if (ty == 16) {
+                if (pr[0x12] != 3 || !(pr[0] & 0x10))
+                    continue;                        /* a bomb: on the frame it goes off */
+                rr = 16 * 4;
+            } else if (ty == 15)
+                rr = 16 * 4;
+            px = *(volatile u16 *)(pr + 0x0A);
+            py = *(volatile u16 *)(pr + 0x08);
+            if (her_over(px - rr, px + rr, py - rr, py + rr, sx, sy)) {
+                strike(k, 7, ty);
+                return;
+            }
+        }
+        if (pb[0] && !pb[0x11]) {
+            s32 x = *(volatile u16 *)(pb + 4), y = *(volatile u16 *)(pb + 6);
+            if (her_over(x + *(volatile s16 *)(pb + 8), x + *(volatile s16 *)(pb + 0xA),
+                         y + *(volatile s16 *)(pb + 0xC), y + *(volatile s16 *)(pb + 0xE), sx, sy)) {
+                strike(k, 9, 0);
+                return;
+            }
+        }
+        if (body && her_over((s32)F_XPOS - 48, (s32)F_XPOS + 48, (s32)F_YPOS - 160, (s32)F_YPOS, sx, sy)) {
+            strike(k, 8, pose);
+            return;
+        }
+    }
+}
+
+/* From soma.c's soma_update while Samus is the hero (one item pool): before her own update, as his step runs before
+ * he moves; what of hers struck a standing canister last frame, then its taking (hit_take: as MARS's touch takes it,
+ * into the foreign record, soma_pk_obtain). */
+void soma_pk_step_her(void)
+{
+    if (!on_station())
+        return;
+    defer_step();
+    if (!(HT.cans & ~PX.broken) || kernel_hero_active() != KERNEL_HERO_SAMUS)
+        return;
+    her_strike();
+    if (HT.pending)
+        hit_take();
+}
+
+/* From soma_gfx.c's sa_hero_draw while Samus is the hero (one item pool), before her own entries: the room's canister
+ * drawn whole and the break's sequence (soma_pk_draw), from Fusion's next free OAM slot, in front of her as of him. */
+void soma_pk_draw_her(void)
+{
+    u32 slot = sa_gNextOamSlot;
+    if (!on_station() || (!CN.on && !CB.on && !HT.defer))
+        return;
+    if (slot > 106 || POSE_DYING())
+        return;
+    sa_gNextOamSlot = (u8)soma_pk_draw(slot, sa_gSamusOnTopOfBackgrounds ? 1 : 2);
+}
+#endif
 
 /* Patch soma-pk-touch (0x0806C3B0, the same on every base: bl MinimapCheckIsTileVisited; cmp r0, #0; beq 0x0806C460),
  * r0 x and r1 y in blocks, r2 free (reloaded at 0x0806C3C0), lr pushed at the touch's start: soma_pk_touch(x, y),

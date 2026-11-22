@@ -1,0 +1,9 @@
+{
+  "comment": "Locations the patcher cannot hold yet (round R2, lane P; docs/design/m14-patcher.md 12), so the fill keeps the pool out of them and a seed never loses an item. unheld: these take only the filler (the patcher writes nothing there and the place keeps Aria's own thing): Fuse's three candle locations, whose room entity is not a room pickup (types 2 and 3; read from the Aria ROM, 2026-11-22), and the patcher writes no candle. special_not_at: location id prefixes where a thing of kind \"special\" (the charged swing) cannot go: none since lane D's castle table row for it (m14-drops.md 4; the castle's room pickups until then). tools/rando/patch/compose.py holds the same list (UNHELD, SPECIAL_NOT_AT; tests/test_patch.py checks they agree).",
+  "unheld": {
+    "aria.loc.item_73": "DanceHall - Lower Candle: a candle (entity type 2), not a room pickup",
+    "aria.loc.item_74": "EasternReservoir - Arc Demon Candle: a candle (entity type 2), not a room pickup",
+    "aria.loc.item_75": "Arena - Top Candle: a candle (entity type 3), not a room pickup"
+  },
+  "special_not_at": []
+}

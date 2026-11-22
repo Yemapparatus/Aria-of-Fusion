@@ -27,7 +27,9 @@ def aend(room, side, frm, to, excluded=None):
 
 def ref(e):
     k = e["key"]
-    return "fusion/f%d-%d-%d" % k[1:] if k[0] == "fusion" else "aria/a%s-%s" % (k[1], k[2])
+    if k[0] == "fusion":
+        return "fusion/f%d-%d-%d" % k[1:]
+    return "aria/%s%s-%s" % ("n" if len(k) == 4 else "a", k[1], k[2])
 
 
 def world(ends, extra_exits=()):
@@ -73,12 +75,21 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(warnings, [])
 
-    def test_both_doors_of_a_room_refused(self):
+    def test_both_doors_of_a_room_allowed(self):
+        # round R2 (the lead, 2026-11-22): W8 is gone; both sides of a transition room may cross
         errors, _ = self.check(pair(self.s1_t, self.a1r) + pair(self.s2_t, self.a1l))
-        self.assertTrue(any("W8" in e and "03-23" in e for e in errors), errors)
-        # an Aria-Aria link between the two ends of one room is refused too
-        errors, _ = self.check(pair(self.a1l, self.a1r))
-        self.assertTrue(any("W8" in e for e in errors), errors)
+        self.assertEqual(errors, [])
+
+    def test_aria_orphan_warned(self):
+        # with the neighbour's door as the room door's partner, linking one end of the side alone leaves the other a
+        # one-way door: a warning, which the randomizer's tables never have
+        n = dict(self.a1r, key=("aria", "03-23", "right", "door"), out="left", **{"in": "right"},
+                 partner=self.a1r["key"], label="N03-23-right")
+        a1r = dict(self.a1r, partner=n["key"])
+        w = world([e if e is not self.a1r else a1r for e in self.ends] + [n])
+        _, warnings = W.check(pair(self.s1_t, a1r), w)
+        self.assertTrue(any(x.startswith("orphan: A03-23-right is linked but its vanilla partner N03-23-right")
+                            for x in warnings), warnings)
 
     def test_facing(self):
         errors, _ = self.check(pair(self.s1_t, self.a1l))

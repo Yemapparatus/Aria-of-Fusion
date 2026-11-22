@@ -19,7 +19,7 @@ HEROES = ("samus", "soma")
 DIRS = ("arrive", "leave")
 EVIDENCE = ("emulator", "model", "reading")
 WORDS = ("unknown", "disputed", "impossible")
-KINDS = ("elevator", "tube", "passage", "transition room", "test point", "alias")
+KINDS = ("elevator", "tube", "passage", "transition room", "neighbour door", "test point", "alias")
 
 
 def load(path=FACTS):

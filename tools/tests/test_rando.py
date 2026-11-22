@@ -12,7 +12,12 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
   kicker_start         Soma starts with Kicker Skeleton again       -> test_kicker_skeleton_in_the_pool
   tanks_to_drops       the needed tanks put at drops                -> test_surplus_tanks_at_drops
   crossings_ignored    the fill sees no crossings, the check does   -> test_default_crossings_beatable_from_both_starts
-  two_way_neighbours   a linked Aria end's way back assumed         -> test_one_way_neighbours
+  neighbour_doors_open the linked neighbours' doors keep their way in -> test_two_way_castle_crossings
+  souls_kept           Soma keeps his souls after the mimic fight   -> test_mimic_route_without_souls_refused (and
+                                                                       test_rando_logic's souls test)
+  mimic_swap           a swap at the mimic's fight                  -> test_rando_logic's
+                                                                       test_mimic_fighter_fights_the_omega
+  drops_any_kind       any item at any drop (before 2026-11-22)     -> test_drops_by_kind
 """
 import ast
 import collections
@@ -80,6 +85,34 @@ class TestBeatable(unittest.TestCase):
             self.assertTrue(all(x["finale_progression"] == [] for x in r.report.values()))
 
 
+class TestMimicRoute(unittest.TestCase):
+    def test_mimic_route_without_souls_refused(self):
+        """R2 (lane GF, m14-goal-station.md 7; lane SX's SO-X ending: Soma's red, blue and yellow souls taken at the end
+        of the mimic fight, until the Omega): a seed whose only way from the mimic fight to the Omega needs one of them
+        is refused. Soma alone (swap rule never, his start), and a world whose way from the fight to the Flight Controls
+        also asks for the Missiles (his red soul 0x520): the generator raises; the same seed with the repository's world
+        is made."""
+        from rando.logic import expr as X
+        from rando.logic import world as WM
+        self.assertTrue(gen(SOMA_ALONE, 0).report["soma"]["beatable"])
+        real = core.world_for
+
+        def needs_red(*a, **kw):
+            W = real(*a, **kw)
+            for e in W.edges:
+                if e["from"] == WM.SAX and e["to"] == WM.CONTROLS:
+                    e["req"] = X.all_of(e["req"], X.res("fusion.Missiles"))
+            W._deps = {}
+            return W
+        core.world_for = needs_red
+        try:
+            with self.assertRaises(Exception) as cm:
+                core.generate(SOMA_ALONE, 0, DATA)
+            self.assertIn("soma", str(cm.exception))
+        finally:
+            core.world_for = real
+
+
 class TestHeroes(unittest.TestCase):
     def test_foreign_items_go_to_their_owner(self):
         """SeedSpec gives every item to its owner (lane L's owner: Samus, Soma or the world), wherever it lies, and
@@ -118,12 +151,29 @@ class TestDrops(unittest.TestCase):
         for settings, seed in ((SOMA_ALONE, 0), ({}, 1)):
             r = gen(settings, seed)
             drops = [l for l in r.spec["locations"] if l["id"].startswith("aria.drop.")]
-            self.assertEqual(len(drops), 110)
+            self.assertEqual(len(drops), 110 + 96)          # the soul drops and the item drop slots
             ids = {l["id"] for l in drops}
             self.assertEqual([l for l in r.needed_locs if l in ids], [], seed)
             kinds = collections.Counter(l["item"]["kind"] for l in drops)
             self.assertGreater(kinds["weapon"] + kinds["armor"] + kinds["item"], 0)   # not only souls
             self.assertTrue(all(x["drop_progression"] == [] for x in r.report.values()))
+
+    def test_drops_by_kind(self):
+        """The lead (2026-11-22): an enemy's soul drop holds only an Aria soul (or nothing, when the pool has no soul
+        left for it); its item drop slots hold only items, Aria's or Samus's (tanks among them), or the enemy's own
+        item; never a soul."""
+        for settings, seed in ((SOMA_ALONE, 0), ({}, 1)):
+            r = gen(settings, seed)
+            souls = [l["item"] for l in r.spec["locations"] if l["id"].startswith("aria.drop.") and
+                     ".item" not in l["id"][len("aria.drop."):]]
+            items = [l["item"] for l in r.spec["locations"] if l["id"].startswith("aria.drop.") and
+                     ".item" in l["id"][len("aria.drop."):]]
+            self.assertEqual((len(souls), len(items)), (110, 96))
+            self.assertEqual([i for i in souls if i["kind"] not in I.SOUL_KINDS and i["id"] != "aria.no_soul"], [])
+            self.assertEqual([i for i in items if i["kind"] in I.SOUL_KINDS or i["hero"] == "world"
+                              or i["kind"] == "special"], [])
+            self.assertGreater(sum(i["kind"] in I.SOUL_KINDS for i in souls), 0, seed)
+            self.assertGreater(sum(i["kind"] == "tank" for i in items), 0, seed)     # Samus's tanks at item slots
 
     def test_book_souls_at_their_enemy_and_in_a_canister(self):
         """Each book names its soul and the enemy that drops it; that enemy's drop holds the soul, and a canister (a
@@ -191,23 +241,30 @@ class TestCrossings(unittest.TestCase):
         mine = {"crossings": {"version": 1, "preset": "all", "pairing": "any", "keep_vanilla": ["aria/bound-07-38-left"]}}
         self.assertEqual(S.decode(S.encode(5, mine, DATA.tag))[1]["crossings"], mine["crossings"])
 
-    def test_one_way_neighbours(self):
-        """Lane X's one-way neighbours (rule W8): a linked Aria end's transition room no longer leads back to its
-        neighbour on that side (lane L's world cuts the exit's vanilla way), while the neighbour still walks in."""
+    def test_two_way_castle_crossings(self):
+        """Round R2 (lane X2; the lead, 2026-11-22: every castle crossing two-way): a seed links both ends of each
+        castle boundary (the transition room's door and the neighbour's door into it), and lane L's world leaves
+        neither end its vanilla way: from each linked end's node the only way through that door is the crossing,
+        so walking through and turning straight back returns where the hero was."""
         n = 0
         for seed in (0, 1):
             r = gen({}, seed)
             W = r.world
-            for ow in r.spec["links"]["one_way_neighbours"]:
-                end = W.ends[ow["linked_end"]]
-                node, far = end["node"], end["side"] == "far"
-                back = [e for e in W.out[node] if e.get("kind") != "crossing" and (e.get("kind") == "pair") == far]
-                self.assertEqual(back, [], (seed, ow["linked_end"]))
-                into = [e for e in W.edges if e["to"] == node and e["from"] != node
-                        and (e.get("kind") == "pair") == far]
-                self.assertTrue(into, (seed, ow["linked_end"]))
+            to = {l["exit"]: l["arrival"] for l in r.spec["links"]["links"]}
+            self.assertNotIn("one_way_neighbours", r.spec["links"])
+            for x, a in to.items():
+                self.assertEqual(to.get(a), x, (seed, x))                    # coupled: back where he was
+                if not x.startswith("aria/"):
+                    continue
+                room, side = x.split("-", 1)[1].rsplit("-", 1)
+                self.assertIn("aria/%s-%s-%s" % ("nbr" if x.startswith("aria/bound-") else "bound", room, side), to,
+                              (seed, x))                                    # the boundary's other end linked too
+                end = W.ends[x]
+                kind = "pair" if end["side"] == "far" else "near"
+                back = [e for e in W.out[end["node"]] if e.get("kind") == kind]
+                self.assertEqual(back, [], (seed, x))
                 n += 1
-        self.assertGreater(n, 10)
+        self.assertGreater(n, 60)
 
 
 class TestOutput(unittest.TestCase):
@@ -268,13 +325,14 @@ class TestOutput(unittest.TestCase):
         self.assertEqual(len(pool), 128 + 203)            # Samus 18 + 4 + 101 + 5 Metroids; Soma's round-6 pool
         r = gen({}, 1)
         self.assertEqual(r.spec["left_out"], [])
-        self.assertEqual(len(r.spec["locations"]), 354)   # lane L's 244 fixed spots and 110 drops
+        self.assertEqual(len(r.spec["locations"]), 450)   # lane L's 244 fixed spots, 110 soul drops, 96 item slots
         got = collections.Counter(l["item"]["id"] for l in r.spec["locations"])
         want = collections.Counter(it.id for it in pool)
         want.update(cat.get("soma", s["soul"]).id for s in r.spec["goal"]["graham"]["souls"].values())
         extra = got - want
         self.assertEqual(want - got, collections.Counter())
-        self.assertEqual(set(extra), {cat.filler.id} if extra else set())
+        # the rest: the filler (a canister), the enemy's own item (an item slot), nothing (a soul drop)
+        self.assertLessEqual(set(extra), {cat.filler.id, "aria.own_drop", "aria.no_soul"})
         for d in r.spec["left_out"]:
             self.assertEqual(d["kind"], "item")
         for colour, soul in r.spec["goal"]["graham"]["souls"].items():

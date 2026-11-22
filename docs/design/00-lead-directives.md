@@ -3374,3 +3374,119 @@ What this fixes:
   link. A passage is passable for Soma with his slide (Skeleton Blaze) or the Giant Bat, as it is for Samus with the
   Morph Ball, and the logic asks exactly that.
 - **Round R2 starts now** ("no" read as "now", which the lead's next message confirms), run as lanes like R1.
+
+## 2026-11-22: the middle option's links are a random mix
+
+The coordinating session explained that a link can join the station to the castle, the station to itself, or the
+castle to itself, and asked whether the middle option should use only the first. The lead:
+
+> All three options should be valid, and the degree to which the Station and the Castle are linked to eachother or
+> themselves should be randomized
+
+What this fixes (replacing the Reading of the previous entry):
+
+- **The middle option's links may be any of the three kinds,** and how many of each a seed gets is random. Its doors
+  are the sector tubes and the six main elevators on the station, and the castle's transitions on the other side.
+  **Reading:** these are the same castle transitions as the default's, the Forbidden Area's two included, so the
+  middle option and the default have the same doors. They differ in how the links are paired: the default puts
+  station-castle links first (the lead, 2026-11-22, "Station to Castle first"), and the middle option mixes all three
+  kinds at random. "Everything" adds the passages, the Restricted Lab elevator and the side link, also mixed at
+  random. Every seed still keeps the world connected.
+
+## 2026-11-22: the SO-X ending's seven answers; no swap from the mimic to the Omega
+
+Lane SX's questions (`m14-sox.md`): 1 ability souls usable during the lock, 2 the lock in the castle too, 3 the stun
+harmless, 4 the blue core X's resting place, 5 the SO-X whenever Soma is the hero at the Omega, 6 his souls back if
+Samus finishes the Omega, 7 how many souls fly. The lead:
+
+> 1: Yes
+> 2: Yes
+> 3: Correct
+> 4: Soma should be able to reach it just fine via the platforms in the middle of the room
+> 5: You shouldn't be able to swap characters between the SA-X/SO-X and Omega fights
+> 6: See answer to 5
+> 7: Mimic chaos intro behavior
+
+What this fixes:
+
+- **Only Soma's red, blue and yellow souls are locked** from the steal until the Omega; his ability souls stay usable.
+- **The lock holds in the castle too** (his MP held at 0 there, lane SX's design).
+- **The stun does no damage.**
+- **The blue core X is reached by the platforms in the middle of the room,** as in Fusion: its resting place is not
+  moved. Lane SX measured a resting place left over from an earlier room that a Soma could not reach; that is
+  re-measured against the room's own place, and if ours differs from Fusion's, ours is the defect to fix.
+- **No swap between the mimic fight and the Omega fight,** in either world (the station's save stations, the ship
+  before the Omega, Aria's statues). **Reading:** from the mimic's defeat until the Omega is beaten; saving keeps its
+  earlier rules (allowed until the destruct sequence, off from it until the Omega). The ship after the Omega still
+  offers the swap. So the hero who fights the mimic is the hero at the Omega: questions 5 and 6 need no rule.
+- **The souls leave and return as in Chaos's intro:** 13 souls, red, blue and yellow in turn.
+
+## 2026-11-22: the crossings lane's first three answers
+
+Lane X2's questions (`m14-crossings.md` 8.7): 1 Soma stuck inside a one-block passage without Skeleton Blaze or the
+Giant Bat, 2 the hero arriving through a closed wooden door that then opens and closes, 3 the Main Deck to Sector 2
+passage's two room versions. The lead:
+
+> 1: Yes, allow him to slide out if he gets stuck like that, but not otherwise
+> 2: That's fine
+> 3: Correct
+
+What this fixes:
+
+- **Soma may slide out of a one-block passage only when he is stuck in one** (he came out of a crossing inside it
+  without Skeleton Blaze or the Giant Bat). Everywhere else a passage still needs one of those souls, in play and in
+  the logic.
+- **Arriving through a closed wooden door that then opens and closes is kept.**
+- **"Everything" links only the version of the Main Deck to Sector 2 passage that MARS loads;** the other version's
+  two ends stay unlinked.
+- Then, as a separate message, question 4 (in the middle option, the number of station-castle links drawn evenly from
+  2 to 24 per seed): "Yes, let's try that to start". **Kept as built, for now;** the lead may change it after playing.
+- Still open: lane GF's three questions.
+
+## 2026-11-22: the station-side goal lane's three answers
+
+Lane GF's questions (`m14-goal-station.md`): 1 the message after the last Metroid while Graham lives, 2 the station
+closed at the destruct sequence, 3 the flight's ending scene. The lead:
+
+> 1: Yes
+> 2: Yes
+> 3: Yes
+
+What this fixes:
+
+- **After the last Metroid, while Graham is still alive, the message tells the player to defeat Graham** instead of
+  MARS's "Return to Operations Deck."
+- **From the destruct sequence every elevator, tube and passage leads back where the hero came from,** so only the Main
+  Deck (the way to the Omega) stays open.
+- **The flight after the Omega shows Fusion's whole first ending scene,** the station falling (about 10 s).
+
+## 2026-11-22: drops by kind (souls in the soul slot, Samus items in the item slots); Samus breaks station canisters
+
+Lane D's questions (`m14-drops.md` 9): 1 a non-soul item at a drop using the soul's chance, 2 items at the four
+bosses' certain soul drops, 3 a station soul canister taken by Samus's touch with no break, 4 "Soma: " on every Aria
+pickup box while Samus is the hero, 5 the keycard box "Security Level 2". The lead:
+
+> 1: Souls should only ever use the soul chance. Enemies in Aria have 1 to 2 item drop slots for regular food and
+> weapon/armor type drops, those should swap with Samus items like tanks and the soul drop should only ever be Aria
+> souls
+> 2: Refer to 1
+> 3: A breaking animation would be better, as she does with canisters in the castle
+> 4: I don't think that's necessary. Every item and pickup is pretty explicitly Samus or Soma's. The only exception I
+> can think of is the Samus charge beam vs Soma charged attack. The charged attack box should probably mention about
+> how it only works on the station
+> 5: That's good
+
+What this fixes (it refines "Enemies can hold any item, use Aria's drop rates always", 2026-11-21):
+
+- **An enemy's soul drop holds only an Aria soul,** at the soul's own chance.
+- **An enemy's item drop slots (one or two per enemy: food, weapons, armour) may hold Samus items,** such as tanks, at
+  Aria's own item-drop chances. **Reading:** those slots are locations in the generator's pool beside the soul drops;
+  Aria's own items may stay in them or move as the fill places them; a Samus item there is taken once (as built).
+  Every item the logic needs stays in a canister, never only at a drop (the lead, 2026-11-21).
+- **The four bosses' certain drops (Headhunter, Death, Legion, Balore) are soul drops, so they hold only souls.**
+- **Samus breaks a soul canister at a station spot with the breaking animation she has for the castle's canisters,**
+  not by touch.
+- **No "Soma: " prefix on Aria's pickup boxes while Samus is the hero:** every item is plainly one hero's. The one
+  exception: **the charged attack's pickup box says that it works only on the station,** so it is not mistaken for
+  Samus's Charge Beam.
+- **The keycard box "Security Level 2", with no hero's name, is kept.**

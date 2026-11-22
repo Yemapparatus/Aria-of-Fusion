@@ -12,6 +12,8 @@
 #                      MARS patch, MARS_BASE_PATCH; docs/design/m1-mars-base.md). PICKUPS=seeds/samus-pickups.json
 #                      adds the Samus playtest mode's pickups (docs/design/m7-samus-pickups.md); SOMA_PICKUPS=
 #                      seeds/soma-pickups.json the Soma playtest mode's (docs/design/m8-soma-pickups.md)
+#   make rando-bundle  the randomizer's code bundle (build/rando/bundle/bundle.json; docs/design/m14-patcher.md)
+#   make rando SEED=N  seed N's image from the bundle with no compiler (build/rando/N/); rando-build: the build's way
 #   make fusion-bases  list the Fusion bases and whether each can be built here
 #   make crossings     validate crossings/ and print the arrival ids
 #   make guards        check every unit's patch guards against the ROMs
@@ -58,7 +60,7 @@ PICKUPS ?=
 # the Soma playtest mode's pickups (a seeds/ file; empty: none, and the image is what it was)
 SOMA_PICKUPS ?=
 
-.PHONY: all check-env verify-roms aria-reloc combined demo demo-mars samus-mode mars-pydeps fusion-bases crossings guards test test-unit \
+.PHONY: all check-env verify-roms aria-reloc combined demo demo-mars samus-mode sox-playtest rando-bundle rando rando-build mars-pydeps fusion-bases crossings guards test test-unit \
 	test-emu clean
 
 all: combined
@@ -122,6 +124,19 @@ samus-mode: aria-reloc
 	@$(PYTHON) -c "import hashlib; print('Samus mode image: build/samus-mode/aria-of-fusion-samus-mode.gba, SHA-1', hashlib.sha1(open('build/samus-mode/aria-of-fusion-samus-mode.gba', 'rb').read()).hexdigest())"
 	@echo "how to play it: docs/design/m7-samus-mode.md"
 
+# The SO-X ending's playtest (lane SX, docs/design/m14-sox.md 11): `make demo-mars`'s image, unchanged, under a name of
+# its own, and beside it a go-mode save made on it by a real station save (tools/gomode_save.py --demo): Continue puts
+# Soma in the Operations Deck's save room (Main Deck room 44), level 30, every soul, SOX_SOULS equipped (red, blue,
+# yellow: Aria's equipped bytes; Valkyrie, Black Panther, Succubus). Emulator sessions: about two minutes.
+SOX_SOULS ?= 46,3,7
+sox-playtest: demo-mars
+	mkdir -p build/sox-playtest
+	$(PYTHON) tools/gomode_save.py --demo --souls $(SOX_SOULS) --out build/sox-playtest/aria-of-fusion-sox.sav
+	cp build/demo/aria-of-fusion-demo-mars.gba build/sox-playtest/aria-of-fusion-sox.gba
+	cd build/sox-playtest && rm -f aria-of-fusion-sox.zip && zip -q aria-of-fusion-sox.zip aria-of-fusion-sox.gba aria-of-fusion-sox.sav
+	@$(PYTHON) -c "import hashlib; [print(p, 'SHA-1', hashlib.sha1(open(p, 'rb').read()).hexdigest()) for p in ('build/sox-playtest/aria-of-fusion-sox.gba', 'build/sox-playtest/aria-of-fusion-sox.sav')]"
+	@echo "how to play it: docs/design/m14-sox.md, section 11"
+
 # A randomized Samus mode (tools/samus_random.py, docs/design/m7-samus-mode.md 10): SEED=n writes
 # seeds/samus-random-n.json, logically beatable by Fuse's item logic with Samus's equivalents, and builds its image.
 SEED ?= 1
@@ -130,6 +145,22 @@ samus-random: aria-reloc
 	$(PYTHON) tools/build_combined.py $(subst $(SAMUS_PICKUPS),seeds/samus-random-$(SEED).json,$(SAMUS_MODE_ARGS)) --out-dir build/samus-random-$(SEED)
 	cp build/samus-random-$(SEED)/combined.gba build/samus-random-$(SEED)/aria-of-fusion-samus-random-$(SEED).gba
 	@$(PYTHON) -c "import hashlib; p='build/samus-random-$(SEED)/aria-of-fusion-samus-random-$(SEED).gba'; print('Samus random image:', p, 'SHA-1', hashlib.sha1(open(p, 'rb').read()).hexdigest())"
+
+# The combined randomizer (round R2, lane P; docs/design/m14-patcher.md). rando-bundle compiles our code once in the
+# randomizer image's composition (build_combined.py RANDO_OPTIONS) and writes the release's code bundle
+# build/rando/bundle/bundle.json, scanned against both ROMs (about 2 minutes). rando makes seed SEED's image from it
+# with no compiler (python3 -m tools.rando patch: the generator, MARS's per-seed writes, the tables, the header):
+# build/rando/<SEED>/Metroidvania - Aria of Fusion Randomizer <code>.gba, its spoiler and patch-report.json.
+# rando-build makes the same image the build's way (compiled), for comparison: build/rando/<SEED>/build/combined.gba.
+rando-bundle: aria-reloc
+	$(PYTHON) tools/build_combined.py --rando --bundle --out-dir build/rando/bundle
+
+rando:
+	$(PYTHON) -m tools.rando patch --seed $(SEED)
+
+rando-build: aria-reloc
+	$(PYTHON) -m tools.rando generate --seed $(SEED)
+	$(PYTHON) tools/build_combined.py --rando --seedspec build/rando/$(SEED)/seedspec.json --out-dir build/rando/$(SEED)/build
 
 fusion-bases:
 	$(PYTHON) tools/fusion_base.py list

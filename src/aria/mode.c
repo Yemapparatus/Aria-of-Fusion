@@ -1,8 +1,9 @@
 /* mode.c - the Samus playtest mode's way back to the station (docs/design/m7-samus-mode.md section 8).
  *
  * The lead (2026-11-15): "Would it be possible to add an option to return to the station via a dialogue interaction
- * with Arikado or Mina?" Built only into the mode's images (AOF_SAMUS_MODE; the patch "mode-scene-script" is of group
- * samus-mode). All addresses are VANILLA Aria addresses; every engine symbol is named in symbols.txt.
+ * with Arikado or Mina?" Built only into the mode's images until R2 (AOF_SAMUS_MODE; the patch "mode-scene-script" was
+ * of group samus-mode), now AOF_WAY_BACK (below). All addresses are VANILLA Aria addresses; every engine symbol is
+ * named in symbols.txt.
  *
  * Where. The castle's start, room 00-00, holds Aria's story scene object (special object 0x20, update Object20Update
  * 0x0805B510), which runs one step of its script each frame through the table at 0x085266D8, indexed by the entity's
@@ -20,6 +21,10 @@
  * (script 3 from 11 to 10, script 27 from 2 or 3 to 1) the question opens. Reading: the lead named Mina or Arikado, so
  * every conversation with either of them there ends with it; and whichever hero is in play is asked (a crossing keeps
  * its hero; nothing here looks at who the hero is).
+ *
+ * Round R2 (lane GF, docs/design/m14-goal-station.md 6): in every image with AOF_WAY_BACK (--ship-depart, which the
+ * randomizer's images have, or --samus-mode), no longer the playtest mode's alone; the patch "mode-scene-script" names
+ * that define. The question is not offered once the station's destruct sequence has begun (world flag bit 1).
  *
  * The question is Aria's own save-statue prompt (Object1CUpdate 0x0805474C, its text sub_08054280) with a text of
  * ours: three boxes on BG0 -- "Return to the station?" over "Yes" and "No" -- drawn by Aria's own text engine into the
@@ -53,7 +58,7 @@
 #include "kernel.h"
 #include "crossings.h"
 
-#if AOF_SAMUS_MODE
+#if AOF_WAY_BACK
 
 /* Engine code (symbols.txt). */
 void aria_text_base(void *vram);
@@ -278,6 +283,18 @@ static s32 question_frame(void *entity)
     return 0;
 }
 
+/* R2 (lane GF, docs/design/m14-goal-station.md 6): once the station's destruct sequence has begun (world flag bit 1,
+ * one-pool images: kernel.h answers 0 in every other) the station is closed and the talk ends as in vanilla Aria. Asked
+ * once, when a talk has just ended. ARIA_MUT_WAY_BACK_ALWAYS is the check's breakage: the question regardless. */
+static int station_closed(void)
+{
+#ifdef ARIA_MUT_WAY_BACK_ALWAYS
+    return 0;
+#else
+    return (kernel_world_flags() & KERNEL_WORLD_DESTRUCT) != 0;
+#endif
+}
+
 static int talk_ended(s32 script, unsigned before, unsigned after)
 {
     if (script == SCRIPT_OPENING)
@@ -299,7 +316,8 @@ s32 aria_mode_scene(volatile u8 *entity)
         return question_frame((void *)entity);
     r = ((s32 (*)(volatile u8 *))aria_scene_scripts[script])(entity);
 #ifndef ARIA_MUT_NO_QUESTION
-    if (PHASE == 0 && aria_cur_sector == 0 && aria_cur_room == 0 && talk_ended(script, before, entity[0xA]))
+    if (PHASE == 0 && aria_cur_sector == 0 && aria_cur_room == 0 && talk_ended(script, before, entity[0xA])
+        && !station_closed())
         question_open(slot);
 #endif
     return r;
