@@ -2947,16 +2947,24 @@ def omega(t, want, r, out, weapon=None):
         return
     x_rest = None
     for i in range(600):
+        if t.read(EVENT, 8) >= 0x6B:
+            break                       # lane SX, round R2 (m14-sox.md 5.4): the SO-X's souls flew back into him
         ix = find(t, ICE_X)
         if ix and ix["pose"] == POSE_RESTING:
             x_rest = ix
             break
         t.run(1)
-    want(x_rest is not None, "absorb: the X did not wait: %r", sprites(t))
-    if x_rest is None:
-        return
-    walk_under(t, x_rest["x"])
-    ab = r["absorb"] = absorb_jump(t, x_rest["x"], None)
+    if t.read(EVENT, 8) >= 0x6B and x_rest is None:
+        # with Soma the SA-X's place is the SO-X's: it bursts into his souls, which fly back into him and do what
+        # Fusion's X does when absorbed (event 0x6B, the lock cleared); no X is left to jump into
+        ab = r["absorb"] = {"by": "the SO-X's souls (m14-sox.md 5.4)", "ice_x": find(t, ICE_X)}
+        want(ab["ice_x"] is None, "absorb: Fusion's X was left after the SO-X's souls: %r", ab)
+    else:
+        want(x_rest is not None, "absorb: the X did not wait: %r", sprites(t))
+        if x_rest is None:
+            return
+        walk_under(t, x_rest["x"])
+        ab = r["absorb"] = absorb_jump(t, x_rest["x"], None)
     for i in range(600):                # the absorption, and then his update again (boss.c OM +5, healed)
         if t.read(EVENT, 8) >= 0x6B and t.read(OM + 5, 8):
             break

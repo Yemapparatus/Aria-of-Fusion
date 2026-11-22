@@ -99,7 +99,9 @@ struct Mh {                 /* at 0x03006C40 (IWRAM, lane S; cleared by Fusion's
     u8 shared;              /* +D a soul of the mirror's out is drawn from his soul tiles and row 2 (the spear, souls.c's
                              * kinds; not its Slime or Mandragora, which have their own: m12 12; nor reds.c's kinds,
                              * which draw where lane O's owner record says since round 5's integration) */
-    u8 pad[2];
+    u8 act;                 /* +E lane SX, round R2 (m14-sox.md; sox.c): 0 none, 1 the steal's souls (room 13), 2 the
+                             * SO-X at the Omega (room 63), 3 the souls flying back into him */
+    u8 pad;
 };
 #define MH (*(volatile struct Mh *)0x03006C40)
 #define OWNER_MIRROR 0xA5
@@ -603,6 +605,14 @@ static void snd(u32 id)
 #else
     (void)id;
 #endif
+}
+
+/* Lane SX, round R2 (sox.c): one of Aria's songs as the mirror's (its group 5 and its header copy, struct Mir +0x1D0),
+ * for the steal's and the return's souls (struct Mir is idle then: after the mirror's monster, and at the Omega the
+ * SO-X's own). */
+void mirror_song(u32 id)
+{
+    snd(id);
 }
 
 /* A song on the next frame (Aria's soul entities start theirs in their first update: sound.c's rule). */
@@ -1870,6 +1880,10 @@ static void slow_end(void)
  * this update (with those of the frames skipped since his last). */
 u32 mirror_slow_frame(u32 nw)
 {
+    if (MH.act == 1) {                  /* lane SX, round R2 (sox.c): the core X holds him while it takes his souls */
+        MX.skip = 1;
+        return 0x10000;
+    }
     if (!MX.slowLeft || S_DYING || MH.on != 1 || *(volatile u8 *)0x0300002C != 0
         || *(volatile u8 *)0x0300002D != 13) {
         nw |= MX.heldNw;
@@ -3385,6 +3399,9 @@ static u32 blues_draw(u32 slot, u32 prio)
     return slot;
 }
 
+static u32 sox_any_draw(u32 slot, u32 prio);       /* lane SX, round R2: below */
+static void sox_any_transfer(void);
+
 u32 mirror_draw(u32 slot, u32 prio)
 {
     volatile u8 *s;
@@ -3393,6 +3410,8 @@ u32 mirror_draw(u32 slot, u32 prio)
 #ifdef MIRROR_PROF
     u32 v0 = *(volatile u16 *)0x04000006;
 #endif
+    if (MH.act)
+        return sox_any_draw(slot, prio);   /* lane SX, round R2 (m14-sox.md): the steal, the SO-X, the return */
     if (!MH.on || M.magic != MIR_MAGIC)
         return slot;
 #ifdef SOMA_MUT_MIRROR_NO_DRAW
@@ -3562,6 +3581,10 @@ void mirror_transfer(void)
     u32 n, r, i, ok;
     const u32 *src;
     volatile u16 *pal = (volatile u16 *)M.pal;
+    if (MH.act) {
+        sox_any_transfer();             /* lane SX, round R2 (m14-sox.md) */
+        return;
+    }
     if (!MH.on || M.magic != MIR_MAGIC || (MH.on == 2 && MX.handed))
         return;
     n = MH.frame;
@@ -3625,5 +3648,373 @@ void mirror_transfer(void)
         } else {
             souls_red_transfer(M.red, M.sp);
         }
+    }
+}
+
+/* ---- Lane SX, round R2 (docs/design/m14-sox.md 5.3, 5.4): the SO-X at the Omega ----
+ * The AI table entry of PSPRITE_SA_X_OMEGA_CUTSCENE (0xC9, patch sox-omega-sax). While Samus is the hero: Fusion's
+ * SaXOmega, and (question 6) when its SA-X reverts to its X, Soma's souls given back in his stored record. While Soma
+ * is: the sprite is the SO-X, his body recoloured as the mirror's, in OBJ 0x200-0x23F and row 8 (the SA-X's own), with
+ * Fusion's poses and their timing (mf sa_x_omega.c, read), which the Omega reacts to (mf omega_metroid.c: it screams at
+ * pose 0x45, steps back and sets work4 0x1A, swipes and sets 0x47):
+ *   0x59 made from the X (its place 1.125 blocks lower), 0x5A forming (16 frames, white fading, as the mosaic's 16),
+ *   0x16 falling (Aria's gravity), 8 standing 24 frames, 0x40 walking 30 frames toward the Omega, 0x42 16 frames,
+ *   0x44 Lightning Doll thrown (Aria's throw; reds.c's doll through lane O's owner record, its tiles 0x240-0x27C and
+ *   row 9, its hit nothing), 0x45, 0x46 (work4 26: it walks forward 25 frames; then every 40 frames, the first after
+ *   50, another doll), 0x47/0x48 swiped: thrown back 4 px a frame in his knockback picture until it lands, 0x4A white
+ *   for 8 frames (event 0x6A, as Fusion's revert), then 0x4B: its body gone, 13 souls leave its middle and fly into him
+ *   (sox.c); when the last is in, what Fusion's X does when it is absorbed: the pose lock cleared (soma.c omega_frame
+ *   stands him up), the event 0x6B (the Omega's immunity ends, his HP and MP back), the music faded; his souls are his
+ *   again (sox.c, the bit cleared) and the sprite goes. */
+extern void sa_SaXOmega(void);
+extern u32 sa_EventCheckAdvance(u32 event);
+extern void sa_FadeMusic(u32 timer);
+extern void sa_SpriteUtilHealSamusOfOneTank(void);
+extern volatile u8 sa_gPoseLock;
+#define SOX_HEAL_FRAMES 42          /* the X's frames of IceBeamAbilityGettingAbsorbed: workY 20, then 1.0 to 0.3125 by 1/32 */
+extern void sox_return_begin(s32 x, s32 y, u32 slot);
+extern u32 sox_return_step(void);
+extern void sox_stored_return(void);
+extern u32 sox_draw(u32 slot, u32 prio);
+extern void sox_vblank(void);
+#define SOX_ACT_BODY 2
+#define SOX_ACT_RETURN 3
+#define SOUL_LIGHTNING_DOLL 45      /* Aria's red soul byte 45 (SkillLightningDollUse; reds.c K_DOLL, m8-soma-souls.md 14.10) */
+#define SOX_DOLL_TILE 0x240         /* OBJ rows 18-19 (0x240-0x25C, 0x260-0x27C): the SA-X's beam tiles (m14-sox.md 4) */
+#define SOX_DOLL_ROW 9              /* the SA-X's beam's row */
+#define SOX_DOLL_MTX 17
+#define SOX_FORM 16                 /* Fusion's mosaic count (X_PARASITE_MOSAIC_MAX_INDEX) */
+#define SOX_DROP 72                 /* SaXOmegaInit: 1.125 blocks lower than the X (sub-pixels) */
+#define SOX_SWIPE_VX (4 << 10)      /* SaXOmegaHitByOmega: a quarter block a frame */
+#define SOX_WHITE 8
+#define EVENT_SA_X_KILLED 0x6A      /* mf EVENT_SA_X_KILLED_BY_OMEGA_METROID (MARS the same) */
+#define EVENT_ICE_BEAM 0x6B         /* EVENT_ICE_BEAM_ABILITY_RECOVERED (MARS Event_SaxAbsorbed) */
+
+static u32 sox_doll_hit(u32 k, s32 l, s32 r, s32 t, s32 b, u32 worth)
+{
+    (void)k, (void)l, (void)r, (void)t, (void)b, (void)worth;
+    return 0;                       /* the Omega is immune until 0x6B, as against the SA-X's beam; he is not its target */
+}
+
+static void sox_begin(void)
+{
+    volatile u8 *p = (volatile u8 *)&M;
+    u32 i;
+    for (i = 0; i < sizeof(struct Mir); i++)
+        p[i] = 0;
+    M.weapon = W_WEAPON < 59 ? W_WEAPON : 0;
+    M.red = SOUL_LIGHTNING_DOLL;
+    M.x = (s32)CS16(4) << 8;
+    M.y = (s32)(CS16(2) + SOX_DROP) << 8;
+    M.right = (u8)(HERO_X < CS16(4));   /* away from him (SpriteUtilMakeSpriteFaceAwayFromSamusDirection): the Omega */
+    M.anim = 0xFF;
+    play(AN_FALL);
+    M.rng = (u16)(S_FRAMES * 0x9E37u + 1);
+    M.magic = MIR_MAGIC;
+    recolour();
+    for (i = 0; i < 6; i++)
+        OWN_MASK[i] = 0;
+    for (i = 0; i < 6 * 16; i++)
+        OWN_SIDE[i] = 0;
+    M.own.sp0 = M.sp;
+    M.own.mask = OWN_MASK;
+    M.own.side = OWN_SIDE;
+    M.own.hit = sox_doll_hit;
+    M.own.tile0 = SOX_DOLL_TILE;
+    M.own.mtx0 = SOX_DOLL_MTX;
+    M.own.pal = SOX_DOLL_ROW;
+    M.own.soul = M.red;
+    MH.copied = 0xFF;
+    MH.soulOut = 0;
+    MH.shared = 0;
+    MH.flash = 32;
+    MH.slot = CS[0x23];
+    MH.act = SOX_ACT_BODY;
+    MH.on = 3;                          /* (soma_gfx.c's hooks call mirror_draw and mirror_transfer while it is not 0) */
+    CS16(0) |= ST_NOT_DRAWN;           /* Fusion draws nothing of it; the SA-X's picture stays off */
+    CS16(0x14) = 0;
+    CS[0x25] = 0;                       /* samusCollision: none (SaXOmegaInit) */
+    SAX_SCREEN = 0;
+}
+
+static void sox_throw(void)
+{
+    u32 k = M.sp[4].on ? 5 : 4;
+    if (M.sp[k].on)
+        return;
+    OWN_MASK[k] = 0;
+    M.sp[k].right = M.right;
+    own_begin();
+    souls_red_begin(&M.sp[k], M.red, (M.x >> 10) << 10, (M.y >> 10) << 10);
+    own_end();
+    MH.soulOut = 1;
+    M.throws++;
+    M.kind = 4;
+    play(AN_THROW);
+}
+
+/* Its throw's picture; 1 while it plays. */
+static u32 sox_throwing(void)
+{
+    if (M.kind != 4)
+        return 0;
+    if (!anim_done())
+        return 1;
+    M.kind = 0;
+    play(AN_STAND);
+    return 0;
+}
+
+static void sox_walk(void)
+{
+    s32 nx = M.x + (M.right ? WALK : -WALK), xs = nx >> 8, ys = M.y >> 8;
+    if (!wall_at(xs + (M.right ? HALF_W : -HALF_W), ys))
+        M.x = nx;
+    M.walkFrames++;
+    if (M.anim != AN_WALK && M.anim != AN_START)
+        play(AN_START);
+    else if (M.anim == AN_START && anim_done())
+        play(AN_WALK);
+}
+
+static void sox_fall(void)
+{
+    s32 xs = M.x >> 8, ys;
+    M.vy += M.vy < 128 ? GRAVITY : GRAVITY_FALL;
+    if (M.vy > FALL_MAX)
+        M.vy = FALL_MAX;
+    ys = (M.y + M.vy) >> 8;
+    if (M.vy >= 0 && floor_at(xs, ys)) {
+        M.y = (ys & ~63) << 8;
+        M.vy = 0;
+        M.grounded = 1;
+    } else {
+        M.y += M.vy;
+        M.grounded = 0;
+    }
+}
+
+void soma_sox_omega(void)
+{
+    u32 pose = CS[0x24];
+    if (!SOMA_ON) {
+        sa_SaXOmega();
+        if (pose == 0x49)
+            sox_stored_return();        /* question 6 (recommended): his souls back whoever finishes the Omega */
+        return;
+    }
+#if defined(SOX_MUT_OMEGA_OLD) || defined(SOX_OMEGA_OFF)
+    /* SOX_MUT_OMEGA_OLD: the sox-omega check's breakage, Fusion's SA-X and its X as before; SOX_OMEGA_OFF: the image
+     * soma-sax-omega builds to keep checking m12-sax-soma.md 16.7's path (Fusion's own SA-X drawn while he is the
+     * hero, mirror_sax_frames), which the SO-X otherwise takes the place of at the Omega */
+    sa_SaXOmega();
+    return;
+#endif
+    CS[0x26] = 1;                       /* ignoreSamusCollisionTimer (SaXOmega's first line) */
+    if (pose == 0x59) {
+        sox_begin();
+        CS[0x24] = pose = 0x5A;
+        CS[0x2E] = SOX_FORM;
+    } else if (MH.act != SOX_ACT_BODY && MH.act != SOX_ACT_RETURN) {
+        CS16(0) = 0;                    /* a start-up met it half-way (a death, a Continue): nothing to resume */
+        return;
+    }
+    M.frames++;
+    switch (pose) {
+    case 0x5A:                          /* forming (Fusion's mosaic: 16 frames) */
+        MH.flash = (u8)(2 * CS[0x2E]);
+        if (--CS[0x2E] == 0) {
+            MH.flash = 0;
+            CS[0x24] = 0x16;
+        }
+        break;
+    case 0x16:                          /* falling */
+        play(AN_FALL);
+        sox_fall();
+        if (M.grounded) {
+            play(AN_STAND);
+            CS[0x24] = 8;
+            CS[0x2E] = 24;
+        }
+        break;
+    case 8:                             /* standing */
+        if (--CS[0x2E] == 0) {
+            CS[0x24] = 0x40;
+            CS[0x2E] = 30;
+        }
+        break;
+    case 0x40:                          /* walking in */
+        sox_walk();
+        if (--CS[0x2E] == 0) {
+            play(AN_STAND);
+            CS[0x24] = 0x42;
+            CS[0x2E] = 16;
+        }
+        break;
+    case 0x42:
+        if (--CS[0x2E] == 0) {
+            sox_throw();
+            CS[0x24] = 0x44;
+        }
+        break;
+    case 0x44:                          /* its first doll: when the throw's picture ends, 0x45 (the Omega screams) */
+        if (!sox_throwing())
+            CS[0x24] = 0x45;
+        break;
+    case 0x45:
+        CS[0x24] = 0x46;
+        CS[0x2E] = 50;
+        CS[0x31] = 0;
+        /* fall through */
+    case 0x46:
+        sox_throwing();
+        if (CS[0x31] == 26) {           /* the Omega stepped back: walk on, once the throw is over */
+            if (M.kind != 4) {
+                sox_walk();
+                CS[0x31]--;
+            }
+        } else if (CS[0x31]) {
+            sox_walk();
+            if (--CS[0x31] == 0) {
+                play(AN_STAND);
+                CS[0x2E] = 7;
+            }
+        } else if (M.kind != 4 && --CS[0x2E] == 0) {
+            CS[0x2E] = 40;
+            sox_throw();
+        }
+        break;
+    case 0x47:                          /* swiped (the Omega set it) */
+        souls_clear();
+        M.kind = 0;
+        M.vx = M.right ? -SOX_SWIPE_VX : SOX_SWIPE_VX;
+        M.vy = KNOCK_VY;
+        play(AN_KNOCK_BACK);
+        CS[0x24] = 0x48;
+        CS[0x2E] = 0;
+        /* fall through */
+    case 0x48: {
+        s32 nx = M.x + M.vx;
+        if (!wall_at((nx >> 8) + (M.vx < 0 ? -HALF_W : HALF_W), M.y >> 8))
+            M.x = nx;
+        sox_fall();
+        if ((M.grounded && ++CS[0x2E] > 2) || M.frames > 2000) {
+            CS[0x24] = 0x4A;
+            CS[0x2E] = SOX_WHITE;
+            sa_EventCheckAdvance(EVENT_SA_X_KILLED);    /* as Fusion's revert (SaXOmegaRevertingToXInit) */
+        }
+        break;
+    }
+    case 0x4A:                          /* white, then it bursts */
+        MH.flash = 32;
+        if (--CS[0x2E] == 0) {
+            souls_clear();
+            MH.soulOut = 0;
+            CS[0x24] = 0x4B;
+            sox_return_begin((M.x >> 10) << 16, ((M.y >> 10) - 16) << 16, CS[0x23]);
+        }
+        break;
+    case 0x4B:                          /* its souls fly back into him */
+        if (!sox_return_step()) {
+            u32 k;
+            sa_gPoseLock = 0;           /* the X's arrival (IceBeamAbilityGoingToTarget): he is freed */
+            sa_EventCheckAdvance(EVENT_ICE_BEAM);        /* its absorption (IceBeamAbilityWaiting) */
+            sa_FadeMusic(0);
+            /* and its heal (IceBeamAbilityGettingAbsorbed: one tank a frame while it shrinks, 20 + 22 frames): Fusion's
+             * energy full again, without which the Omega's hold counts no frees (soma.c omega_frame, OMEGA_LOW) */
+#ifndef SOX_MUT_NO_HEAL                 /* the sox-omega check's breakage: no heal (the Omega's later holds never free him) */
+            for (k = 0; k < SOX_HEAL_FRAMES; k++)
+                sa_SpriteUtilHealSamusOfOneTank();
+#else
+            (void)k;
+#endif
+            MH.act = 0;
+            MH.on = 0;
+            M.magic = 0;
+            CS16(0) = 0;
+        }
+        break;
+    default:
+        break;
+    }
+    if (MH.act == SOX_ACT_BODY && MH.soulOut)
+        souls_step();
+    CS16(2) = (u16)(M.y >> 8);
+    CS16(4) = (u16)(M.x >> 8);
+    SAX_SCREEN = 0;
+}
+
+static u32 sox_body_draw(u32 slot, u32 prio)
+{
+    s32 x, y, k;
+    u32 left;
+    if (M.magic != MIR_MAGIC)
+        return slot;
+    if (sa_gSubGameMode1 == 2)
+        step_anim();
+    left = !M.right;
+    x = (M.x >> 10) - (sa_gBg1XPosition >> 2) - 32;
+    y = (M.y >> 10) - (sa_gBg1YPosition >> 2) + 2 - 64 + SOMA_FEET_DROP;
+    for (k = 0; k < 4 && slot + 2 <= 128; k++) {
+        u32 ta = BODY_TILE + 8 * (u32)k;
+        slot = put(slot, x + (left ? 32 : 0), y + 16 * k, 1, 2, ta, left, 0, prio, BODY_ROW);
+        slot = put(slot, x + (left ? 0 : 32), y + 16 * k, 1, 2, ta + 4, left, 0, prio, BODY_ROW);
+    }
+    if (MH.soulOut) {
+        own_begin();
+        for (k = 4; k < 6; k++)
+            if (M.sp[k].on)
+                slot = souls_red_draw((u32)k, M.sp, slot, prio);
+        own_end();
+    }
+    return slot;
+}
+
+static u32 sox_any_draw(u32 slot, u32 prio)
+{
+    u32 first = slot;
+    if (MH.act == SOX_ACT_BODY)
+        slot = sox_body_draw(slot, prio);
+    slot = sox_draw(slot, prio);
+    MH.drawn = (u8)(slot - first);
+    return slot;
+}
+
+/* VBlank: the SO-X's frame (rows 16-17 of OBJ, as the mirror's), its colours in row 8, its doll's tiles and colours
+ * (row 9); or the souls' rows (sox.c). */
+static void sox_any_transfer(void)
+{
+    u32 r, i, n, ok;
+    const u32 *src;
+    volatile u16 *pal = (volatile u16 *)M.pal;
+    if (MH.act != SOX_ACT_BODY || M.magic != MIR_MAGIC) {
+        sox_vblank();
+        return;
+    }
+    n = MH.frame;
+    src = frame_src(n);
+    ok = MH.copied == n;
+    for (r = 0; ok && r < 8; r++)
+        ok = VRAM_OBJ[(BODY_TILE + 32 * (r & 1) + 8 * (r >> 1)) * 8] == src[r * (0x200 / 4)];
+    if (!ok) {
+        for (r = 0; r < 8; r++)
+            dma32(src + r * (0x200 / 4), VRAM_OBJ + (BODY_TILE + 32 * (r & 1) + 8 * (r >> 1)) * 8, 0x100 / 4);
+        MH.copied = (u8)n;
+        M.copies++;
+    }
+    for (i = 0; i < 16; i++) {
+        u16 c = pal[i];
+        if (i && MH.flash)
+            c = blend(c, 0x7FFF, MH.flash > 32 ? 32 : MH.flash);
+        PAL_OBJ[BODY_ROW * 16 + i] = c;
+    }
+    if (MH.soulOut) {
+        const u16 *p = souls_red_palette(M.red);
+        own_set();
+        souls_red_transfer(M.red, M.sp);
+        reds_owner(0);
+        if (p)
+            for (i = 0; i < 16; i++)
+                PAL_OBJ[SOX_DOLL_ROW * 16 + i] = p[i];
     }
 }

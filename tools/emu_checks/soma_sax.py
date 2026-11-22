@@ -9,7 +9,8 @@ Then the test start: go mode set (MARS's PermanentUpgrades +3, the infant Metroi
 MetroidCountPointer names: MARS's event 0x63, its room state for the Operations Deck), the Operations Deck loaded
 through its top-left door (0/193, as soma_boss.warp loads a boss room), a walk RIGHT on the ledge (the SA-X's own
 trigger: mf SaXBossWaitingToAppear), then he is put on the arena's floor (x 1100, y 1855) while the SA-X waits its 80
-frames. A canary over EWRAM 0x02019E00-0x02019FFF (after struct Mir) is written there and read at the end.
+frames. A canary over EWRAM 0x02019FC0-0x02019FFF (after struct Mir and lane SX's struct Sox, 0x02019E00-0x02019FBF, R2)
+is written there and read at the end.
 
 soma-sax   His red soul is the start's (the Winged Skeleton's spear: the mirror's own copy of combat.c's spear).
   jump      Before the fight, his own jump on the floor (A held 20 frames): his vertical speeds (soma.c +0x10).
@@ -41,7 +42,7 @@ soma-sax   His red soul is the start's (the Winged Skeleton's spear: the mirror'
   corex     The monster's health set to one of his swings; he swings at it until it is 0 (charged swings since
             2026-11-21: lane C, tools/emu_checks/_charged.py; the monster takes only those, lane S's rule); within
             1,200 frames it is the Ice Beam Core-X (0xC2): Fusion's own phase 2 and core, as before.
-  canary    EWRAM 0x02019E00-0x02019FFF unchanged.
+  canary    EWRAM 0x02019FC0-0x02019FFF unchanged (lane SX, R2: the part of the old canary its struct Sox leaves).
 soma-sax-souls   The same start with his red soul poked to the Skeleton (byte 3, combat.c Cmb +5) and his blue soul to
             Black Panther (byte 3, combat.c struct Guard +1) before the fight, and he is put at the arena's left end
             (x 400) instead:
@@ -99,7 +100,7 @@ PAL_OBJ = 0x05000200
 F_FRAME8 = 0x03000BE5                   # gFrameCounter8Bit
 MH, MIR = 0x03006C40, 0x02019C00        # mirror.c struct Mh, struct Mir
 MX = 0x03006FC0                         # mirror.c struct Mx (round 6's third batch, m12 16)
-CANARY, CANARY_N = 0x02019E00, 0x200
+CANARY, CANARY_N = 0x02019FC0, 0x40        # lane SX, R2: past struct Sox (0x02019E00-0x02019FBF, sox.c)
 SOMA_HP, SOMA_VY, S_ATTACK = 0x03006030, 0x03006010, 0x0300601A
 LIFE = 0x03006180                       # life.c struct Life: +2 lastRaw, +4 lastCost, +6 hits
 BAL = 0x030064D4                        # combat.c struct Bal: atk, def, str, intl

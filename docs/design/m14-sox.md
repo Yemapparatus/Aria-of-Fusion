@@ -4,9 +4,10 @@ The lead's "larger idea" of 2026-11-21 (`00-lead-directives.md`, "the generator'
 SO-X ending"), planned in `m14-randomizer.md` 8. Its base is round 5's Soma in the SA-X's place (`m12-sax-soma.md`,
 `src/soma/mirror.c`; here "the SO-X", the lead's name for it).
 
-**State (2026-11-22):** measured and designed. Nothing is built yet: the design needs two patch sites, an EWRAM
-range, one bit of Soma's record and OBJ tiles and rows that are not granted (section 6). Spikes:
-`tools/spikes/sox/chaos.py`, `mimic_end.py`, `omega.py`; their outputs are in `build/sox/`.
+**State (2026-11-22):** built and checked (section 5), on the resources granted the same day (section 6) and the
+recommended answers to the lead's seven questions, which are with the lead (section 10). Checks `sox-steal`,
+`sox-lock-castle`, `sox-omega`, `sox-omega-samus` (section 7). Spikes: `tools/spikes/sox/chaos.py`, `mimic_end.py`,
+`omega.py`, `cells.py`; their outputs are in `build/sox/`.
 
 Claims are tagged VERIFIED (measured or read here, how said), INFERRED or ASSUMED. Addresses are vanilla (Fusion USA,
 Aria USA) unless marked.
@@ -86,13 +87,15 @@ then approaches as described below. VERIFIED unless tagged:
   - Measured: it rested at (1054, 891) sub-pixels, about 241 px above the arena's floor. Soma fell past it from above,
     and it fled on that frame (frame 407 of the run: x 864, y 1082, just inside the box). It went 180 frames later, and
     story flag 0x100 was set.
-- **Its resting place is stale.** Room 13's go-mode set (spriteset 84) holds the SA-X boss alone, so no target sprite
-  sets the resting place there (mf `target.c` `TargetCoreX`, read). The core flies to whatever place the last room
-  with a target left in IWRAM. Fusion's start-up clears it, so after a Continue it is (0, 0).
-  - INFERRED from the read and the run: the value measured came from an earlier room of the check's route.
+- **Its resting place is the room's Core-X target.** Room 13 holds a `PSPRITE_CORE_X_TARGET` (0x0E, mf `target.c`
+  `TargetCoreX`) in sprite slot 0 at (1056, 896). It has no graphics and writes its place into `gAbilityRestingY/X`
+  every frame. VERIFIED: the run's sprite list (slot 0, id 0x0E, the place) and mf `target.c` read.
+  - The first version of this page called the place stale (left over from the last room with a target). That was
+    wrong, from reading the room's spriteset only. The build's first try showed the error: a resting place written once
+    was overwritten on the next frame.
   - **Without a jump high enough the hero never reaches it.** A new Soma's jump under it, from the floor, rose to
     y 1661, short of the 1083 needed, in 1,000 frames of tries. MARS's hatches stay locked until the flee's end, so he
-    is shut in. This holds today, before any SX change. It is a gap in the current build (section 5.1 proposes a fix).
+    is shut in. This held before any SX change. Section 5.1 fixes it for Soma (question 4).
 - **OBJ tiles and rows in room 13 from the core's making to its going:** the OAM named rows 0, 3 and 6 (his body, HUD
   and minimap), and the core's tiles 0x200-0x2EB with rows 8 and 9.
   - OBJ palette rows 13 and 14 held no colour. Row 15 held slot 7's own (the unused debug sprite's, as in every room:
@@ -140,183 +143,222 @@ are counted from the swipe (VERIFIED, `build/sox/omega-a/`):
   - So the SA-X's own resources, while it is there, are **OBJ 0x200-0x27F and rows 8 and 9**. Nothing else is free in
     this room (as `m8-soma-bosses.md` 13.3 found for his hit effects).
 
-## 5. The design
+## 5. As built (2026-11-22)
+
+The resources of section 6 were granted on 2026-11-22 (`R2-ram.md`). The coordinating session sent the seven
+questions (section 10) to the lead and asked for a build on the recommended answers, each answer's effect small and in
+one place. Section 10 says where each one lives.
 
 ### 5.1 The steal (room 13, Soma the hero)
 
-- **The core's resting place, for Soma:** when the Ice Beam Core-X takes pose 0x5C with Soma as the hero, its resting
-  place is set to the arena's middle, 2 blocks above his feet (x 1100, y 1855 - 128 in sub-pixels). He reaches it by
-  walking under it, so any Soma can "attempt to collect it". **Reading**, to confirm. Samus keeps Fusion's (stale)
-  place, as MARS has it.
-- **The trigger is Fusion's own:** the core in pose 0x37 and the hero within its 3-block box. With Soma as the hero
-  the core takes a pose of the steal's (0x39: `BeamCoreX` has no case for it, so Fusion leaves it alone) instead of
-  0x38. It is drawn steadily and stays where it is.
-- **The stun:** his ground flinch (Aria's, as a hit, with no HP lost). Then he is held standing, facing the core: no
-  keys act, and Fusion's `gPreventMovementTimer` is kept up, as his pickup box does. This is as Aria holds him through
-  Chaos's intro.
-- **The souls:**
-  - 13, one every 8 frames, from his middle (16 px above his feet).
-  - Colours red, blue, yellow in turn, as Chaos's.
-  - Each flies on Aria's rule of section 2, with the core as its target (heading at it, turned -0x1000 plus up to
-    0x1FFF).
-  - Sparkles every second frame.
-  - At the core: Aria's burst (animation 12) at the core, and song 0xBC.
-  - Drawn from Aria's data in the image at run time: the sheet's cells are copied to OBJ 0x380-0x3FF and Aria's rows
-    6-9 are packed into Fusion rows 15 and 14, as lane P's canister souls are (`m8-soma-pickups.md` 16.3), in this
-    lane's own code.
-- **Then:** his souls are taken (5.2). The core takes Fusion's pose 0x38 with its 180 frames and flees as Fusion's.
-  MARS's flag and the door unlock follow at its end. He is free once the last soul is in.
+`src/soma/sox.c` `sox_core_x`, the Ice Beam Core-X's AI word (patch `sox-core-x`):
+
+- **Samus the hero:** Fusion's `BeamCoreX`, nothing else.
+- **The core's resting place, for Soma (question 4):** while the core takes pose 0x5C and flies (0x5D) in Main Deck
+  room 13, `gAbilityRestingY/X` is set to (1100, 1679) every frame. That point is above the arena's middle, 3 blocks
+  less a quarter above his feet on the floor. The room's target writes its own place first each frame (sprite slot 0),
+  and the core reads ours after it. He reaches the point by walking under it.
+- **The trigger is Fusion's own near test.** `BeamCoreX` runs. If it has just turned pose 0x37 into 0x38 (the flee),
+  the core takes pose 0x39 instead. `BeamCoreX` has no case for 0x39, so Fusion leaves the sprite alone. The core is
+  drawn steadily, with its Samus collision ignored.
+- **The stun (question 3):** he stands frozen and loses no HP.
+  - `struct Mx` +0 is set. soma.c then asks `mirror_slow_frame`, which answers "skip" on every frame of the steal, so
+    his update and his animation stop. This is the gate the mirror's Chronomage uses for every other frame.
+  - Aria holds him the same way through Chaos's intro (his state 17).
+- **The souls (question 7):** `sox.c`'s engine.
+  - 13 souls, one every 8 frames, in the order red, blue, yellow, starting 8 frames in. They leave from his middle
+    (16 px above his feet).
+  - Each flies on Aria's rule of section 2 to the core, starting turned -0x1000 plus up to 0x1FFF from the core's
+    direction.
+  - A sparkle (particle 8) every second frame of each soul.
+  - At the core: Aria's burst (animation 12) and song 0xBC, through the mirror's song path on Fusion's group 5.
+  - Drawn from Aria's data in the image: the 12 distinct cells of the three animations (`tools/spikes/sox/cells.py`),
+    each put twice into OBJ 0x380-0x3FF over the first 3 frames, once with Aria's indices and once moved to 2-6.
+  - Colours: Aria's row 7 (red) at its own indices and row 6 (blue, the burst) at 2-6 in Fusion row 15; Aria's row 8
+    (yellow) in row 14. These cells use only indices 1, 8, 9, 10 and 15 (read from the ROM).
+- **Then:** his souls are taken (5.2). The core takes pose 0x38 with its 180 frames and flees as Fusion's does. MARS's
+  flag and the doors follow at its end. He moves again.
+- **Measured** (`sox-steal`): the steal lasts 131 frames, with 22 OAM entries at most. Screenshots: `build/test/sox-steal/steal-*.png`.
 
 ### 5.2 No soul use until the Omega (the lock)
 
-- **Where it is kept:** a bit in Soma's own record, the status byte +8 (payload +0x198), bit 1, "his souls taken".
-  It is set at the steal and cleared at the return (5.4).
-  - Bit 0 of that byte is the charged swing (`m13-charged-swing.md` 6). The castle keeps the whole byte across its
-    boots (`src/aria/doppel.c` `struct Dg` +0xF), so the bit follows him through a crossing, a save and a Continue.
-  - A death goes back to the last commit, as everything else does.
-- **On the station:** `combat.c` `sc_resolve` (one marked block) treats his red, blue and yellow souls as none while
-  the bit is set. His record keeps what he wears, so the souls come back as they were. An active blue soul is ended
-  as at 0 MP.
-  - His ability souls stay: the back-dash, slide, double jump, kick, Hippogryph and water souls. Chaos takes only the
-    three colours (section 2). **Reading**, to confirm (question 1).
-  - The pause menu still shows what he wears. Re-equipping does nothing until the return.
-- **In the castle:** see question 2 (recommended: Aria's own Chaos rule, his MP held at 0 while the bit is set,
-  through the Aria unit's existing HUD hook; no new site).
+- **The bit:** Soma's record, status byte +8 (record +0x1A8), bit 1. `sox.c` `lock_set` sets it at the steal's end and
+  clears it at the return's end. Each time it then writes REC to the kernel at once (hero.c `soma_hero_rec_commit`, as
+  his menu does) and calls `sc_resolve`.
+- **On the station (question 1):** `combat.c` `sc_resolve`, one marked block, makes his red, blue and yellow souls
+  none while the bit is set.
+  - His record keeps what he wears, so the souls come back as they were.
+  - A blue soul that is out ends the next frame, as after a menu change.
+  - His ability souls stay: back-dash, slide, double jump, kick, Hippogryph, Galamoth.
+  - The yellow water souls (Undine, Skula) are yellow, so they are off.
+  - The pause menu and the Doppelganger still change what he wears, but their change goes through `sc_resolve` and the
+    lock again.
+- **In the castle (question 2):** `src/aria/doppel.c` `aria_dg_hud`, one marked block run every frame of play, holds
+  Aria's MP (0x0201327C) at 0 while bit 1 of `struct Dg` +0xF is set. That byte is his record's status byte +8 as the
+  castle's boot read it, written back at every store. This is Aria's own Chaos rule (its statues drain his MP). His red
+  and blue souls cannot be used, and his yellow soul stays.
+- A death goes back to the last commit, bit and all, as everything else does.
 
 ### 5.3 The SO-X at the Omega (room 63, Soma the hero)
 
-- Fusion's sequence is kept up to the SA-X's forming: the X enters, floats, and turns into it with the mosaic. In this
-  story it is the core that fled with his souls.
-- From the SA-X sprite's first frame (0xC9, pose 0x59), a word in Fusion's primary AI table sends it to this lane's
-  code while Soma is the hero:
-  - Fusion's `SaXOmega` runs every frame for the poses, so its run, its stops, its shots' timing and the Omega's
-    reactions stay Fusion's.
-  - The picture is the mirror's (`mirror.c`): his body's frames recoloured red, in OBJ 0x200-0x23F with row 8.
-    `gSaXData.screenFlag` is kept 0, so the SA-X's own picture is not drawn.
-  - The animations follow the poses: Aria's fall, landing, stand and run, the soul throw at each shot, and the hurt
-    (knockback) when swiped.
-- **Lightning Doll instead of the Ice Beam:**
-  - On each frame Fusion would shoot (poses 0x43 and 0x46's shots), the `SSPRITE_SA_X_ICE_BEAM` it made is taken away
-    at once.
-  - `reds.c`'s Lightning Doll (kind `K_DOLL`) is thrown through lane O's owner record, as the mirror throws its red
-    souls: tiles from 0x240 (0x240-0x25C and 0x260-0x27C), row 9, OAM matrices from 17. The doll is flipped, never
-    turned.
-  - It follows Aria's numbers (`m8-soma-souls.md` 14.10): 16 px before it and 28 px up, songs 0x1A9 and 0xE9, its
-    growing box.
-  - Its hit function hurts nothing: the Omega is immune until 0x6B, as against the SA-X's beam.
-- **Swiped:** pose 0x47 is Fusion's (the Omega sets it), drawn as his air knockback picture while it is thrown back.
+`src/soma/mirror.c` `soma_sox_omega`, the SA-X (omega)'s AI word (patch `sox-omega-sax`):
+
+- **Samus the hero:** Fusion's `SaXOmega` (5.5).
+- **Fusion's sequence is kept up to the SA-X's forming:** its X enters, floats, and turns into it with the mosaic. In
+  this story that X is the core that fled with his souls.
+- **From the SA-X sprite's first frame (pose 0x59) the sprite is the SO-X.** Fusion's poses are kept, rewritten in C
+  with the same numbers and timing, because the Omega reacts to them: it screams at 0x45, steps back and sets work4
+  0x1A, then swipes and sets 0x47.
+- **The poses, in order:**
+  - 0x5A: forming, 16 frames, from white to its colours, where Fusion's mosaic counts 16.
+  - 0x16: falling with Aria's gravity, 1.125 blocks lower than the X, as `SaXOmegaInit` places it.
+  - 8: standing, 24 frames.
+  - 0x40: walking toward the Omega, 30 frames, at his walk (1.5 px a frame; the SA-X runs about 1.6).
+  - 0x42: 16 frames.
+  - 0x44: its first Lightning Doll; when the throw's picture ends, 0x45.
+  - 0x46: walking on while the Omega's work4 counts, then another doll every 40 frames, the first after 50.
+  - 0x47/0x48: swiped. Thrown back 4 px a frame in his air knockback picture until it lands.
+- **Its picture:** his body, recoloured red as the mirror's, in OBJ 0x200-0x23F with row 8 (the SA-X's own). It uses
+  the mirror's frame copy, colours and drawing, with the mirror's `struct Mir` as its state: the mirror is long over by
+  then. `gSaXData.screenFlag` is kept 0, so Fusion draws nothing of the SA-X.
+- **Lightning Doll** (byte 45) is thrown through lane O's owner record, as the mirror throws its red souls:
+  - reds.c's `K_DOLL` on Aria's numbers (16 px before it and 28 px up, its growing box, songs 0x1A9 and 0xE9);
+  - its tiles at OBJ 0x240 (0x240-0x25C and 0x260-0x27C, the SA-X's beam tiles), row 9, matrices from 17 (unused: the
+    doll is flipped, never turned);
+  - its hit function hurts nothing. The Omega is immune until 0x6B, as it is against the SA-X's beam.
+  - No `SSPRITE_SA_X_ICE_BEAM` is made, and none of the SA-X's sounds play.
 
 ### 5.4 The burst and the return
 
-- At pose 0x49 (where Fusion reverts the SA-X to an X), the SO-X instead:
-  - advances the event to 0x6A, as Fusion's 0x49 does;
-  - holds the sprite in a pose of its own, undrawn;
-  - shows Aria's burst at its middle;
-  - lets 13 souls leave it, one every 8 frames, colours in turn.
-- Each soul flies on Aria's rule with him as the target: it leaves heading away (+0x3000 plus up to 0x3FFF), then turns
-  into him, as a soul from an enemy does. At him: the burst and song 0xBC.
-- Drawn in OBJ 0x200-0x27F with rows 8 and 9: the SO-X's own, free once it has burst.
-- When the last soul is in, what Fusion's X does when it is absorbed:
-  - `gPoseLock` to 0, which frees him (`soma.c` `omega_frame` stands him up);
-  - the event to 0x6B (`EventCheckAdvance`), with the music faded as the X fades it;
+- **After landing (0x48), pose 0x4A:** the event goes to 0x6A, as Fusion's revert sets it. The SO-X turns white for 8
+  frames.
+- **Then 0x4B:** its body is gone. 13 souls leave its middle, one every 8 frames, red, blue, yellow. Each flies on
+  Aria's rule into him (heading away first, +0x3000 plus up to 0x3FFF, then turning in), with its sparkles. Each ends
+  in a burst at him and song 0xBC. They are drawn in OBJ 0x200-0x27F with rows 8 and 9, the SO-X's own and free once
+  it has burst.
+- **When the last soul is in, what Fusion's X does when absorbed:**
+  - the pose lock is cleared, and soma.c `omega_frame` stands him up;
+  - the event goes to 0x6B, and the music fades;
+  - Fusion's own `SpriteUtilHealSamusOfOneTank` runs 42 times, the X's frames of being absorbed, which fills Fusion's
+    energy.
+    - **Measured:** without this heal his own HP was full, but the Omega's later holds counted no frees, because they
+      count only while Fusion's energy is 99 or more (`omega_frame`, `OMEGA_LOW`). `soma-boss-omega`'s fight could not
+      be won: 80 holds in 6,000 frames, no hit.
+  - his souls are his again: the bit is cleared and `sc_resolve` runs;
   - the sprite goes.
-- Then the bit is cleared and his souls are back (`sc_resolve`). `omega_frame` gives his HP and MP back, as today. The
-  Omega's own `OmegaMetroidKilledSaX` makes it vulnerable and plays its music.
-- No X is left to jump into (the `soma-boss-omega` checks' absorb step changes, section 7).
+- **Then:** `omega_frame` gives his HP and MP back, as before. Fusion's `OmegaMetroidKilledSaX` lifts the Omega's
+  immunity and plays its music.
+- **Measured** (`sox-omega`): from the SO-X's coming to its souls' end, 1 frame of 646 missed (Fusion's 8-bit counter); with Samus, Fusion's own
+  SA-X missed 0 of 513 (`sox-omega-samus`).
+  The return lasts 171 frames.
 
 ### 5.5 With Samus as the hero
 
-- Everything is Fusion's (and MARS's): the SA-X's fight, the core's flee and the Omega's SA-X. The two table words
-  call Fusion's own routines first.
-- If Soma's bit is set when the Omega's X is absorbed (event 0x6B) with Samus as the hero, the bit is cleared in his
-  stored record (`kernel_hero_read`/`write`). His souls come back whoever finishes the Omega. **Reading** (question 6).
+- Fusion's and MARS's own, unchanged: the core's flee and the Omega's SA-X, its Ice Beam and its X (`sox-omega-samus`).
+- **Question 6:** when that SA-X reverts to its X (its pose 0x49), `sox_stored_return` clears bit 1 in Soma's stored
+  record, through `kernel_hero_read` and `kernel_hero_write` with its CRC resealed, if the bit is set. His souls come
+  back whoever finishes the Omega.
 
 ### 5.6 Code
 
-- A new file `src/soma/sox.c` (this lane's): the steal, the lock, the SO-X's acts at the Omega, and a small soul-flight
-  engine.
-  - The engine holds up to 13 souls, their sparkles and bursts, Aria's homing rule, and its cells and colours from
-    Aria's data at run time.
-  - It is separate from lane D's `pickups.c` `struct Cb`, which is compiled only with `SOMA_PICKUPS` and tied to
-    canisters. Lane D could later share it.
-- `mirror.c` (this lane's) draws the SO-X's body and calls `sox.c` from its existing `mirror_draw` and
-  `mirror_transfer`. So `soma_gfx.c` gains no new hook.
-- `struct Mh` +0xE (its padding) holds the act: 0 none, 1 the steal, 2 the SO-X, 3 the burst.
+- `src/soma/sox.c` (new): `struct Sox`, the soul engine, `sox_core_x`, the lock, `sox_stored_return`, and the draw and
+  VBlank entries.
+- `src/soma/mirror.c`:
+  - `soma_sox_omega` and the SO-X's drawing and VBlank;
+  - `struct Mh` +0xE (the act: 1 the steal, 2 the SO-X, 3 the return);
+  - `mirror_song`;
+  - one test at the top of each of `mirror_draw`, `mirror_transfer` and `mirror_slow_frame`.
+  - `struct Mh` +1 is 3 while an act runs, so that `soma_gfx.c`'s hooks call `mirror_draw` and `mirror_transfer`
+    (they test +1). Every other hook of the mirror's wants +1 to be 1, so 3 changes nothing there (read: boss.c, life.c,
+    soma.c, combat.c). `combat.c`'s picture-slot rule then counts sprite slot 6 as taken for his pictures while an act
+    runs, which suits the steal.
+- `src/soma/combat.c` `sc_resolve`: the lock (one block). `src/aria/doppel.c` `aria_dg_hud`: the castle's lock (one
+  block).
+- `src/soma/symbols.txt`: `sa_BeamCoreX`, `sa_SaXOmega`, `sa_EventCheckAdvance`, `sa_FadeMusic`,
+  `sa_SpriteUtilHealSamusOfOneTank`, `sa_gAbilityRestingY/X`. The three routines are the same bytes on vanilla and
+  MARS (`patchspec.py guard`), or MARS edits them in place behind the same entry (the heal's missile part).
 
-## 6. Resources: the request
+## 6. Resources (granted 2026-11-22, `R2-ram.md`; also in `m3-heroes.md` 6)
 
-Nothing below is granted yet. Each item has a fallback where one exists.
-
-| What | Where | Why | Checked |
-|---|---|---|---|
-| Fusion patch site, word, every base, `define AOF_HERO_UNITS` | 0x0879A5A4: PrimarySpriteAiPtrs[0xC2], the Ice Beam Core-X; word 0x0802EAA1, guard len 4 sha1 671daf4e097b0a81e21dcd2f69b97c454421afe8 on vanilla, mars and mars-demo | the steal; Soma's resting place | VERIFIED: `patchspec.py guard` on the three bases; no `patches.json` on m1 names it |
-| Fusion patch site, word, every base, `define AOF_HERO_UNITS` | 0x0879A5C0: PrimarySpriteAiPtrs[0xC9], the SA-X (omega); word 0x0801B9A1, guard sha1 899d8d74460438e968ad91975e0d90623b7e6414 on the three bases | the SO-X at the Omega, the burst, the return | as above |
-| Fusion EWRAM | 0x02019E00-0x02019FFF (512 B, just after `struct Mir`; left free so far, the `soma-sax` checks' canary) | `struct Sox`: the act's state, 13 soul records, sparkles, bursts, the cells' table | Inside the range `port-ram-watch.md` measured free; nothing in `src/` names it (grep). The canary step stays valid: `struct Sox` is untouched until the steal begins, after the checks read it. **Fallback:** `struct Mir` itself (the mirror's 0x200 bytes are idle once its monster comes and at the Omega), at the cost of one struct meaning two things |
-| Soma's record | status byte +8 (record +0x1A8, payload +0x198), **bit 1**: his souls taken by the core X | the lock across saves, deaths and crossings | bit 0 is the charged swing (`charge.c`, the only writer: `|= 1`); bits 1-7 unused (VERIFIED, grep of `src/`); the castle keeps the whole byte (`doppel.c` `D.st8`, read at boot, written back at every store) |
-| OBJ tiles and rows, room 13 (Main Deck 13), from the monster's death to the core's flee | tiles 0x380-0x3FF (sprite slots 6 and 7), rows 14 and 15 | the steal's souls, sparkles and bursts | measured unused then (section 3); the monster's use ends with it |
-| OBJ tiles and rows, room 63 (the Omega), while the SA-X sprite lives with Soma as the hero | tiles 0x200-0x27F, rows 8 and 9 (the SA-X's own) | the SO-X's body (0x200-0x23F, row 8), its Lightning Doll (0x240-0x27C, row 9); after the burst, the souls | measured: only the SA-X and Fusion's X use them (section 4); with Soma there is no X after the burst |
-| Shared file | `src/soma/combat.c` `sc_resolve`: one marked block | the lock on the station | lane O's file: one line-group, marked "Lane SX" |
-| IWRAM | none new: `struct Mh` +0xE (its padding, this lane's) | the act | |
-| OAM matrices | none new: the owner record names 17-22 as the mirror's does; the doll never turns | | |
-| Seed region, save chip rows | none | | |
-
-If the castle lock is wanted (question 2): one call from the Aria unit's existing HUD hook (`src/aria/doppel.s`, the
-call `aria_landing_frame` sits beside), reading `struct Dg` +0xF bit 1 and holding Aria's MP (0x0201327C) at 0. That
-needs no new RAM or site, but it is a line in lane GA's area of `src/aria/`.
-
-## 7. Checks planned, each with a mutation
-
-| Check | Steps | Mutation |
+| What | Where | Use |
 |---|---|---|
-| `sox-steal` (MARS, Soma) | the core rests at the Reading's place; he walks under it; the stun (no key acts while held); 13 souls from his middle, each flight's speed and turn step frame by frame as Aria's rule, OAM entries in 0x380-0x3FF with rows 14-15; 13 bursts at the core and song 0xBC each; then pose 0x38, the flee, MARS's story flag 8 and the doors | `SOX_MUT_NO_STEAL` (Fusion's flee at once) fails at the stun |
-| `sox-lock` (MARS, Soma) | after the steal: UP+B throws nothing, his blue soul does not come out, his yellow soul's figure is not in his figures (struct Bal), his double jump still works; the bit set in his record; a station save, a death and Continue: still locked | `SOX_MUT_NO_LOCK` fails at the throw |
-| `sox-omega` (MARS, Soma) | the SO-X drawn (entries in 0x200-0x23F, row 8, red), screenFlag 0; no `SSPRITE_SA_X_ICE_BEAM` alive; reds.c's doll thrown (a slot of `K_DOLL`, entries from 0x240, row 9); the Omega screams and swipes (0x47); the burst: 13 souls into him; event 0x6B, the lock 0, the Omega's immunity gone, his HP and MP back, the bit clear, his red soul throws again | `SOX_MUT_OMEGA_OLD` (Fusion's SA-X and X) fails at the drawing; `SOX_MUT_NO_RETURN` (no souls given back) fails at the end |
-| Samus's yardstick (a step of `sox-omega`) | New as SAMUS: Fusion's SA-X, its X and her Ice Beam, frame for frame as before the words (the same frames as section 4's run with her) | covered by the words' pass-through |
+| Fusion patch site, word, every base | 0x0879A5A4 (the Ice Beam Core-X's AI entry; word 0x0802EAA1 on vanilla, mars and mars-demo) | `sox-core-x` -> `sox_core_x` |
+| Fusion patch site, word, every base | 0x0879A5C0 (the SA-X (omega)'s AI entry; word 0x0801B9A1) | `sox-omega-sax` -> `soma_sox_omega` |
+| Fusion EWRAM | 0x02019E00-0x02019FBF: `struct Sox`, 0x198 bytes used (+0x198-+0x1BF free) | the souls of the steal and the return |
+| Fusion EWRAM (this lane's own) | `struct Mir` (0x02019C00-0x02019DFF), the mirror's | the SO-X's state at the Omega (the mirror is over by then) |
+| Fusion IWRAM (this lane's own) | `struct Mh` +0xE (0x03006C4E, its padding); +1 set to 3 during an act; `struct Mx` +0/+1 during the steal | the act; the hooks; the stun |
+| Soma's record | status byte +8 (record +0x1A8), bit 1 | his souls taken |
+| OBJ tiles and rows, room 13 | 0x380-0x3FF, rows 14 and 15, during the steal only | the steal's souls |
+| OBJ tiles and rows, room 63 | 0x200-0x27F, rows 8 and 9, while the SA-X sprite lives with Soma as the hero | the SO-X, its doll, its souls |
+| Shared files | `combat.c` `sc_resolve` (one block); `src/aria/doppel.c` `aria_dg_hud` (one block, the castle's lock) | |
+| Moved | the `soma-sax` checks' canary: 0x02019E00-0x02019FFF -> 0x02019FC0-0x02019FFF (past `struct Sox`); it still fails on a write past either struct | |
 
-Existing checks that change:
-- `soma-boss-omega` and `soma-boss-omega-vanilla`: the SA-X becomes the SO-X with Soma, and their `absorb` step (a
-  double jump into the X) becomes the souls' return.
-- `soma-sax-omega` (`m12-sax-soma.md` 16.7, Fusion's SA-X picture with Soma at the Omega): superseded. It becomes the
-  SO-X's picture step.
+**That nothing else holds the OBJ ranges then and there** is a step of the checks. `sox-steal` checks it on every 4th
+frame of the core's rest and every frame of the steal. `sox-omega` checks it on every 2nd frame from the SO-X's
+coming to its souls' end. No OAM entry names those tiles with another row, or those rows with other tiles. See section
+7.
 
-This lane updates all three.
+## 7. Checks and mutations (`tools/emu_checks/sox.py`; each run here, VERIFIED)
 
-## 8. What it means for the logic (for lanes L and G)
+| Check | What it proves | Mutations (`SOX_MUTATE`), each run and failing where said |
+|---|---|---|
+| `sox-steal` (MARS, about 25 s) | rest at question 4's place (1099, 1682); the stun (his x unchanged and his update skipped on all 130 frames after the first); 13 souls made and arrived, 13 bursts and songs, no timeout; each soul's speed and turn on each frame Aria's rule (130 soul-frames); entries in 0x380-0x3FF rows 14-15 seen, nothing else naming them; the flee, MARS's flag 8; the lock (the record's bit, his live souls 0 while the record keeps 3, 3, 2, UP+B throws nothing; before the steal UP+B threw); the canary | `steal` (SOX_MUT_NO_STEAL) fails stun and souls; `rest` (SOX_MUT_NO_REST) fails rest (the core at Fusion's (1057, 894)) and then stun; `lock` (SOX_MUT_NO_LOCK) fails lock alone |
+| `sox-lock-castle` (about 15 s) | the castle (the demo image, New as SOMA): with bit 1 in `struct Dg` +0xF his MP 0 within a frame and for 120 frames (80 before), back (4) once it is gone | `castle` (ARIA_MUT_SOX_NO_LOCK) fails |
+| `sox-omega` (MARS, about 30 s) | the SO-X drawn (235 of 236 of its frames, row 8 red), screenFlag 0, no Ice Beam made, 5 dolls thrown (`K_DOLL` on 60 frames, its entries from 0x240 row 9), swiped (frame 1077 after the hold; Fusion's SA-X's was 1091); nothing else in 0x200-0x27F, rows 8-9; the return (13 made and arrived, 33 entries at most); the event 0x6B, the lock cleared, the Omega vulnerable at once, no X left, Fusion's energy at its maximum; his record's bit clear, his souls 3, 3, 2, UP+B throws | `omega` (SOX_MUT_OMEGA_OLD) fails drawn, doll and return; `return` (SOX_MUT_NO_RETURN) fails souls alone; `heal` (SOX_MUT_NO_HEAL) fails vulnerable |
+| `sox-omega-samus` (MARS, about 30 s) | New as SAMUS: Fusion's SA-X for 513 frames with screenFlag 2, its Ice Beam, then its X and the event 0x6A; no act of ours | (pass-through: the word calls Fusion's own) |
 
-- After the steal, Soma has no red, blue or yellow soul until the Omega's burst. The way from the Operations Deck
-  through the destruct sequence (the Operations Room) to the Omega must not need one when Soma is the hero. That
-  rules out the Giant Bat's flight and Black Panther, for example.
-- His ability souls stay (if question 1 is answered as recommended).
-- With 5.1's resting place, reaching the core needs nothing more than walking. Without it (Fusion's stale place), the
-  core can be out of a plain Soma's reach, and the room's hatches stay locked until it flees (section 3).
+Existing checks changed:
+- `soma-boss-omega` and `soma-boss-omega-vanilla` (lane B's): their absorb step takes the SO-X's souls for the X
+  when the event is 0x6B before any X waits. No X may be left. Both PASS on this code.
+- `soma-sax-omega` (`m12-sax-soma.md` 16.7): its image is built with `SOX_OMEGA_OFF`, Fusion's SA-X for Soma, so the
+  16.7 path (Fusion's own SA-X drawn while he is the hero) stays checked. PASS.
+- `soma-sax`: the canary moved (section 6). PASS.
+
+## 8. What it means for the logic (to the generator, through lane GF)
+
+The coordinating session routes this note to the generator through lane GF, which owns the go-mode trigger and the
+world flags.
+
+- After the steal, Soma has no red, blue or yellow soul until the Omega's return. The way from the Operations Deck
+  through the destruct sequence to the Omega must not need one when Soma is the hero there. That rules out the Giant
+  Bat's flight, Black Panther, and the water souls Undine and Skula.
+- His ability souls stay, with question 1 answered as recommended.
+- With 5.1's resting place, reaching the core needs nothing more than walking on the arena's floor.
 
 ## 9. Not done
 
-- Everything in section 5 (the build), waiting for section 6's grants.
-- The castle lock, waiting for question 2.
-- Frame time in room 63 with the SO-X and its doll: to be measured (the mirror costs 1-4 scanlines in room 13,
-  `m12-sax-soma.md` 3.2).
-- Whether Fusion's stale resting place is also a problem for Samus on MARS, in a real route: not measured (section 3
-  measured it after the check's warp route only).
-- Effort: about 1 to 1.5 aw for section 5 with its checks (ASSUMED).
+- The castle's lock was checked with the bit poked into `struct Dg` +0xF. It was not checked through a real crossing
+  after the steal. The record-to-`struct Dg` path is lane C's, checked by `soma-charge-keep`.
+- Question 6's stored-record path (`sox_stored_return`) is built but not run: no check has Soma's souls taken while
+  Samus finishes the Omega. It would need a swap between the mimic and the Omega.
+- The vanilla Fusion base's own go mode with Soma was not run to the core. The Omega was run on vanilla
+  (`soma-boss-omega-vanilla`).
+- The SO-X's sounds are those of its doll and its souls. Its landing and walk play nothing.
+- No playtest by the lead yet.
 
-## 10. Questions for the lead (each with a recommendation)
+## 10. Questions for the lead (sent 2026-11-22; built with the recommendations)
 
-1. **"No soul use":** do his ability souls (back-dash, slide, double jump, kick, Hippogryph, water) stay?
-   *Recommended: yes.* Chaos's intro takes only the red, blue and yellow souls, and the way to the Omega stays
-   walkable.
-2. **In the castle** (he can still cross there between the mimic and the destruct sequence): locked there too?
-   *Recommended: yes, by Aria's own Chaos rule.* His MP is held at 0, so his red and blue souls cannot be used and the
-   bar shows it. His yellow soul stays in the castle.
-3. **The stun:** his flinch and then held standing for the steal (about 2 s), with no HP lost?
-   *Recommended: yes, no damage*, as Aria holds him through Chaos's intro.
-4. **The core's resting place** for Soma: the arena's middle, low enough to walk under (Fusion's is left over from the
-   last room with a target, and can be out of reach and lock him in)?
-   *Recommended: yes.* Samus keeps Fusion's.
-5. **The SO-X at the Omega whenever Soma is the hero**, even if Samus fought the mimic and his souls were never taken?
-   *Recommended: yes.* The same picture either way.
-6. **If Samus finishes the Omega** while Soma's souls are taken: do they come back then?
-   *Recommended: yes.* The bit is cleared when the Omega's X is absorbed, whoever the hero.
-7. **How many souls** fly each way?
-   *Recommended: 13, red, blue and yellow in turn*, as Chaos's intro. Not one per soul he owns: 120 souls would take
-   16 s.
+Each answer's effect sits in one place, so a different answer is a small change.
+
+1. **"No soul use":** do his ability souls stay?
+   *Built: yes.* They stay; red, blue and yellow (Undine and Skula are yellow) are off.
+   *Where:* `combat.c` `sc_resolve`, the marked block.
+2. **In the castle,** locked too?
+   *Built: yes, Aria's Chaos rule:* his MP is held at 0.
+   *Where:* `src/aria/doppel.c` `aria_dg_hud`, the marked block. Remove it for "no".
+3. **The stun:** held, no HP lost?
+   *Built:* frozen in place, his update stopped, as the mirror's Chronomage stops it, with no damage.
+   *Where:* `sox.c` (`MX_SLOW` at the steal) and `mirror.c` `mirror_slow_frame`'s first test.
+4. **The core's resting place** for Soma, where he can walk under it?
+   *Built: yes,* (1100, 1679) in room 13. Samus keeps the room's target's.
+   *Where:* `sox.c` `REST_X`, `REST_Y`.
+5. **The SO-X whenever Soma is the hero at the Omega?**
+   *Built: yes.*
+   *Where:* `mirror.c` `soma_sox_omega`. To limit it to a Soma whose souls were taken, test `sox_souls_taken()`
+   there.
+6. **His souls back if Samus finishes the Omega?**
+   *Built: yes.*
+   *Where:* `sox.c` `sox_stored_return`, called from `soma_sox_omega`'s Samus path.
+7. **How many souls each way?**
+   *Built: 13, red, blue and yellow in turn.*
+   *Where:* `sox.c` `SX_N`.
