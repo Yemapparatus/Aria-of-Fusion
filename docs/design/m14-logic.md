@@ -61,6 +61,19 @@ true | false | {"and": [..]} | {"or": [..]}
 
 A node may carry `event` (set when reached), `locations` (through `W.locations[...]["node"]`), `save`, `heal`.
 
+**Monotone.** Randovania's `negate` appears only on settings (misc resources: entrance and door-lock rando, Gerons'
+balance, enemy rando) and Fuse's only on flags (`seq_br`, the level-1 option). A world decides every setting when it is
+loaded (`expr.fold`), so what the sweep and a fill evaluate names only items, events, tricks and damage, and has no
+`not`: a requirement never stops holding when something is found. VERIFIED (a test scans every expression).
+
+**Locations for the patcher.** Each location has `kind` (Fusion: Randovania's `major`/`minor`; castle: `item`) and
+`ref`: Fusion `{"engine": "fusion", "mars": "major", "source"}` or `{"engine": "fusion", "mars": "minor", "area",
+"room", "block_x", "block_y"}`, matched by the converter against MARS's own `locations.json` (MARS_PATCHER: 23 of its 24
+majors, all 103 minors, each once; VERIFIED). Two of Randovania's minors needed the area's room list: Zozoro Wine Cellar
+(no room in its extra: room 15) and Animorphs Cache (Randovania 51, MARS 52). MARS's `ARC_DATA_2` has no Randovania
+node. Castle `{"engine": "aria", "entity", "fuse"}` (the room entity record and Fuse's key). Enemies' soul drops are
+not locations: Fuse's graph places no enemy (the drops stay Aria's own, or lane G's to add with a node each).
+
 ## 4. Fusion: Randovania's database (L1)
 
 Pinned at release **v12.0.0**, commit `f6634c913f5783e42a696d7a47acf79ef7994404` (2026-11-01), a blobless sparse clone
@@ -174,6 +187,10 @@ The default goal (`goal: "combined"`, `m14-randomizer.md` 6), as edits of the tw
  fight) ──► goal:ship (save room) ──► goal:before-julius ──► goal:julius ──► the Chaotic Realm (Fuse) ──► goal.chaos
 ```
 
+`W.goal_nodes` names Graham's node, the mimic's fight, the destruct sequence, the finale's entry and Chaos;
+`W.after_ponr` the nodes behind the point of no return. Graham's books and souls and go mode's Metroids are in the
+graph already, set by the settings `graham_souls` and `metroids`.
+
 Randovania's own Omega and Victory nodes are cut out of the Docking Bay, the way from Flight Controls back too; the
 Floating Garden's door to the Chaotic Realm is cut (the sealed room). The go-mode gate stays on the SA-X's fight when
 Soma's boss row replaces the fight's own requirement.
@@ -186,7 +203,7 @@ retested only when a resource they depend on changes. A whole-world sweep takes 
 laptop). Not modelled: one-way drops beyond what the graphs say (a reached place is assumed left again), and the order of
 a single walk (Randovania's resolver walks one state; section 9).
 
-## 9. Tests (`tools/tests/test_rando_logic.py`, 22, in `make test-unit`)
+## 9. Tests (`tools/tests/test_rando_logic.py`, 23, in `make test-unit`)
 
 | Check | Source's answer reproduced | Mutation that makes it fail |
 |---|---|---|
@@ -195,13 +212,13 @@ a single walk (Randovania's resolver walks one state; section 9).
 | Fuse's own placements, Normal and Area presets, 20 seeds each | every progression placement reachable when Fuse made it, every seed completable: **40 of 40** | Fuse's `dj` skill false: seeds fail |
 | `samus_random.py` seeds 1-12, Samus in the castle | its answers (all six collected, Graham reached): **11 of 12**; seed 5 differs: the graph asks Fuse's `boss` skill (a double jump: Samus's Hi-Jump) at the Study's boss, defs-b does not. A difference between Fuse's two logics | Skula's row (Gravity Suit) false: a seed differs |
 | The combined world | with every item beatable from either start, not without a Metroid, a book or one of Graham's souls, not with a Metroid behind the point of no return, not by Samus alone or without swaps (Graham is Soma's), Mega-X needs the charged swing, B.O.X. the dive kick; the crossing links join the worlds | Soma's Morph Ball row false: he reaches fewer station locations |
-| The data | the committed JSON is the converters' output; the runtime imports only the standard library | |
+| The data | the committed JSON is the converters' output; the runtime imports only the standard library; no `not` once settings are decided; every location's ref, Fusion's matching MARS's list once each | |
 
 All VERIFIED by running them (section 10).
 
 ## 10. Run
 
-`python3 -m unittest tools/tests/test_rando_logic.py`: 22 tests, OK, 1 expected failure, about 6 s (VERIFIED).
+`python3 -m unittest tools/tests/test_rando_logic.py`: 23 tests, OK, 1 expected failure, 6-13 s (VERIFIED).
 `make test`: see the lane's report.
 
 ## 11. Open questions for the lead

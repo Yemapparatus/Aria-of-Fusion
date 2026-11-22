@@ -109,6 +109,20 @@ def simplify(e):
     return e
 
 
+def fold(e, values):
+    """The expression with every resource of `values` ({id: count}, constants such as settings) decided and the
+    result simplified: what is left never names them (so no "not" of a setting stays)."""
+    if e is True or e is False:
+        return e
+    for k in ("and", "or"):
+        if k in e:
+            return simplify({k: [fold(c, values) for c in e[k]]})
+    if "r" in e and e["r"] in values:
+        have = values[e["r"]] >= e.get("n", 1)
+        return (not have) if e.get("not") else have
+    return e
+
+
 def all_of(*es):
     return simplify({"and": list(es)})
 

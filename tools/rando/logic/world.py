@@ -83,9 +83,9 @@ class World:
                 e["game"] = game
                 self.edges.append(e)
             self.items.update(g["items"])
-            self.derived.update(g["derived"])
+            self.derived.update({k: dict(v) for k, v in g["derived"].items()})
             self.templates.update(g["templates"])
-            self.locations.update(g["locations"])
+            self.locations.update({k: dict(v) for k, v in g["locations"].items()})
             self.values.update(g["settings"])
             self.resources.update(g.get("resources", {}))
             for ev, ns in g["events"].items():
@@ -101,7 +101,8 @@ class World:
         self.saves.update(F["saves"])
         caps = docs["caps"]
         self.native = caps["native"]
-        self.cap_tables, self.cap_events = caps["tables"], caps["events"]
+        self.cap_tables = {k: dict(v) for k, v in caps["tables"].items()}
+        self.cap_events = {k: dict(v) for k, v in caps["events"].items()}
         self.cap_tricks, self.cap_damage = caps["tricks"], caps["damage"]
         for iid in caps["soma_items"]:
             self.items.setdefault(iid, {"name": iid, "owner": "soma", "max": 1})
@@ -123,6 +124,8 @@ class World:
         self.links = []
         for L in links or []:
             self._link(L["exit"], L["arrival"])
+        self._fold()
+        self._locations()
         self._index()
 
     # ------------------------------------------------------------ building
@@ -242,6 +245,32 @@ class World:
         self.edges.append({"from": n, "to": a["node"], "req": True, "game": x["game"], "kind": "crossing",
                            "end": exit_end, "arrival": arrival_end})
         self.links.append((exit_end, arrival_end))
+
+    def _fold(self):
+        """Settings are constants of a world: decided in every expression now. What is left names only items,
+        events, tricks (a hero's: 0 for the foreign one) and damage, and has no "not" (VERIFIED by a test): the
+        requirements are monotone, as an assumed fill needs."""
+        const = {k: v for k, v in self.values.items() if ".trick." not in k}
+        for e in self.edges:
+            e["req"] = X.fold(e["req"], const)
+            if "gate" in e:
+                e["gate"] = X.fold(e["gate"], const)
+        self.templates = {k: X.fold(v, const) for k, v in self.templates.items()}
+        for tab in list(self.cap_tables.values()) + list(self.cap_events.values()):
+            for k in tab:
+                tab[k] = X.fold(tab[k], const)
+
+    def _locations(self):
+        """Each location's kind and its ref for the patcher: Fusion's MARS spot (from the converter), the castle's
+        room entity record and Fuse's key."""
+        for lid, L in self.locations.items():
+            if lid.startswith("aria."):
+                L["kind"] = "item"
+                L["ref"] = {"engine": "aria", "entity": L["entity"], "fuse": L["key"]}
+            else:
+                L["kind"] = L["category"]
+        self.goal_nodes = {"graham": "aria:TopFloor/24", "mimic": SAX, "destruct": CONTROLS,
+                           "finale_entry": "goal:escape", "end": CHAOS_END}
 
     def _index(self):
         self.out = {k: [] for k in self.nodes}

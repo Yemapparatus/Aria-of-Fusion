@@ -277,14 +277,28 @@ class TestVendoredData(unittest.TestCase):
         from rando.logic import convert_aria
         self.assertEqual(json.loads(json.dumps(convert_aria.convert())), docs()["aria"])
 
-    @unittest.skipUnless(os.path.isdir(os.path.join(ROOT, "ref", "randovania", "randovania", "games", "fusion")),
-                         "ref/randovania not fetched")
+    @unittest.skipUnless(os.path.isdir(os.path.join(ROOT, "ref", "randovania", "randovania", "games", "fusion")) and
+                         os.path.isdir(os.path.join(ROOT, "ref", "mars-patcher-py")),
+                         "ref/randovania or ref/mars-patcher-py not there")
     def test_fusion_graph_is_the_converters(self):
         from rando.logic import convert_fusion
         c = convert_fusion.Converter(os.path.join(ROOT, "ref", "randovania"))
         g = c.convert()
         self.assertEqual(json.loads(json.dumps(g)), docs()["fusion"])
         self.assertEqual(json.loads(json.dumps(c.layouts(g))), load("third_party/randovania-fusion/test-layouts.json"))
+
+    def test_monotone_and_refs(self):
+        """No "not" is left once a world's settings are decided (the fill's assumption), and every location has its
+        patcher ref: Fusion's 23 majors and 103 minors of MARS's list, each once; the castle's entity and key."""
+        W = load_world(links=load("crossings/links-world.json")["links"])
+        exprs = [e["req"] for e in W.edges] + [e["gate"] for e in W.edges if "gate" in e] + list(W.templates.values())
+        exprs += [v for t in list(W.cap_tables.values()) + list(W.cap_events.values()) for v in t.values()]
+        self.assertFalse([e for e in exprs if '"not"' in json.dumps(e)])
+        refs = [json.dumps(L["ref"], sort_keys=True) for L in W.locations.values()]
+        self.assertEqual(len(set(refs)), len(W.locations))
+        kinds = [L["ref"].get("mars") for L in W.locations.values() if L["ref"]["engine"] == "fusion"]
+        self.assertEqual((kinds.count("major"), kinds.count("minor")), (23, 103))
+        self.assertEqual(sorted(W.goal_nodes), ["destruct", "end", "finale_entry", "graham", "mimic"])
 
     def test_runtime_imports(self):
         import ast

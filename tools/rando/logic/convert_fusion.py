@@ -164,13 +164,15 @@ class Converter:
                             m = re.search(r"\((?:Hidden )?(.*)\)$", nn)
                             v = pickup_item.get(m.group(1)) if m else None
                         L = {"node": nid, "label": "%s - %s" % (an, nn), "category": N["location_category"],
-                             "room": [ex.get("area", area_id), ex.get("room")], "vanilla": v,
+                             "room": [ex.get("area", area_id), ex.get("room", (A["extra"].get("room_id") or [None])[0])],
+                             "vanilla": v,
                              "infant_weight": ex.get("infant_weight", 0)}
                         if "blockx" in ex:                  # a tank's block; a major spot has MARS's source name
                             L["block"] = [ex["blockx"], ex["blocky"]]
                         for k in ("source", "boss_hint_name"):
                             if k in ex:
                                 L[k] = ex[k]
+                        L["rooms"] = A["extra"].get("room_id", [])
                         locations[lid] = L
                     if N.get("grants_on_collect"):
                         raise ValueError("%s grants on collect: not handled" % nid)
@@ -215,6 +217,7 @@ class Converter:
         for e in edges:
             if e["to"] not in nodes:
                 raise ValueError("edge to an unknown node: %r" % e)
+        self.mars_refs(locations)
         templates = {"fusion.tpl." + k: self.req(v["requirement"]) for k, v in rd["requirement_template"].items()}
         resources = {}
         for kind in ("events", "tricks", "misc", "damage"):
@@ -247,6 +250,31 @@ class Converter:
                 "items": items, "derived": derived, "pickups": pickup_item, "resources": resources,
                 "templates": templates, "settings": settings, "damage": damage, "nodes": nodes, "edges": edges,
                 "locations": locations, "events": events, "saves": saves, "doors": doors}
+
+    def mars_refs(self, locations):
+        """Each location's spot in MARS's patcher (its data/locations.json, read from MARS_PATCHER; only the keys are
+        written): a major by its source, a minor by area, room and block. Randovania's room for a minor is checked
+        against the area's rooms when MARS lists it in another of them (Animorphs Cache: 51 here, 52 in MARS 0.14.1)."""
+        cfg = projconfig.load()
+        path = os.path.join(projconfig.path(cfg, "MARS_PATCHER"), "src", "mars_patcher", "mf", "data", "locations.json")
+        if not os.path.exists(path):
+            print("warning: no MARS location list at %s: no refs" % path)
+            return
+        mars = _json(path)
+        majors = {m["source"] for m in mars["major_locations"]}
+        minors = {(m["area"], m["room"], m["block_x"], m["block_y"]) for m in mars["minor_locations"]}
+        for L in locations.values():
+            if "source" in L:
+                if L["source"] not in majors:
+                    raise ValueError("major %s not in MARS's list" % L["source"])
+                L["ref"] = {"engine": "fusion", "mars": "major", "source": L["source"]}
+                continue
+            a, (bx, by) = L["room"][0], L["block"]
+            rooms = [L["room"][1]] + [r for r in L["rooms"] if r != L["room"][1]]
+            hit = [r for r in rooms if (a, r, bx, by) in minors]
+            if not hit:
+                raise ValueError("minor %r not in MARS's list" % L)
+            L["ref"] = {"engine": "fusion", "mars": "minor", "area": a, "room": hit[0], "block_x": bx, "block_y": by}
 
     def reductions(self, cfg):
         """FusionBootstrap.patch_resource_database at the pin, as data: per damage kind, (item or None, quantity,
