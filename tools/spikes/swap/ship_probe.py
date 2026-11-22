@@ -150,9 +150,23 @@ def main():
                 if t.read(C.F_MODE, 16) == 1 and t.read(SM.SUBMODE, 16) == 2:
                     break
             res["back_in_play"] = samus(t)
-            t.run(120)
+            seen = []
+            every = int(os.environ.get("SHIP_PROBE_EVERY", "40"))
+            for i in range(1500):
+                if i % every == 0:
+                    t.keys(os.environ.get("SHIP_PROBE_KEY", "A"))
+                elif i % every == 2:
+                    t.keys("none")
+                t.run(1)
+                s = samus(t)
+                k = (s["mode"], s["pose"], s["ship"] and s["ship"]["pose"], s["pause"])
+                if not seen or seen[-1][1:] != k:
+                    seen.append((i,) + k)
+                if i == 700:
+                    t.shot(os.path.join(out, "3-map.png"))
+            res["leaving"] = seen[:40]
             res["later"] = samus(t)
-            t.shot(os.path.join(out, "3-later.png"))
+            t.shot(os.path.join(out, "4-later.png"))
     finally:
         t.close()
     res["problems"] = P
