@@ -3168,3 +3168,23 @@ What this fixes:
 - **Pyodide's download is approved** for R3 (its release files, and Node's package of it for the page's checks),
   pinned and recorded in `THIRD-PARTY.md`.
 - **The browser approach of the previous entry is confirmed:** no Reading is left there.
+
+## 2026-11-21: MARS used as needed; the page remembers ROMs and shows the title art
+
+> 1: Why do our rules forbid it if GPL allows it with credit? We should just use it as much as we need, with credit of
+> course
+> 2: Sure
+> 3: Sure
+
+The three answers are to `m14-web.md` 6's open questions: 1 MARS on the page, 2 remembering ROMs, 3 the title art.
+
+What this fixes:
+
+- **MARS's code and data may be used and copied as far as the project needs**, with credit: under `third_party/mars/`,
+  credited in `THIRD-PARTY.md` and on the web page, kept under its own licences (GPL-3.0; its art CC-BY-SA-4.0). This
+  replaces CLAUDE.md's "Copy nothing from the patcher or its data" (an earlier session's caution of 2026-11-11, never the
+  lead's rule). The no-ROM-bytes rule still holds: a MARS file is scanned against both ROMs before it is committed (the
+  base patch was, and carries none).
+- **The page may remember the player's ROMs** in the browser's own storage, when the player ticks the box (off by
+  default).
+- **The page shows the lead's title picture** (`art/`).

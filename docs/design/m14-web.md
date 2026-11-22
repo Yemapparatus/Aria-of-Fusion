@@ -94,13 +94,17 @@ Answered (2026-11-21, `00-lead-directives.md`):
 - **Pyodide: approved** ("Sounds good"): its release files, and Node's package of it for the W3 checks, are downloaded
   when R3 starts, pinned and recorded in `THIRD-PARTY.md`.
 
-Still open:
+- **MARS on the page** (the lead: "Why do our rules forbid it if GPL allows it with credit? We should just use it as
+  much as we need, with credit of course"): MARS's base patch, its per-seed patcher and its data may be carried by the
+  page and copied into the repository as far as needed, under `third_party/mars/`, with the MARS Team credited in
+  `THIRD-PARTY.md` and on the page. The rule against it was a cautious choice of the session that built the MARS demo
+  on 2026-11-11, not the lead's. Our code is GPL-3.0-or-later and MARS's README says "GPLv3" without "only" or "or
+  later"; either way the page as a whole is distributed under GPL-3.0 (INFERRED from the licences' terms). The
+  no-ROM-bytes rule still holds: the base patch's literal bytes (116,648 bytes in 14,962 runs) were scanned against
+  vanilla Fusion on 2026-11-21, and no run of 63 bytes or more is the ROM's (VERIFIED: every 32-byte window at a
+  32-byte step in the runs, fill excluded, searched in the ROM; 686 windows, none found). Each MARS file copied later is
+  scanned the same way first.
+- **Remembering ROMs: yes**, in the browser's own storage, only when the player ticks the box (off by default).
+- **The title art on the page: yes**, the lead's picture from `art/`.
 
-1. **MARS on the page.** The page must carry MARS's base patch (`m4rs.bps`) and either MARS's per-seed patcher or our
-   own writes in its place. MARS is GPL-3.0, with its item art under CC-BY-SA-4.0, so distribution is allowed with the
-   source and credit. CLAUDE.md now says copy nothing of the patcher or its data into the repository. May the page's
-   release build carry them, gathered at release time from the pinned clone and still not committed? (W0 needs this
-   answer in R2.)
-2. **Remembering ROMs:** may the page keep the player's ROMs in the browser's own storage between visits, if the
-   player ticks a box (off by default)? It never leaves their computer either way.
-3. **The title art on the page:** may the page show the lead's title picture (`art/`)?
+Nothing is open for the page now.

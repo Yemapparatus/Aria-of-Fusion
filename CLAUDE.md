@@ -127,7 +127,10 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
   `.tools/mars-pydeps/` (pinned in `third_party/mars-patcher-pydeps/wheels.json`; `make mars-pydeps` downloads
   them and must only be run with the lead's approval). It is `"like": "mars"`: it uses that base's guards and
   symbols, and `patches.json` and `symbols.txt` never name it. If you change a seed file, record the new ROM hash
-  in `layout.json`. Copy nothing from the patcher or its data into the repository.
+  in `layout.json`. MARS's code and data (the patcher, its data, the base patch) may be used and copied as far as
+  the project needs, kept under `third_party/mars/` with the MARS Team credited in `THIRD-PARTY.md` and on the web
+  page, not relicensed (GPL-3.0; its art CC-BY-SA-4.0) (the lead, 2026-11-21). Scan a file against both ROMs before
+  committing it: the no-ROM-bytes rule still holds.
 - Save points: a statue or station save is a **commit** (the saving engine wraps its own write in
   `kernel_save_commit_begin` and `kernel_save_commit`); death goes to `kernel_restore_entry`, soft reset and any
   route to a native title or file select to `kernel_reset_entry`. A crossing never commits. See
