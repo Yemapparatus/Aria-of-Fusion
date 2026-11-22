@@ -483,11 +483,22 @@ static void aria_cell_sweep(void)
     }
 }
 
+/* R2 lane GA: the same 16 words of all ones as four stores of four registers. The loop of 16 one-word stores it
+ * replaces paid a branch from the cartridge on every word, inside the lap of her update that samus-speed-mars-demo
+ * judges (at most 84 scanlines running and firing); this pays for the ending's test at the top of sm_update (see
+ * there for the figures). */
 static void cell_cache_clear(void)
 {
-    u32 i;
-    for (i = 0; i < 16; i++)
-        CELL_CACHE[i] = 0xFFFFFFFFu;
+    u32 p = (u32)CELL_CACHE;
+    register u32 a __asm__("r0") = 0xFFFFFFFFu;
+    register u32 b __asm__("r1") = 0xFFFFFFFFu;
+    register u32 c __asm__("r2") = 0xFFFFFFFFu;
+    register u32 d __asm__("r3") = 0xFFFFFFFFu;
+    __asm__ volatile("stmia %0!, {r0-r3}\n\t"
+                     "stmia %0!, {r0-r3}\n\t"
+                     "stmia %0!, {r0-r3}\n\t"
+                     "stmia %0!, {r0-r3}"
+                     : "+l"(p) : "r"(a), "r"(b), "r"(c), "r"(d) : "memory");
 }
 
 static unsigned cell(int x, int y)
@@ -2916,7 +2927,10 @@ void sm_update(u8 *e)
      * door transition there into no room and the screen stayed black for good (measured: tools/spikes/goal-castle/
      * chaos.py). So while slot 0 is in that state in 11-40 her frame is not run: she hangs where the scene put her,
      * her last figure drawn (as under HOLD_WAITS above), until the scene moves the hero on. SM_MUT_ENDING_FALLS is the
-     * goal-ending check's breakage. No RAM. */
+     * goal-ending check's breakage. No RAM. Its cost: samus-speed-mars-demo's running-and-firing update went from 84.04
+     * scanlines to 84.06 (unrounded; at most 84 wanted, judged at one decimal), the same with the test after the keys;
+     * cell_cache_clear's four stores pay for it (83.985 with both; measured 2026-11-22). The test cannot wait for the
+     * keys: the scene does not hold them (gated on no keys she fell in the goal-ending check). */
     if (*(volatile u8 *)(0x020004E4u + 0x0A) == 0x11 && *(volatile u16 *)0x0200009Eu == (11u | 40u << 8))
         return;
 #endif

@@ -171,7 +171,13 @@ transition there into no room (in-game sub-state 3, slot 0 at (407, 4)) and the 
 "crash". **Now** (`src/samus/samus.c`, `sm_update`): while slot 0 is in state 0x11 in 11-40 her frame is not run; she
 hangs where the scene put her until it moves the hero on. Both heroes then reach the staff roll (`goal-ending`). No
 RAM. Her figure is not seen in the white sky (Soma's is; not looked into further); in the shrine scene she stands
-beside Mina (screenshot looked at).
+beside Mina (screenshot looked at). The test runs every frame of hers. It cost 0.02 scanlines, and that was enough
+to fail `samus-speed-mars-demo`, whose running-and-firing update was already at its limit: 84.04 without the test
+and 84.06 with it (unrounded; at most 84 wanted, judged at one decimal). That was the same before her update's lap
+and after its keys. Gating it on no keys is wrong, because the scene does not hold them: she fell in `goal-ending`.
+`cell_cache_clear` now writes its 16 words as four stores of four registers instead of a loop, and with both changes
+the update measures 83.985 (VERIFIED, 2026-11-22: the check's session with unrounded figures, the image with and
+without `SM_MUT_ENDING_FALLS`).
 
 ## 6. Checks (`tools/emu_checks/goal_castle.py`; all VERIFIED by running them and each breakage, 2026-11-22)
 
