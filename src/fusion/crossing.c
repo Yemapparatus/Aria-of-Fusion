@@ -699,15 +699,20 @@ static void fusion_store_live(void)
         kernel_save_mark_live(KERNEL_ENGINE_FUSION);
 }
 
-#if AOF_SAMUS_MODE
-/* m7, the Samus playtest mode (docs/design/m7-samus-mode.md 1; the lead, 2026-11-15: "I'd like for Samus to be able
+#if AOF_SHIP_DEPART
+/* m7, the ship's departure (docs/design/m7-samus-mode.md 1; the lead, 2026-11-15: "I'd like for Samus to be able
  * to board her ship (if possible, run the animation where the ship leaves the station), then have Samus appear at the
- * start of the Castle", and "Ship-leaving shots only").
+ * start of the Castle", and "Ship-leaving shots only"). In every image with AOF_SHIP_DEPART (the Samus playtest mode,
+ * and any image built with --ship-depart: R1 lane S2 took it out of the playtest mode's patch group for the
+ * randomizer's images).
  *
  * Boarding is Fusion's own: standing under the gunship its beam locks her and pulls her up (mf gunship.c,
- * GunshipLockingSamus, GunshipPullingSamusUp); its next step, GunshipRefill (0x0801FE78), would refill her and ask to
- * save. In the mode that step is the departure instead (hooks.s fusion_hook_gunship_refill): the live copy and the
- * records are written, as an exit writes them, and Fusion's own fade of the final escape is started
+ * GunshipLockingSamus, GunshipPullingSamusUp); its next step, GunshipRefill (0x0801FE78), refills her and asks to
+ * save. Since R1 (lane S2; the lead, 2026-11-21: "make the ship a recharge room by default and add a dialogue box with
+ * an option to save, swap characters, or return to the castle") the refill is vanilla's and its question is the
+ * ship's prompt (swap.c): its third answer, "Return to castle", is the departure (fusion_ship_depart, from
+ * swap.c fusion_gunship_save_prompt; until R1 the hook fusion-mode-gunship-refill took the refill's place): the live
+ * copy and the records are written, as an exit writes them, and Fusion's own fade of the final escape is started
  * (ColorFadingStartFinalEscape: to black, then gCurrentCutscene 0x80, which takes the main loop to its ending). The
  * ending's first cutscene shows the station falling towards SR388 and the ship leaving it (mf ending_cutscene.c,
  * EndingBslCrashing, stage 2). The lead's sixth play report (2026-11-16): "The cutscene video shows the station
@@ -722,9 +727,26 @@ static void fusion_store_live(void)
  * (AOF_MODE_DEPART_ARRIVAL). Without the falling station the scene never reaches its impact. A crossing writes no save
  * point; neither does this. FUSION_MUT_KEEP_STATION (a check's breakage): the station left in, the hand-over at the
  * impact, as on 2026-11-15.
+ *
+ * After the Omega (R1, lane S2; the lead, 2026-11-21, option B: "give the player an option to swap characters when
+ * they get in the ship after beating the Omega, and treat that moment as a save"). The ship that takes the hero up in
+ * the Omega's room is another sprite (PSPRITE_GUNSHIP_END, mf disasm_0x08056140.s GunshipEnd*), with no prompt, whose
+ * take-off starts the same final-escape fade into the ending; its graphics and the escape's sheet fill every OBJ slot
+ * there, so no banner can be shown (m8-soma-bosses.md 13.3-13.4). So the ending itself is the flight: on its first
+ * frame with the Omega defeated (gEventCounter >= EVENT_OMEGA_METROID_DEFEATED, 0x6C) and no departure under way, the
+ * live copy and the records are written here (the game's state is still play's: nothing between the take-off and
+ * this frame changes it, mf agbmain.c, color_fading.c) and the departure's scene runs as above; it hands over to the
+ * landing's arrival (AOF_SHIP_LANDING_ARRIVAL, layout.json ship.landing_arrival), whose record says "commit": the
+ * castle asks "Swap characters?" there and the save is made with the hero chosen (src/aria/swap.c). Only the arrival
+ * differs from the departure's, so R2 changes only where the landing is (its record, or layout.json). Between the
+ * destruct sequence and the Omega's defeat the ship offers nothing (swap.c escape_window).
  * IWRAM 0x03006370 (free on the station: above the Soma unit's 0x0300636F; Fusion's start-up clears it):
- * MODE_STATE 0 nothing, 1 the ship is leaving, 3 the scene's ships seen, 2 handed over. FUSION_MUT_NO_DEPART (a check's breakage): the refill
- * and the save prompt run as in vanilla Fusion. */
+ * MODE_STATE bits 0-1: 0 nothing, 1 the ship is leaving, 3 the scene's ships seen, 2 handed over; bit 2 (MODE_OMEGA): the
+ * flight after the Omega. FUSION_MUT_NO_DEPART (a check's breakage): "Return to castle" lets her go as vanilla's No
+ * does. FUSION_MUT_OMEGA_NO_FLIGHT: the ending after the Omega is Fusion's own. */
+#define MODE_OMEGA 4
+#define EVENT_OMEGA_DEFEATED 0x6C      /* EVENT_OMEGA_METROID_DEFEATED */
+#define GAME_MODE_ENDING 9
 #define MODE_STATE        (*(volatile u8 *)0x03006370)
 #define CUTSCENE_STAGE    (*(volatile u16 *)(0x03001484 + 0x008))   /* gNonGameplayRam.cutscene.stage */
 #define CUTSCENE_SUBSTAGE (*(volatile u8 *)(0x03001484 + 0x214))    /* gNonGameplayRam.cutscene.subStage */
@@ -736,8 +758,9 @@ static void fusion_store_live(void)
 extern void ColorFadingStartFinalEscape(void);
 extern void StopAllMusicAndSounds(void);
 
-/* 1: the refill and the save prompt are not run (the departure is). */
-u32 fusion_mode_board(void)
+/* The ship's prompt answered "Return to castle" (swap.c fusion_gunship_save_prompt): 1 = the departure has begun (the
+ * ship then holds her while the picture fades), 0 = it did not (she is let go). */
+u32 fusion_ship_depart(void)
 {
 #ifdef FUSION_MUT_NO_DEPART
     return 0;
@@ -749,6 +772,12 @@ u32 fusion_mode_board(void)
     }
     return 1;
 #endif
+}
+
+/* 1 while a departure's fade and scene run. */
+u32 fusion_ship_departing(void)
+{
+    return MODE_STATE != 0;
 }
 
 /* Fusion's own wait (mf agbmain.c): its interrupt handler sets bit 0 of gVBlankRequestFlag at VBlank and never the
@@ -768,7 +797,14 @@ void fusion_mode_depart_frame(void)
 {
     u32 i;
 
-    if ((MODE_STATE != 1 && MODE_STATE != 3) || gSubGameMode1 != ENDING_BSL_CRASHING || CUTSCENE_STAGE != 2)
+#ifndef FUSION_MUT_OMEGA_NO_FLIGHT
+    if (MODE_STATE == 0 && gEventCounter >= EVENT_OMEGA_DEFEATED && gMainGameMode == GAME_MODE_ENDING) {
+        fusion_store_live();                           /* the flight after the Omega: as a departure's boarding */
+        MODE_STATE = 1 | MODE_OMEGA;
+    }
+#endif
+    if (((MODE_STATE & 3) != 1 && (MODE_STATE & 3) != 3) || gSubGameMode1 != ENDING_BSL_CRASHING
+        || CUTSCENE_STAGE != 2)
         return;
 #ifdef FUSION_MUT_KEEP_STATION
     if (CUTSCENE_SUBSTAGE < 2)
@@ -786,8 +822,8 @@ void fusion_mode_depart_frame(void)
                 ships++;
         }
         if (ships)
-            MODE_STATE = 3;                            /* the scene is set up: the ships are in it */
-        if (ships || MODE_STATE != 3)
+            MODE_STATE = (u8)(3 | (MODE_STATE & MODE_OMEGA));   /* the scene is set up: the ships are in it */
+        if (ships || (MODE_STATE & 3) != 3)
             return;                                    /* (on the ending's first frames the scene's RAM still holds
                                                         * what play left there: wait for its own set-up) */
     }
@@ -798,8 +834,9 @@ void fusion_mode_depart_frame(void)
         REG_BLDY_M = (u16)i;
     }
     StopAllMusicAndSounds();
-    MODE_STATE = 2;
-    kernel_handover(AOF_MODE_DEPART_ARRIVAL);
+    i = MODE_STATE & MODE_OMEGA;
+    MODE_STATE = (u8)(2 | i);
+    kernel_handover(i ? AOF_SHIP_LANDING_ARRIVAL : AOF_MODE_DEPART_ARRIVAL);
 }
 #endif
 

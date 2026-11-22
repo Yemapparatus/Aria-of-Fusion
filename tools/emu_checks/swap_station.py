@@ -3,15 +3,19 @@ crossing.c fusion_resume_swap and fusion_leave). Emulator only (mGBA 0.10.5, HLE
 Every frame is judged by adventure_play's rules; every swap, death and New is judged as a crossing is (black from the
 first dark frame to the lit room, within the budget); every chip store must pass the ownership rules.
 
-Until the lead's question 3 (the prompt's look) is built, the station's question is Fusion's own Yes/No, and the swap
-is chosen through the test answer: the image is built with FUSION_TEST_STATION_ANSWER, and the check writes "Swap"
-into the station's state (IWRAM 0x03006FDC + 1) before it answers No. Everything after the answer is the shipping
-code.
+The station's question is the prompt with three answers (lane S2, docs/design/m14-swap.md 10; the lead, 2026-11-21:
+"One prompt with 3 answers"): "Save, or swap characters?" over Save, Swap and Cancel, answered with the real keys
+(the cursor starts on Save; RIGHT to Swap, RIGHT again to Cancel; A answers; B is Cancel).
 
-swap-station   The demo image's options (`make demo`) plus that test define. One session on a blank chip, Sector 1's
+swap-station   Exactly the demo image (`make demo`; image_sha1 in the summary). One session on a blank chip, Sector 1's
                save room 1/1:
-  A  FILE 1, NEW, SAMUS; she rides in; her energy set to a mark (41); her walk onto the pad; Yes: save 1 (Samus, 41).
-  B  Samus to Soma: back onto the pad, No with the answer Swap: the darkening, then a re-entry into Fusion (the
+  A  FILE 1, NEW, SAMUS; she rides in; her energy set to a mark (41); her walk onto the pad; A on Save: save 1
+     (Samus, 41).
+  P  The prompt (back onto the pad): the station's kind (swap.c STATE +1 = 1), three cursor places from left to right,
+     the first on Save, no wrap at either end (a fourth RIGHT and a third LEFT leave the cursor where it is).
+     Cancel (RIGHT, RIGHT, A): the banner closes, no chip store, the same hero on the pad, the save count 1. Back onto
+     the pad, B: the same. A picture of the prompt: P-prompt.png.
+  B  Samus to Soma: back onto the pad, RIGHT to Swap, A: the darkening, then a re-entry into Fusion (the
      resume entry, 0x7FFD) judged as a crossing. Soma stands where she stood (the same x, on the pad, room 1/1), his
      switch byte set; the live block names Soma; the checkpoint is as before (save count 1, its block naming Samus).
   C  His death on the station: the restore brings back save 1, the last save before the swap: Samus on the pad with
@@ -23,9 +27,11 @@ swap-station   The demo image's options (`make demo`) plus that test define. One
   F  Her death: the restore brings back save 2, the last save before the swap: Soma on the pad.
   G  Soma to Samus, then her save: save 3 names Samus with 41.
 
-Deliberate breakage (AOF_SWAP_MUTATE=NAME; each must fail swap-station; results in m14-swap.md 6):
+Deliberate breakage (AOF_SWAP_MUTATE=NAME; each must fail swap-station; results in m14-swap.md 9.6 and 10):
   same-hero     FUSION_MUT_SWAP_SAME_HERO: the swap re-enters with the same hero.
   no-apply      FUSION_MUT_SWAP_NO_APPLY: Samus's record is not applied when the swap re-enters Fusion.
+  vanilla-prompt  FUSION_MUT_PROMPT_VANILLA: Fusion's own Yes/No (two places).
+  swap-cancels  FUSION_MUT_PROMPT_SWAP_IS_CANCEL: the Swap answer is read as Cancel.
 """
 import hashlib
 import os
@@ -40,8 +46,8 @@ from .swap_statue import facts
 
 import sram_trace as T  # noqa: E402
 
-STATE = 0x03006FDC                     # swap.c STATE: +0 a swap's fade, +1 the test answer, +2 swaps begun
-STATION_SWAP = 2
+STATE = 0x03006FDC                     # swap.c STATE: +0 a swap's fade, +1 the prompt's kind, +2 swaps begun
+K_STATION = 1                          # swap.c K_STATION
 SPRITES, SPRITE_SIZE = 0x03000140, 0x38
 BANNER_ID = None                       # PSPRITE_MESSAGE_BANNER, read from ref/mf at run time
 PAD_X = 608                            # the pad's middle in 1/1 (demo_world.to_station_save)
@@ -49,7 +55,9 @@ ROOM_1_1 = [1, 1]
 E_MARK = 41
 SOMA_LIFE = 0x03006180                 # src/soma/life.c struct Life (+0x14 her kit at his arrival, +0x25 its "record valid")
 
-MUTATIONS = {"same-hero": {"FUSION_MUT_SWAP_SAME_HERO": 1}, "no-apply": {"FUSION_MUT_SWAP_NO_APPLY": 1}}
+MUTATIONS = {"same-hero": {"FUSION_MUT_SWAP_SAME_HERO": 1}, "no-apply": {"FUSION_MUT_SWAP_NO_APPLY": 1},
+             "vanilla-prompt": {"FUSION_MUT_PROMPT_VANILLA": 1},
+             "swap-cancels": {"FUSION_MUT_PROMPT_SWAP_IS_CANCEL": 1}}
 
 
 def _mutation():
@@ -61,12 +69,12 @@ def _mutation():
 
 def image(base=None):
     m = _mutation()
+    if not m:
+        return heroes_image(base)                   # what `make demo` (`make demo-mars`) builds, as heroes uses it
     opts = dict(C.base_opts(base)) if base else {}
     opts.update(W.starts())
-    defs = {"FUSION_TEST_STATION_ANSWER": 1}
-    defs.update(MUTATIONS.get(m) or {})
-    return C.build_variant("swap-station" + C.base_suffix(base) + ("-mut-" + m if m else ""), units="all",
-                           front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, defines=defs, **opts)
+    return C.build_variant("swap-station" + C.base_suffix(base) + "-mut-" + m, units="all", front_end=True,
+                           hero_screen=True, hero_units=True, links=W.LINKS, defines=dict(MUTATIONS[m]), **opts)
 
 
 def banner_id():
@@ -130,7 +138,8 @@ def remount(p, h):
 
 
 def cursor_x(t):
-    """The banner's Yes/No cursor (a secondary sprite of the "Save?" banner, y 63): its x (54 Yes, 150 No), or None."""
+    """The banner's cursor (a secondary sprite of the "Save?" banner, y 63): its x, or None. Fusion's own prompt: 54
+    Yes, 150 No; ours (swap.c): one place an answer, from left to right, the first on Save."""
     bid = banner_id()
     for i in range(24):
         e = SPRITES + SPRITE_SIZE * i
@@ -144,25 +153,48 @@ def cursor_x(t):
     return None
 
 
-def answer(p, yes):
-    """The banner is up: Yes (A) or No (RIGHT until the cursor is on No, then A)."""
+def to_answer(p, k):
+    """The prompt is up: the cursor to its k-th place (0 Save, 1 Swap, 2 Cancel), LEFT to the first, then RIGHT k times.
+    Returns the cursor's x there."""
     t = p.t
-    for _ in range(4):
+    for _ in range(3):
         x = cursor_x(t)
-        if x is None or (x == 54) == yes:
+        p.press("LEFT", 2, 6)
+        if cursor_x(t) == x:
             break
-        p.press("RIGHT" if not yes else "LEFT", 2, 6)
+    for _ in range(k):
+        p.press("RIGHT", 2, 6)
+    return cursor_x(t)
+
+
+def places(p):
+    """The prompt is up, its cursor on its first place: the places RIGHT reaches, then a RIGHT more and back with LEFT
+    to the first and one LEFT more. Returns (places, x after the extra RIGHT, x after the extra LEFT)."""
+    t = p.t
+    xs = [cursor_x(t)]
+    for _ in range(4):
+        p.press("RIGHT", 2, 6)
+        x = cursor_x(t)
+        if x == xs[-1]:
+            break
+        xs.append(x)
+    beyond_right = cursor_x(t)
+    for _ in range(len(xs)):
+        p.press("LEFT", 2, 6)
+    beyond_left = cursor_x(t)
+    return xs, beyond_right, beyond_left
+
+
+def answer(p, yes):
+    """The banner is up: Save (the first place, A) or Cancel (the last place, A)."""
+    to_answer(p, 0 if yes else 2)
     p.press("A", 2, 4)
 
 
 def answer_swap(p, P, what):
-    """The banner is up: the test answer Swap, then No; run to the lit room after the re-entry; judged."""
+    """The banner is up: RIGHT to Swap, A; run to the lit room after the re-entry; judged."""
     t = p.t
-    for _ in range(4):
-        if cursor_x(t) == 150:
-            break
-        p.press("RIGHT", 2, 6)
-    t.write(STATE + 1, 8, 1 + STATION_SWAP)
+    to_answer(p, 1)
     p.keys("A")
     rows = p.run(2)
     p.keys("none")
@@ -233,6 +265,27 @@ def swap_station(base=None):
         want(f["saves"] == 1 and f["committed"] and f["committed"]["active"] == "samus"
              and (f["committed"]["samus_energy"] or [0])[0] == E_MARK, "A: save 1 does not name Samus with %d: %r",
              E_MARK, f)
+        # ---------------- P: the prompt's three places; Cancel by its answer and by B
+        res["P_remount"] = rm = remount(p, 0)
+        want(rm is not None, "P: the pad did not take her again (%r)", where(t))
+        t.shot(os.path.join(out, "P-prompt.png"))
+        xs, beyond_r, beyond_l = places(p)
+        res["P"] = pr = {"kind": t.read(STATE + 1, 8), "places": xs, "after_right": beyond_r, "after_left": beyond_l}
+        want(pr["kind"] == K_STATION and len(xs) == 3 and None not in xs and xs == sorted(set(xs))
+             and beyond_r == xs[-1] and beyond_l == xs[0],
+             "P: not the station's prompt with three places from left to right and no wrap: %r", pr)
+        for tag, keys in (("P_cancel", ["RIGHT", "RIGHT", "A"]), ("P_b", ["B"])):
+            if tag == "P_b":
+                res[tag + "_remount"] = remount(p, 0)
+            chip0 = t.sram()
+            for k in keys:
+                p.press(k, 2, 6)
+            p.run(120)
+            w, f = where(t), facts(t.sram())
+            res[tag] = {"at": w, "facts": f, "chip_same": t.sram() == chip0, "cursor": cursor_x(t)}
+            want(w["hero"] == "samus" and w["room"] == ROOM_1_1 and not w["banner"] and cursor_x(t) is None
+                 and f["saves"] == 1 and res[tag]["chip_same"],
+                 "%s: Cancel did not close the prompt and leave everything as it was: %r", tag, res[tag])
         # ---------------- B: Samus -> Soma, nothing saved
         swap("B", 0)
         res["B"] = f = facts(t.sram())

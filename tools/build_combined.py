@@ -82,9 +82,11 @@ What the image does at power-on (combined.json "boot"): "front-end" (no cold-boo
 --boot-selector: the kernel's new/continue screen, docs/design/m1-front-end.md), "arrival" (a cold-boot arrival) or
 "selector" (the v0 selector). Every unit gets AOF_FRONT_END = 1 only in a front-end image, and AOF_START_ARRIVAL.
 Every unit also gets AOF_START_ARRIVAL_SAMUS, AOF_START_ARRIVAL_SOMA, AOF_DEFAULT_HERO (0 Samus, 1 Soma),
-AOF_COLD_BOOT_HERO, AOF_HERO_SCREEN and AOF_HERO_UNITS; and AOF_SAMUS_MODE with the arrival ids
-AOF_MODE_DEPART_ARRIVAL and AOF_MODE_RETURN_ARRIVAL (--samus-mode, the Samus playtest mode: layout.json samus_mode,
-docs/design/m7-samus-mode.md; only such images get the patches of group "samus-mode").
+AOF_COLD_BOOT_HERO, AOF_HERO_SCREEN and AOF_HERO_UNITS; and AOF_SAMUS_MODE with the arrival id
+AOF_MODE_RETURN_ARRIVAL (--samus-mode, the Samus playtest mode: layout.json samus_mode, docs/design/m7-samus-mode.md;
+only such images get the patches of group "samus-mode"); and AOF_SHIP_DEPART with the arrival ids
+AOF_MODE_DEPART_ARRIVAL and AOF_SHIP_LANDING_ARRIVAL (the ship's departure and the flight after the Omega: layout.json
+ship, docs/design/m14-swap.md 10; --samus-mode implies it, --ship-depart gives it to any image with the hero units).
 
 A front-end image also carries the title art (tools/title_art.py from art/title.json; docs/design/m6-title-screen.md)
 at the start of region front_art, whose address every unit gets as AOF_FRONT_ART; combined.json "front_art" gives its
@@ -208,8 +210,12 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
           save_layer=True, fusion_base=None, front_end=None, start_arrival=None, links=None,
           start_arrival_samus=None, start_arrival_soma=None, cold_boot_hero=None, hero_screen=True, soma_start=None,
           hero_units=False, samus_mode=False, samus_pickups=None, soma_pickups=None, one_pool=False,
-          swap_rule="save-rooms"):
+          swap_rule="save-rooms", ship_depart=False):
     """Build one image variant. Returns the info dict also written to <out_dir>/combined.json.
+
+    ship_depart: the ship's departure and the flight after the Omega (layout.json ship; docs/design/m14-swap.md 10):
+    defines AOF_SHIP_DEPART with AOF_MODE_DEPART_ARRIVAL and AOF_SHIP_LANDING_ARRIVAL and applies the patches that name
+    it. samus_mode implies it. Needs the hero units and the save layer (the ship's prompt is theirs).
 
     swap_rule: the seed's swap rule (docs/design/m14-swap.md 4), one of SWAP_RULES: "save-rooms" (the default: a save
     room's dialogue offers the swap, in images with the hero units) or "never". The kernel's byte
@@ -274,10 +280,23 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         mode_ids = (0, 0)
         if samus_mode:
             sm = L.raw["samus_mode"]
-            mode_ids = (crossings.parse_arrival(sm["depart_arrival"], model),
-                        crossings.parse_arrival(sm["return_arrival"], model))
+            mode_ids = (0, crossings.parse_arrival(sm["return_arrival"], model))
+        # m14 (R1, lane S2): the ship's departure and the flight after the Omega (layout.json ship).
+        ship_depart = bool(ship_depart or samus_mode)
+        ship_ids = (0, 0)
+        if ship_depart:
+            sh = L.raw["ship"]
+            ship_ids = (crossings.parse_arrival(sh["depart_arrival"], model),
+                        crossings.parse_arrival(sh["landing_arrival"], model))
+            for aid, want in zip(ship_ids, (0, 1)):
+                rec = model["aria"]["arrivals"][(aid & 0x7FFF) - 1] if aid >> 15 == 1 else None
+                if rec is None or rec["values"].get("commit", 0) != want:
+                    raise BuildError("layout.json ship: the %s arrival must be an Aria arrival with commit %d"
+                                     % ("departure's" if want == 0 else "landing's", want))
     except crossings.CrossingError as e:
         raise BuildError("crossings: %s" % e)
+    if ship_depart and not (hero_units and save_layer):
+        raise BuildError("the ship's departure (--samus-mode, --ship-depart) needs the hero units and the save layer")
     local_continue = int(fe["local_continue"], 0)
     local_resume = int(fe.get("local_resume", "0x7FFD"), 0)
     local_resume_left = int(fe.get("local_resume_left", "0x7FFC"), 0)
@@ -311,8 +330,9 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 "AOF_START_ARRIVAL_SAMUS": hero_start[0], "AOF_START_ARRIVAL_SOMA": hero_start[1],
                 "AOF_DEFAULT_HERO": default_hero, "AOF_COLD_BOOT_HERO": cold_hero,
                 "AOF_HERO_SCREEN": 1 if hero_screen else 0, "AOF_HERO_UNITS": 1 if hero_units else 0,
-                "AOF_SAMUS_MODE": 1 if samus_mode else 0, "AOF_MODE_DEPART_ARRIVAL": mode_ids[0],
-                "AOF_MODE_RETURN_ARRIVAL": mode_ids[1], "AOF_SWAP_RULE": SWAP_RULES.index(swap_rule)}
+                "AOF_SAMUS_MODE": 1 if samus_mode else 0, "AOF_MODE_DEPART_ARRIVAL": ship_ids[0],
+                "AOF_MODE_RETURN_ARRIVAL": mode_ids[1], "AOF_SWAP_RULE": SWAP_RULES.index(swap_rule),
+                "AOF_SHIP_DEPART": 1 if ship_depart else 0, "AOF_SHIP_LANDING_ARRIVAL": ship_ids[1]}
     # m6: the title art, in front-end images (region front_art; the kernel's screen draws it from AOF_FRONT_ART)
     art_region = next((r for r in L.regions if r["name"] == "front_art"), None)
     if art_region is None:
@@ -493,6 +513,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             else LIMITATIONS_NO_SAVE}
     info["swap_rule"] = {"rule": swap_rule, "value": SWAP_RULES.index(swap_rule),
                          "address": "0x%08X" % unitlib.sym_value(kernel_exports["kernel_swap_rule_byte"])}
+    info["ship"] = ({"depart_arrival": "0x%04X" % ship_ids[0], "landing_arrival": "0x%04X" % ship_ids[1]}
+                    if ship_depart else None)
     if pickups_asm:
         info["samus_pickups"] = dict(pickups_info, seed=rel_(samus_pickups_lib.seed_path(samus_pickups)))
     if soma_pk_asm:
@@ -540,6 +562,9 @@ def main():
                     help="the randomizer's one item pool, foreign items to their owner (needs both tables)")
     ap.add_argument("--swap-rule", default="save-rooms", choices=SWAP_RULES,
                     help="the seed's swap rule (docs/design/m14-swap.md 4); default save-rooms")
+    ap.add_argument("--ship-depart", action="store_true",
+                    help="the ship's departure and the flight after the Omega (layout.json ship; needs --hero-units;"
+                         " --samus-mode implies it)")
     a = ap.parse_args()
     defs = {}
     for d in a.define:
@@ -554,7 +579,7 @@ def main():
               start_arrival_samus=a.start_arrival_samus, start_arrival_soma=a.start_arrival_soma,
               cold_boot_hero=a.cold_boot_hero, hero_screen=not a.no_hero_screen, hero_units=a.hero_units,
               soma_start=a.soma_start, samus_mode=a.samus_mode, samus_pickups=a.samus_pickups,
-              soma_pickups=a.soma_pickups, one_pool=a.one_pool, swap_rule=a.swap_rule)
+              soma_pickups=a.soma_pickups, one_pool=a.one_pool, swap_rule=a.swap_rule, ship_depart=a.ship_depart)
     except BuildError as e:
         raise SystemExit("build_combined: %s" % e)
 

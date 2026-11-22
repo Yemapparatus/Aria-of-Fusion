@@ -150,25 +150,14 @@
       "why": "RoomReset's tail, after Samus is placed at the arrival door and before the riding-pose test. An arrival (a game's first room load in play) placed at an elevator end's exit rides in on the elevator, as Samus does after a vanilla elevator area load, and stops on the platform (src/fusion/elevator.c; docs/design/m2-boundaries-elevators.md). Every other room load is unchanged. Same bytes in the MARS base."
     },
     {
-      "name": "fusion-mode-gunship-refill",
-      "at": "0x0801FE78",
-      "kind": "longjump",
-      "to": "fusion_hook_gunship_refill",
-      "reg": "r3",
-      "group": "samus-mode",
-      "guard": {"len": 8, "sha1": "0dbb972e2d01f6781a0f164265d487023e752567"},
-      "why": "m7, the Samus playtest mode only (group samus-mode: build_combined.py --samus-mode). GunshipRefill (mf gunship.c), the step after the gunship's beam has pulled her up: in the mode it is the ship's departure (crossing.c fusion_mode_board: the live copy and records written as at an exit, then Fusion's own final-escape fade, which leads to its ending); the refill and the save prompt are not run. Displaced instructions re-done in hooks.s fusion_hook_gunship_refill; same bytes on vanilla, mars and mars-demo.",
-      "bases": ["vanilla", "mars"]
-    },
-    {
       "name": "fusion-mode-ending",
       "at": "0x0800029C",
       "kind": "word",
       "symbol": "fusion_hook_mode_ending",
       "add": -1,
-      "group": "samus-mode",
+      "define": "AOF_SHIP_DEPART",
       "guard": {"len": 4, "sha1": "2780c3fafd225dee718121737aa3084760e6b360"},
-      "why": "m7, the Samus playtest mode only. AgbMain's jump-table word for GAME_MODE_ENDING (9): while the ship leaves, crossing.c fusion_mode_depart_frame looks at the ending's cutscene before Fusion's own step and, at the sub-stage where the station hits SR388, fades to black and hands over to the castle's start; otherwise vanilla's case 0x0800069C. Even entry, like vanilla's (Thumb 'mov pc, r0' dispatch).",
+      "why": "m7, the ship's departure (images with AOF_SHIP_DEPART: the Samus playtest mode, build_combined.py --samus-mode, and any image built with --ship-depart; lane S2 of R1 took it out of group samus-mode for the randomizer's images, docs/design/m14-swap.md 10). AgbMain's jump-table word for GAME_MODE_ENDING (9): while the ship leaves, crossing.c fusion_mode_depart_frame looks at the ending's cutscene before Fusion's own step and, once the ships have flown out, fades to black and hands over to the castle (the departure's arrival, or after the Omega the landing's, whose arrival commits); otherwise vanilla's case 0x0800069C. Even entry, like vanilla's (Thumb 'mov pc, r0' dispatch).",
       "bases": ["vanilla", "mars"]
     },
     {
@@ -264,6 +253,39 @@
         "sha1": "ecd2af7a8bb8986f02eef311861bae1b8eea89c2"
       },
       "why": "Round R1, lane S (the lead, 2026-11-21: every save room's dialogue offers save or swap characters; docs/design/m14-swap.md 5.2; granted in R1-ram.md). SavePlatformSpawnSavePrompt (0x0801F628), its read of the closed \"Save?\" banner's answer: adds r0, #47; ldrb r0, [r0]; cmp r0, #1; bne 0x0801F6C0. swap.c fusion_station_answer decides Save (the yes path 0x0801F694 with r0 = 1), Cancel (the no path 0x0801F6C0) or Swap (the swap's fade begins, then the no path). r1 is reloaded by both paths before it is read. The same bytes on vanilla, mars and mars-demo (the whole function's 184 bytes compared); the guard also covers the yes path's first two instructions."
+    },
+    {
+      "name": "swap-prompt-text",
+      "at": "0x080797D0",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "fusion_banner_text_hook",
+      "define": "AOF_HERO_UNITS",
+      "group": "save",
+      "guard": {"len": 16, "sha1": "9f3fc62e24e71facb921d4b0c4baeb5115121550"},
+      "why": "Round R1, lane S2 (the lead, 2026-11-21, answer 3: \"One prompt with 3 answers\"; docs/design/m14-swap.md 10; granted 2026-11-22, R1-ram.md). TextDrawMessageBanner (mf text.c, 0x080797D0; r0 the message, r1 the banner's graphics slot, r2 the stage 7..0), its first 8 bytes: push {r4, lr}; sub sp, #8; lsls r0, r0, #24; lsrs r0, r0, #24, straight code at a function entry, r3 free (written at 0x080797DE before it is read). swap_hooks.s fusion_banner_text_hook asks swap.c fusion_prompt_text, which decides the prompt's kind at message 0xC's stage 7 and draws our two lines at its stages 5 and 4 through TextDrawLocationTextCharacters (0x08079654; MARS's RenderMessage on the MARS bases, the same codes); every other call re-does the four instructions and goes on at 0x080797D8. The same 16 bytes on vanilla, mars and mars-demo (one guard)."
+    },
+    {
+      "name": "swap-prompt-cursor",
+      "at": "0x0802ACEC",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "fusion_cursor_hook",
+      "define": "AOF_HERO_UNITS",
+      "group": "save",
+      "guard": {"len": 56, "sha1": "f992243b7cf2bdfdf2f580774de452e9946d386a"},
+      "why": "Round R1, lane S2 (docs/design/m14-swap.md 10; granted 2026-11-22). SaveYesNoCursor (mf message_banner.c, 0x0802ACEC; no arguments, gCurrentSprite the cursor), its first 8 bytes: push {r4-r7, lr}; mov r7, r8; push {r7}; ldr r5, [pc, #44], straight code at a function entry, r3 free (from 0x0802ACF4 on, r3 is written before it is read on every path). swap_hooks.s fusion_cursor_hook asks swap.c fusion_prompt_cursor: while the banner is our prompt the cursor's answering pose (2) is done there (three places, Save as vanilla's Yes, the other answers into the banner's work2); otherwise the routine runs as vanilla, called as a subroutine with the displaced instructions re-done (gCurrentSprite for the literal at 0x0802AD20) and resumed at 0x0802ACF4, and on its first frame the cursor is then put on our first answer. The guard covers the routine up to and with that literal (56 bytes), the same on vanilla, mars and mars-demo."
+    },
+    {
+      "name": "swap-ship-prompt",
+      "at": "0x0801FEC0",
+      "kind": "longjump",
+      "reg": "r1",
+      "to": "fusion_gunship_save_prompt",
+      "define": "AOF_HERO_UNITS",
+      "group": "save",
+      "guard": {"len": 104, "sha1": "0008ace10bf81b979ebf9ad23097803911455c54"},
+      "why": "Round R1, lane S2 (the lead, 2026-11-21: the ship is a recharge room with a dialogue, save, swap characters, or return to the castle; docs/design/m14-swap.md 10; granted 2026-11-22). GunshipSavePrompt (mf gunship.c, 0x0801FEC0, 104 bytes, called by Gunship's switch for pose 0x3A; no arguments), its first 8 bytes: push {lr}; ldr r3, =gCurrentSprite; ldrh r1, [r3]; movs r2, #128, r1 free at the entry. The long jump goes straight to swap.c fusion_gunship_save_prompt, vanilla's routine written out in C with two more answers of the banner's work2 (2 the swap, 3 the departure in images with AOF_SHIP_DEPART); it returns to Gunship as the routine did. The guard covers the whole routine with its literals, the same 104 bytes on vanilla, mars and mars-demo."
     }
   ]
 }

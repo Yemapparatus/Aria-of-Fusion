@@ -152,8 +152,12 @@
     "links": "crossings/links-samus-mode.json",
     "start_arrival_samus": "fusion:md-docking-bay-ship",
     "start_arrival_soma": "aria:castle-start-00-00",
-    "depart_arrival": "aria:castle-start-00-00",
     "return_arrival": "fusion:md-docking-bay-ship"
+  },
+  "ship": {
+    "comment": "The ship's departure (docs/design/m14-swap.md 10, m7-samus-mode.md 1): in every image with AOF_SHIP_DEPART (build_combined.py --samus-mode, which implies it, or --ship-depart), the ship's prompt answers \"Return to castle\" with the ship-leaving shots of Fusion's ending and a hand-over to depart_arrival; after the Omega that ending is the flight, and it hands over to landing_arrival, whose record has \"commit\" (the castle asks \"Swap characters?\" and saves there with the hero chosen). Round R2 moves the landing to the room before Julius's fight: only landing_arrival's record (or this name) changes.",
+    "depart_arrival": "aria:castle-start-00-00",
+    "landing_arrival": "aria:ship-landing"
   },
   "front_end": {
     "comment": "The kernel's new/continue screen (docs/design/m1-front-end.md). An image built without a cold-boot arrival and with the save layer powers on to it (tools/build_combined.py; --boot-selector gives the v0 selector instead, for tests). start_arrival is where New (and a death before the first save) begins the adventure; --start-arrival overrides it. An image with a cold-boot arrival uses that arrival as its start arrival unless --start-arrival says otherwise.",
