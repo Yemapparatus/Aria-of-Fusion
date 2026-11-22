@@ -1,27 +1,25 @@
 """The spoiler log: a readable account of one seed (what is where, the goal, and a way through from each start)."""
-from .expr import HEROES
 
-HERO_NAME = {"samus": "Samus", "soma": "Soma", None: "nobody"}
-
-
-def _item(it):
-    if it.hero is None:
-        return it.name
-    return "%s (%s's %s)" % (it.name, HERO_NAME[it.hero], it.kind)
+HERO_NAME = {"samus": "Samus", "soma": "Soma", "world": "the world"}
 
 
-def text(spec, world, placement, report):
+def _item(d):
+    return "%s (%s's %s)" % (d["name"], HERO_NAME[d["hero"]], d["kind"])
+
+
+def text(spec, W, placement, report, prog):
     L = []
     w = L.append
+    s = spec["settings"]
     w("%s -- spoiler log" % spec["game"])
     w("")
     w("Seed %d    code %s" % (spec["seed"], spec["seed_code"]))
     w("Data version %s; logic: %s" % (spec["data_version"], spec["graph"]))
-    s = spec["settings"]
     w("Settings: crossings %s (%d links); %d Metroids; swaps %s (rule byte %d); starts %s; Chaos Ring %s" % (
         s["crossings"]["mode"], len(spec["links"]["links"]), s["metroids"], s["swap"].replace("_", " "),
-        spec["swap_rule"], " or ".join(HERO_NAME[h] for h in s["starts"]), "placed" if spec["chaos_ring"] else "not placed"))
-    for h in HEROES:
+        spec["swap_rule"], " or ".join(HERO_NAME[h] for h in s["starts"]),
+        "placed" if spec["chaos_ring"] else "not placed"))
+    for h in ("samus", "soma"):
         if s["start_items"][h]:
             w("%s starts with: %s" % (HERO_NAME[h], ", ".join(s["start_items"][h])))
     w("")
@@ -38,39 +36,26 @@ def text(spec, world, placement, report):
         w("Crossings")
         for ln in spec["links"]["links"]:
             w("  %s  ->  %s" % (ln["exit"], ln["arrival"]))
+    by_id = {l["id"]: l for l in spec["locations"]}
     for sh, r in report.items():
         w("")
-        w("A way through from %s's start (spheres: what can be had once the sphere before is had)" % HERO_NAME[sh])
+        w("A way through from %s's start (progression items in the order a sweep collects them)" % HERO_NAME[sh])
         n = 0
-        for sphere in r["spheres"]:
-            rows = []
-            for e in sphere:
-                if e[0] == "event":
-                    rows.append("event %s (as %s)" % (e[1], HERO_NAME[HEROES[e[2]]]))
-                else:
-                    it = placement[e[1]]
-                    if (it.hero, it.name) in world.progression:
-                        loc = world.locs[e[1]]
-                        rows.append("%s at %s (as %s)" % (_item(it), loc.name, HERO_NAME[HEROES[e[2]]]))
-            if rows:
+        for lid in r["collected"]:
+            if placement[lid].id in prog:
                 n += 1
-                w("  Sphere %d" % n)
-                for row in rows:
-                    w("    " + row)
-        d, c = r["goal"]
-        w("  Then go mode: the mimic as %s; Chaos as %s." % (HERO_NAME[HEROES[d]], HERO_NAME[HEROES[c]]))
+                w("  %3d. %s at %s" % (n, _item(by_id[lid]["item"]), by_id[lid]["label"]))
+        w("  Then go mode, the destruct sequence and the finale to Chaos.")
+    if spec["souls_at_enemies"]:
+        w("")
+        w("Souls left with their own enemies (no requirement names them): %d" % len(spec["souls_at_enemies"]))
+    if spec["left_out"]:
+        w("Left out of the pool (more items than locations): %s" % ", ".join(d["name"] for d in spec["left_out"]))
     w("")
     w("Every location")
-    by_region = {}
-    for loc in world.locs:
-        by_region.setdefault(loc.region, []).append(loc)
-    for r in sorted(by_region, key=lambda r: (world.regions[r]["world"], world.regions[r]["id"])):
-        reg = world.regions[r]
-        w("  %s%s" % (reg["name"], "  [after the point of no return]" if reg["finale"] else ""))
-        for loc in by_region[r]:
-            it = placement[loc.i]
-            mark = "  *foreign*" if it.hero is not None and it.hero != {"fusion": "samus", "aria": "soma"}[loc.world] \
-                else ""
-            w("    %-44s %s%s" % (loc.name, _item(it), mark))
+    for l in spec["locations"]:
+        mark = "  *foreign*" if l["foreign"] else ""
+        after = "  [after the point of no return]" if W.locations[l["id"]]["node"] in W.after_ponr else ""
+        w("  %-60s %s%s%s" % (l["label"] or l["id"], _item(l["item"]), mark, after))
     w("")
     return "\n".join(L)

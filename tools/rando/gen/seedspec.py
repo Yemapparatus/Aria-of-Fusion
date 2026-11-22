@@ -1,26 +1,29 @@
 """SeedSpec: the generator's output and round R2's patcher's input (docs/design/m14-seedspec.md, whose JSON Schema is
 SCHEMA below; tools/tests/test_rando.py checks the two are the same).
 """
-from . import items as I
 import json
 
+from . import items as I
+from .fill import MUTATION
 from .settings import SWAP_RULE, canonical
-from .world import NATIVE
+
+ARRIVALS = {"samus": "fusion/md-docking-bay-ship", "soma": "aria/castle-start-00-00"}   # the character select's
 
 GAME = "Metroidvania: Aria of Fusion Randomizer"
 HEADER = {"title": "AOF RANDO", "game_code": "AOFE"}
 
 _HERO = {"enum": ["samus", "soma"]}
 _ITEM = {
-    "type": "object", "required": ["hero", "kind", "name"], "additionalProperties": False,
-    "properties": {"hero": {"enum": ["samus", "soma", None]}, "kind": {"type": "string"},
-                   "name": {"type": "string"}, "mars": {"type": "string"}}}
+    "type": "object", "required": ["hero", "kind", "name", "id"], "additionalProperties": False,
+    "properties": {"hero": {"enum": ["samus", "soma", "world"]}, "kind": {"type": "string"},
+                   "name": {"type": "string"}, "id": {"type": "string"}, "mars": {"type": "string"}}}
 SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "AOF SeedSpec",
     "type": "object",
     "required": ["format", "version", "game", "header", "seed", "seed_code", "data_version", "graph", "settings",
-                 "swap_rule", "starts", "links", "goal", "chaos_ring", "locations"],
+                 "swap_rule", "starts", "links", "goal", "chaos_ring", "souls_at_enemies", "left_out",
+                 "locations"],
     "additionalProperties": False,
     "properties": {
         "format": {"const": "aof-seedspec"},
@@ -67,9 +70,12 @@ SCHEMA = {
                 "point_of_no_return": {"const": "destruct"},
                 "end": {"const": "chaos"}}},
         "chaos_ring": {"type": "boolean"},
+        "souls_at_enemies": {"type": "array", "items": _ITEM},
+        "left_out": {"type": "array", "items": _ITEM},
         "locations": {"type": "array", "items": {
-            "type": "object", "required": ["id", "world", "ref", "item", "foreign"], "additionalProperties": False,
-            "properties": {"id": {"type": "string"}, "world": {"enum": ["fusion", "aria"]},
+            "type": "object", "required": ["id", "world", "label", "ref", "item", "foreign"],
+            "additionalProperties": False,
+            "properties": {"id": {"type": "string"}, "world": {"enum": ["fusion", "aria"]}, "label": {"type": "string"},
                            "ref": {"type": "object"}, "item": _ITEM, "foreign": {"type": "boolean"}}}},
     },
     "$defs": {
@@ -87,8 +93,8 @@ class SpecError(ValueError):
     pass
 
 
-def item_json(it):
-    d = {"hero": it.hero, "kind": it.kind, "name": it.name}
+def item_json(W, it):
+    d = {"hero": I.owner(W, it.id), "kind": it.kind, "name": it.name, "id": it.id}
     m = I.mars_name(it)
     if m:
         d["mars"] = m
@@ -100,36 +106,54 @@ def book_text(soul, holder):
     return "%s (%s)" % (soul, holder)
 
 
-def build(world, cat, placement, settings, seed, code, data_version, facts):
-    where = {}
-    for i, it in placement.items():
-        if it.hero == "soma" and it.kind.endswith("soul"):
-            where.setdefault(it.name, i)
+def native(lid):
+    return "samus" if lid.startswith("fusion") else "soma"
+
+
+def owner_of(W, it, lid):
+    if MUTATION == "route_to_collector":          # the mutation: the item is written as the finder's world's hero's
+        return native(lid)
+    return I.owner(W, it.id)
+
+
+def holder_of(L):
+    """Who holds a location, for the books' text: the boss's name, else the room's (lane L's label before " - ")."""
+    return L.get("boss_hint_name") or L.get("label", "").split(" - ")[0]
+
+
+def build(W, cat, placement, settings, seed, code, data_version, facts, goal_souls):
+    where = {it.id: lid for lid, it in placement.items()}
     souls, books = {}, []
     for colour in ("red", "blue", "yellow"):
-        soul = world.goal_souls[colour]
-        loc = world.locs[where[soul]] if soul in where else None
-        holder = loc.holder if loc else "Soma"           # a start soul (not rolled while a start item)
-        souls[colour] = {"soul": soul, "location": loc.id if loc else "start", "holder": holder}
-        books.append({"book": cat.book(colour).name, "colour": colour, "text": book_text(soul, holder)})
+        soul = goal_souls[colour]
+        lid = where[soul.id]
+        holder = holder_of(W.locations[lid])
+        souls[colour] = {"soul": soul.name, "location": lid, "holder": holder}
+        books.append({"book": cat.book(colour).name, "colour": colour, "text": book_text(soul.name, holder)})
     starts = {"select": list(settings["starts"])}
     for h in settings["starts"]:
-        starts[h] = {"arrival": world.starts[h][1],
-                     "items": [item_json(cat.get(h, n)) for n in settings["start_items"][h]]}
+        starts[h] = {"arrival": ARRIVALS[h], "items": [item_json(W, it) for it in cat.start_items(settings)
+                                                       if I.owner(W, it.id) in (h, "world")]}
     locs = []
-    for loc in world.locs:
-        it = placement[loc.i]
-        locs.append({"id": loc.id, "world": loc.world, "ref": loc.ref, "item": item_json(it),
-                     "foreign": it.hero is not None and it.hero != NATIVE[loc.world]})
+    for lid, L in W.locations.items():
+        it = placement[lid]
+        d = item_json(W, it)
+        d["hero"] = owner_of(W, it, lid)
+        locs.append({"id": lid, "world": "fusion" if lid.startswith("fusion") else "aria", "label": L.get("label", ""),
+                     "ref": L.get("ref", {}), "item": d, "foreign": d["hero"] not in (native(lid), "world")})
     return {
         "format": "aof-seedspec", "version": 1, "game": GAME, "header": dict(HEADER),
-        "seed": seed, "seed_code": code, "data_version": data_version, "graph": world.graph.get("source", ""),
+        "seed": seed, "seed_code": code, "data_version": data_version,
+        "graph": "rando.logic (lane L): Randovania's Fusion database and Fuse's Aria graph",
         "settings": json.loads(canonical(settings)), "swap_rule": SWAP_RULE[settings["swap"]], "starts": starts,
-        "links": {"rules": "world", "links": world.links},
+        "links": {"rules": "world", "links": [{"exit": l["exit"], "arrival": l["arrival"]}
+                                              for l in (settings["crossings"].get("links") or [])]},
         "goal": {"graham": {"souls": souls, "books": books},
                  "metroids": {"count": settings["metroids"], "required": settings["metroids"]},
                  "point_of_no_return": "destruct", "end": "chaos"},
         "chaos_ring": facts["chaos_ring"],
+        "souls_at_enemies": [item_json(W, it) for it in facts["at_enemies"]],
+        "left_out": [item_json(W, it) for it in facts["left_out"]],
         "locations": locs,
     }
 

@@ -1,16 +1,22 @@
-"""The fill: an assumed fill that keeps the seed beatable from every start the character select offers.
+"""The fill on lane L's world and sweep (rando.logic): an assumed fill that keeps the seed beatable from every start
+the character select offers, and the sweep self-test.
 
-Each progression item (an item some requirement asks for) is placed, in a random order, at a random empty location
-that a player reaches from EVERY start while holding every progression item not yet placed (the assumed ones) and
-whatever placed items that reach collects. By induction the seed stays beatable from each start: with the unplaced
-items assumed, the sweep collects every placed one and reaches the goal. Locations behind the point of no return
-(the finale's) take no progression item: everything the finale needs is collected before the destruct sequence.
-Then the other items go to the other locations: first those that take only some kinds (an enemy's drop: souls), then
-the rest; spare locations get the pool's filler, a drop with no soul left gives nothing.
+Each progression item (one some requirement of L's world names, Graham's rolled souls and the books included) is
+placed, all copies of one item at a time, in a random order: its copies go to random empty locations that L's sweep
+reaches from EVERY start while holding every progression item not yet placed (the assumed ones), whatever placed
+items that sweep collects, and the start items. By induction the seed stays beatable from each start: with the
+unplaced items assumed, the sweep collects every placed one and reaches the goal. No progression item goes behind
+the point of no return (L's W.after_ponr): everything the finale needs is collected before the destruct sequence.
+Then the rest of the pool goes to the other locations at random; if the pool outnumbers them, restoratives are left
+out; spare locations get the filler.
 """
-from . import items as I
-from .search import MUTATION, goal, reachable_locations, start_state, sweep
+import os
 
+from ..logic import sweep
+
+from . import items as I
+
+MUTATION = os.environ.get("AOF_RANDO_MUTATE", "")     # unit tests' mutations (tools/tests/test_rando.py)
 ATTEMPTS = 20
 
 
@@ -19,95 +25,106 @@ class FillError(RuntimeError):
 
 
 def roll_goal_souls(cat, rng, settings):
-    """Graham's three souls, one of each colour (the lead, 2026-11-21: rolled per seed)."""
+    """Graham's three souls, one of each colour (the lead, 2026-11-21: rolled per seed), not a start soul."""
     start = set(settings["start_items"]["soma"])
-    out = {}
-    for colour in ("red", "blue", "yellow"):
-        cands = [s.name for s in cat.souls(colour + " soul") if s.name not in start]
-        out[colour] = rng.choice(cands)
-    return out
+    return {c: rng.choice([s for s in cat.souls(c + " soul") if s.name not in start]) for c in ("red", "blue", "yellow")}
 
 
-def assumed_state(world, cat, start_hero, assumed, placement):
-    st, starts = start_state(world, cat, start_hero)
-    for it in assumed:
-        st.add(it)
-    st, seen, _ = sweep(world, placement, starts, st)
-    return st, seen
+def _swap(settings):
+    return "anywhere" if MUTATION == "swap_anywhere" else settings["swap"]
 
 
-def _starts_used(starts):
+def _starts(starts):
     return starts[:1] if MUTATION == "one_start" else starts
 
 
-def fill(world, cat, pool, rng, starts):
-    """{location index: Item} for every location. starts: the heroes whose New must be able to beat the seed."""
-    prog = [it for it in pool if (it.hero, it.name) in world.progression]
-    junk = [it for it in pool if (it.hero, it.name) not in world.progression]
-    for sh in starts:
-        st, seen = assumed_state(world, cat, sh, prog, {})
-        if goal(world, st, seen) is None:
-            raise FillError("the seed cannot be beaten from %s's start even with every item" % sh)
-    last = None
-    for attempt in range(ATTEMPTS):
-        try:
-            placement = _progression(world, cat, prog, rng, starts)
-            break
-        except FillError as e:
-            last = e
-    else:
-        raise FillError("no fill after %d attempts: %s" % (ATTEMPTS, last))
-    _rest(world, cat, placement, junk, rng)
-    return placement
+class Filler:
+    def __init__(self, W, cat, settings):
+        self.W, self.cat, self.settings = W, cat, settings
+        self.start = [it.id for it in cat.start_items(settings)]
+        self.finale = {lid for lid, L in W.locations.items() if L["node"] in W.after_ponr}
+
+    def run(self, hero, placement, assumed=(), swap=None):
+        return sweep(self.W, {lid: it.id for lid, it in placement.items()}, start_hero=hero,
+                     starting=self.start + list(assumed), swap=swap or _swap(self.settings))
+
+    def fill(self, pool, prog_ids, rng, starts):
+        prog = [it for it in pool if it.id in prog_ids]
+        junk = [it for it in pool if it.id not in prog_ids]
+        for sh in starts:
+            if not self.run(sh, {}, [it.id for it in prog]).beatable:
+                raise FillError("the seed cannot be beaten from %s's start even with every item" % sh)
+        last = None
+        for _ in range(ATTEMPTS):
+            try:
+                placement = self._progression(prog, rng, starts)
+                break
+            except FillError as e:
+                last = e
+        else:
+            raise FillError("no fill after %d attempts: %s" % (ATTEMPTS, last))
+        self._rest(placement, junk, rng)
+        return placement
+
+    def _progression(self, prog, rng, starts):
+        groups = {}
+        for it in prog:
+            groups.setdefault(it.id, []).append(it)
+        order = sorted(groups)
+        rng.shuffle(order)
+        placement = {}
+        while order:
+            iid = order.pop()
+            copies = groups[iid]
+            assumed = [it.id for k in order for it in groups[k]]
+            cands = None
+            for sh in _starts(starts):
+                res = self.run(sh, placement, assumed)
+                reach = {l for l in res.locations_reached if l not in placement and l not in self.finale}
+                cands = reach if cands is None else cands & reach
+            if MUTATION == "ponr_ignored":        # the mutation: the fill forgets the point of no return
+                cands |= {l for l in self.finale if l not in placement}
+            if len(cands) < len(copies):
+                raise FillError("no place for %d of %s" % (len(copies), iid))
+            for lid, it in zip(rng.sample(sorted(cands), len(copies)), copies):
+                placement[lid] = it
+        return placement
+
+    def _rest(self, placement, junk, rng):
+        empty = [lid for lid in self.W.locations if lid not in placement]
+        rng.shuffle(empty)
+        junk = junk[:]
+        rng.shuffle(junk)
+        self.left_out = []
+        while len(junk) > len(empty):
+            k = next((k for k, it in enumerate(junk) if I.removable(it, self.cat)), None)
+            if k is None:
+                raise FillError("the pool has %d items more than the world has locations" % (len(junk) - len(empty)))
+            self.left_out.append(junk.pop(k))
+        for lid in empty:
+            placement[lid] = junk.pop() if junk else self.cat.filler
+
+    def verify(self, placement, prog_ids, starts):
+        """The sweep self-test: from each start, L's sweep with the seed's own swap rule (whatever the fill used):
+        the goal (Chaos, through the point of no return), every progression item collected, none behind the point
+        of no return. {start: {"beatable", "collected", "missing", "finale_progression"}}."""
+        out = {}
+        prog_locs = [lid for lid, it in placement.items() if it.id in prog_ids]
+        for sh in starts:
+            res = self.run(sh, placement, swap=self.settings["swap"])
+            got = set(res.collected)
+            out[sh] = {"beatable": res.beatable, "collected": list(res.collected),
+                       "missing": [l for l in prog_locs if l not in got],
+                       "finale_progression": [l for l in prog_locs if l in self.finale]}
+        return out
 
 
-def _progression(world, cat, prog, rng, starts):
-    placement = {}
-    todo = prog[:]
-    rng.shuffle(todo)
-    while todo:
-        item = todo.pop()
-        cands = None
-        for sh in _starts_used(starts):
-            st, seen = assumed_state(world, cat, sh, todo, placement)
-            reach = {i for i in reachable_locations(world, seen, st)
-                     if i not in placement and world.locs[i].accepts(item)}
-            cands = reach if cands is None else cands & reach
-        if MUTATION == "ponr_ignored":         # the mutation: the fill forgets the point of no return
-            cands |= {l.i for l in world.locs if l.finale and l.i not in placement and l.accepts(item)}
-        if not cands:
-            raise FillError("no place for %s's %s" % (item.hero, item.name))
-        placement[rng.choice(sorted(cands))] = item
-    return placement
-
-
-def _rest(world, cat, placement, junk, rng):
-    empty = [l.i for l in world.locs if l.i not in placement]
-    rng.shuffle(empty)
-    junk = junk[:]
-    rng.shuffle(junk)
-    for i in [i for i in empty if not world.locs[i].accepts_any]:
-        loc = world.locs[i]
-        k = next((k for k, it in enumerate(junk) if loc.accepts(it)), None)
-        placement[i] = junk.pop(k) if k is not None else I.NOTHING
-    free = [i for i in empty if world.locs[i].accepts_any]
-    if len(junk) > len(free):
-        raise FillError("the pool has %d items more than the world has locations" % (len(junk) - len(free)))
-    for i in free:
-        placement[i] = junk.pop() if junk else cat.filler
-
-
-def verify(world, cat, placement, starts):
-    """The sweep self-test: from each start, phase 1 collected to its end, then the goal through the point of no
-    return to Chaos. {start: {"goal": (destruct hero, Chaos hero) or None, "spheres": [...], "missing": [...],
-    "finale_progression": [...]}}."""
-    out = {}
-    prog_locs = [i for i, it in placement.items() if (it.hero, it.name) in world.progression]
-    for sh in starts:
-        st, sts = start_state(world, cat, sh)
-        record = []
-        st, seen, taken = sweep(world, placement, sts, st, record)
-        out[sh] = {"goal": goal(world, st, seen), "spheres": record,
-                   "missing": [i for i in prog_locs if i not in taken],
-                   "finale_progression": [i for i in prog_locs if world.locs[i].finale]}
-    return out
+def progression(W, pool_ids, goal_souls, cat):
+    """The item ids some requirement of L's world names (its edges, both heroes), with Graham's souls and the
+    books: the items the fill places with care."""
+    deps = set()
+    for e in W.edges:
+        for h in ("samus", "soma"):
+            deps |= set(W.deps(W.edge_req(e, h), h, e["game"]))
+    deps |= {s.id for s in goal_souls.values()} | {cat.book(c).id for c in ("red", "blue", "yellow")}
+    return {i for i in pool_ids if i in deps}

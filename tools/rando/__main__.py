@@ -34,12 +34,11 @@ def main(argv=None):
     g.add_argument("--code", help="a seed code (gives the seed and the settings)")
     g.add_argument("--settings", help="a settings JSON file (only what differs from the defaults)")
     g.add_argument("--out", help="output directory (default build/rando/<seed>)")
-    g.add_argument("--graph", help="a logic graph file (aof-logic/1) in place of the stub graph")
     c = sub.add_parser("code", help="print the seed code for a seed and settings")
     c.add_argument("--seed", type=int, required=True)
     c.add_argument("--settings")
     a = ap.parse_args(argv)
-    data = D.load_dir(graph_path=getattr(a, "graph", None))
+    data = D.load_dir()
     try:
         if a.cmd == "code":
             print(S.encode(a.seed, S.resolve(load_settings(a.settings)), data.tag))
@@ -65,7 +64,7 @@ def main(argv=None):
         f.write(r.spec_json())
     with open(os.path.join(out, "spoiler.txt"), "w", encoding="utf-8") as f:
         f.write(r.spoiler)
-    beat = ", ".join("%s: %s" % (h, "beatable" if rep["goal"] else "NOT beatable") for h, rep in r.report.items())
+    beat = ", ".join("%s: %s" % (h, "beatable" if rep["beatable"] else "NOT beatable") for h, rep in r.report.items())
     print("seed %d (%s): %s -> %s" % (seed, r.code, beat, out))
     return 0
 

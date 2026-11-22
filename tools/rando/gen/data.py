@@ -1,23 +1,22 @@
 """The one loader of the generator's data. Every data file has a logical name; the CLI reads them from the
 repository (load_dir), and a web page passes the same files' texts in (load_texts), so both see the same bytes and
-the same data version.
+the same data version. Lane L's documents ("logic:KEY", rando.logic.world FILES) go to its load_world as docs.
 """
 import hashlib
 import json
 import os
 
-GENERATOR = "aof-rando r1.0"   # the generator's own version: part of the data version (code changes change seeds)
+GENERATOR = "aof-rando r1.1"   # the generator's own version: part of the data version (code changes change seeds)
 
 # logical name -> path from the repository root
 FILES = {
     "pool": "tools/rando/gen/data/pool.json",
-    "stub_ends": "tools/rando/gen/data/stub-ends.json",
-    "mars_locations": "third_party/mars/mf-locations.json",
-    "fuse_defs": "third_party/fuse-logic/logic-defs-b.txt",
-    "fuse_items": "third_party/fuse-logic/items.json",
-}
-OPTIONAL = {
-    "graph": None,        # lane L's graph document (aof-logic/1); when given it replaces the stub graph
+    "logic:fusion": "third_party/randovania-fusion/fusion-graph.json",
+    "logic:aria": "third_party/fuse-logic/aria-graph.json",
+    "logic:caps": "tools/rando/logic/data/capabilities.json",
+    "logic:saves": "tools/rando/logic/data/aria-saves.json",
+    "logic:crossings_fusion": "crossings/fusion.json",
+    "logic:crossings_aria": "crossings/aria.json",
 }
 
 
@@ -33,7 +32,7 @@ class Data:
         missing = sorted(set(FILES) - set(texts))
         if missing:
             raise DataError("data files missing: %s" % ", ".join(missing))
-        unknown = sorted(set(texts) - set(FILES) - set(OPTIONAL))
+        unknown = sorted(set(texts) - set(FILES))
         if unknown:
             raise DataError("unknown data files: %s" % ", ".join(unknown))
         self.texts = dict(texts)
@@ -54,11 +53,9 @@ class Data:
             self._json[name] = json.loads(self.texts[name])
         return self._json[name]
 
-    def text(self, name):
-        return self.texts[name]
-
-    def has(self, name):
-        return name in self.texts
+    def logic_docs(self):
+        """Lane L's documents by its FILES keys, parsed (load_world's docs; it does not change them)."""
+        return {k.split(":", 1)[1]: self.json(k) for k in FILES if k.startswith("logic:")}
 
 
 def load_texts(texts):
@@ -69,13 +66,10 @@ def repo_root():
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 
-def load_dir(root=None, graph_path=None):
+def load_dir(root=None):
     root = root or repo_root()
     texts = {}
     for name, rel in FILES.items():
         with open(os.path.join(root, rel), encoding="utf-8") as f:
             texts[name] = f.read()
-    if graph_path:
-        with open(graph_path, encoding="utf-8") as f:
-            texts["graph"] = f.read()
     return Data(texts)

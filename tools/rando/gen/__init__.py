@@ -1,7 +1,7 @@
 """The combined randomizer's generator ("Metroidvania: Aria of Fusion Randomizer"; docs/design/m14-randomizer.md,
 docs/design/m14-seedspec.md).
 
-    python3 -m tools.rando generate --seed N [--settings FILE] [--out DIR] [--graph FILE]
+    python3 -m tools.rando generate --seed N [--settings FILE] [--out DIR]
     python3 -m tools.rando generate --code CODE [--out DIR]
     python3 -m tools.rando code --seed N [--settings FILE]
 

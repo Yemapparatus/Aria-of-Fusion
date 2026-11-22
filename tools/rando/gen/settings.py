@@ -10,7 +10,8 @@ Settings are JSON. Every key has a default (DEFAULTS); a settings file gives onl
   starts       the heroes the character select offers; the seed is beatable from each one's start
   start_items  what each hero owns from New, by the owner's own names
   chaos_ring   "rare" (the lead: 1 seed in 32), "never" or "always"
-  drops_hold   what an enemy's drop may hold: "souls" (Aria's enemies drop souls) or "any" (any item of the pool)
+  logic        lane L's own world settings, passed through: resources (tricks), energy, fusion_damage, ammo,
+               aria_pairs, ship_to_castle, castle_to_ship (docs/design/m14-logic.md)
 
 The seed code: "AOF1-" and base64url of a raw deflate of the JSON [seed, the settings that differ from the
 defaults, the data tag], with a 16-bit check. Decoding it gives back the seed and the full settings.
@@ -31,8 +32,9 @@ DEFAULTS = {
     "starts": ["samus", "soma"],
     "start_items": {"samus": [], "soma": ["Grave Keeper", "Kicker Skeleton"]},
     "chaos_ring": "rare",
-    "drops_hold": "souls",
+    "logic": {},
 }
+LOGIC_KEYS = ("resources", "energy", "fusion_damage", "ammo", "aria_pairs", "ship_to_castle", "castle_to_ship")
 CODE_PREFIX = "AOF1-"
 MAX_SEED = 2 ** 63 - 1
 MAX_METROIDS = 20
@@ -79,8 +81,8 @@ def check(s):
         raise SettingsError("start_items: {samus: [names], soma: [names]}")
     if s["chaos_ring"] not in items.CHAOS_CHANCES:
         raise SettingsError("chaos_ring: one of %s" % ", ".join(items.CHAOS_CHANCES))
-    if s["drops_hold"] not in ("souls", "any"):
-        raise SettingsError("drops_hold: souls or any")
+    if not isinstance(s["logic"], dict) or not set(s["logic"]) <= set(LOGIC_KEYS):
+        raise SettingsError("logic: a dict of %s" % ", ".join(LOGIC_KEYS))
 
 
 def canonical(s):
