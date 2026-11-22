@@ -101,9 +101,16 @@
     {
       "name": "samus_in_aria",
       "start": "0x09030000",
-      "end": "0x097F0000",
+      "end": "0x097E0000",
       "owner": "new",
       "note": "Samus engine data hosted by Aria (not used yet)."
+    },
+    {
+      "name": "seed",
+      "start": "0x097E0000",
+      "end": "0x097F0000",
+      "owner": "new",
+      "note": "The seed region (round R2, docs/design/m14-patcher.md): the fixed tables a seed's data is written into at patch time, by the writers of tools/rando/patch (TABLES), after the image is assembled. layout.json \"seed\" lists the tables; every unit gets each table's address as a define (AOF_SEED_<NAME>, AOF_SEED_<NAME>_SIZE). Bytes no table writes keep the image's fill byte. Taken from the end of samus_in_aria on 2026-11-22."
     },
     {
       "name": "front_art",
@@ -269,6 +276,25 @@
       {"start": "0x7C00", "end": "0x7FE0", "owner": "kernel", "name": "reserved: spare"},
       {"start": "0x7FE0", "end": "0x7FF0", "owner": "fusion", "name": "Fusion flash test"},
       {"start": "0x7FF0", "end": "0x8000", "owner": "unused", "name": "unused (Fusion unk_e14 target, no caller)"}
+    ]
+  },
+  "seed": {
+    "comment": "The seed region's tables (round R2; docs/design/m14-patcher.md, the shared notes' R2-ram.md). ranges: who may put tables where (a lane asks the coordinating session before taking more). tables: each table's name, range and owner; the build passes every unit AOF_SEED_<NAME> (the address) and AOF_SEED_<NAME>_SIZE, and tools/rando/patch TABLES names the writer that fills it (write(image, spec, layout): pure Python, standard library only). A table starts with a version byte. A table with no writer keeps the fill byte. A lane edits its own entry in place and adds further entries directly after it, so the merges stay apart.",
+    "region": "seed",
+    "ranges": [
+      {"start": "0x097E0000", "end": "0x097E8000", "owner": "P", "what": "the header, and the tables moved out of compiled code (both engines' crossing tables, Soma's start, Samus's and Soma's pickups)"},
+      {"start": "0x097E8000", "end": "0x097EA000", "owner": "D", "what": "drops: each Aria enemy's seed item and its once-flag index"},
+      {"start": "0x097EA000", "end": "0x097EC000", "owner": "GA", "what": "the books' text, Graham's three souls, Arikado's message"},
+      {"start": "0x097EC000", "end": "0x097EC100", "owner": "GF", "what": "go mode's condition (the Metroid count, Graham required)"}
+    ],
+    "tables": [
+      {"name": "header", "start": "0x097E0000", "end": "0x097E0100", "owner": "P", "note": "magic, versions, the seed and its code, the settings bytes the code reads (tools/rando/patch/header.py FIELDS)"},
+
+      {"name": "drops", "start": "0x097E8000", "end": "0x097EA000", "owner": "D", "note": "reserved for lane D's drops table (no writer yet: fill)"},
+
+      {"name": "castle_goal", "start": "0x097EA000", "end": "0x097EC000", "owner": "GA", "note": "reserved for lane GA's tables (no writer yet: fill)"},
+
+      {"name": "station_goal", "start": "0x097EC000", "end": "0x097EC100", "owner": "GF", "note": "reserved for lane GF's go-mode condition (no writer yet: fill)"}
     ]
   },
   "aria_relink_data": {
