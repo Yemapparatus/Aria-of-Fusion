@@ -29,6 +29,10 @@ soma-sax-time     (16.4, 16.5)
   cockatrice  His red soul Cockatrice (22; the mirror's follows): held 28 px before it, its beam (a slot of lane O's kind
             0x13) hurts him by Aria's figure for the soul's multiplier and petrifies him (struct Stone: on, count 15;
             struct Mx +0xF).
+  cockatrice_far  (16.10, the lead: "More reach") held 103 px before it: it throws from there, the beam turned at him
+            (its slot's vy), and petrifies him.
+  chrono_neg  (16.10) while its clock is out sight.c's negative is on (struct Sight +6) and the BG colours shown are
+            the negative of those it kept; after the clock goes, off and back.
   chrono    His red soul Chronomage (55), the mirror's MP filled, he held 120 px away: it throws Chronomage (a slot of
             reds.c's kind 0x33) and his time runs at half (struct Mx +0): over 40 frames of RIGHT held his x moves on
             20 (half of the frames), and his animation's frame steps only on the frames his update runs; a tap of A
@@ -47,7 +51,8 @@ soma-sax-omega    (16.7) "The SAX graphic is broken in the Omega cutscene". soma
             tools/spikes/sax-soma/omega_sax.py).
 Mutations (SOMA_SAX_MUTATE): knock (SOMA_MUT_MIRROR_KNOCK_OLD) fails big; fixed (SOMA_MUT_MIRROR_SET_FIXED) fails take;
 gun (SOMA_MUT_MIRROR_GUN_OLD) fails gun and whip; cock (SOMA_MUT_MIRROR_COCK_OLD) fails cockatrice; chrono
-(SOMA_MUT_MIRROR_CHRONO_OLD) fails chrono; morph (SOMA_MUT_MIRROR_MORPH_OLD) fails morph; omega
+(SOMA_MUT_MIRROR_CHRONO_OLD) fails chrono; cocknear (SOMA_MUT_MIRROR_COCK_NEAR) fails cockatrice_far; noneg
+(SOMA_MUT_MIRROR_CHRONO_NO_NEG) fails chrono_neg; morph (SOMA_MUT_MIRROR_MORPH_OLD) fails morph; omega
 (SOMA_MUT_SAX_OMEGA_OLD) fails omega.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
@@ -62,7 +67,8 @@ from . import soma_sax as X
 
 import sram_trace as T  # noqa: E402
 
-MUT = {"knock": "SOMA_MUT_MIRROR_KNOCK_OLD", "fixed": "SOMA_MUT_MIRROR_SET_FIXED", "gun": "SOMA_MUT_MIRROR_GUN_OLD",
+MUT = {"cocknear": "SOMA_MUT_MIRROR_COCK_NEAR", "noneg": "SOMA_MUT_MIRROR_CHRONO_NO_NEG",
+       "knock": "SOMA_MUT_MIRROR_KNOCK_OLD", "fixed": "SOMA_MUT_MIRROR_SET_FIXED", "gun": "SOMA_MUT_MIRROR_GUN_OLD",
        "cock": "SOMA_MUT_MIRROR_COCK_OLD", "chrono": "SOMA_MUT_MIRROR_CHRONO_OLD",
        "morph": "SOMA_MUT_MIRROR_MORPH_OLD", "omega": "SOMA_MUT_SAX_OMEGA_OLD"}
 S = 0x03006000                          # soma.c struct SomaState: +2 grounded, +3 knock, +0xC vx, +0x10 vy, +0x3E kk
@@ -81,6 +87,9 @@ CLASSES = [("sword", DURANDAL, 0), ("heavy", BROADSWORD, 1), ("spear", SPEAR, 2)
            ("gun", HANDGUN, 4), ("whip", VALMANWAY, 5)]
 SKELETON, PANTHER, COCKATRICE, CHRONOMAGE = 3, 3, 22, 55
 SO_COCK, K_CHRONO = 0x13, 0x33
+COCK_FAR = 103                          # px: his middle 96 px from its beam's start (8 px before it, 26 up), point 3
+SG = 0x03006EA0                         # sight.c struct Sight: +6 neg
+PAL_BG, BG_PAL3 = 0x05000000, 0x02035800   # the BG palette; mf gBackgroundPalette3 (sight.c keeps the colours there)
 KK_FLINCH, KK_AIR_BACK, KK_AIR_FWD = 0, 2, 3
 # Aria's own, measured (tools/spikes/sax-soma/aria_bighit.py, m12 16.1): the frame after a big hit on the ground
 ARIA_VX1, ARIA_VY1, ARIA_VX_DEC = 1528, -1816, 8      # 1.4922 and -1.7734 px a frame (x 1024), 1/128 a frame
@@ -430,7 +439,11 @@ def cockatrice(t, want, r):
     if res is not None:
         want(res["life1"]["raw"] == fig and res["life1"]["cost"] == max(1, 2 * fig - m["def"]),
              "cockatrice: the beam's hit was not Aria's figure %d for multiplier %d: %r", fig, mult, res)
-    # free him: Aria's presses (the stone's own check, soma-sax-blues, measures them)
+    free_stone(t)
+
+
+def free_stone(t):
+    """Free him from the stone: Aria's presses (the stone's own check, soma-sax-blues, measures them)."""
     for i in range(40):
         if not t.read(STN, 8):
             break
@@ -439,6 +452,57 @@ def cockatrice(t, want, r):
         t.run(1)
         t.keys("none")
         t.run(1)
+    for i in range(60):                 # (his hurt passes)
+        t.write(X.HERO_INV, 8, 30)
+        t.run(1)
+
+
+def cockatrice_far(t, want, r):
+    """m12 16.10 (the lead: "More reach"): he held 103 px before the mirror on the floor (his middle 96 px from the beam's
+    start: its fourth point's distance), his invincibility at 0: it throws Cockatrice at that range, its beam turned to
+    him (the slot's vy, read by souls.c cock_angle), and the beam petrifies him there."""
+    m = X.mir(t)
+    t.write(X.SOMA_HP, 16, 9999)
+    s0 = mx(t)["cockStones"]
+    res, aims, thrown_at = None, set(), []
+    for i in range(1800):
+        q = X.mir(t)
+        if q["grounded"]:
+            floor_beside(t, COCK_FAR)
+        t.write(X.HERO_INV, 8, 0)
+        t.write(X.MIR + 0x40, 16, q["mpMax"])
+        t0 = q["throws"]
+        t.keys("none")
+        t.run(1)
+        q = X.mir(t)
+        for k in (4, 5):
+            if q["sp"][k - 4]["on"] == SO_COCK:
+                aims.add(s32(t.read(X.MIR + 0x100 + 0x18 * k + 0xC, 32)))
+        if q["throws"] > t0:
+            thrown_at.append(abs(q["x"] - t.read(B.F_X, 16)) // 4)
+        if t.read(STN, 8):
+            res = {"after": i, "life1": X.life(t), "stone": list(t.mem(STN, 8)), "mx": mx(t),
+                   "dist_px": abs(X.mir(t)["x"] - t.read(B.F_X, 16)) // 4}
+            break
+    r["cockatrice_far"] = dict(res or {}, aims=sorted(aims), thrown_at=thrown_at[:6], def_=m["def"])
+    want(res is not None and res["stone"][1] == 15 and res["mx"]["cockStones"] > s0 and res["dist_px"] >= 90
+         and any(a for a in aims),
+         "cockatrice_far: its Cockatrice did not petrify him from %d px with its beam aimed at him: %r", COCK_FAR,
+         r["cockatrice_far"])
+    free_stone(t)
+
+
+def bg_negatives(t):
+    """BG colours shown that are the negative of the ones sight.c kept (gBackgroundPalette3)."""
+    hw = struct.unpack("<256H", bytes(t.mem(PAL_BG, 512)))
+    keep = struct.unpack("<256H", bytes(t.mem(BG_PAL3, 512)))
+    return len([1 for a, b in zip(hw, keep) if a == b ^ 0x7FFF])
+
+
+def bg_restored(t):
+    hw = struct.unpack("<256H", bytes(t.mem(PAL_BG, 512)))
+    keep = struct.unpack("<256H", bytes(t.mem(BG_PAL3, 512)))
+    return len([1 for a, b in zip(hw, keep) if a == b])
 
 
 def walk_place(t):
@@ -514,6 +578,10 @@ def chrono(t, want, r):
          "chrono: its Chronomage (reds.c kind 0x33) did not slow him: %r", r["chrono_throw"])
     if slow is None:
         return
+    for i in range(3):                  # (the V-blank's faded-palette copy)
+        t.write(X.HERO_INV, 8, 30)
+        t.run(1)
+    neg_on = {"neg": t.read(SG + 6, 8), "negatives": bg_negatives(t)}
     key = walk_place(t)
     settle(t)
     w = walk_moves(t, 40, key)
@@ -542,6 +610,19 @@ def chrono(t, want, r):
     settle(t)
     w2 = walk_moves(t, 40, key)
     freeze(t, False)
+    for i in range(120):                # (its clock shrinks 32 frames after the count, then goes)
+        t.write(X.HERO_INV, 8, 30)
+        t.run(1)
+        if not any(sp["on"] == K_CHRONO for sp in X.mir(t)["sp"]) and i > 4:
+            break
+    for i in range(4):
+        t.write(X.HERO_INV, 8, 30)
+        t.run(1)
+    neg_off = {"neg": t.read(SG + 6, 8), "restored": bg_restored(t)}
+    r["chrono_neg"] = {"on": neg_on, "off": neg_off}
+    want(neg_on["neg"] == 1 and neg_on["negatives"] >= 240 and neg_off["neg"] == 0 and neg_off["restored"] >= 240,
+         "chrono_neg: its Chronomage's clock did not show Aria's negative palettes (sight.c), or they did not go: %r",
+         r["chrono_neg"])
     r["chrono"] = {"slowed": w, "tap": {"skipped_frame": sk, "grounded_then": g1, "jumped_next": jumped, "vy": vy},
                    "after": w2, "mx": mx(t)}
     want(w["frames"] >= 36 and abs(w["moved"] * 2 - w["frames"]) <= 2 and w["anim_on_skip"] == 0,
@@ -714,6 +795,7 @@ def run(check, kind):
                     weapons(t, want, res)
                 elif kind == "time":
                     cockatrice(t, want, res)
+                    cockatrice_far(t, want, res)
                     chrono(t, want, res)
                 elif kind == "morph":
                     morph(t, want, res, out)

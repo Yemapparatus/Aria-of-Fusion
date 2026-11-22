@@ -69,6 +69,8 @@ typedef unsigned u32;
  * SOMA_MUT_MIRROR_CHRONO_OLD  its Chronomage slows nothing (16.5)
  * SOMA_MUT_MIRROR_MORPH_OLD  crouched until the monster comes, no hand-over to Fusion's transformation (16.6)
  * SOMA_MUT_SAX_OMEGA_OLD    the SA-X's own frames are not copied while Soma is the hero (the Omega's cutscene, 16.7)
+ * SOMA_MUT_MIRROR_COCK_NEAR  its Cockatrice beam Aria's own (not aimed at him) and thrown only within 40 px (16.10)
+ * SOMA_MUT_MIRROR_CHRONO_NO_NEG  its Chronomage's clock shows no negative palettes (16.10)
  * MIRROR_PROF               the frame's scanlines (VCOUNT at the end of the mirror's step and its draw) in struct Mir */
 
 struct Spear {              /* combat.c struct Spear, 0x18 bytes */
@@ -1780,6 +1782,7 @@ static void blue_frame(void)
  * lead to judge in play). It ends with its count, the mirror's defeat, his death or his leaving the room. */
 #define SOUL_COCKATRICE 22      /* Aria's equipped byte (soma_stone.py) */
 #define SOUL_CHRONOMAGE 55
+#define SO_COCK 0x13            /* souls.c's kind for Cockatrice's beam */
 #define K_CHRONO 0x33           /* reds.c's kind for Chronomage (souls_red_kind) */
 #define CHR_STOP 300            /* reds.c CHR_STOP, Aria's 0x4BE count */
 #ifndef MIRROR_SLOW_OF
@@ -1829,6 +1832,81 @@ u32 mirror_slow_frame(u32 nw)
     nw |= MX.heldNw;
     MX.heldNw = 0;
     return nw & 0xFFFF;
+}
+
+/* ---- The lead's answers of 2026-11-21 (m12-sax-soma.md 16.10): its Cockatrice gets more reach ----
+ * "More reach" (Reading: it throws from further off than Aria's short downward beam allows, the beam aimed at him).
+ * Aria's beam (souls.c, measured there) starts 8 px before its user and 26 px above its feet at 0x2800 (56 degrees
+ * down) and turns 64 a frame upward for its 32 frames; its 16 x 16 box is at one of eight points 32 px apart along it
+ * each frame (232 px to the last box's end). For the mirror's the whole sweep is turned so that the beam points at his
+ * middle at the sweep's middle (age 15: Aria's angle 0x2400): the turn is put in the slot's vy (0 for his own beam,
+ * souls_red_begin), which souls.c cock_angle adds (one marked line). Its points, boxes, sweep, life and picture stay
+ * Aria's. The AI throws it when he is before it within COCK_REACH px (its other red souls' range) and up to 64 px above
+ * or below, at a distance where one of the eight points meets his middle within COCK_SLACK px (the points are 32 px
+ * apart and his body 12 px wide: between two points a level beam can pass him by). */
+#define COCK_REACH 150
+#define COCK_SLACK 10
+#define COCK_MID_ANGLE 0x2400   /* souls.c COCK_A0 - COCK_TURN x 16: Aria's angle at the sweep's middle */
+static u32 isqrt(u32 v)
+{
+    u32 r = 0, b = 1u << 30;
+    while (b > v)
+        b >>= 2;
+    while (b) {
+        if (v >= r + b) {
+            v -= r + b;
+            r = (r >> 1) + b;
+        } else {
+            r >>= 1;
+        }
+        b >>= 2;
+    }
+    return r;
+}
+
+/* From the beam's start to his middle, in whole px, facing its way: ahead (> 0 before it) and down (> 0 below). */
+static void cock_to_him(s32 *ax, s32 *dy)
+{
+    s32 ox = (M.x >> 10) + (M.right ? 8 : -8), oy = (M.y >> 10) - 26;
+    s32 hx = (s32)HERO_X >> 2, hy = ((s32)HERO_Y + (HERO_DT + HERO_DB) / 2) >> 2;
+    *ax = M.right ? hx - ox : ox - hx;
+    *dy = hy - oy;
+}
+
+/* The AI: is he where the aimed beam's points meet him? */
+static u32 cock_lined_up(void)
+{
+    s32 ax, dy, d, n, best = 0x7FFF;
+    cock_to_him(&ax, &dy);
+    if (ax <= 0 || ax > COCK_REACH || dy < -64 || dy > 64)
+        return 0;
+    d = (s32)isqrt((u32)(ax * ax + dy * dy));
+    for (n = 0; n < 8; n++) {
+        s32 e = d - 32 * n;
+        if (e < 0)
+            e = -e;
+        if (e < best)
+            best = e;
+    }
+    return best <= COCK_SLACK;
+}
+
+/* The turn that points the beam at him at the sweep's middle: Aria's angle (0x10000 a turn, y down) of the line from its
+ * start to his middle, found by halving (the cross product's sign), less the middle's own angle. */
+static s32 cock_aim(void)
+{
+    s32 ax, dy, lo = -0x4000, hi = 0x4000;
+    cock_to_him(&ax, &dy);
+    if (ax <= 0)
+        return 0;
+    while (hi - lo > 16) {
+        s32 mid = (lo + hi) / 2;
+        if (ax * sine16(mid) - dy * sine16(mid + 0x4000) < 0)    /* (at most 150 x 0x10000: no overflow) */
+            lo = mid;
+        else
+            hi = mid;
+    }
+    return (lo + hi) / 2 - COCK_MID_ANGLE;
 }
 
 /* The throw: lane O's soul from the mirror's whole pixel, as combat.c sc_soul_throw throws his. Only a soul of lane
@@ -1921,6 +1999,10 @@ static u32 throw_soul(void)
             MH.shared = 1;              /* (souls.c's kinds draw from his tiles and row 2) */
         if (kind == K_CHRONO)
             slow_begin();               /* round 6's third batch (m12 16.5): its clock slows his time */
+#ifndef SOMA_MUT_MIRROR_COCK_NEAR
+        if (kind == SO_COCK)
+            M.sp[slot].vy = cock_aim(); /* the lead's answers (m12 16.10): the beam aimed at him (souls.c cock_angle) */
+#endif
     }
     MH.soulOut = 1;
     M.throws++;
@@ -2213,10 +2295,16 @@ static void decide_ground(void)
             return;
         }
     }
+#ifdef SOMA_MUT_MIRROR_COCK_NEAR
     if (M.red == SOUL_COCKATRICE && (dx > 0) == (M.right != 0) && adx <= 40 * 4 && dy > -16 * 4 && dy < 16 * 4
         && (rnd() & 3) == 0 && throw_soul()) {
+#else
+    if (M.red == SOUL_COCKATRICE && (dx > 0) == (M.right != 0) && (rnd() & 3) == 0 && cock_lined_up()
+        && throw_soul()) {
+#endif
         /* round 6's third batch (m12 16.4): Cockatrice's beam (souls.c: from 8 px before it and 26 up, 56 to 45 degrees
-         * down) meets a body level with it only up to about 45 px before it: thrown at him there */
+         * down) meets a body level with it only up to about 45 px before it: thrown at him there. The lead's answers
+         * (m12 16.10, "More reach"): aimed at him, thrown where its points meet him, up to COCK_REACH px */
         attack_begin(4);
         M.vx = 0;
         return;
@@ -2273,7 +2361,8 @@ static void decide_ground(void)
         return;
     }
 #endif
-    if (M.red != SOUL_MANDRAGORA && adx > M.reach - 8 && adx < 150 * 4 && dy > -24 * 4 && dy < 24 * 4
+    if (M.red != SOUL_MANDRAGORA && M.red != SOUL_COCKATRICE  /* (Cockatrice: its own test above, m12 16.10) */
+        && adx > M.reach - 8 && adx < 150 * 4 && dy > -24 * 4 && dy < 24 * 4
         && (rnd() & 7) == 0 && throw_soul()) {
         attack_begin(4);
         M.vx = 0;
@@ -2692,6 +2781,16 @@ void mirror_sax_frames(u32 update_palette)
     MX.saxCopies++;
 }
 
+/* The lead's answers of 2026-11-21 (m12-sax-soma.md 16.10, "Yes"): its Chronomage also shows Aria's negative palettes.
+ * Lane O's sight.c makes them for his (its SG_NEG bit, set by reds.c chr_step while his clock is out, taken by
+ * sight_update at the end of his souls' step: every BG row and OBJ rows 4, 5 and 7-15 their negative through Fusion's
+ * faded-palette path, put back in the same room); reds.c sets nothing for another owner's clock, so the mirror sets the
+ * same bit each of its frames while its own clock is out (from its throw to the clock's going, as his), and sight.c
+ * does the rest. Its music hold and its stop of the sprites are not the mirror's (it is its time, not his, that runs;
+ * the lead asked for the palettes). */
+#define SG_NEG 8                /* sight.c */
+extern void sight_soul(u32 bit, s32 x, s32 y);
+
 /* ---- the hook ---- */
 void soma_sax_boss(void)
 {
@@ -2763,6 +2862,10 @@ void soma_sax_boss(void)
     }
 #endif
     ai_frame();
+#ifndef SOMA_MUT_MIRROR_CHRONO_NO_NEG
+    if (M.sp[4].on == K_CHRONO || M.sp[5].on == K_CHRONO)
+        sight_soul(SG_NEG, 0, 0);       /* the lead's answers (m12 16.10): Aria's negative while its clock is out */
+#endif
     CS16(2) = (u16)(M.y >> 8);
     CS16(4) = (u16)(M.x >> 8);
     if (M.right)

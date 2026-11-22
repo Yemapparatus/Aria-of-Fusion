@@ -993,12 +993,12 @@ pass. Mutation `omega` (`SOMA_MUT_SAX_OMEGA_OLD`) fails it.
 | IWRAM | 0x03006FC0-0x03006FDB `struct Mx` (lane S's share of the batch's pool, `r6-ram.md`: 0x03006FC0-0x03006FDF; Fusion's start-up clears it); 0x03006FDC-0x03006FDF and lane S's 0x03006D34-0x03006D3F unused | the slowdown from its Chronomage's throw; the rest from the mirror's coming (+0xC on cleared by `begin`) |
 | OBJ tiles, row | none new; the SA-X's own 0x200-0x23F and row 8 (Fusion's) copied for it while he is the hero | whenever the SA-X draws itself |
 | Symbol | `sa_gSaXPalette` 0x03004D90 (Fusion, every base) | |
-| Shared files | `soma.c` `soma_set_pose` (the hurt's condition: `mirror_knock` while `struct Mh` +4) and `soma_update` (one block after the stone's: `struct Mx` +0), `soma_gfx.c` `sa_hero_transfer` (one block: screenFlag 2) and `sa_hero_draw` (the animation's choice and step not on a skipped frame: `struct Mx` +1) | marked "Lane S, round 6's third batch" |
+| Shared files | `soma.c` `soma_set_pose` (the hurt's condition: `mirror_knock` while `struct Mh` +4) and `soma_update` (one block after the stone's: `struct Mx` +0), `soma_gfx.c` `sa_hero_transfer` (one block: screenFlag 2) and `sa_hero_draw` (the animation's choice and step not on a skipped frame: `struct Mx` +1); since 16.10 `souls.c` `cock_angle` (one line: the slot's vy added) | marked "Lane S, round 6's third batch" |
 
 No patch site, OAM matrix or palette row is new. Frame time: the follow test is a few loads a frame; the SA-X copy two
 DMAs in the V-blank while it shows itself (Fusion's own for Samus); the slowdown's tests one load each.
 
-### 16.9 Questions for the lead
+### 16.9 Questions for the lead (answered: 16.10)
 
 - **The slowdown's factor** (16.5): half for Aria's 300 frames, as built. Milder (two frames of three) or harsher (one
   of three), or a shorter time?
@@ -1009,3 +1009,40 @@ DMAs in the V-blank while it shows itself (Fusion's own for Samus); the slowdown
   clock. Should the screen show the slowdown (lane O's `sight.c` effect)?
 - **Cockatrice's reach** (16.4): its beam points down and meets him only within about 40 px; the AI throws it there.
   Keep Aria's beam, or should the mirror's reach him level at range?
+
+### 16.10 The lead's answers (2026-11-21, "the third batch's questions answered")
+
+The lead: "Half speed is good"; "No, only the Mimic"; "Yes"; "More reach". So the slowdown stays at half
+(`MIRROR_SLOW_OF` 2) and the quarter-HP throw stays the mirror's alone (both as built: nothing changed). Two changes,
+each a step and a mutation of `soma-sax-time` (branch on lane I's bc4727f, which holds 16.1-16.9):
+
+- **Its Chronomage shows Aria's negative palettes.** Lane O's `sight.c` makes them for his own clock: the bit SG_NEG,
+  set by `reds.c` `chr_step` while his clock is out and taken by `sight_update` at the end of his souls' step, turns
+  every BG row and OBJ rows 4, 5 and 7-15 to their negative through Fusion's faded-palette path and puts them back in the
+  same room. `reds.c` sets nothing for another owner's clock, so `mirror.c` sets the same bit (`sight_soul`, lane O's own
+  entry) on each of its frames while a slot of its holds the clock (from its throw to the clock's going, 300 + 32
+  frames, as his), and `sight.c` does the rest: its code reused, no line of it changed. Its music hold and its stop of
+  the sprites are not the mirror's (its time runs, not his; the lead asked for the palettes). The mirror's own rows (8, 10)
+  are written each V-blank by `mirror_transfer`, so the user keeps its colours, as Soma does with his. VERIFIED
+  (`soma-sax-time` step `chrono_neg`): three frames after its throw `struct Sight` +6 is 1 and all 256 BG colours shown are
+  the negative of those `sight.c` kept (gBackgroundPalette3); after its clock goes +6 is 0 and 254 of 256 are back (two
+  are Fusion's own animated colours, INFERRED). Mutation `noneg` (`SOMA_MUT_MIRROR_CHRONO_NO_NEG`) fails it alone.
+- **Its Cockatrice gets more reach (Reading: the beam aimed at him, thrown from further off).** Aria's beam is kept
+  (its start 8 px before the user and 26 up, its 32 frames, its sweep of 64 a frame upward, its eight boxes 32 px apart to
+  232 px, its picture), but the whole sweep is turned so that it points at his middle at the sweep's middle (age 15):
+  `mirror.c` `cock_aim` finds the line's angle (Aria's units, by halving on the cross product's sign) and puts the turn
+  from Aria's middle angle (0x2400) in the slot's vy, which `souls.c` `cock_angle` adds (one marked line in lane O's
+  file; vy is 0 for his own beam, `souls_red_begin` clears it, so his is Aria's as before: `soma-stone` passes). The
+  picture follows (`cock_draw` takes the same angle: INFERRED from the code, not looked at). **The reach chosen: up to
+  150 px before it** (the range its other red souls are thrown from) and up to 64 px above or below, thrown when one of
+  the beam's eight points meets his middle within 10 px (`cock_lined_up`: points 32 px apart and his body 12 px wide, a
+  level beam can pass him between two points), one frame in four; its other red souls' throw at range no longer throws
+  it unaimed. VERIFIED (`soma-sax-time` step `cockatrice_far`): he held 103 px before it (his middle 96 px from the beam's
+  start, its fourth point): it throws from 103 px with the beam turned -8008 (to Aria's 0x04B8, 6.6 degrees down: his middle
+  12 px below the start over 95 px), and the beam petrifies him there (Aria's figure 58, cost 105, the count 15). The
+  near step (28 px) passes with the aim too. Mutation `cocknear` (`SOMA_MUT_MIRROR_COCK_NEAR`: Aria's own beam, thrown
+  within 40 px) fails `cockatrice_far` alone.
+
+Checks run on this code: `soma-sax-time` (with the steps above), `soma-sax-souls`, `soma-sax-swap`, `soma-stone`,
+`soma-sight`: PASS. Mutations on `soma-sax-time`: `noneg` fails `chrono_neg`; `cocknear` fails `cockatrice_far`; `cock`
+fails `cockatrice` and `cockatrice_far`; `chrono` fails `chrono` (its later step `chrono_neg` is then not reached).
