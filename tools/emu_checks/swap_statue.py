@@ -29,6 +29,7 @@ swap-statue   The demo image (variant heroes-demo, exactly what `make demo` buil
      Samus's record holds 150: both heroes.
 swap-statue-never   The same walk on the image built with --swap-rule never: UP at the statue gives the statue's own
               prompt (no cell of ours, its box child shown), A saves as vanilla does.
+swap-statue-mars    swap-statue on the MARS demo image (variant heroes-demo-mars-demo; `make demo-mars`).
 
 Deliberate breakage (AOF_SWAP_MUTATE=NAME; each must fail swap-statue; results in m14-swap.md 6):
   no-dialogue   ARIA_MUT_SWAP_NO_DIALOGUE: the statue's own prompt always.
@@ -42,7 +43,7 @@ import os
 from . import _common as C
 from . import demo_world as W
 from . import frontend_common as F
-from .adventure_play import Session, choose, judge_window, launch, soma_dies, wait_screen
+from .adventure_play import MARS_DEMO_BASE, Session, choose, judge_window, launch, soma_dies, wait_screen
 from .heroes_play import (A_HP_WORD, EQ_SWAP, HOOK, image as heroes_image, samus_dies_in_castle)
 
 import sram_trace as T  # noqa: E402
@@ -70,17 +71,18 @@ def _mutation():
     return m
 
 
-def image(rule="save-rooms"):
+def image(rule="save-rooms", base=None):
     m = _mutation()
-    opts = dict(W.starts())
+    opts = dict(C.base_opts(base)) if base else {}
+    opts.update(W.starts())
     tag = "" if rule == "save-rooms" else "-rule-" + rule
     if m:
         opts["defines"] = dict(MUTATIONS[m])
         tag += "-mut-" + m
     if not tag:
-        return heroes_image()                       # the image `make demo` builds, as heroes uses it
-    return C.build_variant("swap-demo" + tag, units="all", front_end=True, hero_screen=True, hero_units=True,
-                           links=W.LINKS, swap_rule=rule, **opts)
+        return heroes_image(base)                   # what `make demo` (`make demo-mars`) builds, as heroes uses it
+    return C.build_variant("swap-demo" + C.base_suffix(base) + tag, units="all", front_end=True, hero_screen=True,
+                           hero_units=True, links=W.LINKS, swap_rule=rule, **opts)
 
 
 def block(chip, live):
@@ -178,11 +180,14 @@ def save_here(p):
     p.run(60)
 
 
-def swap_statue(rule="save-rooms"):
-    name = "swap-statue" + ("" if rule == "save-rooms" else "-" + rule)
+def swap_statue(rule="save-rooms", base=None):
+    name = "swap-statue" + ("" if rule == "save-rooms" else "-" + rule) + C.base_suffix(base)
+    na = C.base_unavailable(base)
+    if na:
+        return na
     out = C.out_dir(name)
-    P, res = [], {"mutation": _mutation(), "rule": rule}
-    img, info = image(rule)
+    P, res = [], {"mutation": _mutation(), "rule": rule, "base": base}
+    img, info = image(rule, base)
     with open(img, "rb") as fh:
         res["image_sha1"] = hashlib.sha1(fh.read()).hexdigest()
     res["swap_rule"] = info.get("swap_rule")
@@ -327,4 +332,5 @@ def swap_statue(rule="save-rooms"):
     return not P, res
 
 
-CHECKS = {"swap-statue": swap_statue, "swap-statue-never": lambda: swap_statue("never")}
+CHECKS = {"swap-statue": swap_statue, "swap-statue-never": lambda: swap_statue("never"),
+          "swap-statue-mars": lambda: swap_statue(base=MARS_DEMO_BASE)}

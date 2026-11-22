@@ -1,0 +1,366 @@
+# M14 lane S: save rooms and the swap (round R1, 2026-11-21)
+
+The lead's decisions are in `00-lead-directives.md`, the three entries of 2026-11-21. They say:
+
+- a swap happens only in a save room, in either game;
+- every save room gets a dialogue, save or swap characters, and the ship's dialogue adds return to the castle;
+- the ship is a recharge room;
+- save rooms stay usable in the escape and the finale;
+- death returns to the most recent save;
+- whether a swap is allowed is seed data.
+
+This page:
+
+1. measures what a swap needs in each engine (section 2);
+2. chooses how to build it (section 3);
+3. records what was built in Aria this round (section 4);
+4. designs the Fusion half, the ship and the escape for the next round (section 5);
+5. lists the checks and the breakages (section 6), the resources taken (section 7) and the lead's questions (section 8).
+
+Everything ran in mGBA 0.10.5 with its HLE BIOS, through `tools/sram_trace.py`. Nothing ran on hardware. Addresses
+are vanilla. Claims are tagged **VERIFIED** (measured or read here, with the method named), **INFERRED** or
+**ASSUMED**.
+
+## 1. Results in one page
+
+- **The Aria half is built and checked.** At an Aria save statue, UP opens "Save, or swap characters?" with three
+  boxes: Save, Swap and Cancel. Every statue is the same object, so every statue does this (INFERRED); 00-36's is the
+  one checked.
+  - Save is the statue's own save.
+  - Cancel is the statue's own no.
+  - Swap makes the other hero the one standing there, at the same x, with his or her own figures, in 26 frames from
+    the press to the lit room.
+
+  `swap-statue` checks both directions:
+  - Soma to Samus, then her death: the restore brings back the save made before the swap.
+  - Soma to Samus, then her save: that save records both heroes.
+  - Samus to Soma: his record wins over the castle's copy of his block.
+  - Samus to Soma, then his death: back to the save before the swap.
+  - Samus to Soma, then his save: that save records both heroes.
+
+  VERIFIED on both demo images, vanilla and MARS (section 6).
+- **How it works.** The swap is an exit into the same room, through the kernel. It writes the outgoing hero's record
+  and the engine's live copy as an exit does, makes the other hero active, and re-enters the engine with its resume
+  entry at the spot where the hero stood. Both hero units already build their hero at every start of an engine, so
+  the swap reuses exactly the code that builds a hero at an arrival. This is architecture AD-32's option (c), the
+  same-room reload, done through the kernel. Section 3 explains why, from what was measured.
+- **The swap rule is seed data.** It is one byte of the kernel, read only through `kernel_swap_rule()`: 0 never,
+  1 save rooms, the default. `build_combined.py --swap-rule` sets it, and combined.json names its address for the
+  patcher. With `never`, the statue is vanilla's. VERIFIED (`swap-statue-never`).
+- **A swap commits nothing.** The checkpoint stays the last save, and a death after a swap returns to it. VERIFIED.
+- **Not built this round:** Fusion's save station, the ship's three-way dialogue and saving during the escape. They
+  are measured and designed in section 5. What forbids saving in Fusion's escape is found: `EventCheckWith_SaveDisabled`
+  disables every save pad from the orbit change on (VERIFIED by reading and in the emulator). The Fusion patch sites
+  are still to be asked.
+
+## 2. What a swap needs: measured
+
+### 2.1 The two heroes' state, through the kernel's hero record
+
+- **The block holds who is active and one record per hero** (`m3-hero-kernel.md` 2): Samus's 0x30 bytes and Soma's
+  0x1B0. Each engine's unit writes the record of the hero in play at every exit and every save, and reads it at
+  every arrival. VERIFIED (read: `src/aria/crossing.c` `soma_native_store` / `_apply`, `src/fusion/crossing.c`
+  `native_store` / `_apply`, `src/soma/hero.c`, `src/samus/samus.c` VISITOR_RECORD and her create).
+- **`kernel_hero_set_active` existed and was never called** in a shipping path. It writes the block's hero-state row
+  like any record write. A swap needs nothing more from the kernel's records. VERIFIED (read: `src/kernel/save.c`).
+- **The visitor's host state (decision H2).**
+  - While Samus is the castle's hero, Soma's player block is host scratch. The Samus unit copies it at her create
+    and puts it back before every slot write (VISITOR_HOST).
+  - While Soma is the station's hero, Samus's globals are left as at the arrival.
+  - So an engine's live copy always holds its native hero as last left, and the visitor's truth is the record.
+  VERIFIED (read; `m3-hero-kernel.md` 7.5).
+- **The native hero's truth can be newer in his record than in the engine's slot.** Example: Soma's growth, HP and
+  MP on the station (`src/soma/hero.c` `soma_hero_store`). That is why each arrival applies the record. A swap to
+  the native hero must apply it too. VERIFIED (read). The check shows it fails without (`no-apply`, section 6).
+
+### 2.2 The hero object, OBJ tiles and palettes
+
+Read in `m3-heroes.md` section 6 and the units' code:
+
+- **Aria.** Every player create picks its create through the create table (Samus unit patch 0x080149D8). The
+  selector asks `kernel_hero_active()` **once per boot**.
+  - Her resources: OBJ slots 10, 11 and 14, tiles 0x340-0x3FF, OBJ palette rows 1, 5, 15, 2, 3 (and 14 while
+    something is frozen), Aria's music players 1-7, and IWRAM swap windows.
+  - Soma's slots 0-3 are handed back to Aria once per arrival.
+  - Room loads reserve OBJ slots only for the hero in play at the load. A create of the other hero in a loaded room
+    drew from wrong tiles (AD-32, review M1).
+  - VERIFIED (read).
+- **Fusion.** Samus is Fusion's globals. Soma is the Soma unit's state at IWRAM 0x03006000 onwards, resolved **once
+  per start-up of Fusion** (`soma_resolve`; Fusion's start-up clears that IWRAM).
+  - His resources: tiles 0x00-0x6F, 0x80-0xBF and slot 7's tiles while a sign shows, OBJ palette rows 0-2, OAM
+    matrices 24-31, Fusion's track groups 2, 3 and 7, and the hooks gated on his switch byte.
+  - The note on his damage numbers says it directly: "not restored: fine while every return to Samus is a fresh
+    start of Fusion, a swap in place would have to reload them".
+  - VERIFIED (read).
+- **So an in-place swap inside a running engine would have to:**
+  - redo each unit's start-up (its resolve, its OBJ slot claims, its palette rows, its sound set-up, its HUD);
+  - release the outgoing hero's tiles, rows, matrices, entities and projectiles;
+  - restore what the outgoing hero borrowed from the host.
+
+  None of this exists. Each unit was built on "the hero is fixed for the whole boot". INFERRED from the reads above.
+
+### 2.3 Sounds, the HUD, the pause menu
+
+- Each visitor's sounds, HUD and pause page are set up by its unit at the start of the boot:
+  - the castle's Samus: her sound gates and Aria music players, her HUD counts and pause screen tiles;
+  - the station's Soma: his HUD, his menu through Fusion's pause, his sounds through track groups 2, 3 and 7.
+
+  The native hero's are the engine's own. VERIFIED (read: `m3-heroes.md` 6, `m4-sound.md`).
+- A re-entry gets them all set up by the same code as at an arrival. VERIFIED for the HUD: the HP display shows 99 for
+  her and 320 for him after each swap, in the check's screenshots `C-samus.png` and `A-2-saved.png`, which I looked
+  at. Sounds were not listened to (the driver has no audio).
+
+### 2.4 What each kind of save room does now
+
+| Room | What it does (vanilla, and in our images before this round) | Source |
+|---|---|---|
+| **Aria's save statue** (special object 0x1C, `Object1CUpdate` 0x0805474C) | State 0: UP inside its box. It heals Soma (Samus is healed at the save, VISITOR_STATUE), takes the hold and calls `sub_08054280`, the prompt: "Save the game?", Yes, No, BG palette rows 13-14 loaded. State 1: its box child, the Yes and No boxes as OBJ in row 14. State 2: A on Yes saves (`sub_08012688` the spot, `sub_080135C0` the summary, `SaveData_SaveSlotToSram`, which hook A5 makes a kernel commit). B or No gives sound 0xF0 and state 3 closes. **After a save the statue goes to state 99 and retires** until the room is entered again. | cvaos asm `code_08050A3C.s`, VERIFIED by disassembling the vanilla ROM; the retirement measured with `tools/spikes/swap/statue_retire.py` (after the save the statue's entity is gone and six UP presses open nothing; out of the room and back, it is there and opens the dialogue) |
+| **Fusion's save station** (PSPRITE_SAVE_PAD and its platform, mf `sprites_AI/save_pad.c`) | The platform sinks under her, locks her on the pad (SPOSE_ON_SAVE_PAD), and spawns the message banner type 0xC: "Save?" with a Yes/No cursor sprite at x 54 and 150. Yes: SPOSE_SAVING, the save (Sram_QuickSave, hook F4 makes it a kernel commit), banner 0xD "saved". No: she is released. **No refill.** | mf source, read, VERIFIED |
+| **Fusion's ship** (PSPRITE_GUNSHIP, Main Deck room 0, mf `gunship.c`) | Under the ship: lock, pull up, **refill** energy, missiles and power bombs, then banner 0xC "Save?". Yes saves, then release. In the Samus playtest mode (group `samus-mode`) the refill step is replaced by the boarding and departure to the castle (`fusion-mode-gunship-refill`, 0x0801FE78). | mf source, read; `m7-samus-mode.md` 7, VERIFIED |
+| **Save rooms at the escape** (Fusion) | Every one of the 34 save rooms (vanilla and MARS) holds its save pad in its default sprite list and has no event lists, so the pads are loaded at every event. **The gate is `EventCheckWith_SaveDisabled` (0x08060DC8, 48 B), which `SavePadInit` asks.** When it answers yes, the pad is drawn disabled and spawns no platform, so nothing takes the hero. It answers yes at the cooling unit's meltdown (events NAVIGATION_ROOM_LEAVING_ARC, WIDE_BEAM_ABILITY_RECOVERED), through the power outage (POWER_OUTAGE to SPACE_JUMP_ABILITY_RECOVERED), and **from the orbit change (event 103) on**. Measured: in 1/1 at event 103 Samus stands on the pad, it does not take her, no banner spawns, and A saves nothing (save count 0). With the event unchanged the same walk saves (save count 1). | The rooms: `tools/spikes/swap/save_rooms.py`, which reads the room tables from the ROMs, VERIFIED. The gate: mf `save_pad.c`, `event_checks.c`, read; `tools/spikes/swap/escape_save.py` on the demo image, VERIFIED (screenshot `build/swap/spike/escape-save/E103.png`, looked at) |
+
+## 3. How the swap is built, and why
+
+**Chosen: a re-entry in place through the kernel** (AD-32 (c)). The steps:
+
+1. The hero's spot is recorded as the statue's own save records it.
+2. The outgoing hero's record and the engine's live copy are written as an exit writes them.
+3. `kernel_hero_set_active(other)`.
+4. `kernel_handover(KERNEL_ARRIVAL(engine, KERNEL_LOCAL_RESUME))`.
+
+The engine starts as at a resume. It loads the live copy at that spot, and the incoming hero is built by the arrival
+code.
+
+Why, from section 2:
+
+- **Both hero units are built around "once per boot".** Each start-up already reads the active hero and builds that
+  hero with every resource right: tiles, palettes, sounds, HUD, records. A re-entry gets all of that by construction.
+  An in-place swap would need a teardown and a second start-up in every unit, which is the riskiest code of the
+  project (2.2), for a feature that happens only in a save room.
+- **Save rooms are quiet.** No enemy, no boss, no scene runs in one. AD-32's objection to the reload (it respawns
+  enemies, so not mid-boss) does not apply. ASSUMED for every save room, VERIFIED for 00-36.
+- **It is one body.** At no time are two heroes in the world. The engine change is the same invisible plumbing as a
+  crossing. The player sees the picture darken over 16 frames, then about 9 black frames, then the other hero
+  standing where the first stood. VERIFIED (26-27 frames from the A press to the lit room, every swap of
+  `swap-statue`).
+- **It costs one kernel API call that already existed** and an entry kind that already existed (Aria's resume,
+  `m5-samus-castle.md` 39). No new chip row, no kernel RAM.
+
+**Against it:**
+
+- It is a fade, not a transformation on screen. 4.3's design had a 20-frame swirl with the hero visible. That is the
+  lead's question 1 (section 8).
+- **The incoming hero always faces right**, the resume's own facing, whichever way the outgoing hero faced. VERIFIED
+  (`tools/spikes/swap/facing.py`: four swaps, outgoing left, left, right, right; incoming right every time, at the
+  same x). Carrying the facing over needs a byte that survives the re-entry: the kernel block's reserved bytes, or a
+  second resume entry id. Both are kernel changes, left for the lead's question 1.
+- In Fusion, a resume entry does not exist yet. It is the Fusion half's first piece (5.1).
+
+## 4. Built in Aria (round R1)
+
+Files: `src/aria/swap.c` (the dialogue), `src/aria/swap_hooks.s` (the three entries), `src/aria/crossing.c`
+(`aria_swap_leave`; the resume applies Soma's record), `src/kernel/swap.c` (the rule), `tools/build_combined.py`
+(`--swap-rule`).
+
+- **The dialogue.**
+  - **How it opens.** The statue's prompt (`sub_08054280`) is replaced while the rule allows a swap and the boot is
+    the kernel's adventure. It loads the same palette rows as the statue's prompt.
+  - **How it is drawn.** The question "Save, or swap characters?" (138 px in Aria's font) sits in a 20-cell box over
+    three 6-cell boxes: Save, Swap and Cancel. They are drawn as the Samus playtest mode's question is drawn
+    (`m7-samus-mode.md` 8.2): Aria's own text engine writes into the statue's glyph area 0x06005000, and BG0 cells
+    use palette row 14 (red) for the highlighted option and row 13 (dark) for the others. The text engine's state is
+    put back afterwards.
+  - **The statue's boxes stay hidden** while ours is up: its state 1 is skipped.
+  - **Keys.** LEFT and RIGHT move with sound 0xF1, A answers, B is Cancel. The cursor starts on Save, where the
+    statue's own starts (on Yes), so UP then A saves exactly as before. VERIFIED: `heroes`, `heroes-mars` and every
+    other check that saves at a statue in an image with the hero units pass unchanged.
+  - **Save** enters the statue's own yes path (0x08054A0E): the summary, the save, its commit, "saved".
+  - **Cancel** enters its own no path (0x08054AD8).
+  - Screenshot: `build/swap/t2/swap-statue/A-1-dialogue.png`, looked at.
+- **The swap** (`aria_swap_leave`, after the 16-frame darkening). The steps, in order:
+  1. `sub_08012688` and `sub_080135C0`: the spot and the summary, as the statue's save records them.
+  2. VISITOR_STATUE: a leaving Samus is healed as the statue heals whoever uses it (Reading).
+  3. VISITOR_HOST: Soma's block is put back.
+  4. Aria's live copy is written, past hook A5, so nothing is committed.
+  5. The outgoing hero's record.
+  6. `kernel_save_mark_live`.
+  7. `kernel_hero_set_active(other)`.
+  8. The hand-over with `KERNEL_LOCAL_RESUME`.
+
+  If the live copy cannot be written, the swap is not made and the last save is restored, as after a death.
+  Measured: the incoming hero stands at exactly the outgoing hero's x (117 in 00-36, every swap of both directions).
+- **The resume applies Soma's record.** `aria_resume_suspend` sets the stage byte to `ARRIVAL_MARK` with local 0, so
+  `aria_player_init` applies his record as at an arrival, but no facing. After SLEEP this changes nothing, because
+  SLEEP wrote his record from the same block. Without it, a swap to Soma gives him the castle slot's block instead of
+  his record: the `no-apply` breakage fails the check at F with HP 1 instead of 55.
+- **The rule.**
+  - `kernel_swap_rule_byte` holds the value and `kernel_swap_rule()` reads it volatile, so the image's byte is what
+    counts.
+  - combined.json `"swap_rule": {"rule", "value", "address"}`.
+  - The images built with the hero units default to save-rooms, so both demos and the Samus playtest mode now have
+    the dialogue.
+  - The patcher of R2 may move the byte into its seed tables by changing `src/kernel/swap.c` alone.
+
+## 5. Designed for the next round: Fusion, the ship, the escape
+
+### 5.1 Fusion's resume entry (no patch site)
+
+`fusion_arrive` takes `KERNEL_LOCAL_RESUME` today only as "unknown", which sends a front-end image to the kernel's
+screen. VERIFIED (read). The design is a branch beside `fusion_continue` that loads the **live** copy the way
+`fusion_continue` loads the committed one: `fusion_load_live`, `Sram_CheckLoadSaveFile`, `gIsLoadingFile` = 1, and
+no door placement. The room load then keeps the saved room and position, and a save pad takes her in its "loading a
+save" pose. Then the native record is applied (`native_apply`, Samus's kit from her record, as an arrival does).
+Soma resolves himself at the start-up as always. INFERRED from `fusion_continue` and `fusion_resume_place`. To
+build and check.
+
+### 5.2 The station's dialogue
+
+Fusion's own question is the message banner type 0xC: an OBJ banner whose text `TextDrawMessageBanner` draws into
+the banner's graphics slot, and a Yes/No cursor sprite (SSPRITE_SAVE_YES_NO_CURSOR) at x 54 and 150. The save
+platform reads the answer from the banner's work2. VERIFIED (read: mf `message_banner.c`, `save_pad.c`). Two ways:
+
+- **(a) One banner with three answers: Save, Swap, Cancel.** It matches Aria's dialogue. It needs our text in the
+  banner (a hook on `TextDrawMessageBanner` for type 0xC, or on the text lookup) and a third cursor position (a hook
+  in `SaveYesNoCursor`). The Soma unit already draws its own text in Fusion's banner on the MARS bases
+  (`soma-pk-banner`, `soma-pk-message`), so the mechanism is known there.
+- **(b) Fusion's own Yes/No, asked twice.** "Save?", then on No, "Swap characters?". It needs only the text of the
+  second banner. It looks exactly like Fusion, but it is two questions, not one dialogue.
+
+Recommended: (a), so that both worlds offer the same three answers. The lead's question 3.
+
+Candidate sites for (a), from mf's source (addresses from its `@brief` lines, to be confirmed by disassembly and
+guarded per base before they are asked for):
+
+- `TextDrawMessageBanner` (0x080797D0): stages 4 and 5 take the text from `sMessageTextPointers[language][21 + id]`.
+  Our text for id 0xC goes there, in Fusion's character codes (the Soma unit's `pickups.c` `fcode` already converts
+  ASCII to them). MARS's `RenderMessage` (MARS address 0x08079654, `TextDrawLocationTextCharacters`) is already the
+  Soma unit's site `soma-pk-message`, so the hook must be in the caller.
+- `SaveYesNoCursor`: a third x for the cursor and LEFT/RIGHT over three places.
+- `SavePlatformSpawnSavePrompt` (0x0801F628) and `GunshipSavePrompt` (0x0801FEC0): the answer read from the banner's
+  work2, with a third value for Swap (and Castle on the ship).
+- `GunshipRefill` (0x0801FE78): already the Samus playtest mode's site `fusion-mode-gunship-refill`. The ship's design
+  (5.3) changes what that hook does, so no new site is needed there.
+- `EventCheckWith_SaveDisabled` (0x08060DC8, 48 B, the same bytes on the three bases): the escape (5.4).
+
+The swap then darkens the picture (Fusion's own `ColorFadingStart(COLOR_FADING_BLACK)`, as `fusion_leave` does). It
+writes the live copy and the records in `fusion_store_live`'s order, calls `kernel_hero_set_active`, and hands over
+with `KERNEL_LOCAL_RESUME`. RAM: Fusion IWRAM 0x03006FDC-0x03006FDF is confirmed for this (coordinating session,
+R1). The patch sites are to be asked after the cursor and text hooks are measured.
+
+### 5.3 The ship: a recharge room with save, swap characters, or return to the castle
+
+- **The recharge is vanilla's.** `GunshipRefill` fills energy, missiles and power bombs, then asks "Save?". VERIFIED
+  (read).
+- **The dialogue replaces the question.** It is the station's dialogue (5.2) with a third answer, "Castle", which
+  runs the existing departure of the Samus playtest mode: `fusion_mode_board`, the ending's ship leaving, and the
+  hand-over to the castle's start. Its patch `fusion-mode-gunship-refill` sits at 0x0801FE78, the refill's own
+  entry, so the refill is skipped there today.
+- **Rebuilt for the randomizer:** refill first, then the dialogue. Then Save is the ship's own save path (pose 0x3B,
+  "saved"), Swap is 5.2's swap, and Castle is the departure.
+- **What the return path needs.** The randomizer image is not the playtest mode, so the departure, the return
+  arrival and Arikado's "Return to the station?" must leave group `samus-mode` (or the randomizer images must carry
+  it). That is integration work for lane I.
+- **After the destruct sequence** the ship flies to the room before Julius instead (`m14-randomizer.md` 6, R2's goal
+  work). The dialogue's third answer then leads there.
+
+### 5.4 Saving and swapping during the escape and the finale
+
+- **Fusion.** The gate is `EventCheckWith_SaveDisabled` (2.4, VERIFIED): from the orbit change on, every save pad is
+  disabled. The design is one guarded patch over that function (0x08060DC8). With the seed's option on, it answers
+  no from event 103 on, and its other cases stay as they are.
+  - **Reading:** the lead named the escape and the finale, not the cooling unit's meltdown or the power outage, so
+    those stay as vanilla.
+  - The function's 48 bytes are the same on vanilla, mars and mars-demo (the three guards compared with
+    `patchspec.py guard`, VERIFIED). Whether MARS asks its own event code (CheckEvent) about saving anywhere else was
+    not read.
+  - The swap during the escape is the same swap. The escape timer is Fusion state (`gEscapeStatus`, the timer's
+    digits and its particle). Whether a resume or a Continue brings a running timer back is the next measurement.
+    Fusion never had a save in the escape before, so its save file may not hold the timer (ASSUMED: it does not; then
+    the timer must be carried, or the escape restarted, which is the lead's question 7).
+- **Aria's finale.** The statues after Julius and the Chaotic Realm's three are ordinary statues. The dialogue is
+  there whenever the rule allows (ASSUMED; those rooms were not visited). Nothing in this round forbids them.
+
+## 6. Checks and breakages
+
+`swap-statue` runs on exactly the `make demo` image (variant heroes-demo; image_sha1 in the summary). It is one
+tracer session on a blank chip of about 5,000 frames, which takes about 20 s:
+
+- A: New as Soma, his walk to 00-36's statue. The dialogue is ours: our phase, our question cell, the statue's box
+  child hidden, the cursor on Save. B cancels with no chip store and the hold lifted. Save makes save 1.
+- C: Soma to Samus, x unchanged. The live block names Samus with Soma's record at the poked 55; the checkpoint is
+  unchanged.
+- D: her death. Save 1 comes back: Soma, HP 320, active Soma.
+- E: Soma to Samus, then her save. Save 2 records Samus with 150 of 150 and Soma with 55.
+- F: Samus to Soma with the castle's copy of his HP poked to 1. He has 55 from his record, x unchanged, and save 2
+  is unchanged.
+- G: his death. Save 2 comes back: Samus with 150.
+- H: Samus to Soma, then his save. Save 3 records Soma with his filled HP and Samus with 150.
+
+Every frame of the session is judged (no front end of either game shown), every swap, death and New is judged as a
+crossing (black only, within 60 frames), and every chip store must be owned. PASS (`build/swap/t3`). VERIFIED.
+
+`swap-statue-mars`: the same session on the MARS demo image (`make demo-mars`, variant heroes-demo-mars-demo). PASS
+(`build/swap/mars`). VERIFIED.
+
+`swap-statue-never`: the same image built with `--swap-rule never`. The statue's own prompt opens (its question
+cell, its boxes shown, our phase 0) and saves. PASS. VERIFIED.
+
+Breakages (`AOF_SWAP_MUTATE=NAME python3 tools/test_emu.py --out build/swap/mut-NAME swap-statue`), each run, each
+FAIL. VERIFIED:
+
+| Breakage | What it breaks | Fails |
+|---|---|---|
+| `no-dialogue` (`ARIA_MUT_SWAP_NO_DIALOGUE`) | the statue's own prompt always | A (no dialogue), and every later step |
+| `same-hero` (`ARIA_MUT_SWAP_SAME_HERO`) | the swap re-enters with the same hero | C (Soma still there), E, F, G, H |
+| `commits` (`ARIA_MUT_SWAP_COMMITS`) | the swap also saves | C (the checkpoint changed, save count 2), D (the death returns to the swap), E-H (the save counts) |
+| `no-apply` (`ARIA_MUT_SWAP_NO_APPLY`) | the resume does not apply Soma's record | F only (HP 1 instead of 55) |
+
+**The suite.** `make test JOBS=6` at b6411ae (the code of this page): 271 unit tests OK, 372 emulator checks PASS (the
+370 earlier ones, `swap-statue` and `swap-statue-never`). `swap-statue-mars` was added afterwards and passes with the
+other two in `build/swap/final`. So every earlier check that saves at a statue in an image with the hero units
+(`heroes`, `heroes-mars` and the others) passes with the dialogue in place. VERIFIED.
+
+Not covered:
+
+- the bare `mars` base (the statue's code is Aria's and the same on every Fusion base: INFERRED);
+- FILE 2;
+- facing (measured by the spike `facing.py`, not judged: always right);
+- any statue but 00-36's;
+- a power cut during the swap's writes (the live copy and the block use the same journalled routines as an exit:
+  INFERRED, not replayed).
+
+## 7. Resources taken (granted by the coordinating session, R1-ram.md)
+
+| What | Where | Note |
+|---|---|---|
+| Patch site, Aria | 0x08054280 longjump, 8 B (guard 12) | `swap-statue-prompt`, define AOF_HERO_UNITS |
+| Patch site, Aria | 0x0805477C word | `swap-statue-case1` (Object1CUpdate's jump table, entry 1) |
+| Patch site, Aria | 0x08054780 word | `swap-statue-case2` (entry 2) |
+| Aria EWRAM | 0x0203F2E8-0x0203F2EF | `aria_swap_state` |
+| VRAM while the dialogue is up | BG0 glyph tiles 0x06005000-0x060067FF, BG0 cells of rows 5-6 and 8-9 | the statue's own area; zeroed when it closes |
+| ROM data | `kernel_swap_rule_byte` (kernel unit) | the seed's swap rule |
+| Fusion IWRAM (confirmed, not used yet) | 0x03006FDC-0x03006FDF | the station's dialogue, next round |
+
+No OBJ tile, no OBJ palette row, no save-chip row and no kernel RAM is taken.
+
+## 8. Questions for the lead
+
+1. **The look of a swap.** The picture darkens over about a quarter second, stays black for about 9 frames, and the
+   other hero stands in the same place: about 0.45 s in all. Is a fade fine, or should the change be seen on screen
+   (the hero changing in place, architecture 4.3)? An on-screen change is much more work in both engines (2.2).
+   As built, the incoming hero always faces right. Keeping the outgoing hero's facing is a small kernel addition:
+   should it be made?
+2. **Save, then swap.** Aria's statue retires after a save, as vanilla's does, so to swap after saving the player
+   leaves the room and comes back. Keep that, or keep the statue usable after a save?
+3. **Fusion's dialogue.** One banner with three answers (Save, Swap, Cancel; on the ship Save, Swap, Castle), as
+   Aria's, or Fusion's own Yes/No asked twice ("Save?", then "Swap characters?")? Recommended: the three answers.
+4. **The wording.** "Save, or swap characters?" with Save, Swap and Cancel. Is that right?
+5. **Swapping to a hero not met yet.** New as Samus gives a level-1 Soma at the first statue, and New as Soma a
+   99-energy Samus at the first station. Allow it from the start (as built), or only once the other hero has been
+   met, for example when the other world has been entered?
+6. **The statue's healing.** A hero who swaps out at a statue is healed as by a save (Soma is healed by touching it in
+   vanilla). The incoming hero is not, and UP again heals him or her. Is that right?
+7. **A save during Fusion's escape.** Fusion's own save file may not hold the escape's timer: a Continue or a death
+   would then bring the escape back without its countdown. Should the timer restart at its full time after a death or
+   a Continue during the escape, or continue from where it was? (To be measured before building; 5.4.) Saving stays
+   off during the cooling unit's meltdown and the power outage, as in vanilla (Reading).
