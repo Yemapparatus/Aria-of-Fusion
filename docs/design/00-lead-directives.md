@@ -3349,3 +3349,28 @@ What this fixes:
   after the Omega also shows the station falling. The falling station is work for R2.
 - **Still open, asked again in plain words:** 2b, the one-way castle doors (`m14-crossings.md` 5), and 2c, the
   options between no crossings and the default (`m14-crossings.md` 3).
+
+## 2026-11-22: two-way castle crossings, the middle option, every end in "everything"; R2 started
+
+> 2b: Build the fix
+> 2ci: The middle option should be sector tubes and main sector elevators
+> 2cii: Include them, the tiny passages should be passable if Soma has slide or Giant bat, just as Samus will need
+> Morph ball
+>
+> Yes, start R2 no
+
+and then, as a separate message: "now".
+
+What this fixes:
+
+- **Every castle crossing is two-way.** Each transition room gets ends at its neighbours' doors, so walking through a
+  crossing and turning straight back returns the hero to where they were, and both sides of every transition can
+  cross (`m14-crossings.md` 5's fix: data records, no code change planned). No one-way castle door is left.
+- **The middle crossing option is the sector tubes and the main sector elevators.** **Reading:** only the station's
+  numbered tubes and its six main elevators are linked, each to a castle transition, and nothing is linked inside one
+  game; the castle's other transitions stay as in Aria. The default also links what is left (the castle's other
+  transitions, and anything left on the station) among themselves. To confirm.
+- **"Everything" includes every end:** the three one-block passages, the Restricted Lab elevator and the AQA-ARC side
+  link. A passage is passable for Soma with his slide (Skeleton Blaze) or the Giant Bat, as it is for Samus with the
+  Morph Ball, and the logic asks exactly that.
+- **Round R2 starts now** ("no" read as "now", which the lead's next message confirms), run as lanes like R1.
