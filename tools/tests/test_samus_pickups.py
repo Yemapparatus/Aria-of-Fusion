@@ -44,7 +44,10 @@ class TestPlacement(unittest.TestCase):
         names = set(S.MAJORS_AT_CANISTERS.values()) | set(S.MAJORS_ELSEWHERE.values())
         self.assertEqual(len(names), 18)
         self.assertTrue(names <= set(S.UPGRADES))
-        self.assertTrue(S.PALETTE1 <= names)
+        self.assertTrue(S.PALETTE1 - set(S.LEVELS) <= names)
+        # R2 (lane D): the security levels (one pool only) are drawn with MARS's palette 1 (TankPalettes)
+        self.assertTrue(set(S.LEVELS) <= S.PALETTE1 and set(S.LEVELS) <= set(S.upgrades(one_pool=True)))
+        self.assertFalse(set(S.LEVELS) & set(S.upgrades()))
 
 
 class TestResolve(unittest.TestCase):

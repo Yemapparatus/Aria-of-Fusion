@@ -230,6 +230,9 @@ the castle's for her, exist but no check reaches those paths: section 9.)
 
 ## 9. Not done, not run, open
 
+**Round R2 (lane D, 2026-11-22): every item of this section and of section 11 is now built or run, except a Metroid
+on the station taken by Soma. See `m14-drops.md` 4.**
+
 - **The "Soma: " box for Aria's own pickups and souls taken by Samus in the castle.** They go to him (his block, now
   his record), but the box is Aria's own name. It needs one more Aria site (the item handler's call of the box,
   `sub_0800EF98`, or its entry while she is the hero) and about 40 bytes of EWRAM for the prefixed string. Asked of

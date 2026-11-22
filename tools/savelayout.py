@@ -93,15 +93,26 @@ class SaveLayout:
         # m14 (docs/design/m14-foreign-items.md): an image built with --one-pool has a version 2 block whose used part
         # also holds the foreign record (id 2 to the kernel, valid bit FOREIGN_FLAG_VALID). The model of such an
         # image is load(one_pool=True); every other image's is the default.
+        # Round R2 (lane D, R2-ram.md): version 3 adds two rows without a valid flag (all zero = nothing): drops_taken
+        # (a bit per drop slot, docs/design/m14-drops.md) and world (lanes GA and GF's flags; byte 0: bit 0 Graham
+        # defeated, bit 1 the destruct sequence begun, bit 2 the ship has flown to the castle after the Omega, bit 3
+        # the mimic beaten; kernel_world_flags / kernel_world_set). One copy kept by the integration (R2 batch 1).
         op = sb.get("one_pool")
         self.sb_one_pool = None if op is None else (int(op["version"]), _int(op["used"]),
                                                     (_int(op["foreign"][0]), _int(op["foreign"][1])))
+        self.sb_one_pool_rows = {}
+        for k in ("drops_taken", "world"):
+            if op is not None and k in op:
+                self.sb_one_pool_rows[k] = (_int(op[k][0]), _int(op[k][1]))
         self.one_pool = bool(one_pool)
         self.sb_foreign = None
+        self.sb_drops = self.sb_world = None
         if one_pool:
             if op is None:
                 raise ValueError("shared_block has no one_pool part")
             self.sb_version, self.sb_used, self.sb_foreign = self.sb_one_pool
+            self.sb_drops = self.sb_one_pool_rows.get("drops_taken")
+            self.sb_world = self.sb_one_pool_rows.get("world")
         self.check()
 
     def check(self):
@@ -148,6 +159,12 @@ class SaveLayout:
             ends.append(sum(self.sb_foreign))
             if any(o < sum(self.sb_foreign) and self.sb_foreign[0] < o + n for o, n in self.sb_records.values()):
                 raise ValueError("shared_block: the foreign record overlaps a hero record")
+        parts = sorted(list(self.sb_records.values()) + [(self.sb_state, 0x20)]
+                       + [p for p in (self.sb_foreign, self.sb_drops, self.sb_world) if p])
+        for (a, n), (b, _) in zip(parts, parts[1:]):
+            if a + n > b:
+                raise ValueError("shared_block: parts overlap at 0x%X" % b)
+        ends += [o + n for o, n in parts]
         if self.sb_state < 0x20 or max(ends) > self.sb_used or self.sb_used > self.sb_row or self.sb_used % 4:
             raise ValueError("shared_block: parts do not fit the used size, or the used size the row")
         if self.aria_lock != self.committed_slots["aria"][0]:
@@ -334,8 +351,9 @@ class SaveLayout:
         body[self.sb_state] = active
         body[self.sb_state + 1] = writer
         body[self.sb_state + 2] = flags
+        rows = {"foreign": self.sb_foreign, "drops_taken": self.sb_drops, "world": self.sb_world}
         for h, data in (records or {}).items():
-            o, n = self.sb_foreign if h == "foreign" else self.sb_records[h]
+            o, n = rows[h] if h in rows else self.sb_records[h]
             body[o:o + n] = bytes(data)[:n].ljust(n, b"\0")
         body[0:16] = struct.pack(SB_HDR_FMT, 0, self.sb_magic, self.sb_version, self.sb_used, seq & 0xFFFFFFFF)
         body[0:4] = struct.pack("<I", zlib.crc32(bytes(body[4:])) & 0xFFFFFFFF)
@@ -359,7 +377,33 @@ class SaveLayout:
             o, n = self.sb_foreign
             out["valid"]["foreign"] = bool(st[2] & FOREIGN_FLAG_VALID)
             out["records"]["foreign"] = block[o:o + n]
+        for k, p in (("drops_taken", self.sb_drops), ("world", self.sb_world)):
+            if p:
+                out[k] = block[p[0]:p[0] + p[1]]
         return out
+
+    def world_flags(self, chip, f):
+        """World flags byte 0 of file f as kernel_world_flags reads it (the block hero_view picks), or 0 with no block
+        or no world row (images without --one-pool)."""
+        if not self.sb_world:
+            return 0
+        v = self.hero_view(chip, f)
+        if v["source"] == "none":
+            return 0
+        a = self.shared_row(f, v["source"] == "live")
+        return self.unpack_shared(chip[a:a + self.sb_used])["world"][0]
+
+    def set_world_flags(self, chip, f, bits):
+        """A copy of chip with bits ORed into file f's live block's world byte 0 and the block resealed (its CRC), as
+        kernel_world_set leaves it when the live block is already valid; for checks that stand in for another lane's
+        writer. Needs a valid live block."""
+        chip = bytearray(chip)
+        a = self.shared_row(f, True)
+        if not self.sb_world or self.unpack_shared(chip[a:a + self.sb_used]) is None:
+            raise ValueError("no valid live block with a world row in file %d" % (f + 1))
+        chip[a + self.sb_world[0]] |= bits & 0xFF
+        chip[a:a + 4] = struct.pack("<I", zlib.crc32(bytes(chip[a + 4:a + self.sb_used])) & 0xFFFFFFFF)
+        return bytes(chip)
 
     def hero_view(self, chip, f, default_hero=0):
         """What the kernel's hero calls read for file f (src/kernel/save.c sb_source): the live block if directory
@@ -406,6 +450,10 @@ class SaveLayout:
             v, u, (fo, fn) = self.sb_one_pool
             defs += [("AOF_SAVE_SHARED_VERSION_ONE_POOL", v), ("AOF_SAVE_SHARED_USED_ONE_POOL", u),
                      ("AOF_SAVE_SHARED_FOREIGN_OFF", fo), ("AOF_SAVE_SHARED_FOREIGN_SIZE", fn)]
+            for k, tag in (("drops_taken", "DROPS"), ("world", "WORLD")):    # R2: block version 3 (R2-ram.md)
+                if k in self.sb_one_pool_rows:
+                    o, n = self.sb_one_pool_rows[k]
+                    defs += [("AOF_SAVE_SHARED_%s_OFF" % tag, o), ("AOF_SAVE_SHARED_%s_SIZE" % tag, n)]
         fus = self.ranges("fusion")
         defs.append(("AOF_SAVE_FUSION_RANGES", len(fus)))
         defs.append(("AOF_SAVE_ARIA_RANGES", len(self.aria_mapped)))

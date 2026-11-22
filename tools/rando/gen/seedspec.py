@@ -43,14 +43,14 @@ SCHEMA = {
             "properties": {
                 "select": {"type": "array", "items": _HERO, "minItems": 1},
                 "samus": {"$ref": "#/$defs/start"}, "soma": {"$ref": "#/$defs/start"}}},
-        "links": {"type": "object", "required": ["rules", "links", "one_way_neighbours"],
+        "links": {"type": "object", "required": ["rules", "links"],
                   "additionalProperties": False,
                   "properties": {"rules": {"const": "world"},
                                  "crossings": {"type": "object"},
                                  "links": {"type": "array", "items": {
                                      "type": "object", "required": ["exit", "arrival"], "additionalProperties": False,
                                      "properties": {"exit": {"type": "string"}, "arrival": {"type": "string"}}}},
-                                 "one_way_neighbours": {"type": "array", "items": {"type": "object"}}}},
+                                 "kinds": {"type": "object", "additionalProperties": {"type": "integer"}}}},
         "goal": {
             "type": "object", "required": ["graham", "metroids", "point_of_no_return", "end"],
             "additionalProperties": False,
@@ -130,12 +130,15 @@ def enemy_of(W, cat, lid):
 
 def links_block(facts):
     """The link table as a links file of crossings/README.md (rules "world"; with lane X's resolved settings under
-    "crossings", so a build applies the seed's groups), and lane X's one-way neighbours (rule W8)."""
+    "crossings", so a build applies the seed's groups), and how many of its pairs join station and castle, the
+    station to itself and the castle to itself ("kinds"; round R2, lane X2: R1's one-way neighbours are gone, every
+    crossing is two-way)."""
     x = facts["crossings"]
-    out = {"rules": "world", "links": [{"exit": l["exit"], "arrival": l["arrival"]} for l in facts["links"]],
-           "one_way_neighbours": x["one_way_neighbours"]}
+    out = {"rules": "world", "links": [{"exit": l["exit"], "arrival": l["arrival"]} for l in facts["links"]]}
     if x["crossings"] is not None:
         out["crossings"] = x["crossings"]
+    if x.get("kinds") is not None:
+        out["kinds"] = x["kinds"]
     return out
 
 

@@ -22,14 +22,14 @@ A seed file (seeds/*.json) is this project's own short description:
 What runs: the patcher is a pinned clone outside the repository's committed files (config key MARS_PATCHER, default
 ref/mars-patcher-py); its Python packages come from .tools/mars-pydeps (tools/pydeps.py; `make mars-pydeps`); its
 base patch is the same local m4rs.bps the "mars" Fusion base uses (config key MARS_BASE_PATCH), which the patcher
-applies itself before writing the seed's data. The patcher runs in a child Python started with -I -B, so it sees only
-those two folders and writes no cache files beside its sources. Nothing of the patcher, its data or its output is
-committed; outputs go under build/.
+applies itself before writing the seed's data. Since R2 (lane P) the patcher runs in this process
+(tools/rando/patch/mars.py seeded_base: MARS's patch_mf on the ROM in memory, the patch data validated first here),
+with those two folders first on sys.path and no cache files written beside its sources; before, it ran as a child
+Python. Nothing of the patcher, its data or its output is committed; outputs go under build/.
 """
 import hashlib
 import json
 import os
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -394,51 +394,66 @@ def check(rom_path, links_path, seed_path=None, cfg=None):
     return fails, lines
 
 
-# The child: runs inside `python3 -I -B`, with only the two folders it is given on sys.path.
-CHILD = r"""
-import json, os, sys
-pydeps_dir, src_dir, asm_dir, rom_path, out_path, data_path = sys.argv[1:7]
-sys.path[:0] = [pydeps_dir, src_dir]
-import mars_patcher.mf.misc_patches as mp
-from mars_patcher.patcher import patch
-_orig = mp._get_patch_path
-mp._get_patch_path = lambda rom, sub, name: os.path.join(asm_dir, name) if sub == "asm" else _orig(rom, sub, name)
-with open(data_path, encoding="utf-8") as f:
-    data = json.load(f)
-steps = []
-patch(rom_path, out_path, data, lambda message, progress: steps.append(message))
-print(json.dumps({"steps": steps}))
-"""
-
-
-def build(seed_path, out_path, cfg=None):
-    """Run the patcher; returns the seeded ROM's bytes. Raises SeedError saying what is missing or what failed."""
-    cfg = cfg or projconfig.load()
-    out_path, seed_path = os.path.abspath(out_path), os.path.abspath(seed_path)
-    if not projconfig.under_build(out_path):
-        raise SeedError("refusing to write outside build/: %s" % out_path)
+def importable(cfg=None):
+    """Put MARS's patcher (the clone's src/) and its packages (.tools/mars-pydeps) first on sys.path, as the child
+    process of before R2 had them. Returns the patcher's folder."""
     if not pydeps.installed():
         raise SeedError("the patcher's Python packages are not installed (.tools/mars-pydeps); with the lead's "
                         "approval run: make mars-pydeps")
     pdir = patcher_dir(cfg)
+    for p in (os.path.join(pdir, *PATCHER_SRC), pydeps.target()):
+        if p not in sys.path:
+            sys.path.insert(0, p)
+    return pdir
+
+
+def seeded(data, cfg=None, validate=True):
+    """MARS's patcher on the configured Fusion ROM and base patch with patch data `data`: the seeded ROM's bytes.
+
+    R2 (lane P, docs/design/m14-patcher.md 5): it runs in this process (tools/rando/patch/mars.py seeded_base, the same
+    function the patcher uses), no longer as a child; no .pyc is written beside the clone's sources. validate: check
+    the data against MARS's schema first (jsonschema, from .tools/mars-pydeps); the patch path itself does not."""
+    cfg = cfg or projconfig.load()
     base_patch = projconfig.path(cfg, "MARS_BASE_PATCH")
     if not base_patch or not os.path.isfile(base_patch):
         raise SeedError("the MARS base patch (config key MARS_BASE_PATCH) is missing")
-    rom = projconfig.require(cfg, "FUSION_ROM")
+    with open(projconfig.require(cfg, "FUSION_ROM"), "rb") as f:
+        rom = f.read()
+    with open(base_patch, "rb") as f:
+        bp = f.read()
+    importable(cfg)
+    from rando.patch import PatchError
+    from rando.patch import mars as mars_writes
+    keep = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        if validate:
+            try:
+                from mars_patcher.patcher import validate_patch_data_mf
+                validate_patch_data_mf(data)
+            except Exception as e:  # noqa: BLE001 - jsonschema's ValidationError, or a missing package
+                raise SeedError("MARS's schema refuses the patch data: %s" % str(e).splitlines()[0])
+        return mars_writes.seeded_base(rom, bp, data)
+    except PatchError as e:
+        raise SeedError(str(e))
+    finally:
+        sys.dont_write_bytecode = keep
+
+
+def build(seed_path, out_path, cfg=None):
+    """Run the patcher; returns the seeded ROM's bytes (also written to out_path). Raises SeedError saying what is
+    missing or what failed."""
+    cfg = cfg or projconfig.load()
+    out_path, seed_path = os.path.abspath(out_path), os.path.abspath(seed_path)
+    if not projconfig.under_build(out_path):
+        raise SeedError("refusing to write outside build/: %s" % out_path)
     seed = load_seed(seed_path)
     data = patch_data(seed, cfg)
-    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    data_path = os.path.splitext(out_path)[0] + ".patch-data.json"
-    with open(data_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=1)
-    cmd = [sys.executable, "-I", "-B", "-c", CHILD, pydeps.target(), os.path.join(pdir, *PATCHER_SRC),
-           os.path.dirname(base_patch), rom, out_path, data_path]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, cwd=projconfig.BUILD)
-    if r.returncode != 0:
-        tail = "\n".join(r.stderr.strip().splitlines()[-6:])
-        raise SeedError("MARS's patcher failed on %s:\n%s" % (os.path.relpath(seed_path, projconfig.ROOT), tail))
-    with open(out_path, "rb") as f:
-        return f.read()
+    out = seeded(data, cfg)
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, "wb") as f:
+        f.write(out)
+    return out
 
 
 def main(argv):

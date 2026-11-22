@@ -101,9 +101,16 @@
     {
       "name": "samus_in_aria",
       "start": "0x09030000",
-      "end": "0x097F0000",
+      "end": "0x097E0000",
       "owner": "new",
       "note": "Samus engine data hosted by Aria (not used yet)."
+    },
+    {
+      "name": "seed",
+      "start": "0x097E0000",
+      "end": "0x097F0000",
+      "owner": "new",
+      "note": "The seed region (round R2, docs/design/m14-patcher.md): the fixed tables a seed's data is written into at patch time, by the writers of tools/rando/patch (TABLES), after the image is assembled. layout.json \"seed\" lists the tables; every unit gets each table's address as a define (AOF_SEED_<NAME>, AOF_SEED_<NAME>_SIZE). Bytes no table writes keep the image's fill byte. Taken from the end of samus_in_aria on 2026-11-22."
     },
     {
       "name": "front_art",
@@ -151,13 +158,14 @@
     "base": "mars",
     "links": "crossings/links-samus-mode.json",
     "start_arrival_samus": "fusion:md-docking-bay-ship",
-    "start_arrival_soma": "aria:castle-start-00-00",
-    "return_arrival": "fusion:md-docking-bay-ship"
+    "start_arrival_soma": "aria:castle-start-00-00"
   },
   "ship": {
     "comment": "The ship's departure (docs/design/m14-swap.md 10, m7-samus-mode.md 1): in every image with AOF_SHIP_DEPART (build_combined.py --samus-mode, which implies it, or --ship-depart), the ship's prompt answers \"Return to castle\" with the ship-leaving shots of Fusion's ending and a hand-over to depart_arrival; after the Omega that ending is the flight, and it hands over to landing_arrival, whose record has \"commit\" (the castle asks \"Swap characters?\" and saves there with the hero chosen). Round R2 moves the landing to the room before Julius's fight: only landing_arrival's record (or this name) changes.",
     "depart_arrival": "aria:castle-start-00-00",
-    "landing_arrival": "aria:ship-landing"
+    "landing_arrival": "aria:ship-landing",
+    "return_arrival": "fusion:md-docking-bay-ship",
+    "return_comment": "Round R2, lane GF (docs/design/m14-goal-station.md): Mina's and Arikado's way back to the station (src/aria/mode.c, \"Return to the station?\" at the castle's start) and the ship's release there (hooks.s fusion_hook_gunship_init) are in every image with AOF_SHIP_DEPART too (until R2 the Samus playtest mode's group samus-mode only), as AOF_WAY_BACK; return_arrival (until R2 samus_mode.return_arrival) is where the way back arrives: under the ship, which lowers the hero. Not offered once the destruct sequence has begun (world flag bit 1)."
   },
   "front_end": {
     "comment": "The kernel's new/continue screen (docs/design/m1-front-end.md). An image built without a cold-boot arrival and with the save layer powers on to it (tools/build_combined.py; --boot-selector gives the v0 selector instead, for tests). start_arrival is where New (and a death before the first save) begins the adventure; --start-arrival overrides it. An image with a cold-boot arrival uses that arrival as its start arrival unless --start-arrival says otherwise.",
@@ -230,10 +238,13 @@
       "hero_state": "0x20",
       "records": {"samus": ["0x40", "0x30"], "soma": ["0x70", "0x1B0"]},
       "one_pool": {
-        "comment": "Images built with --one-pool only (AOF_ONE_POOL; docs/design/m14-foreign-items.md): the block is version 2 and its used part grows by the foreign record, the other hero's items picked up where that hero's own state is out of reach (an opaque record of 0x40 bytes to the kernel, kernel_hero_read/write id 2, its valid bit hero-state flags bit 2). Every other image keeps version 1 and the used size above, so no chip written by them changes meaning.",
-        "version": 2,
-        "used": "0x260",
-        "foreign": ["0x220", "0x40"]
+        "comment": "Images built with --one-pool only (AOF_ONE_POOL; docs/design/m14-foreign-items.md): the block is version 2 (3 since round R2, below) and its used part grows by the foreign record, the other hero's items picked up where that hero's own state is out of reach (an opaque record of 0x40 bytes to the kernel, kernel_hero_read/write id 2, its valid bit hero-state flags bit 2). Every other image keeps version 1 and the used size above, so no chip written by them changes meaning.",
+        "version": 3,
+        "used": "0x2C0",
+        "foreign": ["0x220", "0x40"],
+        "drops_taken": ["0x260", "0x40"],
+        "world": ["0x2A0", "0x08"],
+        "v3_comment": "Round R2 (2026-11-22, the coordinating session's R2-ram.md; written by lane D): version 3, used 0x2C0. drops_taken: a bit per drop slot, a Samus item at that enemy's drop already taken (the lead, 2026-11-22: once only; docs/design/m14-drops.md), no valid flag (all zero = none taken), kernel_drop_taken / kernel_drop_take. world: world flags, bit 0 Graham defeated (lane GA), bit 1 the destruct sequence begun, bit 2 the ship has flown to the castle after the Omega, bit 3 the mimic (SA-X or SO-X) beaten, no swap from it until the Omega (lane GF, 2026-11-22); the rest spare; kernel_world_flags / kernel_world_set (lane GF's). 0x2A8-0x2BF spare. A version 2 chip on a version 3 image is refused as a version 1 one is (the hero calls read no block)."
       }
     },
     "aria_window": {
@@ -269,6 +280,30 @@
       {"start": "0x7C00", "end": "0x7FE0", "owner": "kernel", "name": "reserved: spare"},
       {"start": "0x7FE0", "end": "0x7FF0", "owner": "fusion", "name": "Fusion flash test"},
       {"start": "0x7FF0", "end": "0x8000", "owner": "unused", "name": "unused (Fusion unk_e14 target, no caller)"}
+    ]
+  },
+  "seed": {
+    "comment": "The seed region's tables (round R2; docs/design/m14-patcher.md, the shared notes' R2-ram.md). ranges: who may put tables where (a lane asks the coordinating session before taking more). tables: each table's name, range and owner; the build passes every unit AOF_SEED_<NAME> (the address) and AOF_SEED_<NAME>_SIZE, and tools/rando/patch TABLES names the writer that fills it (write(image, spec, layout): pure Python, standard library only). A table starts with a version byte. A table with no writer keeps the fill byte. A lane edits its own entry in place and adds further entries directly after it, so the merges stay apart.",
+    "region": "seed",
+    "ranges": [
+      {"start": "0x097E0000", "end": "0x097E8000", "owner": "P", "what": "the header, and the tables moved out of compiled code (both engines' crossing tables, Soma's start, Samus's and Soma's pickups)"},
+      {"start": "0x097E8000", "end": "0x097EA000", "owner": "D", "what": "drops: each Aria enemy's seed item and its once-flag index"},
+      {"start": "0x097EA000", "end": "0x097EC000", "owner": "GA", "what": "the books' text, Graham's three souls, Arikado's message"},
+      {"start": "0x097EC000", "end": "0x097EC100", "owner": "GF", "what": "go mode's condition (the Metroid count, Graham required)"}
+    ],
+    "tables": [
+      {"name": "header", "start": "0x097E0000", "end": "0x097E0100", "owner": "P", "note": "magic, versions, the seed and its code, the settings bytes the code reads (tools/rando/patch/header.py FIELDS)"},
+      {"name": "crossings_fusion", "start": "0x097E0100", "end": "0x097E1100", "owner": "P", "note": "Fusion's crossing table (tools/crossings.py emit_asm: fusion_arrival_count, fusion_arrivals, fusion_exit_count, fusion_exits), assembled by tools/rando/patch/asmtables.py; the units link its labels as absolute symbols"},
+      {"name": "crossings_aria", "start": "0x097E1100", "end": "0x097E2100", "owner": "P", "note": "Aria's crossing table (aria_arrival_count, aria_arrivals, aria_exit_count, aria_exits), as crossings_fusion"},
+      {"name": "soma_start", "start": "0x097E2100", "end": "0x097E2900", "owner": "P", "note": "Soma's start (build_combined.py soma_start_asm: aria_soma_start_count, aria_soma_start), as crossings_fusion"},
+      {"name": "samus_pickups", "start": "0x097E2900", "end": "0x097E3900", "owner": "P", "note": "the castle's pickups for Samus (tools/samus_pickups.py asm: sm_pk_*), in images with that table; as crossings_fusion"},
+      {"name": "soma_pickups", "start": "0x097E3900", "end": "0x097E4900", "owner": "P", "note": "the station's pickups for Soma (tools/soma_pickups.py asm: soma_pk_*), in images with that table; as crossings_fusion"},
+
+      {"name": "drops", "start": "0x097E8000", "end": "0x097EA000", "owner": "D", "note": "lane D (docs/design/m14-drops.md; tools/rando/patch/drops.py): each Aria enemy's drop as the seed gives it (kind, values, the once-flag index of a Samus item) and each hero's first record at New; written in one-pool images only (fill elsewhere)"},
+
+      {"name": "castle_goal", "start": "0x097EA000", "end": "0x097EC000", "owner": "GA", "note": "reserved for lane GA's tables (no writer yet: fill)"},
+
+      {"name": "station_goal", "start": "0x097EC000", "end": "0x097EC100", "owner": "GF", "note": "go mode's condition on the station (tools/rando/patch/goal_fusion.py; docs/design/m14-goal-station.md 2): +0 version 1, +1 flags (bit 0 Graham's defeat required), +2 the seed's Metroid count (also MARS's Metroid message's total in images made from a SeedSpec: patch fusion-mars-total-metroids-message), +3 the Metroids required"}
     ]
   },
   "aria_relink_data": {

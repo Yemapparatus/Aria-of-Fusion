@@ -161,6 +161,17 @@ void kernel_restore_entry(void) __attribute__((noreturn, long_call));
 #define KERNEL_HERO_FOREIGN 2u
 #define KERNEL_HERO_FOREIGN_SIZE 0x40u
 
+/* R2 (lane D, docs/design/m14-drops.md), --one-pool images only (block version 3): the drops row, a bit per drop slot
+ * (KERNEL_DROP_SLOTS, 0x40 bytes at block offset 0x260), set when a Samus item at that enemy's drop is taken (the
+ * lead, 2026-11-22: once only; Aria's own drops repeat as in vanilla). kernel_drop_taken: 1 if bit i is set in the
+ * copy the hero calls read (live if valid, else committed), 0 without a block or for i out of range.
+ * kernel_drop_take: sets bit i in the live block as kernel_hero_write writes (it joins the checkpoint at the next
+ * commit; a death drops it); 1, or 0 for an unknown engine or i out of range. Both 0 in every other image. Each reads
+ * the chip (the block's CRC): call them at a kill or a take, never every frame. */
+#define KERNEL_DROP_SLOTS 512u
+unsigned kernel_drop_taken(unsigned i) __attribute__((long_call));
+unsigned kernel_drop_take(unsigned engine, unsigned i) __attribute__((long_call));
+
 /* The hero who walks in: the active hero of the active file. Ask at every arrival (a crossing, Continue, New). */
 unsigned kernel_hero_active(void) __attribute__((long_call));
 
@@ -179,6 +190,37 @@ unsigned kernel_hero_write(unsigned engine, unsigned hero, const void *buf) __at
  * engine or hero. Called by a swap (docs/design/m14-swap.md): after the outgoing hero's record and the engine's live
  * copy are written, before the hand-over that re-enters the engine with KERNEL_LOCAL_RESUME. */
 unsigned kernel_hero_set_active(unsigned engine, unsigned hero) __attribute__((long_call));
+
+/* ---- The world flags (round R2, the shared notes' R2-ram.md; docs/design/m14-goal-station.md 3) ----
+ * Byte 0 of the shared block's world row (version 3, images built with --one-pool only): the finale's milestones,
+ * which both engines read. Joined to the checkpoint as the records are (a commit keeps them, a death or Continue
+ * returns the checkpoint's, New clears them). Same rules as kernel_hero_write (engine code, not every frame). */
+#define KERNEL_WORLD_GRAHAM 0x01u      /* Graham defeated with the seed's souls (lane GA sets it, in the castle) */
+#define KERNEL_WORLD_DESTRUCT 0x02u    /* the station's destruct sequence has begun (lane GF, at its banner) */
+#define KERNEL_WORLD_FLOWN 0x04u       /* the ship has flown to the castle after the Omega (lane GF, at the flight) */
+#define KERNEL_WORLD_MIMIC 0x08u       /* the mimic (SA-X or SO-X) is beaten (lane GF): no swap until the Omega */
+
+/* The world flags of the active file, from the copy the hero calls read (live if valid, else committed); 0 with no
+ * block, or in an image without the world row.
+ * kernel_world_set: OR `bits` into the active file's live block (made whole first, as kernel_hero_write does); `engine`
+ * is the caller. Returns 1, or 0 for an unknown engine or an image without the world row.
+ * Only --one-pool images have the row; in every other image both are inline answers (0) and the kernel holds no code
+ * for them, so callers need no test of their own. */
+#if AOF_ONE_POOL
+unsigned kernel_world_flags(void) __attribute__((long_call));
+unsigned kernel_world_set(unsigned engine, unsigned bits) __attribute__((long_call));
+#else
+static inline unsigned kernel_world_flags(void)
+{
+    return 0;
+}
+static inline unsigned kernel_world_set(unsigned engine, unsigned bits)
+{
+    (void)engine;
+    (void)bits;
+    return 0;
+}
+#endif
 
 /* The seed's swap rule (src/kernel/swap.c; docs/design/m14-swap.md 4): KERNEL_SWAP_NEVER, or KERNEL_SWAP_SAVE_ROOMS
  * (a save room's dialogue offers the swap; the default). Ask it, never the byte: the patcher may move the byte. */

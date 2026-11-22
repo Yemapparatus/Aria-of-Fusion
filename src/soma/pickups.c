@@ -1095,6 +1095,9 @@ void soma_pk_room_pictures(void)
     const u8 *m;
     volatile u16 *bg1;
     u32 k, idx, code, off;
+#if AOF_ONE_POOL
+    u32 her = 0;
+#endif
 
     if (NONGAMEPLAY)                                 /* MARS's function did nothing: neither do we */
         return;
@@ -1108,8 +1111,18 @@ void soma_pk_room_pictures(void)
 #ifdef SOMA_MUT_PK_PIC                  /* the soma-pickup-pictures check's breakage: MARS's tanks, as before P6 */
     return;
 #endif
+#if AOF_ONE_POOL && !defined(SOMA_MUT_PK_PIC_HERS)
+    /* R2 (lane D, docs/design/m14-drops.md): his things' pictures for Samus too, in the one item pool, where every
+     * spot of the table is his whoever takes it (the BG picture only: the canister drawn whole, its break and its hits
+     * are his own draw's and swing's; she takes any of them by touch, as every station item, and it goes into the
+     * foreign record, pickups.c soma_pk_obtain) */
+    her = kernel_hero_active() == KERNEL_HERO_SAMUS;
+    if (!her && (!SOMA_ON || !SH_RECVALID))
+        return;
+#else
     if (!SOMA_ON || !SH_RECVALID)
         return;
+#endif
     for (k = 0; k < 3; k++) {
         idx = ROOM_TANKS[4 * k + 2];
         code = idx < soma_pk_count ? soma_pk_pic[idx] : 0;
@@ -1131,6 +1144,10 @@ void soma_pk_room_pictures(void)
             PX.switched++;
         }
         draw_slot(k);
+#if AOF_ONE_POOL
+        if (her)
+            continue;
+#endif
         if (code >= PIC_CANISTER)
             HT.cans |= (u8)(1u << k);                /* round 5: a canister breaks by his hit (soma_pk_clip) */
         if (code >= PIC_CANISTER && !CN.on)
@@ -1140,7 +1157,10 @@ void soma_pk_room_pictures(void)
         put_row(1);
         PX.rooms++;
     }
-    cb_room();                                       /* P7: a canister's animations ready before he can break it */
+#if AOF_ONE_POOL
+    if (!her)
+#endif
+        cb_room();                                   /* P7: a canister's animations ready before he can break it */
 }
 
 /* From soma_pk_anim_entry, in MARS's UpdateTankAnimation at the step that would copy slot k's next frame: 1 when the

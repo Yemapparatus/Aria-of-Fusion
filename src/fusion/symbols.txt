@@ -101,6 +101,8 @@ fusion_xing_arrival           0x020334F5  data   # u8: local index of the arriva
 fusion_xing_resume            0x020334F6  data   # u8: 1 = a resumed arrival's room load; RoomReset places Samus at the door (one-shot)
 fusion_xing_loading_fix       0x020334F7  data   # u8: 1 = SpriteLoadAllData sets gIsLoadingFile back to 1 (one-shot, resumed arrival)
 fusion_xing_place             0x020334F8  data   base=mars  # u8 (MARS base): 1 = fresh arrival, 2 = resumed arrival: the next exit-position step places Samus at the door (one-shot)
+fusion_goal_required          0x020334F9  data   # u8 (R2, lane GF, gomode.c; granted in R2-ram.md): the count MARS's go mode compares with (patches fusion-mars-req-metroids-event, -sax): the seed's required Metroids, 0xFF while Graham is still to be defeated
+fusion_goal_shown             0x020334FA  data   # u8 (R2, lane GF, gomode.c): the seed's required Metroids, read by MARS's displays of the count (patches fusion-mars-req-metroids-message, -messages, -status)
 #
 # ---- Elevator ends (src/fusion/elevator.c, elevator_hooks.s; docs/design/m2-boundaries-elevators.md) ----
 fusion_roomreset_elev_doors   0x08064F0C  thumb  # RoomReset tail: gDisableDoorsAndTanks = 0x80 (riding Samus), then the epilogue; bytes equal in both bases
@@ -123,6 +125,7 @@ fusion_banner_text_resume     0x080797D8  thumb  # TextDrawMessageBanner (mf tex
 fusion_cursor_resume          0x0802ACF4  thumb  # SaveYesNoCursor (mf message_banner.c, 0x0802ACEC) after its four displaced instructions
 TextDrawLocationTextCharacters 0x08079654 thumb  # mf text.c (static): (line 1 or 2, &text) draws a line into EWRAM 0x02000000 / +0x800; MARS's RenderMessage at the same address on the MARS bases, the same codes (nonlinear/messages.s)
 TextGetCharacterWidth         0x08079118  thumb  # mf text.c: a character code's width in pixels; the same bytes on every base
+fusion_text_display_resume    0x080798E8  thumb  base=mars  # TextDisplayMessage (mf text.c 0x080798E0) after its first eight bytes (patch fusion-goal-item-text, gomode.c); vanilla's bytes up to 0x080798F7 on the MARS bases, whose own code starts at 0x080798F8
 SoundPlay                     0x0800270C  thumb  # mf audio_wrappers.c
 gSpriteData                   0x03000140  data   # mf linker.ld: struct SpriteData[24], 0x38 bytes each
 

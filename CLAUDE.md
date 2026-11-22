@@ -78,7 +78,7 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 338 unit tests (1 an expected failure), rebuild, then 393 emulator checks (~3 min with JOBS=10;
+make test           # 385 unit tests (1 an expected failure), rebuild, then 423 emulator checks (~21 min with JOBS=10;
                     # EMU_SLOTS must be >= JOBS)
 make test-unit      # unit tests only, no ROMs needed
 make demo           # build/demo/aria-of-fusion-demo.gba: the title, the new/continue screen, then the chosen hero's start
@@ -88,6 +88,8 @@ make samus-mode     # the playtest modes: New as Samus starts under her ship, bo
                     # through Mina's or Arikado's "Return to the station?" (docs/design/m7-samus-mode.md); New as Soma
                     # starts at the castle's start and goes to the station the same way (docs/design/m8-soma-mode.md)
 make guards         # every patch site's SHA-1 guard against the ROMs
+make rando SEED=1   # the combined randomizer's seed 1 image from the release's bundle (make rando-bundle first;
+                    # make rando-build SEED=1 builds the same image the build's way; docs/design/m14-patcher.md)
 python3 tools/test_emu.py aria-route   # one emulator check; results in build/test/<check>/summary.json
 python3 tools/test_emu.py --list       # the checks found in tools/emu_checks/
 python3 tools/test_emu.py crossing-progress   # the lead's example end to end, with progress kept (~25 s)

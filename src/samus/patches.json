@@ -314,6 +314,61 @@
         "sha1": "8fd36a7a42b6747fae034559b9294788a0604026"
       },
       "why": "m7, the playtest mode's pickups: a box naming the Fusion item, Aria's own item box (sub_0800EF98 -> sub_0800E0E8), which shows the string of a text id. Only with SM_PICKUPS. cvaos sub_08041434(id) turns a text id into its string (the table at 0x08506B38 by the language); the gate (pickups_hook.s sm_pk_text_gate) answers the ids 0x7F00-0x7F1F, above every id of Aria's three languages, with the Fusion items' names (pickups.c sm_pk_texts), and otherwise re-does the displaced push {lr}; adds r2, r0, #0; movs r1, #0; ldr r0, =<the ROM word holding gEwramData> (vanilla 0x084F0B14, symbols.txt sm_aria_wall_flags_ptr) and resumes at 0x0804143C. r3 carries the jump: r0 is the only argument and r1-r3 are written before they are read."
+    },
+    {
+      "name": "drops-kill",
+      "engine": "aria",
+      "at": "0x08068488",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "sm_drop_kill_gate",
+      "define": "AOF_ONE_POOL",
+      "guard": {"len": 8, "sha1": "1f095faa10ba436722fa1955435d6e887309ffe2"},
+      "why": "R2 lane D (docs/design/m14-drops.md; granted R2-ram.md): the seed's enemy drops (the lead, 2026-11-21: \"Enemies can hold any item, use Aria's drop rates always\"). cvaos sub_080683BC, the enemy's death, at its soul roll, after x is in sl and y - 8 in r0: str r0, [sp, #0x18]; ldrb r0, [r6, #0x12]; cmp r0, #0; beq 0x0806852C are displaced and re-done in drops_hook.s sm_drop_kill_gate, which asks drops.c sm_drop_kill for the seed's entry of the enemy: none (Aria's own code), dropped (the epilogue 0x08068678), not dropped (Aria's item roll, 0x0806852C). r0-r4 are dead there; r3 carries the jump. Only with --one-pool."
+    },
+    {
+      "name": "drops-boss",
+      "engine": "aria",
+      "at": "0x080D7310",
+      "kind": "longjump",
+      "reg": "r4",
+      "to": "sm_drop_boss_gate",
+      "define": "AOF_ONE_POOL",
+      "guard": {"len": 8, "sha1": "2b3d3908735a31e6526b15a8661b744528995d0c"},
+      "why": "R2 lane D (m14-drops.md; granted): cvaos sub_080D7308(x, y, enemy id, flag), the soul of Headhunter, Death, Legion and Balore (their records' rarity is 0: the boss gives its soul here, certain, with the boss's flag at +0x30 and +0x0B = 2). At 0x080D7310, after push {r4-r7, lr}; sub sp, #4; adds r7, r3, #0; lsls r0, r0, #16, r4 is saved and free: it carries the jump. Displaced lsrs r4, r0, #16; lsls r1, r1, #16; lsrs r5, r1, #16; lsls r0, r2, #3, re-done in sm_drop_boss_gate, which asks drops.c sm_drop_boss: none (resume 0x080D7318) or done (the epilogue 0x080D735E). Only with --one-pool."
+    },
+    {
+      "name": "drops-canister",
+      "engine": "aria",
+      "at": "0x080448F0",
+      "kind": "longjump",
+      "reg": "r4",
+      "to": "sm_canister_soul_gate",
+      "define": "AOF_ONE_POOL",
+      "guard": {"len": 8, "sha1": "3baac72f75bd48ba9cc8d1c3bb0d51c2c7aeccbc"},
+      "why": "R2 lane D (m14-drops.md; granted, within 0x080448E0-0x080448F8): the soul canister's update sub_08044840, broken by Soma's weapon, makes its soul at 0x080448F0: movs r4, #0; str r4, [sp]; bl sub_0804459C (displaced, re-done in drops_hook.s sm_canister_soul_gate). pickups.c sm_pk_canister_soul gives the castle table's Fusion item for a canister the table names (m14-foreign-items.md 9: as hers does through candles.c), else Aria's own soul with the canister's own arguments; Aria goes on at 0x080448F8 with the entity in r0. r4 is overwritten with the result there: it carries the jump. Only with --one-pool."
+    },
+    {
+      "name": "soma-box",
+      "engine": "aria",
+      "at": "0x0800EF98",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "sm_item_box",
+      "define": "AOF_ONE_POOL",
+      "guard": {"len": 8, "sha1": "e9520c42dc6ae4c5126cd5404d144484725b0b0d"},
+      "why": "R2 lane D (m14-drops.md; granted): cvaos sub_0800EF98(text id), Aria's pickup box (its four callers are the pickup touch sub_080441F8's money, item, weapon and armour cases), replaced whole by drops.c sm_item_box, which does what it does (unless +0x42C & 0x03000200: +0x423 = 1, +0x420 = the id) and, while Samus is the hero, names the owner first: \"Soma: <Aria's text>\" (m14-foreign-items.md 9). A jump: lr is the caller's, so sm_item_box returns for it. r3 carries it (r0 is the only argument; r1-r3 are written before they are read). Only with --one-pool."
+    },
+    {
+      "name": "soma-soul-banner",
+      "engine": "aria",
+      "at": "0x0800E708",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "sm_soul_banner",
+      "define": "AOF_ONE_POOL",
+      "guard": {"len": 8, "sha1": "68556727b74ed0a028c79e9259ef6a61482de9f1"},
+      "why": "R2 lane D (m14-drops.md; granted): cvaos sub_0800E708(index, type, z), the banner a soul shows when it is absorbed (from the pickup touch's soul case), which asks the text gate for the soul's name. somabox.c sm_soul_banner takes the call: while Samus is the hero it marks the name's id, so the gate answers \"Soma: <name>\", then calls the routine itself (drops_hook.s sm_aria_soul_banner_orig: the displaced push {r4-r7, lr}; mov r7, sl; mov r6, sb; mov r5, r8, then 0x0800E710). r3 carries the jump: the routine has three arguments and loads r3 before it reads it. Only with --one-pool."
     }
   ]
 }

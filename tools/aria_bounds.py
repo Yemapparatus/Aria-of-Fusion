@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """aria_bounds.py - Aria's area boundaries as crossing ends (docs/design/m2-boundaries-aria.md).
 
-    python3 tools/aria_bounds.py list          # the 16 transition rooms, their two doors and the areas they join
-    python3 tools/aria_bounds.py records       # the 32 arrival and 32 exit records, as JSON (nothing written)
+    python3 tools/aria_bounds.py list          # the 16 transition rooms, their two doors, the areas they join, and
+                                               # the 32 neighbour doors back into them
+    python3 tools/aria_bounds.py records       # the 64 arrival and 64 exit records, as JSON (nothing written)
     python3 tools/aria_bounds.py append        # append the records missing from crossings/aria.json (append only)
     python3 tools/aria_bounds.py update        # rewrite the field values of the bound-* records in place (same order)
 
@@ -17,6 +18,22 @@ build/world-interleave/aria_connectors.json and this tool agree). One END is one
 
 So a link "X -> aria/bound-SS-RR-left" replaces the left neighbour: the other world sits on the left of SS-RR, and
 "aria/bound-SS-RR-left -> Y" sends Soma walking left out of SS-RR into Y. Records carry vanilla addresses only.
+
+Each side of a transition room has a second end, at the NEIGHBOUR's door (round R2, the lead's two-way castle
+crossings of 2026-11-22; docs/design/m14-crossings.md 8):
+
+  arrival nbr-SS-RR-left      the hero enters the LEFT neighbour room at its door into SS-RR, walking left (away
+                              from SS-RR), as a vanilla walk out of SS-RR's left door leaves him: the neighbour's room,
+                              SS-RR's door record's camera, the neighbour's own sector/room numbers, x 236, y 111.
+  exit    nbr-SS-RR-left      the hero leaves the left neighbour through its door into SS-RR (the neighbour's record).
+  ...-right                   the same for the right neighbour (x 4, walking right).
+
+bound-SS-RR-side and nbr-SS-RR-side are the two ends of one vanilla boundary (partners, as a Fusion tube's two
+ends): a seed links both or neither, so the hero who walks through either and turns straight back returns where he
+was. Vanilla entry measured 2026-11-22 for all 32 neighbour sides (tools/spikes/x2-neighbour-ends/measure.py,
+build/x2-measure/soma.json; VERIFIED): the door load puts the hero at screen x 239 (walking left) or 1 (walking
+right) at the y he left with (111 in every transition room), the camera the door record names (+48 in y, as for
+every entry), facing the way he walks, and the current sector/room bytes become the neighbour's own room key.
 
 Current sector/room bytes (0x0200009E/F): a vanilla door entry into a transition room leaves the transition room's
 OWN sector and room numbers there (03-23 entered from either side gives 3 and 23), not the neighbour's (VERIFIED
@@ -89,6 +106,37 @@ def ends(A=None):
 
 def name(e):
     return "bound-%s-%s" % (aria_doors.name(e["room_key"]), e["side"])
+
+
+def nbr_name(e):
+    return "nbr-%s-%s" % (aria_doors.name(e["room_key"]), e["side"])
+
+
+def nbr_records(es):
+    """The neighbour-door ends: per end of the transition room, an arrival in the neighbour room at its door into the
+    transition room (where a vanilla walk out of that side's door puts the hero) and an exit through that door."""
+    arr, ext = [], []
+    for e in es:
+        rk, nk = aria_doors.name(e["room_key"]), aria_doors.name(e["neighbour"])
+        cam = e["door"]["dest_camera"]
+        walk = "left" if e["side"] == "left" else "right"
+        arr.append({
+            "name": nbr_name(e),
+            "comment": "Neighbour-door end (tools/aria_bounds.py, round R2): %s (%s) at its door %d into transition "
+                       "room %s, walking %s, as a vanilla walk out of %s's %s door leaves the hero (%s door %d's "
+                       "camera; the room's own sector/room numbers). Partner of bound-%s-%s." % (
+                           nk, SECTORS[e["neighbour"][0]], e["back"]["index"], rk, walk, rk, e["side"], rk,
+                           e["door"]["index"], rk, e["side"]),
+            "room": "0x%08X" % e["door"]["dest"], "cur_sector": e["neighbour"][0], "cur_room": e["neighbour"][1],
+            "facing": 1 if e["side"] == "left" else 0, "cam_x": cam[0], "cam_y": cam[1],
+            "x": X_AT["right" if e["side"] == "left" else "left"], "y": Y_STAND, "opening": 0})
+        ext.append({
+            "name": nbr_name(e),
+            "comment": "Neighbour-door end (tools/aria_bounds.py, round R2): leaving %s (%s) through its door %d into "
+                       "transition room %s (vanilla: into %s at its %s edge). Partner of bound-%s-%s." % (
+                           nk, SECTORS[e["neighbour"][0]], e["back"]["index"], rk, rk, e["side"], rk, e["side"]),
+            "door": "0x%08X" % e["back"]["record"]})
+    return arr, ext
 
 
 def records(es):
@@ -177,21 +225,30 @@ def main(argv):
     if len(argv) != 1 or argv[0] not in ("list", "records", "append", "update"):
         raise SystemExit(__doc__)
     es = ends()
+    for e in es:        # the neighbour's door back is the record its exit names: exactly one per side (VERIFIED)
+        if e["back_count"] != 1:
+            raise SystemExit("%s: %d doors back from the neighbour" % (name(e), e["back_count"]))
     if argv[0] == "list":
         for e in es:
             print("%-22s door %d 0x%08X -> %s (%s); entry camera %s from %s door %d%s" % (
                 name(e), e["door"]["index"], e["door"]["record"], aria_doors.name(e["neighbour"]),
                 SECTORS[e["neighbour"][0]], e["back"]["dest_camera"], aria_doors.name(e["neighbour"]),
                 e["back"]["index"], "" if e["back_count"] == 1 else " (%d doors back)" % e["back_count"]))
+        for e in es:
+            print("%-22s %s door %d 0x%08X -> %s; arrives at camera %s" % (
+                nbr_name(e), aria_doors.name(e["neighbour"]), e["back"]["index"], e["back"]["record"],
+                aria_doors.name(e["room_key"]), e["door"]["dest_camera"]))
         return 0
     arr, ext = records(es)
+    na, nx = nbr_records(es)
     if argv[0] == "records":
+        arr, ext = arr + na, ext + nx
         print(json.dumps({"arrivals": arr, "exits": ext}, indent=1))
         return 0
     if argv[0] == "update":
         print("updated %d arrivals in place" % update(arr))
         return 0
-    print("appended %d arrivals, %d exits" % append(arr, ext))
+    print("appended %d arrivals, %d exits" % append(arr + na, ext + nx))
     return 0
 
 
