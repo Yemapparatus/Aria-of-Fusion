@@ -353,4 +353,162 @@ def b_part(s, want, S, r):
          "B: Headhunter's Missile Tank not in the foreign record or its bit not set: %r", r["foreign"])
 
 
-CHECKS = {"drops-castle": drops_castle}
+# ---------------------------------------------------------------- drops-first-records
+
+SH = 0x03006120                         # src/soma/hero.c SomaHero: +2 recValid
+REC = 0x0203E800                        # hero.c's record buffer
+SOMA_ON, SOMA_ABIL = 0x03006000, 0x03006022
+TUBE_ROOM = 0x0001                      # fusion:s1-west-tube: its LEFT is a crossing into 03-23
+VIS = 0x0203F400 + 0x1C0                # the Samus unit's state words: +2 her record read at the arrival, +4 built
+G_EQ, PERM = 0x03001310, 0x0300003B
+CMD_HERO_STATE, CMD_HERO_READ, CMD_HERO_ACTIVE = 7, 8, 10
+
+
+def first_records_spec(out):
+    """drops-castle's SeedSpec with Soma's start the station table's (Grave Keeper and Kicker Skeleton), so that his
+    new game in the castle (which the image's --soma-pickups start writes) and his first record have the same."""
+    path = seedspec(out)
+    with open(path) as f:
+        spec = json.load(f)
+    spec["starts"]["soma"]["items"] = [i for i in spec["starts"]["soma"]["items"] if i["hero"] == "world"] + [
+        {"hero": "soma", "kind": "ability soul", "name": "Grave Keeper", "id": "aria.801"},
+        {"hero": "soma", "kind": "ability soul", "name": "Kicker Skeleton", "id": "aria.804"}]
+    with open(path, "w") as f:
+        json.dump(spec, f, indent=1)
+    return path
+
+
+def fr_image(name, out, defines=None):
+    return C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
+                           test_hooks="hero-probe", samus_pickups=CASTLE_SEED, soma_pickups=STATION_SEED,
+                           one_pool=True, defines=defines, seedspec=first_records_spec(out), **C.base_opts(BASE))
+
+
+def table_records(img):
+    """The two first records the image's drops table holds (bytes or None)."""
+    import rando.patch as P
+    import rando.patch.drops as DR
+    L = layout.load().raw
+    rom = open(img, "rb").read()
+    a, _ = P.table(L, "drops")
+    o = P.offset(L, a)
+    t = rom[o:o + 0x200]
+    return (t[DR.SAMUS_REC_AT:DR.SAMUS_REC_AT + DR.SAMUS_REC_SIZE] if t[1] & DR.HAVE_SAMUS_REC else None,
+            t[DR.SOMA_REC_AT:DR.SOMA_REC_AT + DR.SOMA_REC_SIZE] if t[1] & DR.HAVE_SOMA_REC else None)
+
+
+def hero_state(t):
+    ok, box = F.probe(t, CMD_HERO_STATE)
+    return int.from_bytes(bytes(box[4:8]), "little") if ok else None
+
+
+def hero_read(t, hero):
+    ok, box = F.probe(t, CMD_HERO_READ, hero)
+    return bytes(t.mem(V.HBUF, 0x30 if hero == V.SAMUS else 0x1B0)) if ok and box[4] == 1 else None
+
+
+def drops_first_records(check="drops-first-records"):
+    if C.base_unavailable(BASE):
+        return C.base_unavailable(BASE)
+    out = C.out_dir(check)
+    mut = os.environ.get("DROPS_MUTATE", "")
+    defs = {"KERNEL_MUT_NO_FIRST_RECORD": 1} if mut == "no-first" else None
+    img, info = fr_image(check + ("-mut-" + mut if defs else ""), out, defines=defs)
+    res, problems = {"mutation": mut or None, "base": BASE}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    S = savelayout.load(one_pool=True)
+    sam_t, soma_t = table_records(img)
+    want(sam_t is not None and soma_t is not None, "the image's table holds no first records: %r", (sam_t, soma_t))
+    res["tables"] = {"samus": sam_t and sam_t.hex(), "soma_block_nonzero": soma_t and
+                     [(hex(i), soma_t[0x10 + i]) for i in range(0x190) if soma_t[0x10 + i]]}
+    # B: New as SOMA: Aria's own new game, her record from New
+    s = Session(img, info, out, "tmp-b")
+    t = s.t
+    r = res.setdefault("B", {})
+    try:
+        aid = s.p.new(soma=True)
+        met, _ = t.until(900, F.A_GS, 8, "==", 4)
+        want(aid is not None and met, "B: New as Soma did not reach the castle (%r)", aid)
+        blk = bytes(t.mem(0x0201325C, 0x190))
+        if soma_t:
+            diff = [(hex(i), blk[i], soma_t[0x10 + i]) for i in range(0x190) if blk[i] != soma_t[0x10 + i]
+                    and i != 0x0A]
+            r["block_vs_table"] = diff
+            want(not diff, "B: his new game's block and his first record of the table differ: %r", diff[:8])
+        aria_in_play(t)
+        hs = hero_state(t)
+        r["hero_state"] = hs is not None and "0x%08X" % hs
+        want(hs is not None and (hs >> 8) & 3 == 1, "B: at New as Soma her record is not valid (state %r)",
+             r["hero_state"])
+        rec = hero_read(t, V.SAMUS)
+        r["samus_record"] = rec and rec.hex()
+        want(rec is not None and rec == sam_t, "B: her record from New is not the table's: %r", r["samus_record"])
+        # Samus made the hero and handed into the castle (the swap as the kernel sees it): built from her record
+        ok, box = F.probe(t, CMD_HERO_ACTIVE, V.SAMUS)
+        want(ok and box[4] == 1, "B: the probe could not make Samus active")
+        aid = s.p.exit_to(int(info["heroes"]["start_arrival"]["soma"], 16))
+        want(aid is not None and aria_in_play(t), "B: no castle arrival as Samus (%r)", aid)
+        r["samus_in_castle"] = {"record_read": t.read(VIS + 2, 8), "built": t.read(VIS + 4, 8),
+                                "player_is_her": t.read(P0, 32) & ~1 == SPK._symbol(
+                                    os.path.join(C.projconfig.ROOT, info["units"]["samus"]["elf"]), "sm_update")}
+        want(r["samus_in_castle"]["record_read"] == 1 and r["samus_in_castle"]["player_is_her"],
+             "B: in the castle Samus was not built from her record: %r", r["samus_in_castle"])
+        own_trace(t, out, "b", info, S, want, r)
+    finally:
+        s.close()
+    # A: New as SAMUS: MARS's new game, his record from New
+    s = Session(img, info, out, "tmp-a")
+    t = s.t
+    r = res.setdefault("A", {})
+    try:
+        aid = s.p.new(soma=False)
+        want(aid is not None and s.p.fusion_lit(), "A: New as Samus did not reach the station (%r)", aid)
+        eq = bytes(t.mem(G_EQ, 16)) + bytes(t.mem(PERM, 3))
+        r["her_new_game"] = eq.hex()
+        if sam_t:
+            mine = sam_t[0x10:0x10 + 0x10] + sam_t[0x20:0x23]
+            diff = [i for i in range(len(eq)) if eq[i] != mine[i] and i not in (0x0D, 0x0E)]
+            r["her_vs_table"] = diff
+            want(not diff, "A: her new game %s and her first record of the table %s differ at %r", eq.hex(),
+                 mine.hex(), diff)
+        hs = hero_state(t)
+        r["hero_state"] = hs is not None and "0x%08X" % hs
+        want(hs is not None and (hs >> 8) & 3 == 2, "A: at New as Samus his record is not valid (state %r)",
+             r["hero_state"])
+        rec = hero_read(t, V.SOMA)
+        want(rec is not None and rec == soma_t, "A: his record from New is not the table's")
+        # Soma made the hero on the station before he ever reached the castle (m14-swap.md 9.2's gap)
+        ok, box = F.probe(t, CMD_HERO_ACTIVE, V.SOMA)
+        want(ok and box[4] == 1, "A: the probe could not make Soma active")
+        aid = s.p.exit_to(TUBE_ROOM)
+        want(aid == TUBE_ROOM and s.p.fusion_lit(), "A: no arrival as Soma (%r)", aid)
+        r["soma_on_station"] = {"switch": t.read(SOMA_ON, 8), "rec_valid": t.read(SH + 2, 8),
+                                "abilities": t.read(SOMA_ABIL, 8), "owned": t.read(REC + 0x10 + 0x136, 16)}
+        want(r["soma_on_station"]["switch"] == 1 and r["soma_on_station"]["rec_valid"] == 1
+             and r["soma_on_station"]["owned"] == 0x1001,
+             "A: Soma on the station before the castle: %r", r["soma_on_station"])
+        t.keys("LEFT")
+        aid = F.catch_entry(t, 400)
+        t.keys("none")
+        want(aid is not None and aid & 0x8000 and aria_in_play(t), "A: LEFT made no crossing into the castle (%r)",
+             aid)
+        blk = bytes(t.mem(0x0201325C, 0x190))
+        diff = [(hex(i), blk[i], soma_t[0x10 + i]) for i in range(0x190)
+                if soma_t and blk[i] != soma_t[0x10 + i] and i not in (0x0A, 0x1E, 0x1F, 0x20, 0x21)]
+        r["castle_block_vs_record"] = diff
+        want(not diff, "A: in the castle his block is not his first record: %r", diff[:8])
+        t.shot(os.path.join(out, "A-castle.png"))
+        own_trace(t, out, "a", info, S, want, r)
+    finally:
+        s.close()
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
+CHECKS = {"drops-castle": drops_castle, "drops-first-records": drops_first_records}

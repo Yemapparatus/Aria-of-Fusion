@@ -122,13 +122,125 @@ def encode(spec, size, records=None):
     return bytes(b)
 
 
+# ---------------------------------------------------------------- each hero's first record at New
+
+def crc16(data):
+    """CRC-16 CCITT (init 0xFFFF, polynomial 0x1021) of a record's payload (docs/design/port-hero-records.md)."""
+    c = 0xFFFF
+    for b in data:
+        c ^= b << 8
+        for _ in range(8):
+            c = ((c << 1) ^ 0x1021) & 0xFFFF if c & 0x8000 else (c << 1) & 0xFFFF
+    return c
+
+
+def record(hero_id, engine, payload):
+    """A whole record: the 0x10-byte header (hero id 1 Samus / 2 Soma, version 1, the payload's size and CRC, the
+    engine whose format it is: 0xF0 Fusion, 0xA0 Aria), then the payload."""
+    h = bytearray(0x10)
+    h[0], h[1] = hero_id, 1
+    struct.pack_into("<HH", h, 2, len(payload), crc16(payload))
+    h[6] = engine
+    return bytes(h) + bytes(payload)
+
+
+def start_items(spec, hero):
+    """The hero's own starting items of the SeedSpec (the world's, the keycards, are the world's state, not a
+    record's)."""
+    return [i for i in (spec.get("starts", {}).get(hero) or {}).get("items", ()) if i.get("hero") == hero]
+
+
+# Aria's new game, as the player block holds it once Soma is in play (VERIFIED 2026-11-22: measured at New as Soma,
+# build/dbg-drops; tools/emu_checks/drops.py "drops-first-records" compares every byte with the engine's own on each
+# run): cvaos sub_08014548's level 1 kit (sub_08033DA4: level 1, HP 320, MP 80, STR 10, CON 12, INT 11, LCK 9; the
+# first weapon and armour owned and worn, no accessory: +0x11 0xFF), sub_08046A18's soul sets (+0x174-+0x18B 0xFF),
+# sub_0804C3C8's buttons, and what the opening leaves (the first red soul owned once and worn). Numbers only.
+SOMA_NEW_GAME = {0x0D: 1, 0x11: 0xFF, 0x1D: 1, 0x58: 1, 0x93: 1, 0xC0: 1,
+                 0x13C: 2, 0x13E: 1, 0x141: 2, 0x143: 1}
+SOMA_NEW_GAME_U16 = {0x1E: 320, 0x20: 80, 0x22: 320, 0x24: 80, 0x26: 10, 0x28: 12, 0x2A: 11, 0x2C: 9}
+SOMA_SOUL_SETS = (0x174, 0x18C)
+# the player block's counts (docs/design/m8-soma-mode.md; soma_pickups KINDS): items, weapons, armour one byte each;
+# souls one nibble each (soul 0 low); ability souls switched on at +0x13A, bit n soul n
+SOMA_COUNTS = {"item": 0x38, "weapon": 0x58, "armor": 0x93}
+SOMA_SOULS = {"red soul": (0xC0, 1), "blue soul": (0xF8, 0), "yellow soul": (0x112, 1), "ability soul": (0x136, 1)}
+SOMA_ABILITY_ON = 0x13A
+
+
+def soma_block(items):
+    """Aria's new-game player block (0x190 bytes) with these SeedSpec items owned, as soma_pickups.start_writes
+    writes a start (a soul owned once, an ability soul switched on too; an item, weapon or armour one more)."""
+    b = bytearray(0x190)
+    for o, v in SOMA_NEW_GAME.items():
+        b[o] = v
+    for o, v in SOMA_NEW_GAME_U16.items():
+        struct.pack_into("<H", b, o, v)
+    b[SOMA_SOUL_SETS[0]:SOMA_SOUL_SETS[1]] = b"\xff" * (SOMA_SOUL_SETS[1] - SOMA_SOUL_SETS[0])
+    for it in items:
+        kind, c = it.get("kind"), _code(it) if str(it.get("id", "")).startswith("aria.") else None
+        if kind in SOMA_SOULS and c is not None:
+            base, less = SOMA_SOULS[kind]
+            n = (c & 0xFF) - less      # the nibble's index: Fuse's 1-based soul, the blue ones as soma_pickups counts
+            o = base + n // 2
+            cur = (b[o] >> (4 if n & 1 else 0)) & 0xF
+            b[o] = (b[o] & (0x0F if n & 1 else 0xF0)) | (min(cur + 1, 9) << (4 if n & 1 else 0))
+            if kind == "ability soul":
+                b[SOMA_ABILITY_ON] |= 1 << n
+        elif kind in SOMA_COUNTS and c is not None:
+            o = SOMA_COUNTS[kind] + (c & 0xFF)
+            b[o] = min(b[o] + 1, 9)
+        else:
+            raise PatchError("drops: Soma's start item %r is not one this table can give" % (it,))
+    return bytes(b)
+
+
+def soma_record(spec):
+    return record(2, 0xA0, soma_block(start_items(spec, "soma")) + bytes(0x10))
+
+
+# MARS's new game (VERIFIED 2026-11-22, measured at New as Samus on the bare MARS base: gEquipment 99/99 energy and
+# nothing else, PermanentUpgrades 0): ref/mars-fusion-asm src/nonlinear/new-game-init.s copies StartingItems (MARS
+# address 0x0828D2AC, a SamusUpgrades struct of 15 bytes, which MARS's patcher writes per seed) into her equipment
+# and PermanentUpgrades, and her missiles' maximum is its current missiles. Read from the image at patch time.
+MARS_STARTING_ITEMS = 0x0828D2AC
+
+
+def samus_record(image, layout):
+    """Her first record from MARS's StartingItems in the image (her new game on the station), or None when the image
+    does not hold a plausible one (no MARS base)."""
+    o = MARS_STARTING_ITEMS - _image_base(layout)
+    if not 0 <= o <= len(image) - 15:
+        return None
+    s = bytes(image[o:o + 15])
+    cur, mx, mis = struct.unpack_from("<HHH", s, 0)
+    if not 1 <= cur <= mx <= 9999 or mis > 999:
+        return None
+    eq = bytearray(0x10)
+    struct.pack_into("<HHHH", eq, 0, cur, mx, mis, mis)
+    eq[8], eq[9], eq[0x0A], eq[0x0B], eq[0x0C] = s[8], s[9], s[0x0A], s[0x0B], s[0x0C]
+    eq[0x0F] = 1 if cur < 30 else 0
+    payload = bytes(eq) + bytes([s[0x0A], s[0x0B], s[0x0C]]) + bytes(0x20 - 0x13)
+    return record(1, 0xF0, payload)
+
+
+def _image_base(layout):
+    v = layout["image"]["base"]
+    return int(v, 0) if isinstance(v, str) else int(v)
+
+
 def write(image, spec, layout):
     """Only the one item pool's images read the table (AOF_ONE_POOL): every other image keeps the fill byte, so it
-    is what it was."""
+    is what it was. With a SeedSpec: the drops, and each hero's first record (the kernel gives the hero who does not
+    start his or hers at New)."""
     if not spec["image"].get("one_pool"):
         return
     start, end = table(layout, "drops")
-    put(image, layout, "drops", encode(spec, end - start))
+    recs = None
+    if spec.get("format") == "aof-seedspec":
+        recs = {"soma": soma_record(spec)}
+        s = samus_record(image, layout)
+        if s is not None:
+            recs["samus"] = s
+    put(image, layout, "drops", encode(spec, end - start, recs))
 
 
 def decode(data):
