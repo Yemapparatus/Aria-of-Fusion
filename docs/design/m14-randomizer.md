@@ -1,0 +1,73 @@
+# M14: the combined randomizer, planned (2026-11-21)
+
+The lead's decisions are in `00-lead-directives.md`, "2026-11-21: the combined randomizer: scope, sources, pool,
+crossings and name" (0cc2108). This document turns them into work, in rounds of parallel lanes as rounds 4 to 6 were
+run (`m8-orchestration.md`). It replaces the M3/M7 ordering of `architecture.md` 10.3 for this phase; the
+architecture's pipeline (section 6) still describes the target.
+
+## 1. What the lead decided
+
+1. **The full version:** both heroes everywhere; **a swap only in a save room**, in either game (a rule kept as seed
+   data, its default "save rooms only").
+2. **Fusion's logic from Randovania's Fusion database** (MARS's own source), through a converter; its download is
+   approved (Reading, recorded).
+3. **Aria's logic from Fuse's randomizer** (fusecv's permission, relayed by the lead).
+4. **Python** for the generator (the coordinating session's choice, AD-23).
+5. **One item pool** with every item of both games; a foreign item picked up goes to the other hero's inventory.
+6. **Crossings** at Fusion's elevators and sector tubes and Aria's area transition hallways; options for how random;
+   the default: every Aria area transition, all the numbered tubes between sectors, the six main sector elevators.
+7. **The name: "Metroidvania: Aria of Fusion Randomizer".**
+
+## 2. What exists (VERIFIED from the repository at 0cc2108 unless marked)
+
+- **One image, two engines,** crossings with about one second of fade; all 66 boundary ends of both games in
+  `crossings/` (`aria_bounds.py`, `fusion_bounds.py`), `boundary-facts.json` saying what each asks of each hero;
+  `tools/world_links.py` checks a links file against the world rules and generates a bridged world from a seed.
+- **Both heroes in both worlds** (the hero units; rounds 1-6 for Soma on the station; M5 for Samus in the castle); a
+  crossing keeps the hero who walks in. **No in-place swap exists yet** (README: "No swap").
+- **Saves, death, Continue** through the kernel's save layer; each hero's own state in the kernel's hero record.
+- **Pickups:** Soma's on the station (`tools/soma_pickups.py`, `pickups.c`) and Samus's in the castle
+  (`tools/samus_pickups.py`), each placing **its own hero's** things in the other world; **no foreign item** (one hero
+  picking up the other's) is built.
+- **Logic, partial:** `tools/soma_logic.py` models Soma on the station (blocks, Powamps, Gerons, bosses' rooms; one
+  seed's reachability); `tools/samus_random.py` randomizes Samus's castle pickups and checks them with Fuse's item logic
+  (`third_party/fuse-logic/`). The Fusion side's items are MARS's (`tools/mars_seed.py`, MARS's own patcher; MARS's logic
+  itself is not public).
+- **Tools for checking a seed in play:** the emulator checks (370), the walker, `tools/gomode_save.py`.
+
+## 3. The work
+
+| Package | What | Notes |
+|---|---|---|
+| **L1 Fusion logic** | Download Randovania's Fusion database at a pinned commit (git-ignored under `ref/`, recorded in `THIRD-PARTY.md`); a converter to our graph format; a Samus capability table (native) and a Soma one (what of his does each requirement: the gate souls, the dive kick, the charged swing, the Powamps and Gerons already modelled) | Round R1 |
+| **L2 Aria logic** | Fuse's randomizer logic (`third_party/fuse-logic/` plus what more fusecv's randomizer gives) into the same graph format; a Soma table (native) and a Samus one (`samus_random.py`'s equivalents) | R1 |
+| **G Generator (Python)** | One pool of every item of both games; a world graph of both games joined by the crossing links; two heroes whose inventories are separate, a swap allowed only in a save room (the rule from settings); an assumed fill that keeps every seed beatable by a player who swaps where the rule allows; the goal (question 1 below); a spoiler; SeedSpec (the contract to the patcher); a self-test | R1 core, R2 complete |
+| **X Crossings** | Every default end walkable both ways by both heroes: every Aria area transition, the numbered sector tubes, the six main elevators (an elevator arrival after a hand-over is still unproven, SP-24); the link options (default, every end, sector-only, none) in `world_links.py` | R1 |
+| **S Swap** | The in-place swap in both engines (architecture 4.3, one body), at a save room only (the seed's rule); its input and what it shows; the kernel's hero record handing over the other hero's state; checks in every save room kind | R1 measure and design, R2 build |
+| **F Foreign items** | A Samus item picked up by Soma goes into Samus's record, and the other way round, in both worlds; the pickup's message says whose it is | R1 |
+| **P Patcher** | SeedSpec plus the two user ROMs to one image: MARS's patcher for the Fusion half's items from SeedSpec, our Aria pickups, the link table, the swap rule, the start, the header (name and code, question 3); CLI `aof-rando` with settings | R2 |
+| **I Integration** | Merges, the suite, the image; the first seed played end to end by the bots | every round |
+
+Estimates are ASSUMED (judgement): R1 about 6-10 aw across the lanes, R2 about 6-10 aw, then playtest rounds.
+
+## 4. Round R1 (proposed): lanes
+
+| Lane | Piece |
+|---|---|
+| L | L1 and L2: both logic sources into one graph format, with unit tests that reproduce Randovania's and Fuse's own answers on their own seeds |
+| G | The generator's core on L's graph: the pool, two heroes, the save-room swap rule, the fill, the spoiler, SeedSpec; first with the vanilla crossings, then the default links |
+| X | The default crossing ends walkable for both heroes; the elevator arrival (SP-24); the link options |
+| S | The swap: measure what each engine needs (OBJ, palettes, sounds, the hero record), design the save-room swap, and build the first engine's |
+| F | Foreign items in both worlds |
+| I | Integration |
+
+## 5. Questions for the lead before R1 starts
+
+1. **The goal:** what ends a seed? Both final bosses (Fusion's escape and Aria's Chaos), either one, or chosen in the
+   settings?
+2. **The start:** which hero and where (a setting: Samus at the ship, Soma at the castle's start, or random)?
+3. **The header:** the GBA header holds a 12-character title and a 4-character game code. Proposed: title
+   `AOF RANDO`, game code `AOFE` (to confirm it is unused by any released game; ASSUMED free).
+4. **The swap's input** in a save room: a choice on the save menu (Save / Swap) or a button held while standing on the
+   save point?
+5. **Run R1 as parallel lanes** with the usage limit set aside, as rounds 4 to 6?
