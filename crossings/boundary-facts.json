@@ -2829,6 +2829,1326 @@
    "world": "aria",
    "kind": "test point",
    "note": "demo exit: save room 03-21, not a boundary end"
+  },
+  "nbr-00-04-right": {
+   "world": "aria",
+   "areas": [
+    "Castle Corridor",
+    "Underground Reservoir"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "00-05",
+   "transition_room": "00-04",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-04-right)",
+     "note": "the walk of bound-00-04-left (into 00-05), whose row this is copied from; 249 water cells in 00-05 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-04-right)",
+     "note": "the walk of bound-00-04-left (into 00-05), whose row this is copied from; 249 water cells in 00-05 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-04-right)",
+     "note": "the walk of bound-00-04-left (into 00-05), whose row this is copied from; 249 water cells in 00-05 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-04-right)",
+     "note": "the walk of bound-00-04-left (into 00-05), whose row this is copied from; 249 water cells in 00-05 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-00-04-left": {
+   "world": "aria",
+   "areas": [
+    "Underground Reservoir",
+    "Castle Corridor"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "07-00",
+   "transition_room": "00-04",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-04-left)",
+     "note": "the walk of bound-00-04-right (into 07-00), whose row this is copied from; 33 water cells in 07-00 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-04-left)",
+     "note": "the walk of bound-00-04-right (into 07-00), whose row this is copied from; 33 water cells in 07-00 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-04-left)",
+     "note": "the walk of bound-00-04-right (into 07-00), whose row this is copied from; 33 water cells in 07-00 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-04-left)",
+     "note": "the walk of bound-00-04-right (into 07-00), whose row this is copied from; 33 water cells in 07-00 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-00-07-right": {
+   "world": "aria",
+   "areas": [
+    "Castle Corridor",
+    "Dance Hall"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "00-08",
+   "transition_room": "00-07",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-07-right)",
+     "note": "the walk of bound-00-07-left (into 00-08), whose row this is copied from; 12 water cells in 00-08 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-07-right)",
+     "note": "the walk of bound-00-07-left (into 00-08), whose row this is copied from; 12 water cells in 00-08 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-07-right)",
+     "note": "the walk of bound-00-07-left (into 00-08), whose row this is copied from; 12 water cells in 00-08 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-07-right)",
+     "note": "the walk of bound-00-07-left (into 00-08), whose row this is copied from; 12 water cells in 00-08 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-00-07-left": {
+   "world": "aria",
+   "areas": [
+    "Dance Hall",
+    "Castle Corridor"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "03-14",
+   "transition_room": "00-07",
+   "samus": {
+    "arrive": {
+     "needs": [
+      "morph"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-07-left)",
+     "note": "the walk of bound-00-07-right (into 03-14), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [
+      "morph"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-07-left)",
+     "note": "the walk of bound-00-07-right (into 03-14), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [
+      "slide"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-07-left)",
+     "note": "the walk of bound-00-07-right (into 03-14), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [
+      "slide"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-07-left)",
+     "note": "the walk of bound-00-07-right (into 03-14), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-00-27-right": {
+   "world": "aria",
+   "areas": [
+    "Floating Garden",
+    "Castle Corridor"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "05-01",
+   "transition_room": "00-27",
+   "samus": {
+    "arrive": {
+     "needs": [
+      "morph"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-27-right)",
+     "note": "the walk of bound-00-27-left (into 05-01), whose row this is copied from; 110 water cells in 05-01 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [
+      "morph"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-27-right)",
+     "note": "the walk of bound-00-27-left (into 05-01), whose row this is copied from; 110 water cells in 05-01 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [
+      "slide"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-27-right)",
+     "note": "the walk of bound-00-27-left (into 05-01), whose row this is copied from; 110 water cells in 05-01 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [
+      "slide"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-27-right)",
+     "note": "the walk of bound-00-27-left (into 05-01), whose row this is copied from; 110 water cells in 05-01 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": "port-hero-gates.md model: Soma needs a 16 px slide into 05-01; port-terrain-fit.md says 05-01 is open for Soma and ball-only for Samus"
+  },
+  "nbr-00-27-left": {
+   "world": "aria",
+   "areas": [
+    "Castle Corridor",
+    "Floating Garden"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "00-19",
+   "transition_room": "00-27",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-27-left)",
+     "note": "the walk of bound-00-27-right (into 00-19), whose row this is copied from; 14 water cells in 00-19 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-27-left)",
+     "note": "the walk of bound-00-27-right (into 00-19), whose row this is copied from; 14 water cells in 00-19 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-27-left)",
+     "note": "the walk of bound-00-27-right (into 00-19), whose row this is copied from; 14 water cells in 00-19 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-27-left)",
+     "note": "the walk of bound-00-27-right (into 00-19), whose row this is copied from; 14 water cells in 00-19 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-00-28-right": {
+   "world": "aria",
+   "areas": [
+    "Underground Reservoir",
+    "Castle Corridor"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "07-17",
+   "transition_room": "00-28",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-28-right)",
+     "note": "the walk of bound-00-28-left (into 07-17), whose row this is copied from; 2072 water cells in 07-17 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-28-right)",
+     "note": "the walk of bound-00-28-left (into 07-17), whose row this is copied from; 2072 water cells in 07-17 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-28-right)",
+     "note": "the walk of bound-00-28-left (into 07-17), whose row this is copied from; 2072 water cells in 07-17 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-28-right)",
+     "note": "the walk of bound-00-28-left (into 07-17), whose row this is copied from; 2072 water cells in 07-17 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-00-28-left": {
+   "world": "aria",
+   "areas": [
+    "Castle Corridor",
+    "Underground Reservoir"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "00-16",
+   "transition_room": "00-28",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-28-left)",
+     "note": "the walk of bound-00-28-right (into 00-16), whose row this is copied from; 818 water cells in 00-16 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-28-left)",
+     "note": "the walk of bound-00-28-right (into 00-16), whose row this is copied from; 818 water cells in 00-16 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-28-left)",
+     "note": "the walk of bound-00-28-right (into 00-16), whose row this is copied from; 818 water cells in 00-16 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-28-left)",
+     "note": "the walk of bound-00-28-right (into 00-16), whose row this is copied from; 818 water cells in 00-16 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-00-29-right": {
+   "world": "aria",
+   "areas": [
+    "Castle Corridor",
+    "Top Floor"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "00-21",
+   "transition_room": "00-29",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-29-right)",
+     "note": "the walk of bound-00-29-left (into 00-21), whose row this is copied from; 7 water cells in 00-21 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-29-right)",
+     "note": "the walk of bound-00-29-left (into 00-21), whose row this is copied from; 7 water cells in 00-21 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "emulator",
+     "source": "port-hero-gates.md s7",
+     "note": "the walk of bound-00-29-left (into 00-21), whose row this is copied from; Soma 00-29 to 00-21 to 00-20 in 900 frames"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-29-right)",
+     "note": "the walk of bound-00-29-left (into 00-21), whose row this is copied from; 7 water cells in 00-21 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-00-29-left": {
+   "world": "aria",
+   "areas": [
+    "Top Floor",
+    "Castle Corridor"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "09-10",
+   "transition_room": "00-29",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-29-left)",
+     "note": "the walk of bound-00-29-right (into 09-10), whose row this is copied from; 2 water cells in 09-10 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-29-left)",
+     "note": "the walk of bound-00-29-right (into 09-10), whose row this is copied from; 2 water cells in 09-10 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-29-left)",
+     "note": "the walk of bound-00-29-right (into 09-10), whose row this is copied from; 2 water cells in 09-10 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-29-left)",
+     "note": "the walk of bound-00-29-right (into 09-10), whose row this is copied from; 2 water cells in 09-10 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-00-30-right": {
+   "world": "aria",
+   "areas": [
+    "Clock Tower",
+    "Castle Corridor"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "06-33",
+   "transition_room": "00-30",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-30-right)",
+     "note": "the walk of bound-00-30-left (into 06-33), whose row this is copied from; 15 water cells in 06-33 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-30-right)",
+     "note": "the walk of bound-00-30-left (into 06-33), whose row this is copied from; 15 water cells in 06-33 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-30-right)",
+     "note": "the walk of bound-00-30-left (into 06-33), whose row this is copied from; 15 water cells in 06-33 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-30-right)",
+     "note": "the walk of bound-00-30-left (into 06-33), whose row this is copied from; 15 water cells in 06-33 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-00-30-left": {
+   "world": "aria",
+   "areas": [
+    "Castle Corridor",
+    "Clock Tower"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "00-23",
+   "transition_room": "00-30",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-30-left)",
+     "note": "the walk of bound-00-30-right (into 00-23), whose row this is copied from; 2 water cells in 00-23 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-30-left)",
+     "note": "the walk of bound-00-30-right (into 00-23), whose row this is copied from; 2 water cells in 00-23 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-30-left)",
+     "note": "the walk of bound-00-30-right (into 00-23), whose row this is copied from; 2 water cells in 00-23 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-30-left)",
+     "note": "the walk of bound-00-30-right (into 00-23), whose row this is copied from; 2 water cells in 00-23 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-00-32-right": {
+   "world": "aria",
+   "areas": [
+    "Chapel",
+    "Castle Corridor"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "01-04",
+   "transition_room": "00-32",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-32-right)",
+     "note": "the walk of bound-00-32-left (into 01-04), whose row this is copied from; 92 water cells in 01-04 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-32-right)",
+     "note": "the walk of bound-00-32-left (into 01-04), whose row this is copied from; 92 water cells in 01-04 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-32-right)",
+     "note": "the walk of bound-00-32-left (into 01-04), whose row this is copied from; 92 water cells in 01-04 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-32-right)",
+     "note": "the walk of bound-00-32-left (into 01-04), whose row this is copied from; 92 water cells in 01-04 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-00-32-left": {
+   "world": "aria",
+   "areas": [
+    "Castle Corridor",
+    "Chapel"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "00-26",
+   "transition_room": "00-32",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-32-left)",
+     "note": "the walk of bound-00-32-right (into 00-26), whose row this is copied from; 2 water cells in 00-26 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-32-left)",
+     "note": "the walk of bound-00-32-right (into 00-26), whose row this is copied from; 2 water cells in 00-26 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-32-left)",
+     "note": "the walk of bound-00-32-right (into 00-26), whose row this is copied from; 2 water cells in 00-26 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-32-left)",
+     "note": "the walk of bound-00-32-right (into 00-26), whose row this is copied from; 2 water cells in 00-26 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-00-34-right": {
+   "world": "aria",
+   "areas": [
+    "Inner Quarters",
+    "Castle Corridor"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "04-16",
+   "transition_room": "00-34",
+   "samus": {
+    "arrive": {
+     "needs": [
+      "morph"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-34-right)",
+     "note": "the walk of bound-00-34-left (into 04-16), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [
+      "morph"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-34-right)",
+     "note": "the walk of bound-00-34-left (into 04-16), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [
+      "slide"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-34-right)",
+     "note": "the walk of bound-00-34-left (into 04-16), whose row this is copied from; emulator: 900 frames sliding, stayed in 04-16; consistent, not proof"
+    },
+    "leave": {
+     "needs": [
+      "slide"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-34-right)",
+     "note": "the walk of bound-00-34-left (into 04-16), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-00-34-left": {
+   "world": "aria",
+   "areas": [
+    "Castle Corridor",
+    "Inner Quarters"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "00-33",
+   "transition_room": "00-34",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-34-left)",
+     "note": "the walk of bound-00-34-right (into 00-33), whose row this is copied from; 4 water cells in 00-33 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-34-left)",
+     "note": "the walk of bound-00-34-right (into 00-33), whose row this is copied from; 4 water cells in 00-33 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-34-left)",
+     "note": "the walk of bound-00-34-right (into 00-33), whose row this is copied from; 4 water cells in 00-33 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 00-34-left)",
+     "note": "the walk of bound-00-34-right (into 00-33), whose row this is copied from; 4 water cells in 00-33 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-01-13-right": {
+   "world": "aria",
+   "areas": [
+    "Study",
+    "Chapel"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "02-06",
+   "transition_room": "01-13",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 01-13-right)",
+     "note": "the walk of bound-01-13-left (into 02-06), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 01-13-right)",
+     "note": "the walk of bound-01-13-left (into 02-06), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 01-13-right)",
+     "note": "the walk of bound-01-13-left (into 02-06), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 01-13-right)",
+     "note": "the walk of bound-01-13-left (into 02-06), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-01-13-left": {
+   "world": "aria",
+   "areas": [
+    "Chapel",
+    "Study"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "01-00",
+   "transition_room": "01-13",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 01-13-left)",
+     "note": "the walk of bound-01-13-right (into 01-00), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 01-13-left)",
+     "note": "the walk of bound-01-13-right (into 01-00), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 01-13-left)",
+     "note": "the walk of bound-01-13-right (into 01-00), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 01-13-left)",
+     "note": "the walk of bound-01-13-right (into 01-00), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-02-13-right": {
+   "world": "aria",
+   "areas": [
+    "Study",
+    "Forbidden Area"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "02-14",
+   "transition_room": "02-13",
+   "samus": {
+    "arrive": {
+     "needs": "unknown",
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 02-13-right)",
+     "note": "the walk of bound-02-13-left (into 02-14), whose row this is copied from; no exit of 02-14 reached by any kit; unexplained"
+    },
+    "leave": {
+     "needs": "unknown",
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 02-13-right)",
+     "note": "the walk of bound-02-13-left (into 02-14), whose row this is copied from; no exit of 02-14 reached by any kit; unexplained; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": "unknown",
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 02-13-right)",
+     "note": "the walk of bound-02-13-left (into 02-14), whose row this is copied from; no exit of 02-14 reached by any kit; unexplained"
+    },
+    "leave": {
+     "needs": "unknown",
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 02-13-right)",
+     "note": "the walk of bound-02-13-left (into 02-14), whose row this is copied from; no exit of 02-14 reached by any kit; unexplained; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": "the walk finds no exit of 02-14 for either hero; m2-boundaries-aria.md has the end working as a door"
+  },
+  "nbr-02-13-left": {
+   "world": "aria",
+   "areas": [
+    "Forbidden Area",
+    "Study"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "10-01",
+   "transition_room": "02-13",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 02-13-left)",
+     "note": "the walk of bound-02-13-right (into 10-01), whose row this is copied from; 11 water cells in 10-01 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 02-13-left)",
+     "note": "the walk of bound-02-13-right (into 10-01), whose row this is copied from; 11 water cells in 10-01 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 02-13-left)",
+     "note": "the walk of bound-02-13-right (into 10-01), whose row this is copied from; 11 water cells in 10-01 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 02-13-left)",
+     "note": "the walk of bound-02-13-right (into 10-01), whose row this is copied from; 11 water cells in 10-01 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-03-23-right": {
+   "world": "aria",
+   "areas": [
+    "Inner Quarters",
+    "Dance Hall"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "04-03",
+   "transition_room": "03-23",
+   "samus": {
+    "arrive": {
+     "needs": [
+      "morph"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 03-23-right)",
+     "note": "the walk of bound-03-23-left (into 04-03), whose row this is copied from; 11 water cells in 04-03 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [
+      "morph"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 03-23-right)",
+     "note": "the walk of bound-03-23-left (into 04-03), whose row this is copied from; 11 water cells in 04-03 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [
+      "slide"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 03-23-right)",
+     "note": "the walk of bound-03-23-left (into 04-03), whose row this is copied from; 11 water cells in 04-03 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [
+      "slide"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 03-23-right)",
+     "note": "the walk of bound-03-23-left (into 04-03), whose row this is copied from; 11 water cells in 04-03 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-03-23-left": {
+   "world": "aria",
+   "areas": [
+    "Dance Hall",
+    "Inner Quarters"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "03-13",
+   "transition_room": "03-23",
+   "samus": {
+    "arrive": {
+     "needs": [
+      "hijump"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 03-23-left)",
+     "note": "the walk of bound-03-23-right (into 03-13), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [
+      "hijump"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 03-23-left)",
+     "note": "the walk of bound-03-23-right (into 03-13), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [
+      "hippogryph"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 03-23-left)",
+     "note": "the walk of bound-03-23-right (into 03-13), whose row this is copied from; emulator: 1,500 frames, stopped by two axe armors, not terrain (inconclusive)"
+    },
+    "leave": {
+     "needs": [
+      "hippogryph"
+     ],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 03-23-left)",
+     "note": "the walk of bound-03-23-right (into 03-13), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-04-15-right": {
+   "world": "aria",
+   "areas": [
+    "Top Floor",
+    "Inner Quarters"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "09-10",
+   "transition_room": "04-15",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 04-15-right)",
+     "note": "the walk of bound-04-15-left (into 09-10), whose row this is copied from; 2 water cells in 09-10 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 04-15-right)",
+     "note": "the walk of bound-04-15-left (into 09-10), whose row this is copied from; 2 water cells in 09-10 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 04-15-right)",
+     "note": "the walk of bound-04-15-left (into 09-10), whose row this is copied from; 2 water cells in 09-10 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 04-15-right)",
+     "note": "the walk of bound-04-15-left (into 09-10), whose row this is copied from; 2 water cells in 09-10 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-04-15-left": {
+   "world": "aria",
+   "areas": [
+    "Inner Quarters",
+    "Top Floor"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "04-19",
+   "transition_room": "04-15",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 04-15-left)",
+     "note": "the walk of bound-04-15-right (into 04-19), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 04-15-left)",
+     "note": "the walk of bound-04-15-right (into 04-19), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 04-15-left)",
+     "note": "the walk of bound-04-15-right (into 04-19), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 04-15-left)",
+     "note": "the walk of bound-04-15-right (into 04-19), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-06-34-right": {
+   "world": "aria",
+   "areas": [
+    "Floating Garden",
+    "Clock Tower"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "05-10",
+   "transition_room": "06-34",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 06-34-right)",
+     "note": "the walk of bound-06-34-left (into 05-10), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 06-34-right)",
+     "note": "the walk of bound-06-34-left (into 05-10), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 06-34-right)",
+     "note": "the walk of bound-06-34-left (into 05-10), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 06-34-right)",
+     "note": "the walk of bound-06-34-left (into 05-10), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-06-34-left": {
+   "world": "aria",
+   "areas": [
+    "Clock Tower",
+    "Floating Garden"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "06-11",
+   "transition_room": "06-34",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 06-34-left)",
+     "note": "the walk of bound-06-34-right (into 06-11), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 06-34-left)",
+     "note": "the walk of bound-06-34-right (into 06-11), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 06-34-left)",
+     "note": "the walk of bound-06-34-right (into 06-11), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 06-34-left)",
+     "note": "the walk of bound-06-34-right (into 06-11), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-07-38-right": {
+   "world": "aria",
+   "areas": [
+    "Underground Reservoir",
+    "The Arena"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "07-04",
+   "transition_room": "07-38",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 07-38-right)",
+     "note": "the walk of bound-07-38-left (into 07-04), whose row this is copied from; 494 water cells in 07-04 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 07-38-right)",
+     "note": "the walk of bound-07-38-left (into 07-04), whose row this is copied from; 494 water cells in 07-04 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 07-38-right)",
+     "note": "the walk of bound-07-38-left (into 07-04), whose row this is copied from; 494 water cells in 07-04 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 07-38-right)",
+     "note": "the walk of bound-07-38-left (into 07-04), whose row this is copied from; 494 water cells in 07-04 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-07-38-left": {
+   "world": "aria",
+   "areas": [
+    "The Arena",
+    "Underground Reservoir"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "08-20",
+   "transition_room": "07-38",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 07-38-left)",
+     "note": "the walk of bound-07-38-right (into 08-20), whose row this is copied from; 8 water cells in 08-20 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 07-38-left)",
+     "note": "the walk of bound-07-38-right (into 08-20), whose row this is copied from; 8 water cells in 08-20 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 07-38-left)",
+     "note": "the walk of bound-07-38-right (into 08-20), whose row this is copied from; 8 water cells in 08-20 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 07-38-left)",
+     "note": "the walk of bound-07-38-right (into 08-20), whose row this is copied from; 8 water cells in 08-20 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-09-24-right": {
+   "world": "aria",
+   "areas": [
+    "Clock Tower",
+    "Top Floor"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "06-00",
+   "transition_room": "09-24",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 09-24-right)",
+     "note": "the walk of bound-09-24-left (into 06-00), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 09-24-right)",
+     "note": "the walk of bound-09-24-left (into 06-00), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 09-24-right)",
+     "note": "the walk of bound-09-24-left (into 06-00), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 09-24-right)",
+     "note": "the walk of bound-09-24-left (into 06-00), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-09-24-left": {
+   "world": "aria",
+   "areas": [
+    "Top Floor",
+    "Clock Tower"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "09-18",
+   "transition_room": "09-24",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 09-24-left)",
+     "note": "the walk of bound-09-24-right (into 09-18), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 09-24-left)",
+     "note": "the walk of bound-09-24-right (into 09-18), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 09-24-left)",
+     "note": "the walk of bound-09-24-right (into 09-18), whose row this is copied from"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 09-24-left)",
+     "note": "the walk of bound-09-24-right (into 09-18), whose row this is copied from; leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-10-07-right": {
+   "world": "aria",
+   "areas": [
+    "Forbidden Area",
+    "Underground Reservoir"
+   ],
+   "kind": "neighbour door",
+   "facing": "right",
+   "room": "10-00",
+   "transition_room": "10-07",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 10-07-right)",
+     "note": "the walk of bound-10-07-left (into 10-00), whose row this is copied from; 92 water cells in 10-00 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 10-07-right)",
+     "note": "the walk of bound-10-07-left (into 10-00), whose row this is copied from; 92 water cells in 10-00 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 10-07-right)",
+     "note": "the walk of bound-10-07-left (into 10-00), whose row this is copied from; 92 water cells in 10-00 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 10-07-right)",
+     "note": "the walk of bound-10-07-left (into 10-00), whose row this is copied from; 92 water cells in 10-00 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
+  },
+  "nbr-10-07-left": {
+   "world": "aria",
+   "areas": [
+    "Underground Reservoir",
+    "Forbidden Area"
+   ],
+   "kind": "neighbour door",
+   "facing": "left",
+   "room": "07-27",
+   "transition_room": "10-07",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 10-07-left)",
+     "note": "the walk of bound-10-07-right (into 07-27), whose row this is copied from; 13 water cells in 07-27 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 10-07-left)",
+     "note": "the walk of bound-10-07-right (into 07-27), whose row this is copied from; 13 water cells in 07-27 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 10-07-left)",
+     "note": "the walk of bound-10-07-right (into 07-27), whose row this is copied from; 13 water cells in 07-27 (Samus without Gravity untested)"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "model",
+     "source": "port-hero-gates.md (aria_gates.json, 10-07-left)",
+     "note": "the walk of bound-10-07-right (into 07-27), whose row this is copied from; 13 water cells in 07-27 (Samus without Gravity untested); leave = arrival walk reversed (flood fill is symmetric; one-way drops not modelled)"
+    }
+   },
+   "disagreement": ""
   }
  }
 }
