@@ -31,13 +31,14 @@ Mutation: =noseal (ARIA_MUT_GOAL_NO_SEAL): both fall into 05-07 and rise into 05
 
 goal-julius-mars-demo   Samus against Julius (05-06), the fight's scripts and the Chaotic Realm's entry. Boss flag bit
   0 (Graham) and event 58 (the true ending's scene) written, put in 05-07 at x 40, LEFT 60 frames into 05-06: his talk
-  (A tapped, 900 frames), then the fight (B tapped; the hero's HP word kept up), his HP written to 1 at frame 1300 of
-  it; then A tapped until boss flag bit 2 (Julius beaten, after his talk), LEFT into 05-14, and on (its portal takes
+  (A tapped while it holds him, state 1), then the fight (B tapped; the hero's HP word kept up), his HP written to 1
+  at frame 1300; then A tapped until boss flag bit 2 (Julius beaten, after his talk), LEFT into 05-14, and on (its portal takes
   the hero) until the Chaotic Realm (sector 11). Judged for her (S): his talk ended into the fight; he hit her at least
-  once; her fire took his HP down at least three times before the write; boss flag bit 2; 05-14 and then sector 11.
+  once; her fire took his HP down at least three times between his talk and the write; boss flag bit 2; 05-14 and then sector 11.
   Soma (N, the yardstick) is judged on the talk and Julius's hits only.
-Mutation: =flash (SM_MUT_FLASH_HOLDS: a set +0x2D holds her shots off for good, samus-graham's breakage): his HP
-  falls once; fails.
+Mutation: =nofire (the check's own breakage, no image change: B is not pressed in the fight): her fire takes
+  nothing off him; fails. (No fix was needed for her here, so no breakage of the image's code applies: samus-graham's
+  SM_MUT_FLASH_HOLDS was tried and still passes, Julius's flash byte counting down as Graham's does not.)
 
 goal-ending-mars-demo   After Chaos (the seed's end; the lead, 2026-11-16: "Game crashes after beating Chaos";
   src/samus/samus.c, the ending's float). In 11-20 his scene, his first phase's own death (state 3) into 11-22, his
@@ -68,7 +69,7 @@ import savelayout  # noqa: E402
 
 BASE = "mars-demo"
 MUTATIONS = {"notext": "ARIA_MUT_GOAL_NO_TEXT", "vanilla": "ARIA_MUT_GOAL_VANILLA_SOULS",
-             "noworld": "ARIA_MUT_GOAL_NO_WORLD", "noseal": "ARIA_MUT_GOAL_NO_SEAL", "flash": "SM_MUT_FLASH_HOLDS",
+             "noworld": "ARIA_MUT_GOAL_NO_WORLD", "noseal": "ARIA_MUT_GOAL_NO_SEAL", "nofire": None,
              "falls": "SM_MUT_ENDING_FALLS", "nodialogue": "ARIA_MUT_SWAP_NO_DIALOGUE"}
 SOULS = (("red", "Gladiator", "aria.52a", "Winged Skeleton"), ("blue", "Curly", "aria.614", "Blue Crow"),
          ("yellow", "Quezlcoatl", "aria.71b", "Peeping Eye"))
@@ -114,7 +115,7 @@ def image(mut=None):
         json.dump(spec(), f, indent=1)
     opts = dict(C.base_opts(BASE))
     opts.update(W.starts())
-    if mut:
+    if mut and MUTATIONS[mut]:
         opts["defines"] = {MUTATIONS[mut]: 1}
     img, info = C.build_variant("goal-castle" + C.base_suffix(BASE) + ("-mut-" + mut if mut else ""), units="all",
                                 front_end=True, hero_screen=True, hero_units=True, links=W.LINKS,
@@ -341,10 +342,10 @@ def julius_session(img, out, tag, hero, P):
         last_hp, last_his = None, None
         for f in range(1900 if hero == 1 else 4400):
             boss = t.read(BOSS, 16)
-            if f < 900:
-                k = "A" if f % 8 < 2 else "none"
+            if not res["talk"]:
+                k = "A" if f % 8 < 2 else "none"         # through his talk
             elif f < 1900:
-                k = "B" if f % 8 < 2 else "none"
+                k = "B" if f % 8 < 2 and _mutation() != "nofire" else "none"
             elif not boss & 4:
                 k = "A" if f % 8 < 2 else "none"
             elif list(W.a_room(t)) == [5, 6]:
@@ -364,7 +365,7 @@ def julius_session(img, out, tag, hero, P):
             if f % 20 == 0 or (last_hp is not None and hp < last_hp):
                 keep_hp(t, hero)
             last_hp = t.read(HP_WORD, 16)
-            if jul is not None and f < 1300:
+            if jul is not None and res["talk"] and f < 1300:  # the fight's fire, before the HP is written down
                 his = SL.hp(t, jul)
                 if last_his is not None and his < last_his:
                     res["his_falls"] += 1
@@ -389,7 +390,7 @@ def goal_julius(check="goal-julius-mars-demo"):
         return C.base_unavailable(BASE)
     out = C.out_dir(check)
     mut = _mutation()
-    img = image(mut if mut == "flash" else None)
+    img = image()
     res, P = {"mutation": mut or None}, []
     for tag, hero in (("S", 0), ("N", 1)):
         r = res[tag] = julius_session(img, out, tag, hero, P)
