@@ -313,6 +313,24 @@ class TestOutput(unittest.TestCase):
         with self.assertRaises(S.SettingsError):
             S.decode(bad)
 
+    def test_data_version_hashes_the_sources(self):
+        """The data version hashes the placement-deciding sources (gen/data.py SOURCE_DIRS, SOURCE_FILES; the
+        integration, R2 batch 3): fill.py, the logic and world_links.py are among them, the default is the package's
+        own files, and one changed byte of fill.py's text (in memory) changes the data version and the seed code's
+        tag."""
+        src = D.source_texts()
+        for p in ("tools/rando/gen/fill.py", "tools/rando/gen/core.py", "tools/rando/logic/reach.py",
+                  "tools/rando/logic/world.py", "tools/world_links.py"):
+            self.assertIn(p, src)
+        self.assertFalse([p for p in src if not p.endswith(".py")])
+        self.assertEqual(D.Data(DATA.texts, src).version, DATA.version)
+        fill = bytearray(src["tools/rando/gen/fill.py"])
+        fill[len(fill) // 2] ^= 0x01
+        changed = D.Data(DATA.texts, dict(src, **{"tools/rando/gen/fill.py": bytes(fill)}))
+        self.assertNotEqual(changed.version, DATA.version)
+        self.assertNotEqual(changed.tag, DATA.tag)
+        self.assertNotEqual(D.Data(DATA.texts, {}).version, DATA.version)      # no sources: another version
+
     def test_seedspec_schema(self):
         """SeedSpec matches its schema, which is the one docs/design/m14-seedspec.md prints; the header, the swap
         rule byte, MARS's naming of the station's locations and the books' text are filled in."""
