@@ -46,10 +46,15 @@ def read_relink(path, expect):
     """Parse relink-data.json and return the pointer sites as sorted ROM offsets. Raises RelinkError."""
     with open(path, "rb") as f:
         raw = f.read()
+    return parse_relink(raw, expect, path)
+
+
+def parse_relink(raw, expect, what="the relink list"):
+    """read_relink() on the file's bytes (no file read: the patcher's pure path, R2 lane P)."""
     sha = hashlib.sha256(raw).hexdigest()
     if sha != expect["file_sha256"]:
         raise RelinkError("relink list SHA-256 is %s, expected %s: not the list this project was validated "
-                          "against (%s)" % (sha, expect["file_sha256"], path))
+                          "against (%s)" % (sha, expect["file_sha256"], what))
     try:
         d = json.loads(raw)
         gc = d["gameConfig"]

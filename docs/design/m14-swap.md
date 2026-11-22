@@ -198,7 +198,8 @@ Files: `src/aria/swap.c` (the dialogue), `src/aria/swap_hooks.s` (the three entr
   his record: the `no-apply` breakage fails the check at F with HP 1 instead of 55.
 - **The rule.**
   - `kernel_swap_rule_byte` holds the value and `kernel_swap_rule()` reads it volatile, so the image's byte is what
-    counts.
+    counts. (Since round R2, lane P, the byte is the seed region's header byte `AOF_SEED_HEADER_SWAP_RULE`,
+    0x097E0009, and `kernel_swap_rule_byte` is gone: `m14-patcher.md` 2.)
   - combined.json `"swap_rule": {"rule", "value", "address"}`.
   - The images built with the hero units default to save-rooms, so both demos and the Samus playtest mode now have
     the dialogue.
@@ -341,7 +342,7 @@ Not covered:
 | Patch site, Aria | 0x08054780 word | `swap-statue-case2` (entry 2) |
 | Aria EWRAM | 0x0203F2E8-0x0203F2EF | `aria_swap_state` |
 | VRAM while the dialogue is up | BG0 glyph tiles 0x06005000-0x060067FF, BG0 cells of rows 5-6 and 8-9 | the statue's own area; zeroed when it closes |
-| ROM data | `kernel_swap_rule_byte` (kernel unit) | the seed's swap rule |
+| ROM data | `kernel_swap_rule_byte` (kernel unit); since R2 the seed region's header byte 0x097E0009 (`m14-patcher.md` 2) | the seed's swap rule |
 | Fusion IWRAM (confirmed, not used yet) | 0x03006FDC-0x03006FDF | the station's dialogue, next round |
 
 No OBJ tile, no OBJ palette row, no save-chip row and no kernel RAM is taken.

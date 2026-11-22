@@ -34,6 +34,14 @@ def main(argv=None):
     g.add_argument("--code", help="a seed code (gives the seed and the settings)")
     g.add_argument("--settings", help="a settings JSON file (only what differs from the defaults)")
     g.add_argument("--out", help="output directory (default build/rando/<seed>)")
+    pt = sub.add_parser("patch", help="the image and its spoiler from your two ROMs and a seed (R2 lane P; "
+                                      "docs/design/m14-patcher.md 6)")
+    pt.add_argument("--seed", type=int)
+    pt.add_argument("--code", help="a seed code (gives the seed and the settings)")
+    pt.add_argument("--settings", help="a settings JSON file (only what differs from the defaults)")
+    pt.add_argument("--out", help="output directory (default build/rando/<seed>)")
+    from . import patch_cli
+    patch_cli.add_arguments(pt)
     c = sub.add_parser("code", help="print the seed code for a seed and settings")
     c.add_argument("--seed", type=int, required=True)
     c.add_argument("--settings")
@@ -58,6 +66,14 @@ def main(argv=None):
     except (S.SettingsError, ValueError, RuntimeError) as e:
         print("error: %s" % e, file=sys.stderr)
         return 1
+    if a.cmd == "patch":
+        from .patch import PatchError
+        try:
+            patch_cli.patch(a, r, seed)
+        except PatchError as e:
+            print("error: %s" % e, file=sys.stderr)
+            return 1
+        return 0
     out = a.out or os.path.join(D.repo_root(), "build", "rando", str(seed))
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "seedspec.json"), "w", encoding="utf-8") as f:

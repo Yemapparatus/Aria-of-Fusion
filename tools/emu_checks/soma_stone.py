@@ -656,6 +656,11 @@ def unit_symbols(img):
             w = line.split()
             if len(w) == 2 and w[0].startswith("0x") and not w[1].startswith("0x"):
                 out[w[1]] = int(w[0], 16)
+    # R2 (lane P, docs/design/m14-patcher.md): the pickup tables lie in the seed region; the unit links their labels
+    # as absolute symbols, which the map does not list. combined.json "seed" "symbols" gives them.
+    with open(os.path.join(os.path.dirname(img), "combined.json")) as f:
+        for k, v in json.load(f).get("seed", {}).get("symbols", {}).items():
+            out.setdefault(k, int(v, 16))
     return out
 
 
