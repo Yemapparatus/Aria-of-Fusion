@@ -339,6 +339,16 @@ void sc_resolve(void)
      * as hero.c reads the others (life.c's room damage). */
     WTR[0] = SH_RECVALID ? REC[R_YELLOW_SOUL] : 0;
     WTR[1] = (u8)(SH_RECVALID && (REC[R_ABIL_OWN + 2] >> 4 & 0x0F) && (REC[R_ABIL_ON] >> 5 & 1));
+    /* Lane SX, round R2 (sox.c, m14-sox.md 5.2; granted 2026-11-22): his souls taken by the core X at the mimic fight's
+     * end, until they fly back at the Omega (bit 1 of his record's status byte +8): his red, blue and yellow souls as
+     * none; his record keeps what he wears, and his ability souls (Galamoth's flag above) stay. */
+#ifndef SOX_MUT_NO_LOCK
+    if (SH_RECVALID && (REC[0x10 + 0x190 + 8] & 2)) {
+        C.soul = 0;
+        G.blue = 0;
+        WTR[0] = 0;
+    }
+#endif
     C.gfx = sa_aria_weapons[(u32)W_WEAPON * 28 + 0x12];
     C.loaded = 1;
     sc_bal();                       /* m8 47: his figures from his stats and what he wears */

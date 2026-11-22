@@ -301,7 +301,7 @@
 
       {"name": "drops", "start": "0x097E8000", "end": "0x097EA000", "owner": "D", "note": "lane D (docs/design/m14-drops.md; tools/rando/patch/drops.py): each Aria enemy's drop as the seed gives it (kind, values, the once-flag index of a Samus item) and each hero's first record at New; written in one-pool images only (fill elsewhere)"},
 
-      {"name": "castle_goal", "start": "0x097EA000", "end": "0x097EC000", "owner": "GA", "note": "reserved for lane GA's tables (no writer yet: fill)"},
+      {"name": "castle_goal", "start": "0x097EA000", "end": "0x097EC000", "owner": "GA", "note": "Graham's three souls, the Ancient Books' text and the scene after Graham with Arikado's message (tools/rando/patch/castle_goal.py; docs/design/m14-goal-castle.md)"},
 
       {"name": "station_goal", "start": "0x097EC000", "end": "0x097EC100", "owner": "GF", "note": "go mode's condition on the station (tools/rando/patch/goal_fusion.py; docs/design/m14-goal-station.md 2): +0 version 1, +1 flags (bit 0 Graham's defeat required), +2 the seed's Metroid count (also MARS's Metroid message's total in images made from a SeedSpec: patch fusion-mars-total-metroids-message), +3 the Metroids required"}
     ]

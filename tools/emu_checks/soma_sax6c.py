@@ -50,7 +50,9 @@ soma-sax-omega    (16.7) "The SAX graphic is broken in the Omega cutscene". soma
             screen (gSaXData.screenFlag 2), OBJ tiles 0x200 and 0x220 hold the frames gSaXData names (its pointers and
             lengths, this frame's or the frame before's: the V-blank copies the frame chosen before it) and OBJ row 8
             gSaXPalette, as Fusion's TransferSamusGraphics has them for Samus (measured with Samus:
-            tools/spikes/sax-soma/omega_sax.py).
+            tools/spikes/sax-soma/omega_sax.py). Since lane SX (round R2, m14-sox.md 5.3) the SO-X takes the SA-X's
+            place there while he is the hero: this check's image is built with SOX_OMEGA_OFF (Fusion's SA-X as before),
+            so that 16.7's path stays checked; the SO-X is sox-omega's.
 Mutations (SOMA_SAX_MUTATE): knock (SOMA_MUT_MIRROR_KNOCK_OLD) fails big; fixed (SOMA_MUT_MIRROR_SET_FIXED) fails take;
 gun (SOMA_MUT_MIRROR_GUN_OLD) fails gun and whip; cock (SOMA_MUT_MIRROR_COCK_OLD) fails cockatrice; chrono
 (SOMA_MUT_MIRROR_CHRONO_OLD) fails chrono; cocknear (SOMA_MUT_MIRROR_COCK_NEAR) fails cockatrice_far; noneg
@@ -779,7 +781,11 @@ def run(check, kind):
     opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
                      samus_mode=True, samus_pickups="seeds/samus-pickups.json"))
     defines = {MUT[mut]: 1} if mut in MUT else None
-    img, _ = C.build_variant(check + ("-mut-" + mut if defines else ""), units="all", front_end=True,
+    if kind == "omega":
+        # lane SX, round R2 (m14-sox.md 5.3): with Soma the SO-X takes the SA-X's place at the Omega; this check keeps
+        # 16.7's path (Fusion's own SA-X drawn while he is the hero) in an image built without it
+        defines = dict(defines or {}, SOX_OMEGA_OFF=1)
+    img, _ = C.build_variant(check + ("-mut-" + mut if mut in MUT else ""), units="all", front_end=True,
                              hero_screen=True, hero_units=True, links=sm["links"], defines=defines, **opts)
     res, problems = {"mutation": mut or None}, []
 

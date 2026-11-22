@@ -41,7 +41,7 @@ def small_layout():
     return {"image": {"base": "0x08000000", "size": "0x100000", "fill": "0xFF"},
             "regions": [{"name": "rest", "start": "0x08000000", "end": "0x080F0000"},
                         {"name": "seed", "start": "0x080F0000", "end": "0x08100000"}],
-            "seed": seed}
+            "seed": seed, "ARIA_DELTA": "0x00800000"}
 
 
 def seedspec(**kw):

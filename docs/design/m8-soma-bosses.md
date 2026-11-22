@@ -850,6 +850,11 @@ won.
 `soma-boss-omega-vanilla` (the same image on the vanilla base, without the Samus playtest pickups, which are MARS's)
 gives the same figures, frame for frame.
 
+**Since round R2 (lane SX, `m14-sox.md` 5.3, 5.4):** with Soma the SA-X's place is the SO-X's. It bursts into his
+souls, which fly back into him and do what the X does when absorbed: the lock cleared, the event 0x6B, Fusion's energy
+filled by its own `SpriteUtilHealSamusOfOneTank`. No X is left to jump into, and the checks' absorb step takes the
+souls for it. Without the energy heal the holds after 0x6B never freed him (measured: 80 holds in 6,000 frames).
+
 ### 10.5 B.O.X. 2: what it needs of him (built), and its Wave Core-X
 
 Read in mf `box_2.c` (VERIFIED). B.O.X. 2 itself (0x55) is weakness none and immune; its parts are one secondary
