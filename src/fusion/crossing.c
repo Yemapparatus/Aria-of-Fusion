@@ -15,6 +15,7 @@
 #include "crossings.h"
 
 static void native_apply(void);       /* Samus's record at an arrival (below, with native_store) */
+static void fusion_foreign_drain(void);  /* m14: the foreign record at an arrival (below, after native_apply) */
 
 /* ---- Engine symbols (src/fusion/symbols.txt) ---- */
 /* A door record (mf include/structs/connection.h, struct Door) is read as bytes: [0] type, [1] srcRoom, [2] xStart,
@@ -212,6 +213,37 @@ void fusion_continue(void)
     gMainGameMode = GAME_MODE_IN_GAME;
 }
 
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+/* Round R1, lane S (docs/design/m14-swap.md 5.1): the kernel's "resume" entry (KERNEL_LOCAL_RESUME), which a swap at
+ * a save station hands over to (swap.c, fusion_leave below). Fusion has no suspend of its own, so in Fusion this entry
+ * means exactly that: the active file's LIVE copy, which the swap has just written, loaded the way fusion_continue
+ * loads the committed one (fusion_load_live: Fusion's own reader and test, then Sram_CheckLoadSaveFile, so
+ * gIsLoadingFile = 1). The first room load then keeps the saved room and position (RoomReset's loaded-file branch):
+ * the incoming hero stands on the save pad where the outgoing one stood, in Fusion's "loading a save" pose. Samus's
+ * kit is then taken from her record when she is the incoming hero (native_apply, as at an arrival: SamusInit leaves a
+ * loaded file's equipment alone, mf samus.c, so the record's figures stand); Soma resolves himself at the start-up as
+ * at every start of Fusion (src/soma/hero.c). A live copy that is not valid or does not load sends the player to the
+ * kernel's screen, as fusion_continue does with a bad committed copy. FUSION_MUT_SWAP_NO_APPLY (a check's breakage)
+ * leaves the record out. */
+static void fusion_resume_swap(void)
+{
+    u32 file = kernel_save_active_file();
+
+    SetLanguage(0);
+    if (!kernel_save_live_valid(KERNEL_ENGINE_FUSION) || !fusion_load_live(file))
+        kernel_reset_entry();
+    gMostRecentSaveFile = (u8)file;
+#ifndef FUSION_MUT_SWAP_NO_APPLY
+    native_apply();
+#endif
+    gCurrentCutscene = 0;
+    latch_held_keys();
+    gSubGameMode1 = 0;
+    gSubGameMode2 = 0;
+    gMainGameMode = GAME_MODE_IN_GAME;
+}
+#endif
+
 #if AOF_SAMUS_MODE
 /* m7: 1 = the next GunshipInit gives the new game's release (set by a resumed return arrival, cleared by the hook).
  * Fusion IWRAM, next to MODE_STATE (0x03006370); Fusion's start-up clears it. */
@@ -235,6 +267,12 @@ void fusion_arrive(void)
         fusion_continue();
         return;
     }
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+    if (local == KERNEL_LOCAL_RESUME) {
+        fusion_resume_swap();
+        return;
+    }
+#endif
 #if AOF_FRONT_END
     /* A front-end image never shows Fusion's title: Fusion started with nothing pending (a native reboot such as
      * gRebootGame, or an unknown entry) goes to the kernel's screen. Local 0 (a test probe's "normal boot") still runs
@@ -296,6 +334,12 @@ void fusion_arrive(void)
          * the exit-position hook (hooks.s, 0x08064E38) places Samus at the door and gives her pose and facing. */
         gEventCounter = 0;
         fusion_xing_place = FUSION_PLACE_FRESH;
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER && !defined(AOF_NO_NATIVE_RECORD)
+        /* Lane S, R1 batch 2: whether Samus is the hero, asked here, during the start-up, so that the room load's
+         * exit-position step (fusion_mars_exit_pos) pays no kernel read when Soma is the hero (one there moved his
+         * elevator ride by a frame: soma-panel-mars-demo). IWRAM 0x03006FDF, lane S's (src/fusion/swap.c STATE +3). */
+        *(volatile u8 *)0x03006FDF = (u8)(kernel_hero_active() == KERNEL_HERO_SAMUS);
+#endif
 #else
         gEventCounter = a->event;   /* the arrival's story state and (fusion_arrival_pose) security: fresh game only */
         fusion_xing_arrival = (u8)local;
@@ -360,6 +404,7 @@ void fusion_arrival_pose(void)
         gEquipment_securityHatchLevel = fusion_arrivals[local - 1].security;
     fusion_xing_arrival = 0;
     native_apply();                     /* Samus's kit from her record, if she is the hero and it is valid */
+    fusion_foreign_drain();             /* m14: the castle's Metroids, and her items Soma took (--one-pool) */
     gSamusData_pose = (u8)arrival_pose_at(d);
     if (d != 0)
         gSamusData_direction = ((s8)d[7] < 0) ? KEY_LEFT : KEY_RIGHT;
@@ -381,6 +426,7 @@ void fusion_resume_place(void)
     gIsLoadingFile = 0;
     fusion_xing_loading_fix = 1;
     native_apply();                     /* Samus's kit from her record, if she is the hero and it is valid */
+    fusion_foreign_drain();             /* m14: the castle's Metroids, and her items Soma took (--one-pool) */
     gSamusData_pose = (u8)arrival_pose_at(d);   /* the load path set SPOSE_LOADING_SAVE (on a save pad) */
     gSamusData_velocity[0] = 0;
     gSamusData_velocity[1] = 0;
@@ -489,6 +535,113 @@ static void native_store(void) {}
 static void native_apply(void) {}
 #endif
 
+/* m14, the one item pool (docs/design/m14-foreign-items.md; --one-pool, MARS bases only): at every start of Fusion
+ * on an arrival (after native_apply), the foreign record's station part and, while Samus is the hero, hers.
+ *  - Infant Metroids taken in the castle (by either hero) go into MARS's count, PermanentUpgrades +3, whoever is the
+ *    hero here: they are the station's, for go mode (m14-randomizer.md 6), and Fusion's slot keeps that byte.
+ *  - Samus's tanks and upgrades taken by Soma in the castle go into her kit by MARS's own figures (ObtainUpgrade,
+ *    ref/mars-fusion-asm/src/nonlinear/common.s, read): a tank adds TankIncrements[0], [1] or [2] (the seed's,
+ *    through MARS's TankIncrementsPointer), the energy tank filling her energy to its new maximum; an upgrade sets its
+ *    bit in gEquipment and in PermanentUpgrades (MajorUpgradeInfo's word and bit), Missiles and Power Bombs adding
+ *    [3] and [4] as well, and the weapon graphics are reloaded. Her record follows at her next exit or save
+ *    (native_store), as for anything she takes here.
+ * Then the drained parts are cleared in the kernel's live copy at once: a death before her next save brings back the
+ * checkpoint's foreign record and kit together, and her next exit writes the kit before the hand-over. */
+#if AOF_HERO_UNITS && AOF_ONE_POOL && !defined(AOF_NO_NATIVE_RECORD)
+#include "foreign.h"
+#define FR_EQUIP ((volatile u8 *)0x03001310)          /* MARS SamusUpgrades (mf gEquipment) */
+#define FR_PERM ((volatile u8 *)0x0300003B)           /* MARS PermanentUpgrades: beams, explosives, suits, Metroids */
+#define FR_RELOAD_WGFX (*(volatile u8 *)0x03005731)   /* MARS ReloadWeaponGfxFlag */
+#define FR_TANK_INCREMENTS (*(const s16 *const *)0x087FF00C)   /* MARS TankIncrementsPointer (MARS address) */
+#define FR_DIAG ((volatile u8 *)0x0300641E)          /* src/soma/pickups.c struct Fg +0x0E, +0x0F (lane F's grant) */
+/* MajorUpgradeInfo (common.s, with enums.inc's bits): by MARS upgrade id, the gEquipment byte (+0x0A beams, +0x0B
+ * explosives, +0x0C suits) and the bit; 0 for an id that is no upgrade (the security levels are the world's). */
+static const u8 FR_UP_WORD[24] = {
+    [2] = 0x0B, [3] = 0x0C, [4] = 0x0A, [6] = 0x0B, [7] = 0x0C, [8] = 0x0C, [10] = 0x0B, [11] = 0x0C, [13] = 0x0B,
+    [14] = 0x0A, [15] = 0x0B, [16] = 0x0C, [17] = 0x0A, [18] = 0x0C, [20] = 0x0B, [21] = 0x0A, [22] = 0x0C,
+    [23] = 0x0A,
+};
+static const u8 FR_UP_MASK[24] = {
+    [2] = 0x01, [3] = 0x40, [4] = 0x01, [6] = 0x10, [7] = 0x01, [8] = 0x02, [10] = 0x02, [11] = 0x10, [13] = 0x04,
+    [14] = 0x02, [15] = 0x20, [16] = 0x04, [17] = 0x04, [18] = 0x20, [20] = 0x08, [21] = 0x08, [22] = 0x08,
+    [23] = 0x10,
+};
+
+static u32 fr_cap(u32 v, s32 n, u32 cap)
+{
+    s32 r = (s32)v + n;
+    return r < 0 ? 0 : (u32)r > cap ? cap : (u32)r;
+}
+
+static void fr_missiles(s32 n)
+{
+    volatile u16 *e = (volatile u16 *)FR_EQUIP;
+    e[2] = (u16)fr_cap(e[2], n, 999);
+    e[3] = (u16)fr_cap(e[3], n, 999);
+}
+
+static void fr_power_bombs(s32 n)
+{
+    FR_EQUIP[8] = (u8)fr_cap(FR_EQUIP[8], n, 99);
+    FR_EQUIP[9] = (u8)fr_cap(FR_EQUIP[9], n, 99);
+}
+
+static void fusion_foreign_drain(void)
+{
+    u32 r32[FR_SIZE / 4];
+    u8 *r = (u8 *)r32;
+    u32 i, changed = 0, ok;
+
+    ok = kernel_hero_read(KERNEL_HERO_FOREIGN, r);
+    FR_DIAG[0]++;                                   /* diagnostic: drains called, and the last read's result */
+    FR_DIAG[1] = (u8)ok;
+    if (!ok)
+        return;
+#ifndef FUSION_MUT_FR_NO_METROIDS       /* the foreign-items check's breakage: castle Metroids never counted */
+    if (r[FR_METROIDS]) {
+        FR_PERM[3] = (u8)fr_cap(FR_PERM[3], r[FR_METROIDS], 255);
+        r[FR_METROIDS] = 0;
+        fr_inc8(r, FR_N_DRAIN_METROID);
+        changed = 1;
+    }
+#endif
+#ifndef FUSION_MUT_FR_NO_SAMUS          /* the foreign-items check's breakage: her castle items never reach her */
+    if (kernel_hero_active() == KERNEL_HERO_SAMUS && fr_samus_pending(r)) {
+        const s16 *ti = FR_TANK_INCREMENTS;
+        volatile u16 *e = (volatile u16 *)FR_EQUIP;
+        u32 majors = fr_get32(r, FR_MAJORS);
+        for (i = 0; i < r[FR_MISSILE_TANKS]; i++)
+            fr_missiles(ti[0]);
+        for (i = 0; i < r[FR_ENERGY_TANKS]; i++) {
+            e[1] = (u16)fr_cap(e[1], ti[1], 9999);
+            e[0] = e[1];
+        }
+        for (i = 0; i < r[FR_PB_TANKS]; i++)
+            fr_power_bombs(ti[2]);
+        for (i = 0; i < 24; i++)
+            if ((majors >> i & 1) && FR_UP_WORD[i]) {
+                if (i == FR_U_MISSILES)
+                    fr_missiles(ti[3]);
+                else if (i == FR_U_POWER_BOMBS)
+                    fr_power_bombs(ti[4]);
+                FR_EQUIP[FR_UP_WORD[i]] |= FR_UP_MASK[i];
+                FR_PERM[FR_UP_WORD[i] - 0x0A] |= FR_UP_MASK[i];
+                FR_RELOAD_WGFX = 1;
+            }
+        FR_EQUIP[0x0F] = (u8)(e[0] < 30);
+        r[FR_MISSILE_TANKS] = r[FR_ENERGY_TANKS] = r[FR_PB_TANKS] = 0;
+        fr_put32(r, FR_MAJORS, 0);
+        fr_inc8(r, FR_N_DRAIN_SAMUS_F);
+        changed = 1;
+    }
+#endif
+    if (changed)
+        kernel_hero_write(KERNEL_ENGINE_FUSION, KERNEL_HERO_FOREIGN, r);
+}
+#else
+static void fusion_foreign_drain(void) {}
+#endif
+
 /* The exit's last step (hooks.s, InGameHandler case 0, the frame after the black fade): write Samus's complete save
  * state to the live copy of the file in use, record it in the kernel directory, then hand over. Never returns.
  * The file in use (decision D5): Fusion's own gMostRecentSaveFile, which an arrival sets to the kernel's active file
@@ -501,6 +654,14 @@ static void fusion_store_live(void);
 void fusion_leave(u32 arrival)
 {
     fusion_store_live();
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER && !defined(FUSION_MUT_SWAP_SAME_HERO)
+    /* Round R1, lane S: a swap at a save station (swap.c) leaves through here with the resume entry as its target,
+     * which no crossing ever has. The outgoing hero's record and the live copy are written above, as at an exit; then
+     * the other hero becomes the active one and Fusion is entered again (fusion_resume_swap). Nothing is committed. */
+    if (arrival == KERNEL_ARRIVAL(KERNEL_ENGINE_FUSION, KERNEL_LOCAL_RESUME))
+        kernel_hero_set_active(KERNEL_ENGINE_FUSION,
+                               kernel_hero_active() == KERNEL_HERO_SOMA ? KERNEL_HERO_SAMUS : KERNEL_HERO_SOMA);
+#endif
     kernel_handover(arrival);
 }
 
@@ -538,15 +699,20 @@ static void fusion_store_live(void)
         kernel_save_mark_live(KERNEL_ENGINE_FUSION);
 }
 
-#if AOF_SAMUS_MODE
-/* m7, the Samus playtest mode (docs/design/m7-samus-mode.md 1; the lead, 2026-11-15: "I'd like for Samus to be able
+#if AOF_SHIP_DEPART
+/* m7, the ship's departure (docs/design/m7-samus-mode.md 1; the lead, 2026-11-15: "I'd like for Samus to be able
  * to board her ship (if possible, run the animation where the ship leaves the station), then have Samus appear at the
- * start of the Castle", and "Ship-leaving shots only").
+ * start of the Castle", and "Ship-leaving shots only"). In every image with AOF_SHIP_DEPART (the Samus playtest mode,
+ * and any image built with --ship-depart: R1 lane S2 took it out of the playtest mode's patch group for the
+ * randomizer's images).
  *
  * Boarding is Fusion's own: standing under the gunship its beam locks her and pulls her up (mf gunship.c,
- * GunshipLockingSamus, GunshipPullingSamusUp); its next step, GunshipRefill (0x0801FE78), would refill her and ask to
- * save. In the mode that step is the departure instead (hooks.s fusion_hook_gunship_refill): the live copy and the
- * records are written, as an exit writes them, and Fusion's own fade of the final escape is started
+ * GunshipLockingSamus, GunshipPullingSamusUp); its next step, GunshipRefill (0x0801FE78), refills her and asks to
+ * save. Since R1 (lane S2; the lead, 2026-11-21: "make the ship a recharge room by default and add a dialogue box with
+ * an option to save, swap characters, or return to the castle") the refill is vanilla's and its question is the
+ * ship's prompt (swap.c): its third answer, "Return to castle", is the departure (fusion_ship_depart, from
+ * swap.c fusion_gunship_save_prompt; until R1 the hook fusion-mode-gunship-refill took the refill's place): the live
+ * copy and the records are written, as an exit writes them, and Fusion's own fade of the final escape is started
  * (ColorFadingStartFinalEscape: to black, then gCurrentCutscene 0x80, which takes the main loop to its ending). The
  * ending's first cutscene shows the station falling towards SR388 and the ship leaving it (mf ending_cutscene.c,
  * EndingBslCrashing, stage 2). The lead's sixth play report (2026-11-16): "The cutscene video shows the station
@@ -561,9 +727,26 @@ static void fusion_store_live(void)
  * (AOF_MODE_DEPART_ARRIVAL). Without the falling station the scene never reaches its impact. A crossing writes no save
  * point; neither does this. FUSION_MUT_KEEP_STATION (a check's breakage): the station left in, the hand-over at the
  * impact, as on 2026-11-15.
+ *
+ * After the Omega (R1, lane S2; the lead, 2026-11-21, option B: "give the player an option to swap characters when
+ * they get in the ship after beating the Omega, and treat that moment as a save"). The ship that takes the hero up in
+ * the Omega's room is another sprite (PSPRITE_GUNSHIP_END, mf disasm_0x08056140.s GunshipEnd*), with no prompt, whose
+ * take-off starts the same final-escape fade into the ending; its graphics and the escape's sheet fill every OBJ slot
+ * there, so no banner can be shown (m8-soma-bosses.md 13.3-13.4). So the ending itself is the flight: on its first
+ * frame with the Omega defeated (gEventCounter >= EVENT_OMEGA_METROID_DEFEATED, 0x6C) and no departure under way, the
+ * live copy and the records are written here (the game's state is still play's: nothing between the take-off and
+ * this frame changes it, mf agbmain.c, color_fading.c) and the departure's scene runs as above; it hands over to the
+ * landing's arrival (AOF_SHIP_LANDING_ARRIVAL, layout.json ship.landing_arrival), whose record says "commit": the
+ * castle asks "Swap characters?" there and the save is made with the hero chosen (src/aria/swap.c). Only the arrival
+ * differs from the departure's, so R2 changes only where the landing is (its record, or layout.json). Between the
+ * destruct sequence and the Omega's defeat the ship offers nothing (swap.c escape_window).
  * IWRAM 0x03006370 (free on the station: above the Soma unit's 0x0300636F; Fusion's start-up clears it):
- * MODE_STATE 0 nothing, 1 the ship is leaving, 3 the scene's ships seen, 2 handed over. FUSION_MUT_NO_DEPART (a check's breakage): the refill
- * and the save prompt run as in vanilla Fusion. */
+ * MODE_STATE bits 0-1: 0 nothing, 1 the ship is leaving, 3 the scene's ships seen, 2 handed over; bit 2 (MODE_OMEGA): the
+ * flight after the Omega. FUSION_MUT_NO_DEPART (a check's breakage): "Return to castle" lets her go as vanilla's No
+ * does. FUSION_MUT_OMEGA_NO_FLIGHT: the ending after the Omega is Fusion's own. */
+#define MODE_OMEGA 4
+#define EVENT_OMEGA_DEFEATED 0x6C      /* EVENT_OMEGA_METROID_DEFEATED */
+#define GAME_MODE_ENDING 9
 #define MODE_STATE        (*(volatile u8 *)0x03006370)
 #define CUTSCENE_STAGE    (*(volatile u16 *)(0x03001484 + 0x008))   /* gNonGameplayRam.cutscene.stage */
 #define CUTSCENE_SUBSTAGE (*(volatile u8 *)(0x03001484 + 0x214))    /* gNonGameplayRam.cutscene.subStage */
@@ -575,8 +758,9 @@ static void fusion_store_live(void)
 extern void ColorFadingStartFinalEscape(void);
 extern void StopAllMusicAndSounds(void);
 
-/* 1: the refill and the save prompt are not run (the departure is). */
-u32 fusion_mode_board(void)
+/* The ship's prompt answered "Return to castle" (swap.c fusion_gunship_save_prompt): 1 = the departure has begun (the
+ * ship then holds her while the picture fades), 0 = it did not (she is let go). */
+u32 fusion_ship_depart(void)
 {
 #ifdef FUSION_MUT_NO_DEPART
     return 0;
@@ -588,6 +772,12 @@ u32 fusion_mode_board(void)
     }
     return 1;
 #endif
+}
+
+/* 1 while a departure's fade and scene run. */
+u32 fusion_ship_departing(void)
+{
+    return MODE_STATE != 0;
 }
 
 /* Fusion's own wait (mf agbmain.c): its interrupt handler sets bit 0 of gVBlankRequestFlag at VBlank and never the
@@ -607,7 +797,14 @@ void fusion_mode_depart_frame(void)
 {
     u32 i;
 
-    if ((MODE_STATE != 1 && MODE_STATE != 3) || gSubGameMode1 != ENDING_BSL_CRASHING || CUTSCENE_STAGE != 2)
+#ifndef FUSION_MUT_OMEGA_NO_FLIGHT
+    if (MODE_STATE == 0 && gEventCounter >= EVENT_OMEGA_DEFEATED && gMainGameMode == GAME_MODE_ENDING) {
+        fusion_store_live();                           /* the flight after the Omega: as a departure's boarding */
+        MODE_STATE = 1 | MODE_OMEGA;
+    }
+#endif
+    if (((MODE_STATE & 3) != 1 && (MODE_STATE & 3) != 3) || gSubGameMode1 != ENDING_BSL_CRASHING
+        || CUTSCENE_STAGE != 2)
         return;
 #ifdef FUSION_MUT_KEEP_STATION
     if (CUTSCENE_SUBSTAGE < 2)
@@ -625,8 +822,8 @@ void fusion_mode_depart_frame(void)
                 ships++;
         }
         if (ships)
-            MODE_STATE = 3;                            /* the scene is set up: the ships are in it */
-        if (ships || MODE_STATE != 3)
+            MODE_STATE = (u8)(3 | (MODE_STATE & MODE_OMEGA));   /* the scene is set up: the ships are in it */
+        if (ships || (MODE_STATE & 3) != 3)
             return;                                    /* (on the ending's first frames the scene's RAM still holds
                                                         * what play left there: wait for its own set-up) */
     }
@@ -637,8 +834,9 @@ void fusion_mode_depart_frame(void)
         REG_BLDY_M = (u16)i;
     }
     StopAllMusicAndSounds();
-    MODE_STATE = 2;
-    kernel_handover(AOF_MODE_DEPART_ARRIVAL);
+    i = MODE_STATE & MODE_OMEGA;
+    MODE_STATE = (u8)(2 | i);
+    kernel_handover(i ? AOF_SHIP_LANDING_ARRIVAL : AOF_MODE_DEPART_ARRIVAL);
 }
 #endif
 
@@ -783,6 +981,22 @@ u32 fusion_mars_exit_pos(const u8 *door)
     if (how == FUSION_PLACE_FRESH) {
         gSamusData_pose = (u8)arrival_pose_at(door);
         gSamusData_direction = ((s8)door[7] < 0) ? KEY_LEFT : KEY_RIGHT;
+        /* m14: a fresh arrival on MARS reaches neither fusion_arrival_pose (vanilla's keep-door hook) nor
+         * fusion_resume_place, so her record is taken here, as fusion_arrival_pose takes it on the vanilla base. Lane
+         * F found it for the one-pool images (measured: without it, a Metroid from the castle never reached MARS's
+         * count on a first arrival on the station); lane S (R1) takes her record here in every MARS image, since a
+         * statue swap makes the case reachable without the one pool: New as Soma, a swap to Samus in the castle, her
+         * first crossing onto the station (check swap-first-station-mars). FUSION_MUT_MARS_FIRST_NO_APPLY is that
+         * check's breakage (her record taken only in one-pool images, as before). */
+#if AOF_ONE_POOL
+        native_apply();
+#elif AOF_HERO_UNITS && AOF_SAVE_LAYER && !defined(AOF_NO_NATIVE_RECORD) && !defined(FUSION_MUT_MARS_FIRST_NO_APPLY)
+        if (*(volatile u8 *)0x03006FDF)         /* Samus is the hero (fusion_arrive, at the start-up) */
+            native_apply();
+#endif
+#if AOF_ONE_POOL
+        fusion_foreign_drain();
+#endif
     }
     return 1;
 }

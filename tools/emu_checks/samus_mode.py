@@ -7,9 +7,10 @@ session, under a minute: New as SAMUS on a blank chip.
              lowers her (mf GunshipReleasingSamus: one pixel a frame for 60 frames) and she faces the screen
              (0x39, SPOSE_FACING_FOREGROUND). Judged against those figures of Fusion's code.
   boarding   She steps away, comes back under the ship to the same quarter pixel and stands: Fusion's own lock and
-             pull-up take her, and the step after it is the mode's departure (Fusion IWRAM 0x03006370 = 1), which
-             leads into Fusion's ending (game mode 9) without the refill's save prompt (the main loop never leaves
-             play for the save screen: gPauseScreenFlag stays 0).
+             pull-up take her, the refill runs and the ship's prompt asks (since R1 lane S2: Save / Swap / To castle,
+             src/fusion/swap.c); its last answer, "To castle", is the mode's departure (Fusion IWRAM 0x03006370 = 1),
+             which leads into Fusion's ending (game mode 9) without a save (the main loop never leaves play for the
+             save screen: gPauseScreenFlag stays 0).
   departure  The ending's first cutscene runs its stage 2 with the ship leaving (sub-stage 1) for at least 250 frames
              (the close-up ship waits 240 before it pulls out), and only the ship: none of the station's sprites
              (types 1-3 of the scene's table at Fusion IWRAM 0x030016A0, or any other entry with its live bit set)
@@ -38,8 +39,8 @@ The way back (m7 section 8, src/aria/mode.c; the mode's state bytes at EWRAM 0x0
   again      A second trip: boarding and departure as before, the castle's start resumed from that live copy (no
              opening: she is free within 120 frames), Arikado there (00-00's later scene, script 27) talked to beside
              x 132 until the question opens, LEFT, A: the station again.
-Mutations: SAMUS_MODE_MUTATE=nodepart (FUSION_MUT_NO_DEPART: the ship refills and asks to save, as on the station)
-fails boarding; seen (ARIA_MUT_OPENING_SEEN: the castle's start marks the opening seen, as every other arrival) fails
+Mutations: SAMUS_MODE_MUTATE=nodepart (FUSION_MUT_NO_DEPART: "To castle" lets her go as vanilla's No does) fails
+boarding; seen (ARIA_MUT_OPENING_SEEN: the castle's start marks the opening seen, as every other arrival) fails
 castle; noquestion (ARIA_MUT_NO_QUESTION: a talk ends as in vanilla Aria) fails question; noreturn (ARIA_MUT_NO_RETURN:
 yes answers as no does) fails yes; norelease (FUSION_MUT_NO_RELEASE: the return arrival resumes Fusion's live copy
 and the gunship is left to see a loaded file: it waits over her and takes her aboard again) fails yes; station
@@ -153,8 +154,9 @@ def still_free(st):
 
 
 def board_and_depart(t, out, tag):
-    """Away from the ship and back under it to the same quarter pixel; then the boarding, the ending's ship-leaving
-    stage and the handover, frame by frame."""
+    """Away from the ship and back under it to the same quarter pixel; then the boarding, the ship's prompt answered
+    with its last place ("To castle"), the ending's ship-leaving stage and the handover, frame by frame."""
+    from .swap_station import cursor_x
     x0 = t.read(X, 16)
     t.keys("LEFT")
     t.run(25)
@@ -167,7 +169,22 @@ def board_and_depart(t, out, tag):
         t.keys("RIGHT" if x < x0 else "LEFT")
         t.run(1)
     t.keys("none")
-    board, ending, sub1, sub2, handover, pause = None, None, 0, None, None, 0
+    pause, asked = 0, None
+    for i in range(500):
+        t.run(1)
+        if t.read(C.F_MODE, 16) == 1 and t.read(PAUSE_FLAG, 8):
+            pause += 1
+        if cursor_x(t) is not None:
+            asked = i
+            break
+    if asked is not None:
+        t.run(8)
+        for k in ("RIGHT", "RIGHT", "A"):
+            t.keys(k)
+            t.run(2)
+            t.keys("none")
+            t.run(6)
+    board, ending, sub1, sub2, handover = None, None, 0, None, None
     stage2, station, gone = None, 0, None
     for i in range(900):
         t.run(1)
@@ -201,7 +218,7 @@ def board_and_depart(t, out, tag):
         if fm not in (1, 9) and ending is not None and handover is None:
             handover = i
             break
-    return ({"board": board, "ending": ending, "pause_frames": pause},
+    return ({"board": board, "ending": ending, "pause_frames": pause, "asked": asked},
             {"leaving_frames": sub1, "impact_substage": sub2, "handover": handover, "station_frames": station,
              "ships_gone": gone})
 

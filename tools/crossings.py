@@ -162,10 +162,10 @@ def resolve(raw, L):
                     raise CrossingError("%s (%s): unknown keys %s" % (what, name, ", ".join(sorted(extra))))
                 vals = {}
                 for f in fields:
-                    if f["name"] not in r:
+                    if f["name"] not in r and "default" not in f:
                         raise CrossingError("%s (%s): missing field %r" % (what, name, f["name"]))
-                    vals[f["name"]] = encode_value(e, f["type"], r[f["name"]], "%s (%s).%s" % (what, name, f["name"]),
-                                                   L)
+                    vals[f["name"]] = encode_value(e, f["type"], r.get(f["name"], f.get("default")),
+                                                   "%s (%s).%s" % (what, name, f["name"]), L)
                 rec = {"name": name, "comment": r.get("comment", ""), "values": vals}
                 if kind == "arrival":
                     if i + 1 > MAX_LOCAL:
@@ -206,6 +206,11 @@ def resolve(raw, L):
             raise CrossingError("links: arrival %s/%s is the target of %s and %s/%s; in a world links file each end is "
                                 "used at most once" % (ae, a["name"], targeted[a["id"]], xe, x["name"]))
         targeted[a["id"]] = "%s/%s" % (xe, x["name"])
+        if a["values"].get("commit"):
+            # m14 (R1, lane S2): an arrival that commits is the ship's landing after the Omega alone; an ordinary
+            # crossing never makes a save point (decision L2), so no exit may lead to one.
+            raise CrossingError("links: exit %s/%s leads to %s/%s, an arrival with \"commit\": a crossing never "
+                                "commits" % (xe, x["name"], ae, a["name"]))
         x["target"] = x["values"]["target"] = a["id"]
         links.append({"exit": "%s/%s" % (xe, x["name"]), "arrival": "%s/%s" % (ae, a["name"]),
                       "arrival_id": "0x%04X" % a["id"]})
@@ -222,9 +227,10 @@ def check_world(raw, model):
     import world_links
     try:
         world = world_links.World(raw)
+        groups = world_links.settings_groups(raw["links"])     # a seed's crossing settings, when it has them
     except (world_links.WorldError, OSError) as e:
         raise CrossingError("world rules: %s" % e)
-    errors, warnings = world_links.check(raw["links"].get("links", []), world)
+    errors, warnings = world_links.check(raw["links"].get("links", []), world, groups=groups)
     if errors:
         raise CrossingError("world rules, %d errors:\n  %s" % (len(errors), "\n  ".join(errors)))
     return warnings

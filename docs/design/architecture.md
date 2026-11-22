@@ -1022,7 +1022,10 @@ AD-30 to AD-44 are version 2's; AD-45 is new in version 3.
   block, VERIFIED) and never use the HUD entity as the trigger.
 - **Status.** Mechanism shown for Aria by spike v1 (in-frame create, purge and record restore, section 4.3.1). The
   main-loop trigger, the request queue and the hero selector are design and need SP-16 and SP-06. The Fusion side
-  needs SP-17 after the Soma proxy exists.
+  needs SP-17 after the Soma proxy exists. **As built (round R1, 2026-11-21, `m14-swap.md`):** with swaps only in
+  save rooms (the lead, 2026-11-21), the swap is AD-32's option (c), a re-entry in place through the kernel (the
+  outgoing record and the live copy written as an exit, `kernel_hero_set_active`, the engine's resume entry at the
+  hero's spot); built at Aria's save statues, Fusion's station designed. The in-place sequence above is not built.
 
 ### AD-32 OBJ VRAM and palette contention on a mid-room swap
 - **Evidence.** Room loads reserve OBJ slots only for the hero active at load. With slots A-D taken, Julius's create

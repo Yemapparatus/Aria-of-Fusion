@@ -67,10 +67,28 @@ aria_equip_list             0x0804A2A4  thumb   # sub_0804A2A4(block, page, slot
 aria_menu_list_draw         0x080462F0  thumb   # sub_080462F0(page, 0): a page's list drawn (its scroll arrows)
 aria_hud_draw_resume        0x08042EA0  thumb   # sub_08042E98 (the HP display's draw, entity +4) after its first 8 bytes: `ldr r0, =gEwramData`
 
+# Round R1, lane S: the save statue's dialogue and the swap (swap.c, swap_hooks.s; docs/design/m14-swap.md). Read in
+# ref/cvaos (asm code_08050A3C.s, src code_08011DD0.c, code_08012744.c) and confirmed by disassembling the vanilla ROM.
+aria_statue_position        0x08012688  thumb   # sub_08012688(gEwramData+0x60): area, room, room-entry position (the player's screen x, y) and camera from where the hero stands; the statue's save calls it first
+aria_statue_summary         0x080135C0  thumb   # sub_080135C0(gEwramData+0x60): the slot's summary (gold, level, character); the statue's save calls it second
+aria_bg_palette_load        0x0803C918  thumb   # sub_0803C918(set, first, count, row): BG palette rows from a palette set; the statue's prompt loads (0x0820C428, 0, 2, 13)
+aria_statue_prompt_resume   0x08054288  thumb   # sub_08054280 (the statue's prompt) after its 8-byte prologue: `movs r7, #5`
+aria_statue_case1           0x080549C2  thumb   # Object1CUpdate, state 1: the box child's pop-up (r6 the statue, r7 the gEwramData word's address)
+aria_statue_case2           0x080549F8  thumb   # Object1CUpdate, state 2: the answer (r2 held, r3 new keys)
+aria_statue_save_path       0x08054A0E  thumb   # Object1CUpdate, state 2's yes path: `ldr r4, [r7]`, then the summary, the save (SaveData_SaveSlotToSram), state 0x14
+aria_statue_no_path         0x08054AD8  thumb   # Object1CUpdate, state 2's no path: PlaySong(0xF0), then 0x08054BE8
+aria_statue_next_state      0x08054BE8  thumb   # Object1CUpdate: state + 1, then the common tail 0x08054DB0
+aria_statue_exit            0x08054DB0  thumb   # Object1CUpdate: the common tail of every state (SetPlayerInput(1, 0x40) while the state is not 0; the draw)
+aria_statue_case99          0x08054D68  thumb   # Object1CUpdate, state 99 (after the "saved" sequence): the statue retires (+0x59 bit 3)
+aria_obj_palette_load       0x0803C7B4  thumb   # sub_0803C7B4(set, first, count, row): OBJ palette rows from a palette set; case 99 puts back (0x082099FC, 5, 1, 14)
+aria_text_clear             0x08040FE0  thumb   # sub_08040FE0(): the text engine's area cleared (the statue's cases 3 and 99 call it)
+
 # --- ROM data ---------------------------------------------------------------------------------------------------------
 aria_ewram_base_word        0x084F0B14  data    # the ROM word holding gEwramData's base (0x02000000); SaveData_SaveSlotToSram's literal at 0x08013684
 aria_scene_scripts          0x085266D8  data    # the story scenes' script updates (Object20Update's table, indexed by the entity's +0x30; 3 the opening in 00-00, 27 Arikado there later)
 aria_font_widths            0x080E2B4C  data    # sUnk_080E2B4C: 4 bytes per glyph from 0x20, +1 its width in pixels (sub_08040AB8)
+aria_statue_palette         0x0820C428  data    # the statue prompt's palette set (sub_08054280 loads its rows 0-1 into BG rows 13-14)
+aria_statue_box_palette     0x082099FC  data    # the statue boxes' OBJ palette set (states 2, 3 and 99 load its row 5 into OBJ row 14)
 
 aria_font_large             0x0850A136  data    # Aria's large 1bpp font, 14 bytes a glyph from 0x20 (12 rows used); its widths are aria_font_widths
 aria_font_small             0x08509876  data    # round 5: Aria's small 1bpp font, 10 bytes a glyph from 0x20 (8 rows), the menu's names (m9-soma-menu.md 3)
@@ -109,6 +127,7 @@ aria_adventure_word         0x0203F7FC  data    # u32, this unit's own: ARIA_ADV
 
 aria_input_repeat           0x02000018  data    # u16 inputData.repeatedInput (cvaos ewram.h)
 aria_dg                     0x0203F2F0  data    # Lane D: u8[16], the castle's copy of set B (doppel.c struct Dg). Free EWRAM as aria_adventure_word's line says; zero at every boot
+aria_swap_state             0x0203F2E8  data    # Lane S, round R1: u8[8], the statue dialogue's state (swap.c). Granted by the coordinating session (R1-ram.md); zero at every boot
 
 # --- IWRAM ------------------------------------------------------------------------------------------------------------
 aria_disp_bldcnt            0x03002CA8  data    # u16 gDisplayRegisters.bldCnt (shadow copied to REG_BLDCNT each frame)

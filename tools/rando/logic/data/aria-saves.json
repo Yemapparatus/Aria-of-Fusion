@@ -1,0 +1,167 @@
+{
+ "comment": "Aria's save rooms (the lead's diamondsoul rom-facts.json saveRooms), each attached to the Fuse graph node of the nearest room (by door records, read from the user's Aria ROM) that holds a node: an item location, a door of Fuse's door table, a boss trigger or the start. INFERRED: the save room is reached from that node, and back, with nothing more. Made by tools/rando/logic/convert_aria.py; edit 'node' by hand where play shows better (keep the reason in 'note').",
+ "saves": {
+  "00-14": {
+   "node": "aria:InnerCorridor/15",
+   "via_room": "00-35",
+   "doors_away": 1,
+   "nodes_in_that_room": [
+    "aria:InnerCorridor/15"
+   ]
+  },
+  "00-31": {
+   "node": "aria:InnerCorridor/35",
+   "via_room": "00-25",
+   "doors_away": 1,
+   "nodes_in_that_room": [
+    "aria:InnerCorridor/35"
+   ]
+  },
+  "00-36": {
+   "node": "aria:InnerCorridor/9",
+   "via_room": "00-05",
+   "doors_away": 1,
+   "nodes_in_that_room": [
+    "aria:InnerCorridor/9"
+   ]
+  },
+  "01-14": {
+   "node": "aria:Chapel/15",
+   "via_room": "01-08",
+   "doors_away": 2,
+   "nodes_in_that_room": [
+    "aria:Chapel/15",
+    "aria:Chapel/5"
+   ]
+  },
+  "02-12": {
+   "node": "aria:Study/19",
+   "via_room": "02-14",
+   "doors_away": 1,
+   "nodes_in_that_room": [
+    "aria:Study/19"
+   ]
+  },
+  "03-21": {
+   "node": "aria:DanceHall/17",
+   "via_room": "03-06",
+   "doors_away": 3,
+   "nodes_in_that_room": [
+    "aria:DanceHall/17"
+   ]
+  },
+  "03-22": {
+   "node": "aria:DanceHall/28",
+   "via_room": "03-19",
+   "doors_away": 2,
+   "nodes_in_that_room": [
+    "aria:DanceHall/28"
+   ]
+  },
+  "04-20": {
+   "node": "aria:InnerQuarters/5",
+   "via_room": "04-03",
+   "doors_away": 2,
+   "nodes_in_that_room": [
+    "aria:InnerQuarters/5"
+   ]
+  },
+  "05-11": {
+   "node": "aria:FloatingGardens/19",
+   "via_room": "05-04",
+   "doors_away": 2,
+   "nodes_in_that_room": [
+    "aria:FloatingGardens/19",
+    "aria:FloatingGardens/20"
+   ]
+  },
+  "05-12": {
+   "node": "aria:FloatingGardens/3",
+   "via_room": "05-03",
+   "doors_away": 1,
+   "nodes_in_that_room": [
+    "aria:FloatingGardens/3"
+   ]
+  },
+  "06-15": {
+   "node": "aria:ClockTower/Door_2",
+   "via_room": "06-11",
+   "doors_away": 4,
+   "nodes_in_that_room": [
+    "aria:ClockTower/Door_2"
+   ]
+  },
+  "06-31": {
+   "node": "aria:ClockTower/5",
+   "via_room": "06-07",
+   "doors_away": 2,
+   "nodes_in_that_room": [
+    "aria:ClockTower/5"
+   ]
+  },
+  "07-39": {
+   "node": "aria:Reservoir/36",
+   "via_room": "07-12",
+   "doors_away": 2,
+   "nodes_in_that_room": [
+    "aria:Reservoir/36"
+   ]
+  },
+  "07-41": {
+   "node": "aria:Cemetary/4",
+   "via_room": "07-34",
+   "doors_away": 2,
+   "nodes_in_that_room": [
+    "aria:Cemetary/4"
+   ]
+  },
+  "07-48": {
+   "node": "aria:Reservoir/12",
+   "via_room": "07-14",
+   "doors_away": 4,
+   "nodes_in_that_room": [
+    "aria:Reservoir/12"
+   ]
+  },
+  "08-21": {
+   "node": "aria:Arena/8",
+   "via_room": "08-02",
+   "doors_away": 3,
+   "nodes_in_that_room": [
+    "aria:Arena/8"
+   ]
+  },
+  "09-22": {
+   "node": "aria:TopFloor/Door_3",
+   "via_room": "09-18",
+   "doors_away": 2,
+   "nodes_in_that_room": [
+    "aria:TopFloor/Door_3"
+   ]
+  },
+  "11-01": {
+   "node": "aria:Chaotic/10",
+   "via_room": "11-24",
+   "doors_away": 7,
+   "nodes_in_that_room": [
+    "aria:Chaotic/10"
+   ]
+  },
+  "11-18": {
+   "node": "aria:Chaotic/12",
+   "via_room": "11-28",
+   "doors_away": 10,
+   "nodes_in_that_room": [
+    "aria:Chaotic/12"
+   ]
+  },
+  "11-30": {
+   "node": "aria:Chaotic/3",
+   "via_room": "11-29",
+   "doors_away": 3,
+   "nodes_in_that_room": [
+    "aria:Chaotic/3"
+   ]
+  }
+ }
+}

@@ -138,7 +138,8 @@ kernel_handover:
     ldrh    r11, [r12, #0x06]           @ test only: VCOUNT at entry
 .endif
     @ Keep the id in r4. A local index beyond the engine's arrival count becomes a normal boot of that engine,
-    @ except AOF_LOCAL_CONTINUE (continue from the checkpoint) and AOF_LOCAL_RESUME (resume a suspend).
+    @ except AOF_LOCAL_CONTINUE (continue from the checkpoint), AOF_LOCAL_RESUME (resume a suspend; a swap's re-entry)
+    @ and AOF_LOCAL_RESUME_LEFT (a swap's re-entry with the hero facing left; round R1, lane S).
     ldr     r1, =0xFFFF
     and     r4, r0, r1
     bic     r2, r4, #0x8000
@@ -148,6 +149,8 @@ kernel_handover:
     ldr     r3, =AOF_LOCAL_CONTINUE
     cmp     r2, r3
     ldrne   r3, =AOF_LOCAL_RESUME       @ (m5 39) and the suspend's own entry
+    cmpne   r2, r3
+    ldrne   r3, =AOF_LOCAL_RESUME_LEFT  @ (R1, lane S) the swap's re-entry with the hero facing left
     cmpne   r2, r3
     cmpne   r2, r1
     andhi   r4, r4, #0x8000

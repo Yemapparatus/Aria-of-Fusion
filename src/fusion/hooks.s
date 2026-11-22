@@ -303,34 +303,10 @@ fusion_hook_mode_game_over:
     mode_to_front_end fusion_hook_mode_erase_sram, fusion_mode_erase_sram
     mode_to_front_end fusion_hook_mode_file_select, fusion_mode_file_select
 
-.if AOF_SAMUS_MODE
+.if AOF_SHIP_DEPART
 @ ---------------------------------------------------------------------------------------------------------------
-@ m7, the Samus playtest mode (crossing.c fusion_mode_board, fusion_mode_depart_frame; docs/design/m7-samus-mode.md).
-@ fusion_hook_gunship_refill <- longjump (r3) at 0x0801FE78, GunshipRefill's entry (patch fusion-mode-gunship-refill).
-@ Displaced: push {r4, lr} / ldr r4, =gCurrentSprite (its literal at 0x0801FEBC, 0x030006BC on every base) /
-@ ldrh r0, [r4] / movs r2, #128. r0-r3 are free at a function entry; r3 is written after 0x0801FE80 before any read
-@ (the bl at 0x0801FE88). When the mode takes the ship, the routine returns as its own epilogue would.
-    .global fusion_hook_gunship_refill
-    .type fusion_hook_gunship_refill, %function
-    .thumb_func
-fusion_hook_gunship_refill:
-    push    {r4, lr}                    @ displaced
-    ldr     r4, =gCurrentSprite         @ displaced
-    ldr     r3, =fusion_mode_board
-    bl      2f                          @ C call via r3 (r4 kept by the callee)
-    cmp     r0, #0
-    bne     1f
-    ldrh    r0, [r4]                    @ displaced
-    movs    r2, #128                    @ displaced
-    ldr     r3, =fusion_gunship_refill_resume
-    bx      r3
-1:  pop     {r4}
-    pop     {r0}
-    bx      r0
-2:  bx      r3
-    .pool
-    .size fusion_hook_gunship_refill, . - fusion_hook_gunship_refill
-
+@ m7, the ship's departure (crossing.c fusion_ship_depart, fusion_mode_depart_frame; docs/design/m7-samus-mode.md;
+@ since R1 lane S2 reached through the ship's prompt, swap.c, and in every image with AOF_SHIP_DEPART).
 @ fusion_hook_mode_ending <- AgbMain's jump-table word for GAME_MODE_ENDING (9) at 0x0800029C (patch
 @ fusion-mode-ending). Reached by its 'mov pc, r0' dispatch: the departure's check first (returns while the cutscene
 @ goes on; hands over and never returns at its end), then vanilla's case at 0x0800069C.
@@ -345,7 +321,11 @@ fusion_hook_mode_ending:
 2:  bx      r3
     .pool
     .size fusion_hook_mode_ending, . - fusion_hook_mode_ending
+.endif
 
+.if AOF_SAMUS_MODE
+@ ---------------------------------------------------------------------------------------------------------------
+@ m7, the Samus playtest mode's way back (docs/design/m7-samus-mode.md 8.4).
 @ fusion_hook_gunship_init <- longjump (r1) at 0x0801FC6C, GunshipInit's first test of
 @ `if (!gIsLoadingFile && !gUnk_3000be3 && !gDebugFlag)` (patch fusion-mode-gunship-release; m7-samus-mode.md 8.4).
 @ Displaced: ldr r0, =gIsLoadingFile (its literal at 0x0801FCC0) / ldrb r0, [r0] / lsls r0, r0, #24 / asrs r0, r0, #24.

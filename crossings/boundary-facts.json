@@ -1281,6 +1281,11 @@
    "kind": "test point",
    "note": "the Samus playtest mode's castle start: 00-00 where vanilla's new game puts its hero, the opening scene left to play (docs/design/m7-samus-mode.md), not a boundary end"
   },
+  "ship-landing": {
+   "world": "aria",
+   "kind": "test point",
+   "note": "where the ship's flight after the Omega lands (layout.json ship.landing_arrival; docs/design/m14-swap.md 10): its record has \"commit\", no exit may lead to it, not a boundary end; for now castle-start-00-00's place, round R2 moves it before Julius's fight"
+  },
   "dance-hall-03-20": {
    "world": "aria",
    "kind": "test point",

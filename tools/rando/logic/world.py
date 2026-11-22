@@ -1,0 +1,477 @@
+"""The combined world: both games' logic graphs joined (docs/design/m14-logic.md 2, 7, 8). Pure standard library.
+
+    W = load_world(settings=None, links=None)
+
+loads the vendored graphs (third_party/randovania-fusion/fusion-graph.json, third_party/fuse-logic/aria-graph.json),
+our tables (tools/rando/logic/data/: capabilities.json, aria-saves.json) and the crossing ends (crossings/*.json),
+joins them with the crossing links given (crossings/links*.json's "links" list; None: no crossing) and, for the
+default goal, the combined goal of m14-randomizer.md 6. `docs` may hand the JSON documents in instead of reading files
+(the browser).
+"""
+import json
+import math
+import os
+
+from . import expr as X
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+FILES = {"fusion": os.path.join(ROOT, "third_party", "randovania-fusion", "fusion-graph.json"),
+         "aria": os.path.join(ROOT, "third_party", "fuse-logic", "aria-graph.json"),
+         "caps": os.path.join(HERE, "data", "capabilities.json"),
+         "saves": os.path.join(HERE, "data", "aria-saves.json"),
+         "drops": os.path.join(HERE, "data", "aria-drops.json"),
+         "enemy_names": os.path.join(HERE, "data", "aria-enemy-names.json"),
+         "crossings_fusion": os.path.join(ROOT, "crossings", "fusion.json"),
+         "crossings_aria": os.path.join(ROOT, "crossings", "aria.json")}
+HEROES = ("samus", "soma")
+
+# Graham's three souls when the seed rolls none: Aria's own (Flame Demon red 43, Giant Bat blue 2, Succubus yellow 6;
+# names read from the user's ROM in make_caps' way, codes as Fuse writes them).
+VANILLA_GRAHAM_SOULS = ["aria.52c", "aria.602", "aria.707"]
+DEFAULTS = {
+    "goal": "combined",          # "combined" (m14-randomizer.md 6), "fusion" (Randovania's victory), "aria" (Fuse's)
+    "swap": "save_rooms",        # where the other hero may take over: "save_rooms" (the lead's), "anywhere", "never"
+    "graham_souls": VANILLA_GRAHAM_SOULS,
+    "metroids": 5,               # Infant Metroids 1..N to find before go mode (Randovania's default: 5)
+    "ship_to_castle": True,      # the ship's dialogue: return to the castle (the lead, 2026-11-21)
+    "castle_to_ship": True,      # Mina's or Arikado's "Return to the station?" (the playtest modes); Reading
+    "resources": {},             # overrides of the games' settings: tricks, misc, flags ({"fusion.trick.WallJump": 2})
+    "fusion_damage": {},         # overrides of Randovania's damage block (strictness, energy_per_tank, reductions)
+    "ammo": {},                  # overrides of the ammo a pickup gives ({"fusion.MissileTank": 5})
+    "aria_pairs": None,          # Fuse's area rando pairs ([[key, key], ...]); None: the castle's own doors
+    "drops": True,               # the castle's enemy soul drops as locations (aria.drop.0xNN; the lead, 2026-11-21)
+    "energy": "per_edge",        # Samus's damage on the station: "per_edge" (each edge against her full energy) or
+                                 # "path" (energy carried along the way, refilled at recharge nodes: Randovania's way)
+}
+
+# Fusion's endgame in Randovania's database, and the combined goal's own nodes.
+SAX = "fusion:Main Deck/Operations Deck/Event - SA-X"
+CONTROLS = "fusion:Main Deck/Operations Room/Event - Flight Controls"
+OMEGA = "fusion:Main Deck/Docking Bay Hangar/Event - Omega Metroid"
+VICTORY = "fusion:Main Deck/Docking Bay Hangar/Event - Victory"
+SHIP = "fusion:Main Deck/Docking Bay Hangar/Ship"
+CASTLE_START = "aria:InnerCorridor/Start"
+CHAOTIC_DOOR = "aria:Chaotic/Door_1"
+GARDEN_DOOR3 = "aria:FloatingGardens/Door_3"
+CHAOS_END = "aria:Chaotic/End"
+
+
+def _load(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+class WorldError(ValueError):
+    pass
+
+
+class World:
+    def __init__(self, docs, settings, links):
+        self.settings = dict(DEFAULTS)
+        self.settings.update(settings or {})
+        self.nodes, self.edges, self.items, self.derived, self.templates = {}, [], {}, {}, {}
+        self.locations, self.events, self.values, self.resources = {}, {}, {}, {}
+        self.saves, self.after_ponr, self.ends = set(), set(), {}
+        self.sources = {}
+        for game in ("fusion", "aria"):
+            g = docs[game]
+            self.sources[game] = g["source"]
+            for k, n in g["nodes"].items():
+                n = dict(n)
+                n["game"] = game
+                self.nodes[k] = n
+            for e in g["edges"]:
+                e = dict(e)
+                e["game"] = game
+                self.edges.append(e)
+            self.items.update(g["items"])
+            self.derived.update({k: dict(v) for k, v in g["derived"].items()})
+            self.templates.update(g["templates"])
+            self.locations.update({k: dict(v) for k, v in g["locations"].items()})
+            self.values.update(g["settings"])
+            self.resources.update(g.get("resources", {}))
+            for ev, ns in g["events"].items():
+                self.events.setdefault(ev, []).extend(ns)
+        F = docs["fusion"]
+        self.damage = dict(F["damage"])
+        self.damage.update(self.settings["fusion_damage"])
+        self.pickups = F["pickups"]
+        for iid, n in self.settings["ammo"].items():
+            for d in self.derived.values():
+                if iid in d["sum"]:
+                    d["sum"] = dict(d["sum"], **{iid: n})
+        self.saves.update(F["saves"])
+        caps = docs["caps"]
+        self.native = caps["native"]
+        self.cap_tables = {k: dict(v) for k, v in caps["tables"].items()}
+        self.cap_events = {k: dict(v) for k, v in caps["events"].items()}
+        self.cap_tricks, self.cap_damage = caps["tricks"], caps["damage"]
+        for iid in caps["soma_items"]:
+            self.items.setdefault(iid, {"name": iid, "owner": "soma", "max": 1})
+        for iid in self.settings["graham_souls"]:
+            self.items.setdefault(iid, {"name": iid, "owner": "soma", "max": 1})
+        self.values.update(self.settings["resources"])
+        self.starts = {"samus": SHIP, "soma": CASTLE_START}
+        self.goal = {"combined": "goal.chaos", "fusion": "fusion.event.VictoryEvent",
+                     "aria": "aria.event.chaos"}[self.settings["goal"]]
+        if self.settings.get("aria_pairs") is not None:
+            self._aria_pairs(self.settings["aria_pairs"])
+        self._aria_saves(docs["saves"])
+        if self.settings["drops"]:
+            self._aria_drops(docs["drops"], docs["enemy_names"]["names"])
+        self.enemy_names = dict(docs["enemy_names"]["names"])     # enemy id -> DSVEdit's name, all 113
+        # Graham: the three souls in Soma's inventory, equipped by whichever hero fights (Samus has his soul menu; the
+        # lead, 2026-11-21), so they count for either
+        self.templates["aria.tpl.graham_souls"] = X.all_of(*[dict(X.res(i), of="soma")
+                                                             for i in self.settings["graham_souls"]])
+        self.nodes[CHAOS_END]["event"] = "aria.event.chaos"
+        self.events["aria.event.chaos"] = [CHAOS_END]
+        if self.settings["goal"] == "combined":
+            self._combined_goal(F)
+        self._ends(docs["crossings_fusion"], docs["crossings_aria"], F)
+        self.links = []
+        for L in links or []:
+            self._link(L["exit"], L["arrival"])
+        self._fold()
+        self._locations()
+        self._index()
+
+    # ------------------------------------------------------------ building
+    def _aria_pairs(self, pairs):
+        """Fuse's area rando: the castle's area doors paired as given ([[door key, door key], ...], defs-b's
+        `<area>_door_N` keys) instead of vanilla (the Chaotic Realm's pair stays, as in Fuse)."""
+        by_key = {v["door_key"]: k for k, v in self.nodes.items() if v.get("door_key")}
+        keep = {CHAOTIC_DOOR, GARDEN_DOOR3}
+        self._cut(lambda e: e.get("kind") == "pair" and not (e["from"] in keep and e["to"] in keep))
+        for a, b in pairs:
+            for f, t in ((by_key[a], by_key[b]), (by_key[b], by_key[a])):
+                self.edges.append({"from": f, "to": t, "req": True, "game": "aria", "kind": "pair"})
+
+    def _aria_saves(self, doc):
+        for room, s in doc["saves"].items():
+            if not s:
+                continue
+            nid = "aria:save/%s" % room
+            self.nodes[nid] = {"kind": "save", "game": "aria", "area": self.nodes[s["node"]]["area"], "name": room,
+                               "room": room, "save": True}
+            self.saves.add(nid)
+            for a, b in ((s["node"], nid), (nid, s["node"])):
+                self.edges.append({"from": a, "to": b, "req": True, "game": "aria", "kind": "save"})
+
+    def _aria_drops(self, doc, names):
+        """The castle's enemy soul drops (aria-drops.json) as locations (the lead, 2026-11-21: every enemy's drop is a
+        location, holding any item of either game at Aria's own drop rate for that enemy; either hero's kill gives
+        it): one per enemy kind with a soul, its node reached from the Fuse node of every room that places the enemy
+        (one way: a drop is no way through). Defeating an ordinary enemy asks nothing more (ASSUMED: Fuse's maps hold
+        no enemy); a boss's room is its trigger node, whose edges carry the fight's skill. A drop is `chance`: what it
+        holds never counts for the logic (the sweep does not take it), so nothing needed may be put there."""
+        for eid, d in doc["drops"].items():
+            if not d["places"]:
+                continue
+            nid, lid = "aria:drop/%s" % eid, "aria.drop.%s" % eid
+            srcs = sorted({p["node"] for p in d["places"]})
+            self.nodes[nid] = {"kind": "drop", "game": "aria", "area": self.nodes[srcs[0]]["area"], "name": eid}
+            for s in srcs:
+                self.edges.append({"from": s, "to": nid, "req": True, "game": "aria", "kind": "drop"})
+            name = names.get(eid, eid)              # DSVEdit's enemy name (aria-enemy-names.json)
+            self.locations[lid] = {"node": nid, "label": "%s's drop (%s)" % (name, ", ".join(d["areas"])),
+                                   "enemy_name": name,
+                                   "kind": "drop", "enemy": eid, "areas": d["areas"], "rooms": [p["room"] for p in
+                                   d["places"]], "vanilla": d["soul"], "rarity": d["rarity"],
+                                   "drop_rate": d["rarity"], "chance": True,
+                                   "ref": {"engine": "aria", "enemy": eid, "soul": d["soul"]}}
+            self.items.setdefault(d["soul"], {"name": d["soul"], "owner": "soma", "max": 1})
+
+    def _cut(self, pred):
+        self.edges = [e for e in self.edges if not pred(e)]
+
+    def _combined_goal(self, F):
+        """m14-randomizer.md 6: Graham (with the rolled souls) and every Metroid, in either order, open go mode (the
+        mimic, SA-X or SO-X); the destruct sequence (Flight Controls) is the point of no return; then the Omega, the
+        ship, the flight to the room before Julius (sealed until then), Julius, the Chaotic Realm, Chaos."""
+        n = self.settings["metroids"]
+        self.templates["goal.metroids"] = X.all_of(*[X.res("fusion.Infant Metroid %d" % i) for i in range(1, n + 1)])
+        self.templates["fusion.tpl.All Infants Collected"] = {"t": "goal.metroids"}
+        self.templates["goal.graham"] = X.res("aria.event.grahm_beat")
+        self.templates["goal.go_mode"] = X.all_of({"t": "goal.graham"}, {"t": "goal.metroids"})
+        for e in self.edges:
+            if e["to"] == SAX:
+                e["gate"] = {"t": "goal.go_mode"}        # kept when a hero's boss need replaces the fight's own
+        omega = [e for e in self.edges if e["to"] == OMEGA and e["from"] != OMEGA]
+        omega_req = X.any_of(*[e["req"] for e in omega]) if omega else True
+        # the Fusion finale moves into the goal's own nodes; nothing leads back from the destruct sequence
+        self._cut(lambda e: e["to"] in (OMEGA, VICTORY) or e["from"] in (OMEGA, VICTORY, CONTROLS))
+        for e in self.edges:
+            if e["to"] == CONTROLS:
+                e["ponr"] = True
+        # the room before Julius is sealed: the way from the Floating Garden to the Chaotic Realm is cut
+        self._cut(lambda e: (e["from"], e["to"]) in ((GARDEN_DOOR3, CHAOTIC_DOOR), (CHAOTIC_DOOR, GARDEN_DOOR3)))
+        G = {"goal:escape": {"name": "escape"}, "goal:omega": {"name": "Omega Metroid", "event":
+             "fusion.event.OmegaMetroid"}, "goal:ship": {"name": "the gunship after the Omega", "save": True},
+             "goal:before-julius": {"name": "the room before Julius (the ship lands)"},
+             "goal:julius": {"name": "Julius", "event": "goal.julius"}}
+        for k, v in G.items():
+            v = dict(v, kind="goal", game="fusion" if k in ("goal:escape", "goal:omega", "goal:ship") else "aria")
+            self.nodes[k] = v
+        self.nodes[CONTROLS]["event"] = "fusion.event.Controls"
+        self.nodes[CHAOS_END]["event"] = "goal.chaos"
+        self.events["goal.chaos"] = [CHAOS_END]
+        self.events["goal.julius"] = ["goal:julius"]
+        self.events["fusion.event.OmegaMetroid"] = ["goal:omega"]
+        for a, b, req, game in ((CONTROLS, "goal:escape", True, "fusion"), ("goal:escape", "goal:omega", omega_req,
+                                "fusion"), ("goal:omega", "goal:ship", True, "fusion"),
+                                ("goal:ship", "goal:before-julius", True, "fusion"),
+                                ("goal:before-julius", "goal:julius", True, "aria"),
+                                ("goal:julius", CHAOTIC_DOOR, True, "aria")):
+            self.edges.append({"from": a, "to": b, "req": req, "game": game, "kind": "goal"})
+        self.saves.add("goal:ship")
+        self.after_ponr = {CONTROLS} | set(G) | {k for k, v in self.nodes.items() if v.get("area") == "Chaotic"}
+        if self.settings["ship_to_castle"]:
+            self.edges.append({"from": SHIP, "to": CASTLE_START, "req": True, "game": "fusion", "kind": "ship"})
+        if self.settings["castle_to_ship"]:
+            self.edges.append({"from": CASTLE_START, "to": SHIP, "req": True, "game": "aria", "kind": "ship"})
+
+    def _ends(self, cf, ca, F):
+        """Each crossing end (crossings/*.json) placed on a node: Fusion's by its door (Randovania's dock node with
+        that door index), Aria's on Fuse's door node of its transition room ('far': the end whose door is that
+        Fuse door's own record, leading to the partner area; 'near': the room's other end, leading into the area)."""
+        doors = F["doors"]
+        for kind in ("exits", "arrivals"):
+            for e in cf[kind]:
+                key = "%d/%d" % (e["area"], e["door"])
+                node = doors.get(key)
+                if e["name"] == "md-docking-bay-ship":
+                    node = SHIP
+                if node:
+                    self.ends.setdefault("fusion/" + e["name"], {"game": "fusion", "node": node, "side": "dock"})
+        rec = {int(v["record"], 16): k for k, v in self.nodes.items() if v.get("record")}
+        arr = {a["name"]: int(a["room"], 16) for a in ca["arrivals"]}
+        ex = {e["name"]: int(e["door"], 16) for e in ca["exits"]}
+        for name in sorted(set(arr) | set(ex)):
+            node, side = None, None
+            if ex.get(name) in rec:
+                node, side = rec[ex[name]], "far"
+            elif name in arr:
+                for other in ex:
+                    if other != name and arr.get(other) == arr[name] and ex[other] in rec:
+                        node, side = rec[ex[other]], "near"
+            if name == "castle-corridor-00-00":
+                node, side = CASTLE_START, "start"
+            if name == "save-room-03-21" and "aria:save/03-21" in self.nodes:
+                node, side = "aria:save/03-21", "save"
+            if node:
+                self.ends["aria/" + name] = {"game": "aria", "node": node, "side": side}
+
+    def _link(self, exit_end, arrival_end):
+        """One crossing link: leaving through exit_end goes to arrival_end. The exit's vanilla way out is cut."""
+        if exit_end not in self.ends or arrival_end not in self.ends:
+            raise WorldError("no node for crossing end %s or %s" % (exit_end, arrival_end))
+        x, a = self.ends[exit_end], self.ends[arrival_end]
+        n = x["node"]
+        if x["game"] == "fusion":
+            self._cut(lambda e: e["from"] == n and e.get("kind") == "dock")
+        elif x["side"] == "far":
+            self._cut(lambda e: e["from"] == n and e.get("kind") == "pair")
+        elif x["side"] == "near":
+            self._cut(lambda e: e["from"] == n and e.get("kind") != "pair")
+        self.edges.append({"from": n, "to": a["node"], "req": True, "game": x["game"], "kind": "crossing",
+                           "end": exit_end, "arrival": arrival_end})
+        self.links.append((exit_end, arrival_end))
+
+    def _fold(self):
+        """Settings are constants of a world: decided in every expression now. What is left names only items,
+        events, tricks (a hero's: 0 for the foreign one) and damage, and has no "not" (VERIFIED by a test): the
+        requirements are monotone, as an assumed fill needs."""
+        const = {k: v for k, v in self.values.items() if ".trick." not in k}
+        for e in self.edges:
+            e["req"] = X.fold(e["req"], const)
+            if "gate" in e:
+                e["gate"] = X.fold(e["gate"], const)
+        self.templates = {k: X.fold(v, const) for k, v in self.templates.items()}
+        for tab in list(self.cap_tables.values()) + list(self.cap_events.values()):
+            for k in tab:
+                tab[k] = X.fold(tab[k], const)
+
+    def _locations(self):
+        """Each location's kind and its ref for the patcher: Fusion's MARS spot (from the converter), the castle's
+        room entity record and Fuse's key."""
+        for lid, L in self.locations.items():
+            if lid.startswith("aria.drop."):
+                continue
+            if lid.startswith("aria."):
+                L["kind"] = "item"
+                L["ref"] = {"engine": "aria", "entity": L["entity"], "fuse": L["key"]}
+            else:
+                L["kind"] = L["category"]
+        self.goal_nodes = {"graham": "aria:TopFloor/24", "mimic": SAX, "destruct": CONTROLS,
+                           "finale_entry": "goal:escape", "end": CHAOS_END}
+
+    def _index(self):
+        self.out = {k: [] for k in self.nodes}
+        for i, e in enumerate(self.edges):
+            if e["from"] not in self.nodes or e["to"] not in self.nodes:
+                raise WorldError("edge with an unknown node: %r" % e)
+            e["i"] = i
+            self.out[e["from"]].append(e)
+        self.event_node = {}
+        for ev, ns in self.events.items():
+            for n in ns:
+                self.event_node[n] = ev
+        self.loc_at = {}
+        for lid, L in self.locations.items():
+            self.loc_at.setdefault(L["node"], []).append(lid)
+        self._deps = {}
+        self._gated = {}
+
+    # ------------------------------------------------------------ queries
+    def owner(self, rid):
+        it = self.items.get(rid)
+        if it is not None:
+            return it["owner"]
+        d = self.derived.get(rid)
+        if d is not None:
+            return self.items[next(iter(d["sum"]))]["owner"]
+        if rid.startswith("aria."):                  # any other Aria item code (weapons, armour, souls...): his
+            try:
+                int(rid[5:], 16)
+                return "soma"
+            except ValueError:
+                pass
+        return None
+
+    def count(self, rid, inv, events):
+        if rid in self.values:
+            return self.values[rid]
+        d = self.derived.get(rid)
+        if d is not None:
+            if d.get("needs") and not inv.get(d["needs"]):
+                return 0
+            return sum(n * inv.get(k, 0) for k, n in d["sum"].items())
+        if rid in events:
+            return 1
+        return inv.get(rid, 0)
+
+    def energy(self, inv):
+        D = self.damage
+        return D["starting_energy"] + D["energy_per_tank"] * inv.get(D["tank"], 0)
+
+    def damage_of(self, did, n, inv, events):
+        D = self.damage
+        suits = sum(1 for s in D["suits"] if inv.get(s))
+        base = D["suit_base"][min(suits, len(D["suit_base"]) - 1)]
+        mults = [m for (item, q, m) in D["reductions"].get(did, [])
+                 if item is None or self.count(item, inv, events) >= q]
+        return math.ceil(base * (min(mults) if mults else 1.0) * n * D["strictness"])
+
+    def deps(self, req, hero, game):
+        """The resources whose counts can change whether `req` holds for this hero in this game (templates and the
+        hero's capabilities followed): {resource id}. Damage adds the energy's items."""
+        key = (id(req), hero, game)
+        got = self._deps.get(key)
+        if got is not None:
+            return got
+        out, seen = set(), set()
+        cap = self.cap_tables.get("%s@%s" % (hero, game), {})
+
+        def walk(e):
+            for kind, i in X.terms(e):
+                if kind == "r":
+                    out.add(i)                       # itself too: an "of" term counts it whoever is in play
+                    sub = cap.get(i) if self.owner(i) not in (None, "world", hero) else None
+                    if sub is not None and sub is not True and sub is not False:
+                        walk(sub)
+                    elif i in self.derived:
+                        out.update(self.derived[i]["sum"])
+                        if self.derived[i].get("needs"):
+                            out.add(self.derived[i]["needs"])
+                    else:
+                        out.add(i)
+                elif kind == "dmg":
+                    out.add(self.damage["tank"])
+                    out.update(self.damage["suits"])
+                    out.add("fusion.BothSuits")
+                elif kind == "t" and i not in seen:
+                    seen.add(i)
+                    walk(cap.get(i, self.templates[i]) if i in cap else self.templates[i])
+        walk(req)
+        self._deps[key] = out
+        return out
+
+    def edge_req(self, e, hero):
+        """The requirement of edge e for this hero: a boss fight's need replaces the edge's own for a hero whose table
+        names that event (capabilities.json "events")."""
+        req = e["req"]
+        ev = self.event_node.get(e["to"])
+        if ev is not None:
+            over = self.cap_events.get("%s@%s" % (hero, e["game"]), {})
+            if ev in over:
+                req = over[ev]
+        if "gate" in e:
+            key = (e["i"], hero)
+            got = self._gated.get(key)
+            if got is None:
+                got = self._gated[key] = X.all_of(req, e["gate"])
+            return got
+        return req
+
+    def edge_cost(self, e, hero, inv, events):
+        """The damage edge e costs this hero (0 for none or where damage is not counted), or None: impassable."""
+        return X.cost(self.edge_req(e, hero), Ctx(self, hero, e["game"], inv, events))
+
+    def counts_energy(self, hero, game):
+        return self.native[hero] == game == "fusion"
+
+    def passable(self, e, hero, inv, events, energy=None):
+        """Edge e passable for this hero; damage against `energy` (default: full energy, the per-edge model)."""
+        c = self.edge_cost(e, hero, inv, events)
+        if c is None:
+            return False
+        if c and self.counts_energy(hero, e["game"]):
+            return c < (self.energy(inv) if energy is None else energy)
+        return True
+
+    def evaluate(self, req, hero, game, inv=None, events=()):
+        """Whether `req` holds for `hero` in `game` with inventory `inv` ({item id: count}) and `events`."""
+        return X.holds(req, Ctx(self, hero, game, inv or {}, set(events)))
+
+
+class Ctx:
+    """The expression context for one hero in one game (expr.cost's interface)."""
+    __slots__ = ("W", "hero", "game", "inv", "events", "cap", "foreign", "tcache")
+
+    def __init__(self, W, hero, game, inv, events):
+        self.W, self.hero, self.game, self.inv, self.events = W, hero, game, inv, events
+        self.foreign = W.native[hero] != game
+        self.cap = W.cap_tables.get("%s@%s" % (hero, game), {}) if self.foreign else {}
+
+    def count(self, rid):
+        if self.foreign and rid.startswith(self.game + ".trick."):
+            return self.W.cap_tricks.get("%s@%s" % (self.hero, self.game), 0)
+        return self.W.count(rid, self.inv, self.events)
+
+    def capability(self, rid):
+        if not self.foreign:
+            return None
+        if self.W.owner(rid) in (None, "world", self.hero):
+            return None
+        return self.cap.get(rid, False)
+
+    def template(self, tid):
+        if tid in self.cap:
+            return self.cap[tid]
+        return self.W.templates[tid]
+
+    def damage(self, did, n):
+        if self.foreign:
+            return 0
+        return self.W.damage_of(did, n, self.inv, self.events)
+
+
+def load_world(settings=None, links=None, docs=None):
+    """The combined world. settings: see DEFAULTS. links: a list of {"exit": end, "arrival": end} (crossings/links*.json
+    "links"); None: no crossing. docs: the JSON documents by FILES key (default: read from the repository)."""
+    d = {}
+    for k, path in FILES.items():
+        d[k] = (docs or {}).get(k) or _load(path)
+    return World(d, settings, links)

@@ -1,0 +1,462 @@
+{
+ "comment": "What each hero uses for the other hero's world's requirements (docs/design/m14-logic.md 6). Made by tools/rando/logic/make_caps.py from tools/soma_logic.py (Soma on the station) and tools/samus_random.py's EQUIV (Samus in the castle); edit those, then rerun.",
+ "native": {
+  "samus": "fusion",
+  "soma": "aria"
+ },
+ "tables": {
+  "soma@fusion": {
+   "fusion.MorphBall": {
+    "or": [
+     {
+      "r": "aria.802"
+     },
+     {
+      "r": "aria.602"
+     }
+    ]
+   },
+   "fusion.MorphBallBombData": {
+    "or": [
+     {
+      "r": "aria.604"
+     },
+     {
+      "r": "aria.526"
+     },
+     {
+      "r": "aria.52f"
+     }
+    ]
+   },
+   "fusion.PowerBombData": {
+    "or": [
+     {
+      "r": "aria.526"
+     },
+     {
+      "r": "aria.52f"
+     }
+    ]
+   },
+   "fusion.PowerBombs": {
+    "or": [
+     {
+      "r": "aria.526"
+     },
+     {
+      "r": "aria.52f"
+     }
+    ]
+   },
+   "fusion.MissileData": {
+    "r": "aria.520"
+   },
+   "fusion.Missiles": {
+    "r": "aria.520"
+   },
+   "fusion.SuperMissileData": {
+    "or": [
+     {
+      "r": "aria.60d"
+     },
+     {
+      "r": "aria.51e"
+     },
+     {
+      "r": "aria.51f"
+     },
+     {
+      "r": "aria.523"
+     },
+     {
+      "r": "aria.524"
+     },
+     {
+      "r": "aria.527"
+     },
+     {
+      "r": "aria.528"
+     },
+     {
+      "r": "aria.529"
+     },
+     {
+      "r": "aria.52a"
+     },
+     {
+      "r": "aria.52b"
+     },
+     {
+      "r": "aria.52c"
+     },
+     {
+      "r": "aria.52d"
+     },
+     {
+      "r": "aria.52e"
+     },
+     {
+      "r": "aria.52f"
+     },
+     {
+      "r": "aria.530"
+     },
+     {
+      "r": "aria.531"
+     },
+     {
+      "r": "aria.532"
+     },
+     {
+      "r": "aria.535"
+     }
+    ]
+   },
+   "fusion.IceMissileData": {
+    "or": [
+     {
+      "r": "aria.609"
+     },
+     {
+      "r": "aria.516"
+     }
+    ]
+   },
+   "fusion.IceBeam": {
+    "or": [
+     {
+      "r": "aria.609"
+     },
+     {
+      "r": "aria.516"
+     }
+    ]
+   },
+   "fusion.DiffusionMissileData": {
+    "r": "aria.520"
+   },
+   "fusion.ChargeBeam": {
+    "r": "aria.charged_swing"
+   },
+   "fusion.WideBeam": true,
+   "fusion.PlasmaBeam": true,
+   "fusion.WaveBeam": {
+    "or": [
+     {
+      "r": "aria.60e"
+     },
+     {
+      "r": "aria.505"
+     },
+     {
+      "r": "aria.50b"
+     },
+     {
+      "r": "aria.50c"
+     },
+     {
+      "r": "aria.510"
+     },
+     {
+      "r": "aria.514"
+     },
+     {
+      "r": "aria.51f"
+     },
+     {
+      "r": "aria.527"
+     },
+     {
+      "r": "aria.52b"
+     },
+     {
+      "r": "aria.52d"
+     },
+     {
+      "r": "aria.52e"
+     },
+     {
+      "r": "aria.531"
+     }
+    ]
+   },
+   "fusion.Hi-Jump": {
+    "or": [
+     {
+      "r": "aria.803"
+     },
+     {
+      "r": "aria.805"
+     },
+     {
+      "r": "aria.602"
+     }
+    ]
+   },
+   "fusion.SpaceJump": {
+    "or": [
+     {
+      "r": "aria.805"
+     },
+     {
+      "r": "aria.602"
+     }
+    ]
+   },
+   "fusion.SpeedBooster": {
+    "r": "aria.603"
+   },
+   "fusion.ScrewAttack": {
+    "r": "aria.606"
+   },
+   "fusion.VariaSuit": true,
+   "fusion.GravitySuit": {
+    "r": "aria.702"
+   },
+   "fusion.EnergyTank": true,
+   "fusion.tpl.Can Use Bombs": {
+    "or": [
+     {
+      "r": "aria.604"
+     },
+     {
+      "r": "aria.526"
+     },
+     {
+      "r": "aria.52f"
+     }
+    ]
+   },
+   "fusion.tpl.Can Use Power Bombs": {
+    "or": [
+     {
+      "r": "aria.526"
+     },
+     {
+      "r": "aria.52f"
+     }
+    ]
+   },
+   "fusion.tpl.Can Use Springball": false,
+   "fusion.tpl.Can Kill Geron": true,
+   "fusion.tpl.Can Kill Purple Geron": {
+    "or": [
+     {
+      "r": "aria.60d"
+     },
+     {
+      "r": "aria.51e"
+     },
+     {
+      "r": "aria.51f"
+     },
+     {
+      "r": "aria.523"
+     },
+     {
+      "r": "aria.524"
+     },
+     {
+      "r": "aria.527"
+     },
+     {
+      "r": "aria.528"
+     },
+     {
+      "r": "aria.529"
+     },
+     {
+      "r": "aria.52a"
+     },
+     {
+      "r": "aria.52b"
+     },
+     {
+      "r": "aria.52c"
+     },
+     {
+      "r": "aria.52d"
+     },
+     {
+      "r": "aria.52e"
+     },
+     {
+      "r": "aria.52f"
+     },
+     {
+      "r": "aria.530"
+     },
+     {
+      "r": "aria.531"
+     },
+     {
+      "r": "aria.532"
+     },
+     {
+      "r": "aria.535"
+     },
+     {
+      "r": "aria.526"
+     },
+     {
+      "r": "aria.52f"
+     },
+     {
+      "r": "aria.606"
+     }
+    ]
+   },
+   "fusion.tpl.Can Kill PB Geron": {
+    "or": [
+     {
+      "r": "aria.526"
+     },
+     {
+      "r": "aria.52f"
+     },
+     {
+      "r": "aria.606"
+     }
+    ]
+   },
+   "fusion.tpl.Can Kill Stabilizer Geron": true,
+   "fusion.tpl.Can Freeze Enemies With Any Weapon": {
+    "or": [
+     {
+      "r": "aria.609"
+     },
+     {
+      "r": "aria.516"
+     }
+    ]
+   },
+   "fusion.tpl.Can Kill Tough Beam-Weak Enemy": true,
+   "fusion.tpl.Can Kill Tough Beam-Resistant Enemy": true,
+   "fusion.tpl.Can Kill Tough Underwater Beam-Resistant Enemy": true,
+   "fusion.tpl.Can Kill Gadora": true
+  },
+  "samus@aria": {
+   "aria.601": true,
+   "aria.602": {
+    "r": "fusion.SpaceJump"
+   },
+   "aria.603": {
+    "r": "fusion.SpeedBooster"
+   },
+   "aria.612": {
+    "r": "fusion.SpeedBooster"
+   },
+   "aria.613": {
+    "r": "fusion.SpeedBooster"
+   },
+   "aria.614": {
+    "r": "fusion.SpeedBooster"
+   },
+   "aria.701": true,
+   "aria.702": {
+    "r": "fusion.GravitySuit"
+   },
+   "aria.801": true,
+   "aria.802": {
+    "r": "fusion.MorphBall"
+   },
+   "aria.803": {
+    "r": "fusion.Hi-Jump"
+   },
+   "aria.804": false,
+   "aria.805": {
+    "r": "fusion.SpaceJump"
+   },
+   "aria.806": {
+    "r": "fusion.IceBeam"
+   }
+  }
+ },
+ "events": {
+  "soma@fusion": {
+   "fusion.event.Arachnus": true,
+   "fusion.event.ChargeCore-X": true,
+   "fusion.event.Zazabi": true,
+   "fusion.event.Serris": true,
+   "fusion.event.Yakuza": true,
+   "fusion.event.Nettori": true,
+   "fusion.event.Wide X": true,
+   "fusion.event.Nightmare": true,
+   "fusion.event.Ridley": true,
+   "fusion.event.OmegaMetroid": true,
+   "fusion.event.SA-X": true,
+   "fusion.event.VariaCore-X": {
+    "r": "aria.charged_swing"
+   },
+   "fusion.event.B.O.X.": {
+    "and": [
+     {
+      "r": "aria.804"
+     },
+     {
+      "r": "aria.803"
+     }
+    ]
+   },
+   "fusion.event.X-B.O.X.": {
+    "and": [
+     {
+      "r": "aria.804"
+     },
+     {
+      "r": "aria.803"
+     }
+    ]
+   }
+  }
+ },
+ "tricks": {
+  "soma@fusion": 0,
+  "samus@aria": 0
+ },
+ "damage": {
+  "soma@fusion": "ignored",
+  "samus@aria": "ignored"
+ },
+ "soma_items": [
+  "aria.505",
+  "aria.50b",
+  "aria.50c",
+  "aria.510",
+  "aria.514",
+  "aria.516",
+  "aria.51e",
+  "aria.51f",
+  "aria.520",
+  "aria.523",
+  "aria.524",
+  "aria.526",
+  "aria.527",
+  "aria.528",
+  "aria.529",
+  "aria.52a",
+  "aria.52b",
+  "aria.52c",
+  "aria.52d",
+  "aria.52e",
+  "aria.52f",
+  "aria.530",
+  "aria.531",
+  "aria.532",
+  "aria.535",
+  "aria.602",
+  "aria.603",
+  "aria.604",
+  "aria.606",
+  "aria.609",
+  "aria.60d",
+  "aria.60e",
+  "aria.702",
+  "aria.802",
+  "aria.803",
+  "aria.804",
+  "aria.805",
+  "aria.charged_swing"
+ ]
+}

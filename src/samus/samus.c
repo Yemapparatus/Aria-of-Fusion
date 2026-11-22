@@ -2999,6 +2999,13 @@ void sm_update(u8 *e)
         dma32_fill0(SAMUS_BUF, 0x5630);
         dma32_fill0(ZERO_CLIP, 0x2200);
     }
+#if defined(SM_PICKUPS) && AOF_ONE_POOL
+    {
+        extern void sm_pk_drain(void);   /* m14 (pickups.c): what Soma took of hers, hers now (once a boot, once
+                                          * she is built: the frame after her create's) */
+        sm_pk_drain();
+    }
+#endif
     ime = REG_IME;
     REG_IME = 0;
     swap(1);

@@ -1,0 +1,900 @@
+{
+ "comment": "The combined randomizer's item pool (tools/rando/gen/items.py): every item of both games, by owner. Samus's: MARS's upgrades as tools/samus_pickups.py UPGRADES spells them, MARS's four security levels (its LEVEL_1-4 items), the tanks in the MARS base's counts (the station's 123 spots: seeds/soma-pickups.json `fusion`), the Ice Beam (seeds/samus-pickups.json) and the Infant Metroids (their number a setting). Soma's: round 6's pool as seeds/soma-pickups.json gives it (every soul once, his start souls included, the charged swing, the castle's weapons, armour and items with the Hard Mode and Boss Rush things), Aria's own names; the Chaos Ring replaces one Mana Prism when drawn (1 seed in 32, the lead 2026-11-21). Soma's things as [Aria's index in its kind's list, name]: lane L's item id is Fuse's code from them (tools/rando/gen/items.py). Names and numbers only, no ROM bytes.",
+ "samus": {
+  "ability": [
+   "Missiles",
+   "Morph Ball",
+   "Charge Beam",
+   "Bombs",
+   "Hi-Jump",
+   "Speed Booster",
+   "Super Missiles",
+   "Varia Suit",
+   "Ice Missiles",
+   "Wide Beam",
+   "Power Bombs",
+   "Space Jump",
+   "Plasma Beam",
+   "Gravity Suit",
+   "Diffusion Missiles",
+   "Wave Beam",
+   "Screw Attack",
+   "Ice Beam"
+  ],
+  "keycard": [
+   "Level 1",
+   "Level 2",
+   "Level 3",
+   "Level 4"
+  ],
+  "tank": {
+   "Energy Tank": 20,
+   "Missile Tank": 49,
+   "Power Bomb Tank": 32
+  },
+  "metroid": "Infant Metroid"
+ },
+ "soma": {
+  "red soul": [
+   [
+    1,
+    "Bat"
+   ],
+   [
+    2,
+    "Skeleton"
+   ],
+   [
+    3,
+    "Merman"
+   ],
+   [
+    4,
+    "Axe Armor"
+   ],
+   [
+    5,
+    "Skull Archer"
+   ],
+   [
+    6,
+    "Killer Fish"
+   ],
+   [
+    7,
+    "Blue Crow"
+   ],
+   [
+    8,
+    "Zombie Soldier"
+   ],
+   [
+    9,
+    "Ghost"
+   ],
+   [
+    10,
+    "Siren"
+   ],
+   [
+    11,
+    "Tiny Devil"
+   ],
+   [
+    12,
+    "Durga"
+   ],
+   [
+    13,
+    "Rock Armor"
+   ],
+   [
+    14,
+    "Student Witch"
+   ],
+   [
+    15,
+    "Arachne"
+   ],
+   [
+    16,
+    "Fleaman"
+   ],
+   [
+    17,
+    "Evil Butcher"
+   ],
+   [
+    18,
+    "Waiter Skeleton"
+   ],
+   [
+    19,
+    "Altair"
+   ],
+   [
+    20,
+    "Mudman"
+   ],
+   [
+    21,
+    "Cockatrice"
+   ],
+   [
+    22,
+    "Werewolf"
+   ],
+   [
+    23,
+    "Harpy"
+   ],
+   [
+    24,
+    "Une"
+   ],
+   [
+    25,
+    "Needles"
+   ],
+   [
+    26,
+    "Man-Eater"
+   ],
+   [
+    27,
+    "Ukoback"
+   ],
+   [
+    28,
+    "Fish Head"
+   ],
+   [
+    29,
+    "Disc Armor"
+   ],
+   [
+    30,
+    "Nightmare"
+   ],
+   [
+    31,
+    "Slime"
+   ],
+   [
+    32,
+    "Dryad"
+   ],
+   [
+    33,
+    "Ripper"
+   ],
+   [
+    34,
+    "Werejaguar"
+   ],
+   [
+    35,
+    "Weretiger"
+   ],
+   [
+    36,
+    "Biphron"
+   ],
+   [
+    37,
+    "Mandragora"
+   ],
+   [
+    38,
+    "Beam Skeleton"
+   ],
+   [
+    39,
+    "Skull Millione"
+   ],
+   [
+    40,
+    "Giant Skeleton"
+   ],
+   [
+    41,
+    "Gladiator"
+   ],
+   [
+    42,
+    "Demon Lord"
+   ],
+   [
+    43,
+    "Flame Demon"
+   ],
+   [
+    44,
+    "Lightning Doll"
+   ],
+   [
+    45,
+    "Valkyrie"
+   ],
+   [
+    46,
+    "Bomber Armor"
+   ],
+   [
+    47,
+    "Red Minotaur"
+   ],
+   [
+    48,
+    "Legion"
+   ],
+   [
+    49,
+    "Balore"
+   ],
+   [
+    50,
+    "Killer Doll"
+   ],
+   [
+    51,
+    "Nemesis"
+   ],
+   [
+    52,
+    "Killer Mantle"
+   ],
+   [
+    53,
+    "Kyoma Demon"
+   ],
+   [
+    54,
+    "Chronomage"
+   ]
+  ],
+  "blue soul": [
+   [
+    1,
+    "Flying Armor"
+   ],
+   [
+    2,
+    "Giant Bat"
+   ],
+   [
+    3,
+    "Black Panther"
+   ],
+   [
+    4,
+    "Buer"
+   ],
+   [
+    5,
+    "Witch"
+   ],
+   [
+    6,
+    "Giant Ghost"
+   ],
+   [
+    7,
+    "Final Guard"
+   ],
+   [
+    8,
+    "Great Armor"
+   ],
+   [
+    9,
+    "Catoblepas"
+   ],
+   [
+    10,
+    "Bone Pillar"
+   ],
+   [
+    11,
+    "Cagnazzo"
+   ],
+   [
+    12,
+    "Big Golem"
+   ],
+   [
+    13,
+    "Shadow Knight"
+   ],
+   [
+    14,
+    "Creaking Skull"
+   ],
+   [
+    15,
+    "Medusa Head"
+   ],
+   [
+    16,
+    "Persephone"
+   ],
+   [
+    17,
+    "Alura Une"
+   ],
+   [
+    18,
+    "Devil"
+   ],
+   [
+    19,
+    "Manticore"
+   ],
+   [
+    20,
+    "Curly"
+   ],
+   [
+    21,
+    "Sky Fish"
+   ],
+   [
+    22,
+    "Imp"
+   ],
+   [
+    23,
+    "Alastor"
+   ],
+   [
+    24,
+    "Death"
+   ]
+  ],
+  "yellow soul": [
+   [
+    0,
+    "Undine"
+   ],
+   [
+    1,
+    "Skula"
+   ],
+   [
+    2,
+    "Zombie Officer"
+   ],
+   [
+    3,
+    "Iron Golem"
+   ],
+   [
+    4,
+    "Dead Warrior"
+   ],
+   [
+    5,
+    "Peeping Eye"
+   ],
+   [
+    6,
+    "Succubus"
+   ],
+   [
+    7,
+    "Flesh Golem"
+   ],
+   [
+    8,
+    "Tsuchinoko"
+   ],
+   [
+    9,
+    "Giant Worm"
+   ],
+   [
+    10,
+    "Wooden Golem"
+   ],
+   [
+    11,
+    "Zombie"
+   ],
+   [
+    12,
+    "Lubicant"
+   ],
+   [
+    13,
+    "Headhunter"
+   ],
+   [
+    14,
+    "Basilisk"
+   ],
+   [
+    15,
+    "Erinys"
+   ],
+   [
+    16,
+    "Mimic"
+   ],
+   [
+    17,
+    "Arc Demon"
+   ],
+   [
+    18,
+    "Poison Worm"
+   ],
+   [
+    19,
+    "Ectoplasm"
+   ],
+   [
+    20,
+    "Gargoyle"
+   ],
+   [
+    21,
+    "Skeleton Knight"
+   ],
+   [
+    22,
+    "Minotaur"
+   ],
+   [
+    23,
+    "Golem"
+   ],
+   [
+    24,
+    "Triton"
+   ],
+   [
+    25,
+    "White Dragon"
+   ],
+   [
+    26,
+    "Quezlcoatl"
+   ],
+   [
+    27,
+    "Gorgon"
+   ],
+   [
+    28,
+    "Dead Crusader"
+   ],
+   [
+    29,
+    "Red Crow"
+   ],
+   [
+    30,
+    "Lilith"
+   ],
+   [
+    31,
+    "Bael"
+   ],
+   [
+    32,
+    "Stolas"
+   ],
+   [
+    33,
+    "Ghost Dancer"
+   ],
+   [
+    34,
+    "Gremlin"
+   ]
+  ],
+  "ability soul": [
+   [
+    0,
+    "Grave Keeper"
+   ],
+   [
+    1,
+    "Skeleton Blaze"
+   ],
+   [
+    2,
+    "Malphas"
+   ],
+   [
+    3,
+    "Kicker Skeleton"
+   ],
+   [
+    4,
+    "Hippogryph"
+   ],
+   [
+    5,
+    "Galamoth"
+   ]
+  ],
+  "special": [
+   [
+    null,
+    "Charged Swing"
+   ]
+  ],
+  "weapon": [
+   [
+    3,
+    "Short Sword"
+   ],
+   [
+    4,
+    "Bastard Sword"
+   ],
+   [
+    5,
+    "Whip Sword"
+   ],
+   [
+    8,
+    "Milican's Sword"
+   ],
+   [
+    9,
+    "Hrunting"
+   ],
+   [
+    10,
+    "Mystletain"
+   ],
+   [
+    11,
+    "Rahab's Sword"
+   ],
+   [
+    13,
+    "Laevatain"
+   ],
+   [
+    14,
+    "Burtgang"
+   ],
+   [
+    15,
+    "Kaladbolg"
+   ],
+   [
+    17,
+    "Balmung"
+   ],
+   [
+    18,
+    "Broadsword"
+   ],
+   [
+    22,
+    "Joyeuse"
+   ],
+   [
+    23,
+    "Dainslef"
+   ],
+   [
+    25,
+    "Claimh Solais"
+   ],
+   [
+    27,
+    "Bamboo Sword"
+   ],
+   [
+    29,
+    "Osafune"
+   ],
+   [
+    32,
+    "Yasutsuna"
+   ],
+   [
+    34,
+    "Hammer"
+   ],
+   [
+    36,
+    "Excalibur"
+   ],
+   [
+    37,
+    "Tallhammer"
+   ],
+   [
+    39,
+    "Death's Sickle"
+   ],
+   [
+    40,
+    "Rapier"
+   ],
+   [
+    42,
+    "Cutall"
+   ],
+   [
+    45,
+    "Lance"
+   ],
+   [
+    48,
+    "Gungner"
+   ],
+   [
+    49,
+    "Ronginus' Spear"
+   ],
+   [
+    50,
+    "Cestus"
+   ],
+   [
+    51,
+    "Kaiser Knuckle"
+   ],
+   [
+    55,
+    "Handgun"
+   ],
+   [
+    56,
+    "Silver Gun"
+   ],
+   [
+    57,
+    "Positron Rifle"
+   ],
+   [
+    58,
+    "Valmanway"
+   ]
+  ],
+  "armor": [
+   [
+    4,
+    "Ninja Suit"
+   ],
+   [
+    6,
+    "Pitch Black Suit"
+   ],
+   [
+    7,
+    "Olrox's Suit"
+   ],
+   [
+    8,
+    "Dracula's Tunic"
+   ],
+   [
+    9,
+    "Leather Plate"
+   ],
+   [
+    10,
+    "Copper Plate"
+   ],
+   [
+    15,
+    "Eversing"
+   ],
+   [
+    16,
+    "Samurai Armor"
+   ],
+   [
+    17,
+    "Silk Robe"
+   ],
+   [
+    18,
+    "Elfin Robe"
+   ],
+   [
+    19,
+    "Death's Robe"
+   ],
+   [
+    21,
+    "Armor of Fire"
+   ],
+   [
+    22,
+    "Armor of Water"
+   ],
+   [
+    25,
+    "Cape"
+   ],
+   [
+    27,
+    "Black Cloak"
+   ],
+   [
+    28,
+    "Pendant"
+   ],
+   [
+    29,
+    "Heart Pendant"
+   ],
+   [
+    30,
+    "Scarf"
+   ],
+   [
+    36,
+    "Satan's Ring"
+   ],
+   [
+    37,
+    "Tear Of Blood"
+   ],
+   [
+    38,
+    "Lucky Charm"
+   ],
+   [
+    39,
+    "Rare Ring"
+   ],
+   [
+    41,
+    "Rune Ring"
+   ],
+   [
+    42,
+    "Sherman Ring"
+   ],
+   [
+    43,
+    "Gold Ring"
+   ]
+  ],
+  "item": [
+   [
+    0,
+    "Potion"
+   ],
+   [
+    0,
+    "Potion"
+   ],
+   [
+    0,
+    "Potion"
+   ],
+   [
+    0,
+    "Potion"
+   ],
+   [
+    1,
+    "High Potion"
+   ],
+   [
+    1,
+    "High Potion"
+   ],
+   [
+    1,
+    "High Potion"
+   ],
+   [
+    1,
+    "High Potion"
+   ],
+   [
+    1,
+    "High Potion"
+   ],
+   [
+    2,
+    "Super Potion"
+   ],
+   [
+    2,
+    "Super Potion"
+   ],
+   [
+    2,
+    "Super Potion"
+   ],
+   [
+    2,
+    "Super Potion"
+   ],
+   [
+    2,
+    "Super Potion"
+   ],
+   [
+    4,
+    "Tasty Meat"
+   ],
+   [
+    5,
+    "Mind Up"
+   ],
+   [
+    5,
+    "Mind Up"
+   ],
+   [
+    6,
+    "High Mind Up"
+   ],
+   [
+    7,
+    "Mana Prism"
+   ],
+   [
+    8,
+    "Anti-Venom"
+   ],
+   [
+    9,
+    "Uncurse Potion"
+   ],
+   [
+    18,
+    "Pudding"
+   ],
+   [
+    20,
+    "Melon"
+   ],
+   [
+    26,
+    "Ancient Book 1"
+   ],
+   [
+    27,
+    "Ancient Book 2"
+   ],
+   [
+    28,
+    "Ancient Book 3"
+   ]
+  ]
+ },
+ "chaos_ring": {
+  "name": "Chaos Ring",
+  "kind": "armor",
+  "replaces": [
+   "item",
+   "Mana Prism"
+  ],
+  "chance": [
+   1,
+   32
+  ],
+  "index": 44
+ },
+ "graham_vanilla": {
+  "red": "Flame Demon",
+  "blue": "Giant Bat",
+  "yellow": "Succubus"
+ },
+ "books": {
+  "red": "Ancient Book 1",
+  "blue": "Ancient Book 2",
+  "yellow": "Ancient Book 3"
+ },
+ "filler": {
+  "hero": "soma",
+  "kind": "item",
+  "name": "Potion",
+  "index": 0
+ }
+}

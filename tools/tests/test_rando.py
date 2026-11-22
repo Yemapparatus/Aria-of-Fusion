@@ -1,0 +1,310 @@
+"""The combined randomizer's generator (tools/rando/gen/; docs/design/m14-seedspec.md 8) on lane L's world and sweep
+(rando.logic). No ROM needed.
+
+Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's section 8 records the runs):
+  one_start            the fill checks only the first start         -> test_beatable_from_both_starts
+  ponr_ignored         the fill forgets the point of no return      -> test_point_of_no_return
+  route_to_collector   SeedSpec gives an item to the finder's hero  -> test_foreign_items_go_to_their_owner
+  swap_anywhere        the fill's sweeps swap anywhere              -> test_swap_only_in_save_rooms
+  nondeterministic     the fill's random stream is not seeded       -> test_deterministic
+  drops_for_logic      the fill may put a needed item at a drop     -> test_no_logic_item_at_a_drop
+  book_soul_once       Graham's souls only once in the pool         -> test_book_souls_at_their_enemy_and_in_a_canister
+  kicker_start         Soma starts with Kicker Skeleton again       -> test_kicker_skeleton_in_the_pool
+  tanks_to_drops       the needed tanks put at drops                -> test_surplus_tanks_at_drops
+  crossings_ignored    the fill sees no crossings, the check does   -> test_default_crossings_beatable_from_both_starts
+  two_way_neighbours   a linked Aria end's way back assumed         -> test_one_way_neighbours
+"""
+import ast
+import collections
+import copy
+import functools
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import unittest
+
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(TOOLS)
+sys.path.insert(0, TOOLS)
+
+from rando.gen import core, data as D, items as I, seedspec, settings as S  # noqa: E402
+from rando.logic import sweep  # noqa: E402
+
+DATA = D.load_dir()
+SOMA_ALONE = {"swap": "never", "starts": ["soma"]}          # fast: one start, no swaps
+FINALE = ("aria.loc.item_70", "aria.loc.item_71", "aria.loc.item_72")
+
+
+def links_world():
+    with open(os.path.join(ROOT, "crossings", "links-world.json"), encoding="utf-8") as f:
+        return [{"exit": l["exit"], "arrival": l["arrival"]} for l in json.load(f)["links"]]
+
+
+# The starts differ: no way back from the castle's start to the ship, so Soma's castle reaches the station only
+# through the crossings of links-world.json, which ask for abilities.
+TWO_STARTS = {"logic": {"castle_to_ship": False}, "crossings": {"mode": "links", "links": links_world()}}
+
+
+@functools.lru_cache(maxsize=None)
+def _gen(settings_json, seed):
+    return core.generate(json.loads(settings_json), seed, DATA)
+
+
+def gen(settings, seed):
+    return _gen(json.dumps(settings, sort_keys=True), seed)
+
+
+class TestBeatable(unittest.TestCase):
+    def test_beatable_from_both_starts(self):
+        """Seeds are beatable from Samus's start and from Soma's: by default, and where the starts differ (Soma's
+        castle without its way back to the ship, the worlds joined by crossings)."""
+        for settings, seed in ((TWO_STARTS, 0), (TWO_STARTS, 1), ({}, 1)):
+            r = gen(settings, seed)                       # raises when a start's sweep fails
+            self.assertEqual(sorted(r.report), ["samus", "soma"])
+            for h, x in r.report.items():
+                self.assertTrue(x["beatable"], (seed, h))
+                self.assertEqual(x["missing"], [], (seed, h))
+
+    def test_point_of_no_return(self):
+        """No progression item lies behind the destruct sequence: the finale's locations (the Chaotic Realm's and
+        Julius's pickups and the Chaotic Realm's enemies' drops) hold none, so the finale is reached with what was
+        collected before it."""
+        for settings, seed in ((SOMA_ALONE, 0), (SOMA_ALONE, 1), ({}, 1)):
+            r = gen(settings, seed)
+            finale = {lid for lid, L in r.world.locations.items() if L["node"] in r.world.after_ponr}
+            self.assertTrue(set(FINALE) <= finale)
+            self.assertEqual([l for l in r.needed_locs if l in finale], [], seed)
+            self.assertTrue(all(x["finale_progression"] == [] for x in r.report.values()))
+
+
+class TestHeroes(unittest.TestCase):
+    def test_foreign_items_go_to_their_owner(self):
+        """SeedSpec gives every item to its owner (lane L's owner: Samus, Soma or the world), wherever it lies, and
+        marks as foreign a hero's item in the other hero's world."""
+        r = gen({}, 1)
+        W = r.world
+        n = collections.Counter()
+        for l in r.spec["locations"]:
+            it = l["item"]
+            self.assertEqual(it["hero"], I.owner(W, it["id"]), l["id"])
+            native = "samus" if l["world"] == "fusion" else "soma"
+            self.assertEqual(l["foreign"], it["hero"] not in (native, "world"), l["id"])
+            n[(l["world"], it["hero"])] += 1
+        self.assertGreater(n[("aria", "samus")], 0)
+        self.assertGreater(n[("fusion", "soma")], 0)
+
+    def test_swap_only_in_save_rooms(self):
+        """The fill and the self-test sweep with the seed's own swap rule: with rule 0 (never), seeds are beatable
+        with no swap, from Soma's start and, since either hero may win Graham's event (the lead, 2026-11-21), from
+        Samus's too. SeedSpec writes lane S's byte."""
+        for seed in (0, 1, 2):
+            r = gen(SOMA_ALONE, seed)
+            self.assertEqual(r.spec["swap_rule"], 0)
+            self.assertTrue(r.report["soma"]["beatable"])
+        both = gen({"swap": "never"}, 1)
+        self.assertEqual(sorted(both.report), ["samus", "soma"])
+        self.assertTrue(all(x["beatable"] for x in both.report.values()))
+        self.assertEqual(gen({}, 1).spec["swap_rule"], 1)
+        self.assertEqual(S.SWAP_RULE, {"never": 0, "save_rooms": 1})
+
+
+class TestDrops(unittest.TestCase):
+    def test_no_logic_item_at_a_drop(self):
+        """Every enemy's drop is a location and may hold any item, but no item the logic needs (a drop is by chance):
+        those are in canisters (the lead, 2026-11-21, and the Reading for every needed item)."""
+        for settings, seed in ((SOMA_ALONE, 0), ({}, 1)):
+            r = gen(settings, seed)
+            drops = [l for l in r.spec["locations"] if l["id"].startswith("aria.drop.")]
+            self.assertEqual(len(drops), 110)
+            ids = {l["id"] for l in drops}
+            self.assertEqual([l for l in r.needed_locs if l in ids], [], seed)
+            kinds = collections.Counter(l["item"]["kind"] for l in drops)
+            self.assertGreater(kinds["weapon"] + kinds["armor"] + kinds["item"], 0)   # not only souls
+            self.assertTrue(all(x["drop_progression"] == [] for x in r.report.values()))
+
+    def test_book_souls_at_their_enemy_and_in_a_canister(self):
+        """Each book names its soul and the enemy that drops it; that enemy's drop holds the soul, and a canister (a
+        fixed spot, not a drop) holds a second copy, which the sweep collects."""
+        for settings, seed in ((SOMA_ALONE, 0), ({}, 1)):
+            r = gen(settings, seed)
+            by = {l["id"]: l for l in r.spec["locations"]}
+            g = r.spec["goal"]["graham"]
+            for b in g["books"]:
+                s = g["souls"][b["colour"]]
+                self.assertTrue(s["drop"].startswith("aria.drop."), (seed, s))
+                self.assertEqual(by[s["drop"]]["item"]["name"], s["soul"])
+                self.assertEqual(s["holder"], seedspec.enemy_of(r.world, I.Catalogue(DATA.json("pool")), s["drop"]))
+                self.assertEqual(b["text"], "%s (%s)" % (s["soul"], s["holder"]))
+                self.assertFalse(s["location"].startswith("aria.drop."), (seed, s))
+                self.assertEqual(by[s["location"]]["item"]["name"], s["soul"])
+                self.assertIn(s["location"], r.report[r.spec["starts"]["select"][0]]["collected"])
+
+    def test_surplus_tanks_at_drops(self):
+        """Only the copies the logic can need are needed: the largest count any requirement asks for (lane L's
+        requirements, each hero's table). The other tanks are surplus, and some sit at drops; the seed is still
+        beatable with every drop ignored, from each start."""
+        r = gen({}, 1)
+        pool = collections.Counter(l["item"]["id"] for l in r.spec["locations"])
+        for tank in ("fusion.MissileTank", "fusion.EnergyTank"):
+            self.assertLess(r.counted[tank], pool[tank], tank)
+        at_drops = [l for l in r.spec["locations"] if l["id"].startswith("aria.drop.") and l["item"]["kind"] == "tank"]
+        self.assertGreater(len(at_drops), 0)
+        W = r.world
+        ignore = {l["id"] for l in r.spec["locations"] if l["id"].startswith("aria.drop.")}
+        placement = {l["id"]: l["item"]["id"] for l in r.spec["locations"] if l["id"] not in ignore}
+        start = [d["id"] for d in r.spec["starts"]["samus"]["items"] + r.spec["starts"]["soma"]["items"]]
+        for h in ("samus", "soma"):
+            self.assertTrue(sweep(W, placement, start_hero=h, starting=start, swap="save_rooms").beatable, h)
+            self.assertTrue(r.report[h]["beatable_without_drops"], h)
+
+    def test_kicker_skeleton_in_the_pool(self):
+        """Kicker Skeleton is in the pool again and Grave Keeper stays Soma's from New (the lead, 2026-11-21)."""
+        r = gen({}, 1)
+        self.assertEqual([d["name"] for d in r.spec["starts"]["soma"]["items"] if d["hero"] == "soma"],
+                         ["Grave Keeper"])
+        self.assertEqual(sum(l["item"]["name"] == "Kicker Skeleton" for l in r.spec["locations"]), 1)
+
+
+class TestCrossings(unittest.TestCase):
+    def test_default_crossings_beatable_from_both_starts(self):
+        """The lead's default crossings (lane X's preset "default": every Aria transition, the six numbered tubes,
+        the six main elevators; pairing "cross-first", provisional) are the default; seeds are beatable from both
+        starts over many seeds, each with its own link table; every preset is offered; SeedSpec holds the table and
+        X's resolved settings; the seed code carries the crossing settings."""
+        tables = set()
+        for seed in range(6):
+            r = gen({}, seed)
+            L = r.spec["links"]
+            self.assertEqual((L["crossings"]["preset"], L["crossings"]["pairing"]), ("default", "cross-first"))
+            self.assertGreaterEqual(len(L["links"]), 30)
+            self.assertTrue(all(x["beatable"] and not x["missing"] for x in r.report.values()), seed)
+            tables.add(json.dumps(L["links"], sort_keys=True))
+        self.assertEqual(len(tables), 6)
+        for preset, n in (("vanilla", 0), ("sectors", 24), ("all", 30)):
+            r = gen({"crossings": {"version": 1, "preset": preset}}, 1)
+            self.assertGreaterEqual(len(r.spec["links"]["links"]), n, preset)
+            if preset == "vanilla":
+                self.assertEqual(r.spec["links"]["links"], [])
+        mine = {"crossings": {"version": 1, "preset": "all", "pairing": "any", "keep_vanilla": ["aria/bound-07-38-left"]}}
+        self.assertEqual(S.decode(S.encode(5, mine, DATA.tag))[1]["crossings"], mine["crossings"])
+
+    def test_one_way_neighbours(self):
+        """Lane X's one-way neighbours (rule W8): a linked Aria end's transition room no longer leads back to its
+        neighbour on that side (lane L's world cuts the exit's vanilla way), while the neighbour still walks in."""
+        n = 0
+        for seed in (0, 1):
+            r = gen({}, seed)
+            W = r.world
+            for ow in r.spec["links"]["one_way_neighbours"]:
+                end = W.ends[ow["linked_end"]]
+                node, far = end["node"], end["side"] == "far"
+                back = [e for e in W.out[node] if e.get("kind") != "crossing" and (e.get("kind") == "pair") == far]
+                self.assertEqual(back, [], (seed, ow["linked_end"]))
+                into = [e for e in W.edges if e["to"] == node and e["from"] != node
+                        and (e.get("kind") == "pair") == far]
+                self.assertTrue(into, (seed, ow["linked_end"]))
+                n += 1
+        self.assertGreater(n, 10)
+
+
+class TestOutput(unittest.TestCase):
+    def test_deterministic(self):
+        """The same (settings, seed, data) gives the same SeedSpec and spoiler, whatever Python's hash seed; another
+        seed gives another (the subprocesses have no ROM configured); the seed code gives back the seed and the
+        settings."""
+        a, b = core.generate(SOMA_ALONE, 3, DATA), core.generate(SOMA_ALONE, 3, DATA)
+        self.assertEqual(a.spec_json(), b.spec_json())
+        self.assertEqual(a.spoiler, b.spoiler)
+        self.assertNotEqual(a.spec_json(), gen(SOMA_ALONE, 4).spec_json())
+        prog = ("import sys, hashlib; sys.path.insert(0, %r); from rando.gen import core, data; "
+                "print(hashlib.sha256(core.generate(%r, 3, data.load_dir()).spec_json().encode()).hexdigest())"
+                % (TOOLS, SOMA_ALONE))
+        out = set()
+        for hs in ("0", "4242"):
+            env = dict(os.environ, PYTHONHASHSEED=hs, ARIA_ROM="/nonexistent/aria.gba",   # and no ROM is read
+                       FUSION_ROM="/nonexistent/fusion.gba")
+            out.add(subprocess.run([sys.executable, "-c", prog], env=env, capture_output=True, text=True,
+                                   check=True).stdout.strip())
+        self.assertEqual(out, {hashlib.sha256(a.spec_json().encode()).hexdigest()})
+        seed, s, tag = S.decode(a.code)
+        self.assertEqual((seed, s, tag), (3, S.resolve(SOMA_ALONE), DATA.tag))
+        self.assertLess(len(S.encode(1, {}, DATA.tag)), 40)
+        mine = {"metroids": 3, "swap": "never", "crossings": {"mode": "links", "links": [
+            {"exit": "fusion/s1-west-tube", "arrival": "aria/dance-hall-03-23"}]}}
+        self.assertEqual(S.decode(S.encode(7, mine, "abcd"))[1], S.resolve(mine))
+        bad = a.code[:-2] + ("A" if a.code[-2] != "A" else "B") + a.code[-1]
+        with self.assertRaises(S.SettingsError):
+            S.decode(bad)
+
+    def test_seedspec_schema(self):
+        """SeedSpec matches its schema, which is the one docs/design/m14-seedspec.md prints; the header, the swap
+        rule byte, MARS's naming of the station's locations and the books' text are filled in."""
+        r = gen({}, 1)
+        seedspec.validate(r.spec)
+        self.assertEqual(r.spec["header"], {"title": "AOF RANDO", "game_code": "AOFE"})
+        for b in r.spec["goal"]["graham"]["books"]:
+            soul = r.spec["goal"]["graham"]["souls"][b["colour"]]
+            self.assertEqual(b["text"], "%s (%s)" % (soul["soul"], soul["holder"]))
+        mars = collections.Counter(l["ref"].get("mars") for l in r.spec["locations"] if l["world"] == "fusion")
+        self.assertEqual(mars, {"major": 23, "minor": 103})
+        broken = copy.deepcopy(r.spec)
+        del broken["locations"][0]["item"]["hero"]
+        with self.assertRaises(seedspec.SpecError):
+            seedspec.validate(broken)
+        with open(os.path.join(ROOT, "docs", "design", "m14-seedspec.md"), encoding="utf-8") as f:
+            doc = f.read()
+        m = re.search(r"<!-- schema -->\s*```json\n(.*?)\n```", doc, re.S)
+        self.assertIsNotNone(m, "the doc's schema block")
+        self.assertEqual(json.loads(m.group(1)), json.loads(json.dumps(seedspec.SCHEMA)))
+
+    def test_pool_and_placement(self):
+        """Every item of the pool is placed once (Graham's three souls twice), with drops as locations nothing is
+        left out, and the rest is the filler. Graham's souls are one of each colour."""
+        cat = I.Catalogue(DATA.json("pool"))
+        pool, _ = I.build_pool(cat, S.resolve({}), 0.5)
+        self.assertEqual(len(pool), 128 + 203)            # Samus 18 + 4 + 101 + 5 Metroids; Soma's round-6 pool
+        r = gen({}, 1)
+        self.assertEqual(r.spec["left_out"], [])
+        self.assertEqual(len(r.spec["locations"]), 354)   # lane L's 244 fixed spots and 110 drops
+        got = collections.Counter(l["item"]["id"] for l in r.spec["locations"])
+        want = collections.Counter(it.id for it in pool)
+        want.update(cat.get("soma", s["soul"]).id for s in r.spec["goal"]["graham"]["souls"].values())
+        extra = got - want
+        self.assertEqual(want - got, collections.Counter())
+        self.assertEqual(set(extra), {cat.filler.id} if extra else set())
+        for d in r.spec["left_out"]:
+            self.assertEqual(d["kind"], "item")
+        for colour, soul in r.spec["goal"]["graham"]["souls"].items():
+            self.assertEqual(cat.get("soma", soul["soul"]).kind, colour + " soul")
+            self.assertTrue(soul["location"].startswith(("fusion.loc.", "aria.loc.")))
+
+    def test_browser_safe(self):
+        """The generator imports only Python's standard library, lane L's logic and lane X's world_links (Pyodide),
+        never subprocess; only the loader opens files; the link generator runs from the crossing ends' data file
+        (no ROM)."""
+        allowed = {"base64", "binascii", "collections", "copy", "hashlib", "json", "os", "random", "re", "zlib",
+                   "world_links"}
+        rdir = os.path.join(TOOLS, "rando", "gen")
+        for name in sorted(os.listdir(rdir)):
+            if not name.endswith(".py") or name.startswith("make_"):   # build-time scripts
+                continue
+            with open(os.path.join(rdir, name), encoding="utf-8") as f:
+                src = f.read()
+            for node in ast.walk(ast.parse(src)):
+                if isinstance(node, ast.Import):
+                    mods = [a.name for a in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                    mods = [node.module]
+                else:
+                    continue
+                for m in mods:
+                    self.assertIn(m.split(".")[0], allowed, (name, m))
+            if name != "data.py":
+                self.assertNotIn("open(", src, name)
+
+
+if __name__ == "__main__":
+    unittest.main()
