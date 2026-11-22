@@ -751,3 +751,11 @@ did. The lead's questions are 15.1.
     its 12th frame. If the lead meant a moment of the ending, which?
   - Found, not repaired: in the ending's first black frames a one-pixel line at y 19 (white with Samus, green with Soma)
     for a few frames.
+- **The nine items in the 100% save** (lane P, 2583ae2, `m8-soma-pickups.md` 51): not reproduced. The save made again
+  is byte-identical to the one sent with cb304971 (e3db6920), and on Continue both his station EQUIP lists (HAND 59,
+  BODY 25, ACCESSORY 20) and Aria's own castle EQUIP list every one of the nine (pictures under `build/gomode-save/`
+  in lane P's worktree). The save's check now opens the menu and finds each of the nine (step `menu`, mutation
+  `listcap`). Question for the lead: on Continue, was his weapon Death's Sickle (this save) or Claimh Solais (the
+  earlier seed-only save b7762088, which holds none of the nine)? The guns and Boss Rush prizes are on the HAND list's
+  last pages. Seen in passing, not checked: the description shown under Valmanway in the picture reads like a soul's
+  ("Creates a bladed vortex..."); to compare with Aria's own text for Valmanway.
