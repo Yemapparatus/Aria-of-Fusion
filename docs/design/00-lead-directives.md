@@ -3105,3 +3105,24 @@ What this fixes (the default goal; `m14-randomizer.md` 6):
   is collected before the destruct sequence.
 - **Save rooms stay usable during the escape and the final castle sequence**, for saving and swapping (Aria's save room
   after Julius and the Chaotic Realm's three). **Death always returns to the most recent save.**
+
+## 2026-11-21: Arikado's message; save rooms, the start and the header; round R1 started
+
+> Arikado shoud deliver that message after Graham is defeated, not Graham himself
+>
+> 1: Yes
+> 2: Leave the character select option for who to start as. Samus will spawn Samus at her ship and Soma will spawn Soma
+> at the castle
+> 3: That's fine
+> 4: Go for it, I believe in you!
+
+What this fixes:
+
+- **Arikado, not Graham, delivers the message** after Graham's defeat (another evil must be defeated before the
+  Chaotic Realm).
+- **Every save room in both games gets the same dialogue as the ship:** save, or swap characters (the ship adds
+  return to the castle).
+- **The start is the character select** of the new/continue screen: New as Samus starts her at her ship, New as Soma
+  starts him at the castle's start.
+- **The header:** title `AOF RANDO`, game code `AOFE` (checked unused by any released game before it is used).
+- **Round R1 starts** as parallel lanes (`m14-randomizer.md` 4), the usage limit set aside as in rounds 4 to 6.
