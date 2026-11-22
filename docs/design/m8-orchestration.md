@@ -805,3 +805,11 @@ did. The lead's questions are 15.1.
   `m1/crossing-prototype` as **9a5c92f**; `make samus-mode` **e61c774d1a01ad5a7b6c4bd4acf847e58028e42b** (built in the
   main checkout); its 100% go-mode save made here (check OK), `.sav` e3db6920; both sent to the lead zipped. Valmanway's
   piece (lane W) follows in its own merge.
+- **Valmanway** (lane W, 563058a, `m8-soma-weapons.md` 20, read and measured in Aria): a press makes its own weapon
+  entity with no attack state, so he keeps standing, walking, crouching and jumping; its picture (16 rows, one 32 x 32
+  part, the last four upside down) and box equal the castle's on every frame of nine runs; **it hits twice a swing**
+  (rows 2 and 10), not once as the brief said; a press while it is out does nothing; the mirror draws it (174 of 175
+  frames equal to Aria's). For the lead:
+  - The mirror still swings Valmanway inside an attack state with the Knife's pose and stands still under it, where
+    his (and Aria's) Soma keeps moving. Should the mirror's whip leave it free too?
+  - On a ladder (a station-only feature) the whip keeps the facing it began with, Aria's rule (INFERRED, not tried).
