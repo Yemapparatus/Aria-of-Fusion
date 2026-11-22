@@ -3055,3 +3055,53 @@ What this fixes:
   the swap rule's own option is the save-room rule above.
 - **The combined game's name: "Metroidvania: Aria of Fusion Randomizer".** The GBA header's 12-character title and
   4-character game code are proposed in the phase's plan for the lead to confirm.
+
+## 2026-11-21: the combined randomizer's goal, its point of no return, and save rooms
+
+The lead first proposed a goal running through Fusion's endgame and then Aria's; asked about returning to the
+station after its destruction, the lead set the order (two messages):
+
+> That's a tough one, since the castle is interlaced with the station, it would be narratively poor to include those
+> areas after the station is "destroyed."
+>
+> What about this:
+>
+> First, the player has to find all the books and required souls (the vanilla required souls are Flame Demon, Giant
+> Bat, Succubus, but we will randomize these). The player will defeat Graham, but be told that there's another evil
+> they must defeat before they can access the Chaotic Realm. Then they must find all the Metroids, go to the Station,
+> defeat the mimic, start the destruct sequence, defeat the Omega, get on the ship, fly to the room right before the
+> Julius fight (which had previously been inaccessible), fight Julius, enter the Chaotic Realm, and defeat Chaos. The
+> player will not be able to return to the rest of the Garden, castle, or station, once they've initiated the destruct
+> sequence on the station. Does that make sense and sound cohesive?
+
+Asked the details, the lead answered:
+
+> 1: Correct. It should be shown on the books. Fuse rando already does this. For example, if the game randomizes the
+> required red to be Gladiator, but it's also randomized the Gladiator soul to be held by Biphron, the red book would
+> say Gladiator (Biphron)
+> 2: Either Graham or the Metroid hunt can come first or be intermixed, and the Mimic fight go-mode will not trigger
+> until both and all are finished
+> 3: Yes, I meant to ask about that, make the ship a recharge room by default and add a dialogue box with an option to
+> save, swap characters, or return to the castle
+>
+> In regards to the finale hero, leave Save Rooms usable during the escape and the final castle sequence so the player
+> can still swap. There's a save room after the Julius fight, three in Chaotic realm total, so the player will still
+> be able to swap during the end game. Death will just always return the player to the most recent save
+
+What this fixes (the default goal; `m14-randomizer.md` 6):
+
+- **Graham's three souls are rolled per seed**, one red, one blue and one yellow, as Aria's vanilla Flame Demon, Giant
+  Bat and Succubus are. **The books show them**, as Fuse's randomizer does: the soul and, in brackets, who holds it
+  (e.g. the red book: "Gladiator (Biphron)").
+- **The order is free between Graham and the Metroid hunt** (either first, or intermixed). Graham defeated with the
+  souls equipped gives a message that another evil must be defeated before the Chaotic Realm opens.
+- **Go mode, the mimic's fight (the SA-X, or the SO-X when Soma is the hero), starts only when both are done:** Graham
+  defeated with the souls, and every Metroid found. Then: the mimic, the destruct sequence, the Omega, the ship.
+- **The ship is a recharge room by default, with a dialogue: save, swap characters, or return to the castle.** After
+  the destruct sequence it flies to the room before Julius's fight, which is sealed until then; then Julius, the
+  Chaotic Realm, Chaos (the seed's end).
+- **The destruct sequence is the point of no return:** after it, the rest of the castle, the Garden and the station
+  cannot be reached. **Reading:** the generator places everything the finale needs (the Omega, Julius, Chaos) where it
+  is collected before the destruct sequence.
+- **Save rooms stay usable during the escape and the final castle sequence**, for saving and swapping (Aria's save room
+  after Julius and the Chaotic Realm's three). **Death always returns to the most recent save.**

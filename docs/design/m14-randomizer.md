@@ -71,3 +71,27 @@ Estimates are ASSUMED (judgement): R1 about 6-10 aw across the lanes, R2 about 6
 4. **The swap's input** in a save room: a choice on the save menu (Save / Swap) or a button held while standing on the
    save point?
 5. **Run R1 as parallel lanes** with the usage limit set aside, as rounds 4 to 6?
+
+## 6. The default goal (the lead, 2026-11-21; `00-lead-directives.md`)
+
+```text
+ find the 3 books + Graham's 3 rolled souls (red, blue, yellow; shown on the books: "Gladiator (Biphron)")
+ defeat Graham with them equipped ──► "another evil..." message      ┐  in any order,
+ find every Metroid                                                   ┘  or intermixed
+            both done ──► go mode: the mimic (SA-X, or SO-X as Soma)
+            ──► destruct sequence  [point of no return: castle, Garden, station closed]
+            ──► the Omega ──► the ship (recharge; save / swap / return to castle)
+            ──► the sealed room before Julius ──► Julius ──► the Chaotic Realm ──► Chaos (end)
+ save rooms usable throughout (escape and finale included); death returns to the most recent save
+```
+
+New work it adds to section 3:
+
+- **Graham's rolled souls and the books' text** (Aria side; Fuse's randomizer is the model) and the message after Graham.
+- **Go mode's condition** (Fusion side): Graham defeated and every Metroid, replacing MARS's Metroid count alone.
+- **The ship as a recharge room with its dialogue** (save, swap, return to the castle), and its flight to the room
+  before Julius after the destruct sequence; that room sealed until then (a room edit, data only if possible).
+- **The point of no return:** the castle and station closed after the destruct sequence; the generator's fill treats
+  it as a one-way gate.
+- **Save rooms during the escape** (Fusion forbids saving then) and in the finale.
+- **Both heroes able to fight Julius and Chaos** (Samus's castle bosses: to check).
