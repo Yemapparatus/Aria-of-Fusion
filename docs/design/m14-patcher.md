@@ -176,6 +176,46 @@ Step 1 changed only the header's 256 bytes. Step 2 also changes the units: each 
 holds, its literal pools point into the seed region, the code and data after the tables moved, and the kernel's swap
 rule read is a different load. Every variant without the hero units changes too (the kernel).
 
+## 4. One code bundle (step 3)
+
+### 4.1 What it is
+
+- **One function puts the image together.** `tools/rando/patch/image.py` `place(parts, fusion, aria_relocated, aria,
+  layout)` writes both ROMs, the units' binaries, the title art and every guarded patch's bytes (each guard checked
+  again against the bytes it covers), then the header (the entry word to `kernel_boot`, the complement; the title and
+  game code when given). `build_combined.py` now builds the parts (it compiles the units and assembles the patches:
+  `patchspec.build_all`) and calls `place()`; the patcher calls the same function with the bundle's parts. Every image
+  built without the station's pickup table is byte for byte what step 2 built (16 of the 17 variants; VERIFIED).
+- **The bundle** (`tools/rando/patch/bundle.py`; `build_combined.py --bundle`, `<out>/bundle.json`): the parts (base64),
+  the addresses the units were linked with for the seed tables' labels (`seed_symbols`), `layout.json`, the release's
+  crossing records, the ROMs' and the MARS base patch's hashes, the composition and the defines. It is scanned against
+  vanilla Fusion, the Fusion base and Aria before it is written (`romscan.py`: every 32-byte window at a 32-byte step,
+  single-value windows skipped) and refused if a window is found.
+- **Labels that grow from seed to seed get a fixed capacity** (`asmtables.CAPACITY`: `soma_pk_things` 0x400 bytes,
+  `soma_pk_adds` 0x100), so every label after them lies at the same address for every seed and the bundle's links
+  hold. Every other label's length is fixed by the release; the patcher compares each seed's label addresses with the
+  bundle's and refuses a seed that would move one. Images with the station's table changed by the padding (`make
+  samus-mode` 58faaf2a); `tables_moved.py` still finds the same bytes at all 203 labels (VERIFIED).
+- **`tools/rando/patch/make.py` `make_image(fusion, aria, bundle, relink, base_patch, sources, seedspec, fusion_base)`**
+  is the patch path: the ROMs checked by SHA-1 (plain words for another region, a modified ROM or a bad dump), MARS's
+  base patch (`tools/bps.py`), the relocation (`tools/reloc_aria.py` `parse_relink`, new: the list's bytes, no file),
+  `place()`, the label check, the seed writers. Everything comes in as arguments.
+
+### 4.2 Measured
+
+- **The bundle's image equals the build's** (VERIFIED, `tools/spikes/patcher/bundle_equal.py`): the one-pool Samus
+  mode composition built with `--bundle`, then `make_image()` with subprocess blocked from the bundle, the ROMs, the
+  relink list, the base patch and the build's own table texts: SHA-1 109718a1 both, in 0.4 s.
+- **The scan found one table of ours equal to Fusion's:** the Soma unit's `SIN` (src/soma/combat.c), 130 bytes of
+  floor(256 sin(2 pi a / 256)), written as mathematics in stage 4, is Fusion's quarter-sine table at 0x080A4FA8
+  (96 bytes in three windows; VERIFIED by reading both). It is exempted by name with that reason
+  (`build_combined.py` `BUNDLE_SCAN_EXEMPT`, listed in the bundle's `romscan_exempt`). Section 9, question 2.
+- Unit tests (`MakeImageTest`): the whole patch path on a synthetic 256 KiB world (two ROMs, a relink list, a unit, a
+  guarded patch, the header's title and code, a seed table) with `subprocess.run`, `Popen`, `os.system` and `open`
+  blocked; refusals of another ROM, a guard that does not hold, labels the bundle did not link there, another relink
+  list. Mutations (`mutate.py`): `guard-unchecked`, `labels-unchecked`, `relink-unchecked` fail `test_refusals`;
+  `capacity-ignored` fails `test_capacity_fixes_what_follows` (VERIFIED, run).
+
 ## 3. Resources taken
 
 - ROM: region `seed` 0x097E0000-0x097F0000 (from `samus_in_aria`, which now ends at 0x097E0000); its ranges as
@@ -197,3 +237,8 @@ Steps 3-7 (this page's opening list).
    **Recommendation:** keep the two defines as part of the bundle's composition (the header records them, and the
    patcher refuses a SeedSpec image whose composition differs from its bundle's); revisit only if a setting ever turns
    either table off.
+2. **A table of ours that is mathematics and equals a game's** (section 4.2: the Soma unit's quarter-sine table,
+   identical to Fusion's). The bundle's scan exempts it by name with the reason. **Recommendation:** accept the
+   exemption (the values are a formula's, written in our source), and keep every exemption named and reasoned in
+   `BUNDLE_SCAN_EXEMPT`, so the page's release check (W3) uses the same list. The alternative is to have the unit
+   compute the table at boot (its RAM is nearly full, `R2-ram.md`).

@@ -16,6 +16,11 @@ from . import dataasm
 VERSION = 1
 DATA_AT = 0x10
 OWNS = ("crossings_fusion", "crossings_aria", "soma_start", "samus_pickups", "soma_pickups")
+# Labels whose length differs from seed to seed get a fixed number of bytes, so every label after them lies at the
+# same address for every seed: the one code bundle (step 3) is linked with those addresses. Every other label's length
+# is fixed by the release (the arrival and exit counts, the MARS location counts); the patcher compares each seed's
+# label addresses with its bundle's and stops if one moved.
+CAPACITY = {"soma_pk_things": 0x400, "soma_pk_adds": 0x100}
 FIELDS = {"crossings_fusion": {"data": DATA_AT}, "crossings_aria": {"data": DATA_AT}, "soma_start": {"data": DATA_AT},
           "samus_pickups": {"data": DATA_AT}, "soma_pickups": {"data": DATA_AT}}
 
@@ -25,7 +30,7 @@ def blob(layout, name, text):
     if name not in OWNS:
         raise PatchError("asmtables owns no table %r" % name)
     try:
-        data, labels, globs = dataasm.assemble(text, name)
+        data, labels, globs = dataasm.assemble(text, name, CAPACITY)
     except dataasm.AsmError as e:
         raise PatchError("table %s: %s" % (name, e))
     start, end = table(layout, name)

@@ -19,9 +19,11 @@ from rando.patch import dataasm as DA  # noqa: E402
 from rando.patch import header as H  # noqa: E402
 
 PATCH_DIR = os.path.join(TOOLS, "rando", "patch")
-# What a writer may import: the standard library modules a browser's Python has, and this package.
+# What the patch path may import: the standard library modules a browser's Python has, this package, and the pure
+# tools of tools/ it reuses (each of which is held to the same list, TOOLS_PURE's own imports included).
 ALLOWED_IMPORTS = {"struct", "hashlib", "importlib", "json", "zlib", "base64", "binascii", "copy", "itertools",
-                   "collections", "functools", "math", "re"}
+                   "collections", "functools", "math", "re", "os", "sys", "argparse", "io", "contextlib"}
+TOOLS_PURE = {"bps", "reloc_aria", "layout", "projconfig", "verify_roms", "crossings"}
 
 
 def small_layout():
@@ -209,6 +211,15 @@ class DataAsmTest(unittest.TestCase):
         self.assertEqual(data, bytes.fromhex("02000000" "3412ffff" "07aaaaaa" "00000000" "0102"))
         self.assertEqual({g: labels[g] for g in globs}, {"t_count": 0, "t_rows": 4, "t_end": 16})
 
+    def test_capacity_fixes_what_follows(self):
+        # t_rows given 16 bytes: t_end lies at 4 + 16 = 20, aligned up to 8 (its .balign) = 24, whatever t_rows holds
+        for rows in ("    .hword 0x1234, -1\n", "    .hword 1, 2, 3, 4, 5, 6\n"):
+            text = SAMPLE.replace("    .hword 0x1234, -1\n", rows)
+            data, labels, _ = DA.assemble(text, capacity={"t_rows": 16})
+            self.assertEqual((labels["t_rows"], labels["t_end"]), (4, 24))
+        with self.assertRaises(DA.AsmError):
+            DA.assemble(SAMPLE, capacity={"t_rows": 4})
+
     def test_refuses_what_it_does_not_take(self):
         for bad in ("    mov r0, r1\n", "    .word some_symbol\n", "    .byte 256\n", "    .balign 32\n",
                     "x:\nx:\n", "    .global y\n", "    .ascii \"a\"\n"):
@@ -246,21 +257,25 @@ class AsmTablesTest(unittest.TestCase):
 class PureTest(unittest.TestCase):
     """The writers run in a browser: standard library only, no subprocess, no file of their own (m14-web.md 3)."""
 
+    def imports(self, path, whole=True):
+        with open(path, encoding="utf-8") as f:
+            tree = ast.parse(f.read(), path)
+        for node in (ast.walk(tree) if whole else tree.body):
+            if isinstance(node, ast.Import):
+                yield from (a.name.split(".")[0] for a in node.names)
+            elif isinstance(node, ast.ImportFrom) and not node.level:
+                yield node.module.split(".")[0]
+
     def test_imports(self):
         for fn in sorted(os.listdir(PATCH_DIR)):
-            if not fn.endswith(".py"):
-                continue
-            with open(os.path.join(PATCH_DIR, fn), encoding="utf-8") as f:
-                tree = ast.parse(f.read(), fn)
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Import):
-                    names = [a.name.split(".")[0] for a in node.names]
-                elif isinstance(node, ast.ImportFrom):
-                    names = [] if node.level else [node.module.split(".")[0]]
-                else:
-                    continue
-                for n in names:
-                    self.assertIn(n, ALLOWED_IMPORTS, "%s imports %s" % (fn, n))
+            if fn.endswith(".py"):
+                for n in self.imports(os.path.join(PATCH_DIR, fn)):
+                    self.assertIn(n, ALLOWED_IMPORTS | TOOLS_PURE, "%s imports %s" % (fn, n))
+        # the tools the patch path reuses: their module-level imports (crossings.check_world's world_links, which
+        # imports subprocess, is a function-level import the patch path never reaches)
+        for m in sorted(TOOLS_PURE):
+            for n in self.imports(os.path.join(TOOLS, m + ".py"), whole=False):
+                self.assertIn(n, ALLOWED_IMPORTS | TOOLS_PURE, "tools/%s.py imports %s" % (m, n))
 
     def test_runs_with_subprocess_and_files_blocked(self):
         def blocked(*a, **k):
@@ -273,6 +288,87 @@ class PureTest(unittest.TestCase):
                 mock.patch.object(os, "system", blocked), mock.patch.object(builtins, "open", blocked):
             P.write_all(img, P.make_spec(seedspec()), raw)
         self.assertEqual(H.decode(img[0x17E0000:0x17E0100])["seed"], 1)
+
+
+def tiny_world():
+    """A 256 KiB image with 64 KiB games, the real seed section moved to 0x08030000, two ROMs sharing a header, a relink
+    list of two sites, and a bundle of one unit and one guarded patch: make_image()'s whole path on synthetic data."""
+    import hashlib
+    with open(layout.MANIFEST, encoding="utf-8") as f:
+        raw = json.load(f)
+    seed = raw["seed"]
+    move = lambda v: "0x%08X" % (int(v, 16) - 0x097E0000 + 0x08030000)  # noqa: E731
+    for kind in ("ranges", "tables"):
+        for t in seed[kind]:
+            t["start"], t["end"] = move(t["start"]), move(t["end"])
+    hdr = bytes(range(256))[:0xC0]
+    fusion, aria = bytearray(0x10000), bytearray(0x10000)
+    for rom in (fusion, aria):
+        rom[0:0xC0] = hdr
+        rom[0xB2] = 0x96
+    fusion[0x400:0x408] = b"FUSIONxx"
+    aria[0x100:0x104] = (0x08001234).to_bytes(4, "little")
+    aria[0x200:0x204] = (0x08004321).to_bytes(4, "little")
+    relink = json.dumps({"gameConfig": {"codeStart": "0x080000C0", "codeEnd": "0x08008000", "dataEnd": "0x08010000"},
+                         "pointerSites": "0x08000100 0x08000200"}).encode()
+    L = {"image": {"base": "0x08000000", "size": "0x40000", "fill": "0xFF"},
+         "games": {"fusion": {"vanilla_base": "0x08000000", "base": "0x08000000", "size": "0x10000",
+                              "rom_size": 0x10000, "rom_sha1": hashlib.sha1(fusion).hexdigest()},
+                   "aria": {"vanilla_base": "0x08000000", "base": "0x08010000", "size": "0x10000",
+                            "rom_size": 0x10000, "rom_sha1": hashlib.sha1(aria).hexdigest()}},
+         "ARIA_DELTA": "0x00010000",
+         "aria_relink_data": {"file_sha256": hashlib.sha256(relink).hexdigest(), "pointer_sites": 2,
+                              "code_start": "0x080000C0", "code_end": "0x08008000", "data_end": "0x08010000"},
+         "regions": [{"name": "rest", "start": "0x08000000", "end": "0x08030000"},
+                     {"name": "seed", "start": "0x08030000", "end": "0x08040000"}], "seed": seed}
+    sources = {"soma_start": SAMPLE}
+    parts = {"units": [{"name": "kernel", "base": 0x08020000, "data": b"OURCODE!"}], "art": None,
+             "patches": [{"name": "p1", "engine": "fusion", "at": 0x08000400, "image_at": 0x08000400,
+                          "guard": {"len": 8, "sha1": hashlib.sha1(b"FUSIONxx").hexdigest()}, "data": b"\x00\xbf"}],
+             "entry": 0x08020000, "title": "AOF RANDO", "game_code": "AOFE"}
+    meta = {"layout": L, "composition": {"image": {"swap_rule": 1}},
+            "fusion_base": {"family": "vanilla", "rom_sha1": hashlib.sha1(fusion).hexdigest()},
+            "seed_symbols": {s: "0x%08X" % a for t in AT.symbols(L, sources).values() for s, a in t.items()}}
+    from rando.patch import bundle as BU
+    return bytes(fusion), bytes(aria), relink, BU.dump(parts, meta), sources, L
+
+
+class MakeImageTest(unittest.TestCase):
+    """make_image() on synthetic data: the whole patch path with subprocess and every file read blocked (check (c)
+    of the brief; tools/spikes/patcher/bundle_equal.py and the check patcher-equal run it on the real ROMs)."""
+
+    def test_whole_path_blocked(self):
+        from rando.patch import make as MK
+        fusion, aria, relink, bundle, sources, L = tiny_world()
+
+        def blocked(*a, **k):
+            raise AssertionError("the patch path must not call this")
+        P.writers()
+        with mock.patch.object(subprocess, "run", blocked), mock.patch.object(subprocess, "Popen", blocked), \
+                mock.patch.object(os, "system", blocked), mock.patch.object(builtins, "open", blocked):
+            img = MK.make_image(fusion, aria, json.loads(json.dumps(bundle)), relink, None, sources,
+                                seedspec=seedspec(swap_rule=0))
+        self.assertEqual(img[0x20000:0x20008], b"OURCODE!")
+        self.assertEqual(img[0x400:0x408], b"\x00\xbfSIONxx")
+        self.assertEqual(int.from_bytes(img[0x10100:0x10104], "little"), 0x08011234)   # relocated by ARIA_DELTA
+        self.assertEqual(img[0xA0:0xB0], b"AOF RANDO\0\0\0AOFE")
+        self.assertEqual(img[0x30009], 0)                                              # the seed's swap rule
+        o = P.offset(L, P.table(L, "soma_start")[0])
+        self.assertEqual(img[o + 0x10:o + 0x22], DA.assemble(SAMPLE)[0])
+
+    def test_refusals(self):
+        from rando.patch import make as MK
+        fusion, aria, relink, bundle, sources, L = tiny_world()
+        with self.assertRaises(P.PatchError):                       # another ROM
+            MK.make_image(fusion[:-1] + b"\1", aria, bundle, relink, None, sources)
+        with self.assertRaises(P.PatchError):                       # a guard that does not hold
+            bad = copy.deepcopy(bundle)
+            bad["parts"]["patches"][0]["guard"]["sha1"] = "0" * 40
+            MK.make_image(fusion, aria, bad, relink, None, sources)
+        with self.assertRaises(P.PatchError):                       # labels not where the bundle linked them
+            MK.make_image(fusion, aria, bundle, relink, None, {"soma_start": "    .byte 0\n" + SAMPLE})
+        with self.assertRaises(P.PatchError):                       # another relink list
+            MK.make_image(fusion, aria, bundle, relink + b" ", None, sources)
 
 
 if __name__ == "__main__":

@@ -107,6 +107,7 @@ import argparse
 import hashlib
 import json
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -117,6 +118,7 @@ import patchspec  # noqa: E402
 import projconfig  # noqa: E402
 from rando import patch as seedpatch  # noqa: E402
 from rando.patch import asmtables  # noqa: E402
+from rando.patch import image as seedimage  # noqa: E402
 import samus_pickups as samus_pickups_lib  # noqa: E402
 import soma_pickups as soma_pickups_lib  # noqa: E402
 import savelayout  # noqa: E402
@@ -206,6 +208,57 @@ def soma_start_asm(path, extra=()):
     return "\n".join(lines) + "\n"
 
 
+BUNDLE_SCAN_EXEMPT = {
+    ("soma", "SIN"): "floor(256 x sin(2 pi a / 256)) for a = 0..64, written as mathematics in src/soma/combat.c; Fusion's "
+                     "own quarter-sine table (vanilla 0x080A4FA8) holds the same values (found by the bundle's scan, "
+                     "2026-11-22, R2 lane P)",
+}
+
+
+def write_bundle(out_dir, parts, spec, table_syms, all_defs, L, roms, base, data_base, links, composition):
+    """R2 (lane P, step 3): <out_dir>/bundle.json, the release's one code bundle (tools/rando/patch/bundle.py), and
+    <out_dir>/sources.json, this build's table texts (they hold data computed from the ROMs: build/ only, never
+    shipped). Stops if any window of the bundle's binaries is in either ROM or the Fusion base."""
+    from rando.patch import bundle as seedbundle
+    from rando.patch import romscan
+    raw = crossings.load(links=links)
+    meta = {"layout": L.raw, "composition": dict(composition, image=spec["image"]),
+            "roms": {g: L.games[g]["rom_sha1"] for g in ("fusion", "aria")},
+            "fusion_base": {"name": base, "like": data_base, "family": fbase.family(base, L),
+                            "patch_sha1": (fbase.info(base, L).get("patch") or {}).get("file_sha1"),
+                            "rom_sha1": hashlib.sha1(roms["fusion"]).hexdigest()},
+            "defines": {k: "0x%X" % v for k, v in sorted(all_defs.items())},
+            "seed_symbols": {s: "0x%08X" % a for t in sorted(table_syms) for s, a in sorted(table_syms[t].items())},
+            "release": {"crossings": {e: raw[e] for e in crossings.ENGINES}}}
+    # Tables of ours that are mathematics and equal a game's own (found by the scan, each read and named): not scanned,
+    # and listed in the bundle with the reason.
+    exempt, listed = {}, []
+    for (uname, sym), why in BUNDLE_SCAN_EXEMPT.items():
+        u = next((x for x in parts["units"] if x["name"] == uname), None)
+        if u is None:
+            continue
+        r = subprocess.run([projconfig.tool(projconfig.load(), "nm"), "-S", os.path.join(out_dir, "units", uname,
+                                                                                         uname + ".elf")],
+                           capture_output=True, text=True, check=True)
+        for ln in r.stdout.splitlines():
+            p = ln.split()
+            if len(p) == 4 and p[3] == sym:
+                lo = int(p[0], 16) - u["base"]
+                exempt.setdefault("unit " + uname, []).append((lo, lo + int(p[1], 16)))
+                listed.append({"unit": uname, "symbol": sym, "offset": "0x%X" % lo, "bytes": int(p[1], 16),
+                               "why": why})
+    meta["romscan_exempt"] = listed
+    d = seedbundle.dump(parts, meta)
+    hits = romscan.scan(seedbundle.blobs(d), {"fusion": verify_roms.verified_rom("fusion", projconfig.load(), L),
+                                              "fusion base": roms["fusion"], "aria": roms["aria"]}, exempt=exempt)
+    if hits:
+        raise BuildError("the bundle holds ROM bytes (32-byte windows): %s" % json.dumps(hits)[:400])
+    with open(os.path.join(out_dir, "bundle.json"), "w") as f:
+        json.dump(d, f, indent=0, sort_keys=True)
+    with open(os.path.join(out_dir, "sources.json"), "w") as f:
+        json.dump(spec["sources"], f, indent=0, sort_keys=True)
+
+
 def parse_units(spec):
     """'all' | 'none' | 'fusion' | 'aria' | 'fusion,aria' -> tuple of hook unit names."""
     if spec in ("all", None):
@@ -223,7 +276,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
           save_layer=True, fusion_base=None, front_end=None, start_arrival=None, links=None,
           start_arrival_samus=None, start_arrival_soma=None, cold_boot_hero=None, hero_screen=True, soma_start=None,
           hero_units=False, samus_mode=False, samus_pickups=None, soma_pickups=None, one_pool=False,
-          swap_rule=None, ship_depart=False, seedspec=None):
+          swap_rule=None, ship_depart=False, seedspec=None, bundle=False):
     """Build one image variant. Returns the info dict also written to <out_dir>/combined.json.
 
     ship_depart: the ship's departure and the flight after the Omega (layout.json ship; docs/design/m14-swap.md 10):
@@ -508,17 +561,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         if k["engine_symbols"][sym]["value"] != want:
             raise BuildError("src/kernel/symbols.txt %s is not the %s entry point 0x%08X" % (sym, eng, want))
 
-    fus, ari = L.games["fusion"], L.games["aria"]
-    img = bytearray(bytes([L.fill]) * L.image_size)
-    img[L.offset(fus["base"]):L.offset(fus["base"]) + len(roms["fusion"])] = roms["fusion"]
-    img[L.offset(ari["base"]):L.offset(ari["base"]) + len(rel)] = rel
-    for b in built.values():
-        img[L.offset(b["base"]):L.offset(b["base"]) + b["size"]] = b["bin"]
-    if art:
-        o = L.offset(art_region["start"])
-        img[o:o + len(art[0])] = art[0]
-
-    # Guarded patches of every applied unit (the kernel's included).
+    # Guarded patches of every applied unit (the kernel's included): their bytes, built here (the "asm" and "longjump"
+    # kinds assemble), written by image.place() below with the rest of the parts.
     pats = []
     try:
         for name in order:
@@ -535,17 +579,20 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                         raise patchspec.PatchError("unit %s: symbol %s has two values" % (uname, kk))
                     syms[kk] = v
             return patchspec.Context(cfg, syms, os.path.join(udir, uname, "patches"))
-        report = patchspec.apply(pats, roms, L, img, ctx_for, data_base)
+        report, patch_parts = patchspec.build_all(pats, roms, L, ctx_for, data_base)
     except patchspec.PatchError as e:
         raise BuildError(str(e))
 
-    # Header: Fusion's, with the entry word redirected to the kernel.
-    img[0:4] = arm_b(L.image_base, L.boot_selector["address"]).to_bytes(4, "little")
-    img[0xBD] = header_complement(img)
-    if img[0x04:0xA0] != roms["aria"][0x04:0xA0]:  # both carry the same Nintendo logo; a mismatch means a bad header
-        raise BuildError("header logo check failed")
-    if img[0xB2] != 0x96 or header_complement(img) != img[0xBD]:
-        raise BuildError("header fixed byte or complement check failed")
+    # R2 (lane P, step 3): the image from its parts, by the one function the patcher also uses (tools/rando/patch/
+    # image.py): both ROMs, the units, the title art, the patches (each guard checked again there), the header with the
+    # entry word redirected to the kernel. bundle=True saves the parts as the release's one code bundle.
+    parts = {"units": [{"name": n, "base": b["base"], "data": b["bin"]} for n, b in built.items()],
+             "art": {"base": art_region["start"], "data": art[0]} if art else None,
+             "patches": patch_parts, "entry": L.boot_selector["address"]}
+    try:
+        img = seedimage.place(parts, roms["fusion"], rel, roms["aria"], L.raw)
+    except seedpatch.PatchError as e:
+        raise BuildError(str(e))
 
     # R2 (lane P): the seed region's writers, after everything else (docs/design/m14-patcher.md)
     try:
@@ -555,6 +602,11 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         seed_report = seedpatch.write_all(img, spec, L.raw)
     except seedpatch.PatchError as e:
         raise BuildError("seed tables: %s" % e)
+    if bundle:
+        write_bundle(out_dir, parts, spec, table_syms, all_defs, L, roms, base, data_base, links,
+                     {"front_end": front, "boot": boot, "save_layer": bool(save_layer), "samus_mode": bool(samus_mode),
+                      "ship_depart": bool(ship_depart), "hero_screen": bool(hero_screen), "fusion_base": base,
+                      "units": list(order), "start_arrival": {HERO_NAMES[h]: hero_start[h] for h in (0, 1)}})
 
     os.makedirs(out_dir, exist_ok=True)
     out = os.path.join(out_dir, "combined.gba")
@@ -641,6 +693,8 @@ def main():
                     help="the randomizer's one item pool, foreign items to their owner (needs both tables)")
     ap.add_argument("--swap-rule", default=None, choices=SWAP_RULES,
                     help="the seed's swap rule (docs/design/m14-swap.md 4); default the SeedSpec's, else save-rooms")
+    ap.add_argument("--bundle", action="store_true",
+                    help="also write <out>/bundle.json, the one code bundle (docs/design/m14-patcher.md 4)")
     ap.add_argument("--seedspec", default=None,
                     help="a SeedSpec file: the seed the image is made from (docs/design/m14-patcher.md)")
     ap.add_argument("--ship-depart", action="store_true",
@@ -661,7 +715,7 @@ def main():
               cold_boot_hero=a.cold_boot_hero, hero_screen=not a.no_hero_screen, hero_units=a.hero_units,
               soma_start=a.soma_start, samus_mode=a.samus_mode, samus_pickups=a.samus_pickups,
               soma_pickups=a.soma_pickups, one_pool=a.one_pool, swap_rule=a.swap_rule, ship_depart=a.ship_depart,
-              seedspec=a.seedspec)
+              seedspec=a.seedspec, bundle=a.bundle)
     except BuildError as e:
         raise SystemExit("build_combined: %s" % e)
 

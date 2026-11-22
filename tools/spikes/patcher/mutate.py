@@ -21,6 +21,13 @@ MUTATIONS = {
                                   "tools/tests/test_patch.py"),
     "writer-reads-a-file": (PATCH + "header.py", "def write(image, spec, layout):\n",
                             "def write(image, spec, layout):\n    open(__file__).close()\n", "tools/tests/test_patch.py"),
+    "guard-unchecked": (PATCH + "image.py", "    g = p[\"guard\"]\n", "    return\n    g = p[\"guard\"]\n",
+                        "tools/tests/test_patch.py"),
+    "labels-unchecked": (PATCH + "make.py", "    if moved:\n", "    if False:\n", "tools/tests/test_patch.py"),
+    "relink-unchecked": ("tools/reloc_aria.py", "    if sha != expect[\"file_sha256\"]:\n", "    if False:\n",
+                         "tools/tests/test_patch.py"),
+    "capacity-ignored": (PATCH + "dataasm.py", "        if last in capacity:\n", "        if False:\n",
+                         "tools/tests/test_patch.py"),
 }
 
 

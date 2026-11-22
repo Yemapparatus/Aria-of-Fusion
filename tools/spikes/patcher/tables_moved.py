@@ -72,6 +72,11 @@ def main(argv):
                         bad += 1
                         continue
                     ob, n = old[name][0], ends[a] - a
+                    # a label given a capacity (asmtables.CAPACITY) is longer now: compare its span before
+                    after_old = sorted(old[x][0] for x in syms if x in old and x != name and lo <= syms[x] < hi
+                                       and old[x][0] >= ob)
+                    if after_old:
+                        n = min(n, after_old[0] - ob)
                     same = img_b[L.offset(ob):L.offset(ob) + n] == img_a[L.offset(a):L.offset(a) + n]
                     absolute = new.get(name, (None, ""))[1] == "A" and new[name][0] == a
                     checked += 1
