@@ -1,0 +1,74 @@
+"""The generator's command line (see tools/rando/__init__.py). Writes SEEDSPEC and the spoiler into OUT (default
+build/rando/<seed>/): seedspec.json and spoiler.txt."""
+import argparse
+import json
+import os
+import sys
+
+from . import core
+from . import data as D
+from . import settings as S
+
+
+def load_settings(path):
+    if not path:
+        return {}
+    with open(path, encoding="utf-8") as f:
+        s = json.load(f)
+    c = s.get("crossings")
+    if isinstance(c, dict) and c.get("mode") == "links" and "path" in c:   # a links file: its links, embedded
+        p = c["path"] if os.path.isabs(c["path"]) else os.path.join(os.path.dirname(os.path.abspath(path)), c["path"])
+        if not os.path.exists(p):
+            p = os.path.join(D.repo_root(), c["path"])
+        with open(p, encoding="utf-8") as f:
+            s["crossings"] = {"mode": "links", "links": [{"exit": l["exit"], "arrival": l["arrival"]}
+                                                         for l in json.load(f)["links"]]}
+    return s
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="python3 -m tools.rando", description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    g = sub.add_parser("generate", help="write a seed's SeedSpec and spoiler")
+    g.add_argument("--seed", type=int)
+    g.add_argument("--code", help="a seed code (gives the seed and the settings)")
+    g.add_argument("--settings", help="a settings JSON file (only what differs from the defaults)")
+    g.add_argument("--out", help="output directory (default build/rando/<seed>)")
+    g.add_argument("--graph", help="a logic graph file (aof-logic/1) in place of the stub graph")
+    c = sub.add_parser("code", help="print the seed code for a seed and settings")
+    c.add_argument("--seed", type=int, required=True)
+    c.add_argument("--settings")
+    a = ap.parse_args(argv)
+    data = D.load_dir(graph_path=getattr(a, "graph", None))
+    try:
+        if a.cmd == "code":
+            print(S.encode(a.seed, S.resolve(load_settings(a.settings)), data.tag))
+            return 0
+        if a.code:
+            if a.seed is not None or a.settings:
+                ap.error("--code gives the seed and the settings; leave out --seed and --settings")
+            seed, settings, tag = S.decode(a.code)
+            if tag != data.tag:
+                print("warning: the code was made with data %s, this is %s: the seed may differ" % (tag, data.tag),
+                      file=sys.stderr)
+        elif a.seed is None:
+            ap.error("--seed or --code is needed")
+        else:
+            seed, settings = a.seed, load_settings(a.settings)
+        r = core.generate(settings, seed, data)
+    except (S.SettingsError, ValueError, RuntimeError) as e:
+        print("error: %s" % e, file=sys.stderr)
+        return 1
+    out = a.out or os.path.join(D.repo_root(), "build", "rando", str(seed))
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, "seedspec.json"), "w", encoding="utf-8") as f:
+        f.write(r.spec_json())
+    with open(os.path.join(out, "spoiler.txt"), "w", encoding="utf-8") as f:
+        f.write(r.spoiler)
+    beat = ", ".join("%s: %s" % (h, "beatable" if rep["goal"] else "NOT beatable") for h, rep in r.report.items())
+    print("seed %d (%s): %s -> %s" % (seed, r.code, beat, out))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
