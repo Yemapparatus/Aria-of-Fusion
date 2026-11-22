@@ -8,7 +8,7 @@ def _item(d):
     return "%s (%s's %s)" % (d["name"], HERO_NAME[d["hero"]], d["kind"])
 
 
-def text(spec, W, placement, report, prog, starting):
+def text(spec, W, placement, report, prog, starting, counted):
     L = []
     w = L.append
     s = spec["settings"]
@@ -51,6 +51,10 @@ def text(spec, W, placement, report, prog, starting):
                 for lid in rows:
                     w("    %s at %s" % (_item(by_id[lid]["item"]), by_id[lid]["label"]))
         w("  Then go mode, the destruct sequence and the finale to Chaos.")
+    if counted:
+        w("")
+        w("Copies the logic can need (the rest are surplus and may be at drops): %s" % ", ".join(
+            "%s %d" % (W.items.get(i, {}).get("name", i), n) for i, n in counted.items()))
     if spec["left_out"]:
         w("")
         w("Left out of the pool (more items than locations): %s" % ", ".join(d["name"] for d in spec["left_out"]))

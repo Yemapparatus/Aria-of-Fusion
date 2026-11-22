@@ -10,6 +10,7 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
   drops_for_logic      the fill may put a needed item at a drop     -> test_no_logic_item_at_a_drop
   book_soul_once       Graham's souls only once in the pool         -> test_book_souls_at_their_enemy_and_in_a_canister
   kicker_start         Soma starts with Kicker Skeleton again       -> test_kicker_skeleton_in_the_pool
+  tanks_to_drops       the needed tanks put at drops                -> test_surplus_tanks_at_drops
 """
 import ast
 import collections
@@ -73,9 +74,7 @@ class TestBeatable(unittest.TestCase):
             r = gen(settings, seed)
             finale = {lid for lid, L in r.world.locations.items() if L["node"] in r.world.after_ponr}
             self.assertTrue(set(FINALE) <= finale)
-            for l in r.spec["locations"]:
-                if l["id"] in finale:
-                    self.assertNotIn(l["item"]["id"], r.progression, (seed, l["id"]))
+            self.assertEqual([l for l in r.needed_locs if l in finale], [], seed)
             self.assertTrue(all(x["finale_progression"] == [] for x in r.report.values()))
 
 
@@ -116,10 +115,8 @@ class TestDrops(unittest.TestCase):
             r = gen(settings, seed)
             drops = [l for l in r.spec["locations"] if l["id"].startswith("aria.drop.")]
             self.assertEqual(len(drops), 110)
-            hints = {s["drop"] for s in r.spec["goal"]["graham"]["souls"].values()}
-            for l in drops:
-                if l["id"] not in hints:
-                    self.assertNotIn(l["item"]["id"], r.progression, (seed, l["id"]))
+            ids = {l["id"] for l in drops}
+            self.assertEqual([l for l in r.needed_locs if l in ids], [], seed)
             kinds = collections.Counter(l["item"]["kind"] for l in drops)
             self.assertGreater(kinds["weapon"] + kinds["armor"] + kinds["item"], 0)   # not only souls
             self.assertTrue(all(x["drop_progression"] == [] for x in r.report.values()))
@@ -140,6 +137,24 @@ class TestDrops(unittest.TestCase):
                 self.assertFalse(s["location"].startswith("aria.drop."), (seed, s))
                 self.assertEqual(by[s["location"]]["item"]["name"], s["soul"])
                 self.assertIn(s["location"], r.report[r.spec["starts"]["select"][0]]["collected"])
+
+    def test_surplus_tanks_at_drops(self):
+        """Only the copies the logic can need are needed: the largest count any requirement asks for (lane L's
+        requirements, each hero's table). The other tanks are surplus, and some sit at drops; the seed is still
+        beatable with every drop ignored, from each start."""
+        r = gen({}, 1)
+        pool = collections.Counter(l["item"]["id"] for l in r.spec["locations"])
+        for tank in ("fusion.MissileTank", "fusion.EnergyTank"):
+            self.assertLess(r.counted[tank], pool[tank], tank)
+        at_drops = [l for l in r.spec["locations"] if l["id"].startswith("aria.drop.") and l["item"]["kind"] == "tank"]
+        self.assertGreater(len(at_drops), 0)
+        W = r.world
+        ignore = {l["id"] for l in r.spec["locations"] if l["id"].startswith("aria.drop.")}
+        placement = {l["id"]: l["item"]["id"] for l in r.spec["locations"] if l["id"] not in ignore}
+        start = [d["id"] for d in r.spec["starts"]["samus"]["items"] + r.spec["starts"]["soma"]["items"]]
+        for h in ("samus", "soma"):
+            self.assertTrue(sweep(W, placement, start_hero=h, starting=start, swap="save_rooms").beatable, h)
+            self.assertTrue(r.report[h]["beatable_without_drops"], h)
 
     def test_kicker_skeleton_in_the_pool(self):
         """Kicker Skeleton is in the pool again and Grave Keeper stays Soma's from New (the lead, 2026-11-21)."""

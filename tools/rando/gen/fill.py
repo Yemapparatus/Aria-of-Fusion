@@ -53,10 +53,9 @@ class Filler:
         return sweep(self.W, {lid: it.id for lid, it in placement.items()}, start_hero=hero,
                      starting=self.start + list(assumed), swap=swap or _swap(self.settings))
 
-    def fill(self, pool, prog_ids, rng, starts, hints):
-        """pool: the Items to place; hints: {colour: soul Item}, the second copies of Graham's souls (for drops)."""
-        prog = [it for it in pool if it.id in prog_ids]
-        junk = [it for it in pool if it.id not in prog_ids]
+    def fill(self, prog, junk, rng, starts, hints):
+        """prog: the needed copies (to canisters); junk: the other Items; hints: {colour: soul Item}, the second
+        copies of Graham's souls (for drops)."""
         for sh in starts:
             if not self.run(sh, {}, [it.id for it in prog]).beatable:
                 raise FillError("the seed cannot be beaten from %s's start even with every item" % sh)
@@ -87,6 +86,7 @@ class Filler:
         order = sorted(groups)
         rng.shuffle(order)
         placement = {}
+        self.prog_locs = []
         banned = set(self.finale) | (set() if MUTATION == "drops_for_logic" else self.drops)
         while order:
             iid = order.pop()
@@ -99,10 +99,14 @@ class Filler:
                 cands = reach if cands is None else cands & reach
             if MUTATION == "ponr_ignored":        # the mutation: the fill forgets the point of no return
                 cands |= {l for l in self.finale if l not in placement}
+            if MUTATION == "tanks_to_drops" and len(copies) > 1:   # the mutation: needed tanks at enemies' drops
+                res = self.run(starts[0], placement, assumed)
+                cands = {l for l in res.locations_reached if l in self.drops and l not in placement} or cands
             if len(cands) < len(copies):
                 raise FillError("no place for %d of %s" % (len(copies), iid))
             for lid, it in zip(rng.sample(sorted(cands), len(copies)), copies):
                 placement[lid] = it
+                self.prog_locs.append(lid)
         return placement
 
     def _rest(self, placement, junk, rng):
@@ -118,17 +122,19 @@ class Filler:
         for lid in empty:
             placement[lid] = junk.pop() if junk else self.cat.filler
 
-    def verify(self, placement, prog_ids, starts):
+    def verify(self, placement, starts):
         """The sweep self-test: from each start, L's sweep with the seed's own swap rule (whatever the fill used):
-        the goal (Chaos, through the point of no return), every progression item collected, none behind the point
-        of no return, none at an enemy's drop (the books' second copies aside). {start: {...}}."""
+        the goal (Chaos, through the point of no return), every needed copy collected, none behind the point of no
+        return, none at an enemy's drop; and the goal still reached with every drop ignored (a drop is by chance).
+        {start: {...}}."""
         out = {}
-        hints = set(self.hint_at.values())
-        prog_locs = [lid for lid, it in placement.items() if it.id in prog_ids and lid not in hints]
+        prog_locs = self.prog_locs
+        no_drops = {l: it for l, it in placement.items() if l not in self.drops}
         for sh in starts:
             res = self.run(sh, placement, swap=self.settings["swap"])
             got = set(res.collected)
             out[sh] = {"beatable": res.beatable, "collected": list(res.collected),
+                       "beatable_without_drops": self.run(sh, no_drops, swap=self.settings["swap"]).beatable,
                        "missing": [l for l in prog_locs if l not in got],
                        "finale_progression": [l for l in prog_locs if l in self.finale],
                        "drop_progression": [l for l in prog_locs if l in self.drops]}

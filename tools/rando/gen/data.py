@@ -6,7 +6,7 @@ import hashlib
 import json
 import os
 
-GENERATOR = "aof-rando r1.2"   # the generator's own version: part of the data version (code changes change seeds)
+GENERATOR = "aof-rando r1.3"   # the generator's own version: part of the data version (code changes change seeds)
 
 # logical name -> path from the repository root
 FILES = {

@@ -6,6 +6,7 @@ import json
 import random
 
 from ..logic import load_world
+from . import counts
 from . import fill as F
 from . import items as I
 from . import seedspec, spoiler
@@ -13,9 +14,9 @@ from . import settings as S
 
 
 class Result:
-    def __init__(self, spec, spoiler_text, code, report, world, prog):
+    def __init__(self, spec, spoiler_text, code, report, world, prog, needed_locs, counted):
         self.spec, self.spoiler, self.code, self.report, self.world = spec, spoiler_text, code, report, world
-        self.progression = prog
+        self.progression, self.needed_locs, self.counted = prog, needed_locs, counted
 
     def spec_json(self):
         return json.dumps(self.spec, indent=1) + "\n"
@@ -52,22 +53,35 @@ def generate(settings, seed, data):
     if unknown:
         raise F.FillError("pool items lane L's world does not know: %s" % ", ".join(unknown[:8]))
     prog = F.progression(W, {it.id for it in pool}, goal_souls, cat)
+    # only the copies the logic can need are needed (the largest count a requirement asks for); the rest are surplus
+    need, need_by_hero = counts.needed(W, [it.id for it in pool])
+    needed, junk, taken = [], [], {}
+    for it in pool:
+        k = need.get(it.id, 1) if it.id in prog else 0
+        if taken.get(it.id, 0) < k:
+            taken[it.id] = taken.get(it.id, 0) + 1
+            needed.append(it)
+        else:
+            junk.append(it)
     # the lead (2026-11-21): each of Graham's souls also in a canister, unhinted, besides the copy at the enemy its book
     # names: the pool holds it twice (the fill puts the logic's copy in a canister, the other at a drop)
     hints = {} if F.MUTATION == "book_soul_once" else dict(goal_souls)
     filler = F.Filler(W, cat, s)
-    placement = filler.fill(pool, prog, _stream(seed, s, data, "fill"), s["starts"], hints)
-    report = filler.verify(placement, prog, s["starts"])
+    placement = filler.fill(needed, junk, _stream(seed, s, data, "fill"), s["starts"], hints)
+    report = filler.verify(placement, s["starts"])
     for sh, r in report.items():
-        if not r["beatable"] or r["missing"] or r["finale_progression"] or r["drop_progression"]:
-            raise F.FillError("seed %d fails its sweep from %s's start: beatable %s, %d progression items not "
-                              "collected, %d after the point of no return, %d at an enemy's drop" % (
-                                  seed, sh, r["beatable"], len(r["missing"]), len(r["finale_progression"]),
-                                  len(r["drop_progression"])))
-    facts.update({"left_out": filler.left_out, "hint_at": filler.hint_at})
+        if not r["beatable"] or not r["beatable_without_drops"] or r["missing"] or r["finale_progression"] or \
+                r["drop_progression"]:
+            raise F.FillError("seed %d fails its sweep from %s's start: beatable %s, without drops %s, %d needed items "
+                              "not collected, %d after the point of no return, %d at an enemy's drop" % (
+                                  seed, sh, r["beatable"], r["beatable_without_drops"], len(r["missing"]),
+                                  len(r["finale_progression"]), len(r["drop_progression"])))
+    counted = {i: n for i, n in sorted(need.items()) if i in prog and sum(x.id == i for x in pool) > 1}
+    facts.update({"left_out": filler.left_out, "hint_at": filler.hint_at, "counted": counted})
     spec = seedspec.build(W, cat, placement, s, seed, code, data.version, facts, goal_souls)
     seedspec.validate(spec)
-    return Result(spec, spoiler.text(spec, W, placement, report, prog, filler.start), code, report, W, prog)
+    return Result(spec, spoiler.text(spec, W, placement, report, prog, filler.start, counted),
+                  code, report, W, prog, list(filler.prog_locs), counted)
 
 
 def generate_json(settings_json, seed, texts):
