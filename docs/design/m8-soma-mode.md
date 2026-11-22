@@ -3785,3 +3785,5 @@ Four pieces, each one commit on 524d0d5; the integration merged them and ran one
   3 for the bat beside 2 for the crouch (lane E). Lane W measured the MARS margin of its heaviest frame: line 154,
   about 40 lines spare.
 - Counts: 271 unit tests; **370 emulator checks** (367 + `soma-bat-egg`, `soma-bat-egg-mars-demo`, `soma-sax-air`).
+- The suite (`make test JOBS=10`) at 5990bf9, the four pieces in: **271 unit tests OK, 370 of 370 emulator checks
+  PASS** in one run (VERIFIED). Then the lead: "Valmanway should be in the pool as well and playable" (lane W, below).
