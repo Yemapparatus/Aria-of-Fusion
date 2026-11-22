@@ -813,3 +813,9 @@ did. The lead's questions are 15.1.
   - The mirror still swings Valmanway inside an attack state with the Knife's pose and stands still under it, where
     his (and Aria's) Soma keeps moving. Should the mirror's whip leave it free too?
   - On a ladder (a station-only feature) the whip keeps the facing it began with, Aria's rule (INFERRED, not tried).
+- **Round 6 complete:** Valmanway (lane W, 563058a) on the final notes' four pieces; lane I's c9a2053, the code of the
+  tested 4d7ba0f: **271 unit tests OK and 370/370 emulator checks PASS in one run** (lane I). Merged into
+  `m1/crossing-prototype` as **fdb7828** (the lead: "That all sounds good as is, complete the final merge"); `make
+  samus-mode` **4e5c1c2c40aeb49c7294481eed57c613c209ccc2** (VERIFIED: rebuilt in the main checkout, the same SHA-1 as
+  lane I's); its 100% go-mode save made here (check OK), `.sav` e3db6920; both sent to the lead zipped. The lead's next
+  topic: completing the combined randomizer.
