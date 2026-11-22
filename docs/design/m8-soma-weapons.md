@@ -151,6 +151,7 @@ Mutations (`SOMA_WEAPON_GFX_MUTATE`, a build define of the unit):
 |---|---|---|
 | `knife` (SW_MUT=1) | every weapon drawn with the Knife's sheet | FAIL, all 9 runs differ from frame 1 |
 | `unturned` (SW_MUT=2) | heavy weapons drawn without their turn | FAIL, the 3 heavy runs differ from frame 1 |
+| `sickle` (SW_MUT=7, 2026-11-21, section 19) | a heavy frame of more than two parts drawn the two-part way (Death's Sickle without its blade, as before section 19) | FAIL, Death's Sickle's 3 runs differ on all 25 frames drawn, 75 pieces left out |
 
 `soma-combat` (the Knife's blade against Aria's) still passes. The whole suite: section 9.
 
@@ -460,3 +461,98 @@ above was run is not written.
 placement (58.2's builds moved by a few lines; INFERRED). It would fail again if his swing frames grew by about 25,000
 cycles elsewhere: the check then reports the station a frame behind. Not measured: rooms busier than Main Deck room 8,
 heavy weapons other than Claimh Solais and the Hammer in the spike, hardware.
+
+# Death's Sickle (2026-11-21)
+
+## 19. "The Death Sickle sprite looks wrong" (the lead's final playtest notes)
+
+The lead's note of 2026-11-21 (`00-lead-directives.md`, "final playtest notes"; what it fixes: Death's Sickle's picture
+as Aria draws it). Spike: `tools/spikes/death-sickle/` (`capture.py`: the check's image, hand-overs and swings, standing,
+crouched, in the air and facing right, every frame of both worlds kept; `turns.py`, `pieces.py`, `ranges.py`: Aria's
+turned picture from the user's ROM by the drawing model; `mirror.py`: the SA-X's Soma). Pictures under
+`build/death-sickle/<base><tag>/`: `pic-<run>-<frame>.png` (the two weapon pictures, the castle's left, the station's
+right, his body's cell outlined) and `aria-*`, `fusion-*` (the screens). Addresses are vanilla.
+
+### 19.1 What was wrong
+
+- **Death's Sickle (weapon 39) is the only heavy weapon with three parts a frame.** Class 1, record +0x16 0 (the
+  hammers' turn), its own graphics and sprite (39), palette 2. Each of its seven sprite frames holds the same three 32 x
+  32 parts: the skull and ribs (sheet x 0, at -16, -62), the shaft (x 32, at -16, -32) and the blade (x 64, at 0, -62).
+  Every other heavy weapon has one or two (Claimh Solais, Final Sword, Osafune, Excalibur two). VERIFIED (all 59 records
+  and their frames read in the ROM, `pieces.py`); Aria's OAM holds three turned entries on every frame of its swing
+  (the check, below).
+- **The station drew two of them.** `weapons.c` showed each turned part as two 32 x 16 halves (16 of lane W's 32 tiles)
+  and kept two unpacked parts, so a third part was left out ("at most two a frame"): the blade was missing on every
+  frame. Measured before the repair (`capture.py`, vanilla, `before`): standing, crouched and in the air all 25 frames
+  drawn differ, the station's picture Aria's less 129 to 144 pixels (the blade) and nothing else (no pixel of its own,
+  no colour different), one piece left out a frame (struct Wd +7). VERIFIED.
+- **Not the cause:** its cells, palette, turn, size and offset. The two parts drawn were Aria's to the pixel. VERIFIED
+  (the same run).
+- **The SA-X's Soma had the same limit.** `mirror.c` draws his weapon from its own copy of the sheet with the hardware's
+  matrix, but took the first two parts only, and drew them double size (a turned part's corners outside its 32 x 32
+  box showed, where Aria cuts them). `mirror.py` on `soma-sax`'s image with Death's Sickle: none of the mirror's 259
+  turned frames equal to Aria's, the blade missing (129-144 pixels) and 0-8 corner pixels of its own. VERIFIED.
+
+### 19.2 The other weapons of its shape or sheet
+
+| Weapons | Result |
+|---|---|
+| Its sheet and sprite (39) | Death's Sickle's alone (ROM). VERIFIED |
+| The heavy weapons the check does not swing: Final Sword, Excalibur, Osafune, Warhammer, Tallhammer, Battle Axe | equal to the castle on every frame, standing, before and after the repair (`capture.py`, vanilla). VERIFIED |
+| Claimh Solais, the Hammer and Death's Sickle facing right (the check faced left only) | equal on every frame (`right`). VERIFIED |
+| Palette 2 (also the hammers', Excalibur's, Battle Axe's) | right: no colour differed. VERIFIED |
+| The weapons that are not heavy (the 31 not placed on the station included: the 100% save holds all 59) | no piece left out on any frame by `weapons.c`'s plain rule (`pieces.py --plain`, the allocation simulated: at most 5 pieces, the Positron Rifle). INFERRED (not swung in the emulator beyond the 28 placed ones) |
+| Valmanway (class 5) | not drawn on the station at all, as before (section 3: its whip rule was never built). Not repaired here |
+
+### 19.3 The repair (`src/soma/weapons.c`, `weapons_iw.s`, `mirror.c`)
+
+- **A frame of more than two parts is packed.** Each part is turned tile by tile (the same pixels as before: Aria's
+  matrix, the GBA's sampling) into only its tiles that hold a pixel, one after another in lane W's 32 tiles
+  (`weapons_iw.s` `sw_pack_iw`, ARM from IWRAM; `pack32` the cartridge's version, used only while the IWRAM range is
+  not this image's), and shown as one-row entries 8, 16 or 32 px wide in the parts' order (the first part in front, as
+  Aria's first entry is). Death's Sickle needs at most 29 tiles on any frame, either facing, standing or crouched
+  (`pieces.py`, from the ROM). Frames of one or two parts are drawn as before (struct Wd +2 kind 1); a packed frame is
+  kind 3, its tiles' count and each part's tiles in struct Wt. The picture is not made again while its fields, angle and
+  facing are the same (struct Wc key[0] with bit 23: its last steps, where the angle no longer changes).
+- **Three unpacked parts.** The unpacked parts are now three fields side by side in one block (47 rows of 128 bytes,
+  each part at row 8, column 8 + 40 k) in the same EWRAM, so that Death's Sickle's three parts stay unpacked through
+  its swing (none is unpacked during it; one a frame before the press, as before). A turned 32 x 32 box samples texels
+  -7 to 38 of its part at every angle and either facing (`ranges.py`, all 65,536 angles), inside the transparent
+  border. `sw_turn_iw`, `sw_unpack_iw` and their cartridge versions step rows by 128 bytes; the field a part goes into is
+  an empty one, else the first the frame's other parts do not hold.
+- **The mirror** (`mirror.c` `draw_weapon`): every part of a heavy frame, and no double size (its corners cut at the
+  box, as Aria's). A spike-only define `SOMA_MUT_MIRROR_TWO_PARTS` puts the two-part limit back.
+
+Resources (`m3-heroes.md` 6):
+
+- IWRAM 0x03006E90-0x03006E9F, `struct Wt` (lane E's unused 16 bytes of 0x03006E80-0x03006E9F, given for this batch by
+  the coordinating session): the third field's part and its unpacks, the packed picture's tiles and each part's tiles,
+  counters. Fusion's start-up clears it. ASSUMED free on lane E's standing (no canary run).
+- EWRAM, inside lane W's 0x02018000-0x02019BFF: the picture 0x02018000-0x020183FF (as before), the packer's spare tile
+  0x02018400-0x0201841F, the three fields 0x02018420-0x02019B9F; 0x02019BA0-0x02019BFF unused.
+- The unit's IWRAM code: 924 bytes, 0x03006840-0x03006BDB (was 508), inside `unit.json`'s 0x03006840-0x03006BFF.
+- OBJ tiles: lane W's 32, as before. OAM: Death's Sickle up to 19 entries a frame on the station (Aria 3); every other
+  weapon as before. The mirror: three entries for Death's Sickle. No patch site, symbol or palette row.
+
+### 19.4 Measured after the repair
+
+| Run (VERIFIED, this session) | Result |
+|---|---|
+| `capture.py`, vanilla, Death's Sickle standing, crouched, facing right | equal to the castle on every frame (25 drawn) |
+| The same on the MARS demo base, with Claimh Solais standing and crouched and the Hammer | equal on every frame |
+| `SW_PROF`, MARS demo base, Sector 1's tube room | the heavy draw ends at most 154 scanlines after the V-blank began standing (145 crouched), Claimh Solais's 139 (134): each part's turn 11 lines, the entries 4-5; once the angle stops the picture is kept (the draw then ends at 105-119) |
+| `SW_BURN` (MARS demo base, about 100 loop turns a line): 2,000 and 4,000 | no lag with Death's Sickle or Claimh Solais; 6,000: both lag. So about 40 lines spare in that room |
+| The lag probe in Main Deck room 8 (`tools/spikes/soma-mode/notes_1119c.py lag`, `WEAPON=39`, MARS demo base) | no lag standing or crouched |
+| `SW_ROM` (the cartridge's loops), vanilla | every station picture equals a castle frame; each step shown on two frames (a lag a frame), as expected of the fallback |
+| `mirror.py` (the mirror facing left) | Death's Sickle 259 of 259 turned frames equal to Aria's; Claimh Solais 126 of 126; the Broadsword 244 of 244 |
+| In the air (`capture.py`, Sector 1's save room) | equal except on the frames where a turned entry's screen place is negative in one world only, by 1 px; the same for the Hammer, Claimh Solais and Final Sword. Aria cuts a turned entry's screen place toward zero (section 4) and `weapons.c` does the same on its own place: different places, not a different rule (with him 12 frames further from the screen's edge the Hammer was equal on every frame; `edge.py`). INFERRED; not repaired |
+
+### 19.5 The check and what was run
+
+`soma-weapon-gfx` (and `-mars-demo`) swing Death's Sickle standing, crouched and facing right after the nine runs
+(12 runs), compared frame by frame as the others; Aria's frames must hold three turned entries (so the reference is
+the three-part one). Mutation `sickle` (SW_MUT=7: a heavy frame of more than two parts drawn the two-part way, as before
+this section) fails it: Death's Sickle's three runs differ on all 25 frames drawn, and 75 pieces were left out.
+VERIFIED, this session: `soma-weapon-gfx` PASS (19 s), `soma-weapon-gfx-mars-demo` PASS; mutations `sickle`, `rom`,
+`unturned` FAIL; `soma-swing`, `soma-swing-mars-demo`, `soma-combat`, `soma-bdcancel`, `soma-sax`, `soma-sax-monster`
+PASS; `make test-unit` 271 OK. Not run: the whole suite (lane I's), hardware, the mirror facing right.

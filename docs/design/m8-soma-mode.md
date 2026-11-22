@@ -1037,7 +1037,7 @@ because his jump is much shorter than hers. Lane E's second piece of the Opus 5.
     on screen), the floor at his own feet row: 13 px wide and 16 px high, so **it passes a gap one block high,
     exactly** (INFERRED from the faces: no such gap was flown through in the castle). While a face stops it the
     velocity reads 0 and 2 by turns;
-  - A and B do nothing while he is the bat;
+  - A and B do nothing while he is the bat (with the souls of Aria's easter eggs, B throws: `m8-soma-souls.md` 52);
   - R again (or 0 MP): the press frame flies on (slowing), the next moves once more by the velocity stored, then he is
     still for 5 frames in all (Aria's 30, state byte 8 with +0x0B 2), then himself and falling. Where his own body
     does not fit, Aria puts it lower on that next frame, his top at the ceiling (16 px under one ceiling, 6.25 px
@@ -3760,3 +3760,30 @@ ran one suite.
   Core-X gives the charged swing, `soma_chg_worth` multiplies by 3, the five go-mode words point at a 0; the suite's
   `soma-mode` on it: his abilities 0x09 at the station, no problem.
 
+### 69.14 The final playtest notes (the lead, 524d0d5)
+
+The third batch was merged into m1 as 13eaca7 (code = 5abd28f, `make samus-mode` 030063c7) and the 100% save made on
+it; the lead sent "Final playtest notes" (`00-lead-directives.md`, m1 524d0d5, to which this branch fast-forwarded).
+Four pieces, each one commit on 524d0d5; the integration merged them and ran one suite.
+
+| Lane, branch at | Merge | What |
+|---|---|---|
+| Bat d394787 | df677df | the Giant Bat's three easter eggs: in the bat's form B throws Aria's Bat, Blue Crow and Flame Demon sets by Aria's measured rule (`combat.c` `sc_bat_throw`, `sc_soul_throw(3)`) (`m8-soma-souls.md` 52) |
+| B a0fa45c | d07673d | the Omega's weak-point box 20 px lower for his attacks alone (swings, the gun's shot, his souls, the hidden-by-parts test), so straight weapons reach it from the floor (`m8-soma-bosses.md` 14) |
+| S b0b6906 | 8b4d8d5 | the mirror stays on the screen (a height line; its double jump and Hippogryph need room under it), 16 frames on screen before it attacks, a 16-frame tell before a dive kick or an air swing from above (`m12-sax-soma.md` 17) |
+| W bda029d | e775279 (+ 886026a) | Death's Sickle's three 32 x 32 parts all drawn (a packed-tile path for frames of more than two parts, `weapons.c`, `weapons_iw.s` `sw_pack_iw`); the mirror draws every part of a heavy frame, not double size (`m8-soma-weapons.md` 19) |
+
+- **Conflicts:** `m3-heroes.md` 6's rows (lanes W and B, each row changed by one side). **A mistake of mine:** at
+  lane W's merge (e775279) a failed resolve left that file's conflict markers in the commit; 886026a resolves them
+  (lane W's two rows and lane B's two, by the base); no image was built or sent from e775279.
+- **RAM** (VERIFIED against `r6-ram.md`, the diffs read): W IWRAM 0x03006E90-0x03006E9F (`struct Wt`) and its EWRAM
+  0x02018000-0x02019B9F (inside its 0x02018000-0x02019BFF); the unit's IWRAM code grows to 0x03006840-0x03006BDB
+  (inside `unit.json`'s range); B 0x03006F98-0x03006F9F; S 0x03006D34-0x03006D3F (`struct Ma`, its own); Bat none.
+  OAM: Death's Sickle up to 19 entries (lane W).
+- **Where they meet:** `mirror.c` (lane S's movement, lane W's heavy-weapon drawing: separate functions, merged
+  without conflict); `combat.c` and `soma.c` (the Bat piece's throw and lane B's box: no overlap); `sc_soul_throw` takes
+  3 for the bat beside 2 for the crouch (lane E). Lane W measured the MARS margin of its heaviest frame: line 154,
+  about 40 lines spare.
+- Counts: 271 unit tests; **370 emulator checks** (367 + `soma-bat-egg`, `soma-bat-egg-mars-demo`, `soma-sax-air`).
+- The suite (`make test JOBS=10`) at 5990bf9, the four pieces in: **271 unit tests OK, 370 of 370 emulator checks
+  PASS** in one run (VERIFIED). Then the lead: "Valmanway should be in the pool as well and playable" (lane W, below).

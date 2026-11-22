@@ -899,6 +899,8 @@ extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 need);  /* bo
 extern u32 boss_box_open(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 kind);  /* boss.c, lane B round 6's batch (12.3) */
 extern u32 boss_box_kick(u32 slot);
 extern void boss_box_hit(u32 kind);
+extern s32 boss_open_bottom(volatile u8 *s);    /* boss.c, lane B the final batch (m8-soma-bosses.md 14) */
+extern void boss_open_hit(u32 slot, s32 t);
 #define B6_ATTACK (*(volatile u8 *)0x03006F92)      /* boss.c struct B6 +0x12: the attack attack_box tests (BX_KICK) */
 #define BX_KICK 1
 extern void boss_turned(u32 slot);     /* boss.c, lane R round 5 */
@@ -996,7 +998,10 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         if (!open) {
             if (sx + *(volatile s16 *)(s + 0x0E) > r || sx + *(volatile s16 *)(s + 0x10) < l)
                 continue;
-            if (sy + *(volatile s16 *)(s + 0x0A) > b || sy + *(volatile s16 *)(s + 0x0C) < t)
+            /* the final batch (boss.c boss_open_bottom, m8-soma-bosses.md 14): the Omega's weak point reaches lower for
+             * his attacks */
+            if (sy + *(volatile s16 *)(s + 0x0A) > b
+                || (s[0x1D] == 0xC3 ? boss_open_bottom(s) : sy + *(volatile s16 *)(s + 0x0C)) < t)
                 continue;
         }
         gate = 0;
@@ -1104,6 +1109,8 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
                 continue;
             }
         }
+        if (s[0x1D] == 0xC3)
+            boss_open_hit(i, t);            /* the final batch (boss.c struct Ob): the Omega's weak point, counted */
         kk = boss_k(i);                     /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = soma_el_worth(i, el, worth);  /* Lane R: Aria's weak and resist, before the scale */
         n = soma_el_n();
@@ -1310,11 +1317,12 @@ u32 sc_red_cost(u32 soul)
  * also refuses (no red soul, too little MP, as many out as the soul allows), where Aria swings the weapon instead
  * (m8 45: measured, tools/spikes/soma-mode/upb.py; cvaos src/code_08033CAC.c, the throw's tests, read: each returns to
  * the ordinary attack); 0 for a soul the unit does not have (Aria would throw it). grounded: 0 in the air, 1 on the
- * ground, 2 on the ground crouched (round 6's batch, sc_crouch_throw below). */
+ * ground, 2 on the ground crouched (round 6's batch, sc_crouch_throw below), 3 from the Giant Bat's flight with no
+ * pose (the final playtest notes, sc_bat_throw below). */
 u32 sc_soul_throw(u32 grounded)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
-    u32 cost, most, i, out = 0, slot = 6, free = 0, crouched = grounded == 2;
+    u32 cost, most, i, out = 0, slot = 6, free = 0, crouched = grounded == 2, bat = grounded == 3;
     volatile struct Spear *sp;
     extern u32 souls_red_kind(u32 soul);            /* Lane O (souls.c, m8-soma-souls.md 5): the other red souls */
     grounded = grounded != 0;
@@ -1389,6 +1397,13 @@ u32 sc_soul_throw(u32 grounded)
                 SLOT_SOUL[i] = C.soul;
     }
     C.hitMask[slot] = 0;
+#ifndef SC_MUT_EGG_POSE             /* the soma-bat-egg check's breakage: the throw's pose from the bat, as UP+B's */
+    if (bat)
+        return 1;                   /* sc_bat_throw: no pose, his state and picture the bat's (Aria's sub_08019478 with
+                                     * its second argument 1 returns here) */
+#else
+    (void)bat;
+#endif
     C.kind = grounded ? 4 : 5;
 #ifdef SOMA_MUT_THROW_AIR_22        /* the soma-bdcancel check's breakage: the ground throw's pose in the air, as before */
     C.anim = AN_THROW;
@@ -1438,6 +1453,42 @@ u32 sc_crouch_throw(void)
         return 2;
     return sc_soul_throw(2) == 1 ? 1 : 2;
 #endif
+}
+
+/* The final playtest notes (the lead, 2026-11-21, 00-lead-directives.md "final playtest notes": "Implement the Giant
+ * Bat form easter egg abilities"; m8-soma-souls.md 52). Aria's flight (cvaos sub_08019EF8, the player's state 8 with
+ * +0x0B 1, read): a new press of the attack binding (EwramData +0x13398, B) calls the red soul's use with no pose
+ * (sub_08019478(player, 1): the same tests, cost and entity as UP+B; his state and animation untouched) when the red
+ * soul equipped is the Bat (byte 2), or the red and yellow bytes (the word at +0x13268 & 0xFF00FF00) are Blue Crow and
+ * Red Crow (0x1E000800) or Flame Demon and Succubus (0x07002C00). The Giant Bat is not tested: state 8 is its flight.
+ * Measured in the castle (tools/spikes/soma-souls/bat_egg.py, VERIFIED): each set throws its soul as UP+B does, its
+ * cost, its limit at once and its song; any other set throws nothing. soma.c calls this for B while he flies (struct
+ * Guard on 1). 1 if a soul was thrown. */
+#define EGG_BAT 2                       /* Aria's equipped red byte of the Bat */
+#define EGG_CROW 8                      /* Blue Crow (red), with Red Crow (yellow byte 0x1E) */
+#define EGG_CROW_YELLOW 0x1E
+#define EGG_FD 0x2C                     /* Flame Demon (red), with Succubus (yellow byte 7) */
+#define EGG_FD_YELLOW 7
+u32 sc_bat_throw(void)
+{
+    u32 s = C.soul, y = WTR[0];
+#ifdef SC_MUT_EGG_ANY               /* the soma-bat-egg check's breakage: any red soul from the bat */
+    (void)y;
+    return sc_soul_throw(3) == 1;
+#endif
+    if (!(
+#ifndef SC_MUT_EGG_BAT              /* the soma-bat-egg check's breakage: the Bat's set throws nothing */
+          s == EGG_BAT ||
+#endif
+#ifndef SC_MUT_EGG_CROW             /* the soma-bat-egg check's breakage: Blue Crow's set throws nothing */
+          (s == EGG_CROW && y == EGG_CROW_YELLOW) ||
+#endif
+#ifndef SC_MUT_EGG_FD               /* the soma-bat-egg check's breakage: Flame Demon's set throws nothing */
+          (s == EGG_FD && y == EGG_FD_YELLOW) ||
+#endif
+          0))
+        return 0;
+    return sc_soul_throw(3) == 1;
 }
 
 /* Lane O2 (souls.c, m8-soma-souls.md 15): Dead Warrior: a ground swing (kind 1, its clock running; not the air swing,
