@@ -238,5 +238,81 @@ locations. A second run into another directory and `generate --code` give the sa
 - A Soma who has never been in the castle has no record, so a station save names him as the hero but keeps no figure of
   his until his first castle exit or save; a swap to him before he has met the castle makes this reachable early
   (`m14-swap.md` 9.2; not lane S's rule).
-- Not built: Fusion's three-answer prompt and the ship's (designed, `m14-swap.md` 9.5; sites asked).
+- Not built: Fusion's three-answer prompt and the ship's (designed, `m14-swap.md` 9.5; sites asked). Built in batch 3 (4).
+- Not run: a swap on a `--one-pool` image.
+
+## 4. Batch 3 (2026-11-22): lane S2, the prompt, the ship and the landing
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | Lane S2 (`worktree-agent-ab221d47d10cd5794` fe15ab6, which holds lane S's 5fc2319 and lane F, both already here; `m14-swap.md` 10): Fusion's three-answer station prompt "Save, or swap characters?" (sites 0x080797D0, 0x0802ACEC); the ship's Save / Swap / "To castle" before the destruct sequence (0x0801FEC0), nothing from event 0x67 until the Omega; after the Omega the flight to the appended arrival `aria/ship-landing` (0x8025, `"commit": 1`), where "Swap characters?" is asked and Stay commits; the `commit` field in `tools/crossings.py` (defaults, no link to an arrival that commits, the build's check); `AOF_SHIP_DEPART` / `--ship-depart` (`--samus-mode` implies it); `layout.json` `ship` (with `samus_mode.depart_arrival` moved there); `fusion-mode-gunship-refill` (0x0801FE78) removed | bad5984 | `docs/README.md` rows: S2's `m14-swap` row taken, the other m14 rows kept. `tools/README.md` rows: S2's `swap-station` row (the prompt) and its new `ship-prompt` / `ship-landing` row taken, `swap-first-station-mars` kept once. `layout.json`, `tools/build_combined.py` (`one_pool`, `swap_rule`, `ship_depart` together in `build()`, the CLI and its call; it parses), `crossings/README.md`, `tools/crossings.py` and `m3-heroes.md` 6 merged by themselves; `tools/emu_checks/soma_cost.py` keeps the 9.5 standing budget (3.4) |
+
+### 4.1 Resources (VERIFIED: the diff read against `R1-ram.md`'s S2 rows, `m3-heroes.md` 6, `layout.json`)
+
+| Taken | Granted | Recorded |
+|---|---|---|
+| Fusion sites 0x080797D0 (`swap-prompt-text`), 0x0802ACEC (`swap-prompt-cursor`), 0x0801FEC0 (`swap-ship-prompt`): longjumps, `define AOF_HERO_UNITS`, group save; 0x0801FE78 released | yes | `m3-heroes.md` 6; `make guards` 382 of 382 ok on every base, the build's overlap test passed in every build of the suite |
+| Fusion IWRAM 0x03006FDC +1: now the kind of "Save data?" prompt shown (it was lane S's test answer, gone) | inside lane S's grant | `m3-heroes.md` 6 (the 0x03006FC0 row) |
+| Aria EWRAM `aria_swap_state` +5..+7 (the landing question: state, cursor, the frame taken) | inside lane S's 0x0203F2E8-0x0203F2EF | `src/aria/swap.c` |
+| Fusion IWRAM 0x03006370 bit 2 (the flight after the Omega), the departure's byte | inside the Fusion unit's row | `m3-heroes.md` 6 |
+| the arrival `aria/ship-landing` 0x8025, appended (arrival ids are positional) | yes | `crossings/aria.json`, `layout.json` `ship.landing_arrival` |
+
+**`aria_swap_state` +2, shared** by the statue's darkening (`FADE`) and the landing question's frame counts (VERIFIED by
+reading `src/aria/swap.c`): the statue sets it to 0 when its dialogue opens and to 1 when its darkening starts, and
+reads it only while its phase is 2 (the darkening); the landing sets it to 0 when it opens and to 1 when its darkening
+starts, and uses it only while its own state is not 0 (pending, up or darkening). So they could meet only if a statue's
+dialogue were opened while a landing is pending or up. The landing holds the hero from its opening to its answer, and
+it is pending only for its first 30 frames in play after the landing's arrival, a boot, which zeroes all eight bytes.
+The landing's room today is 00-00 (the castle's start, the departure's values), which is not one of Aria's save rooms
+(`tools/rando/logic/data/aria-saves.json`, lane L's list from the ROM facts). So the two cannot be up together now
+(INFERRED from the code and that list; not run as a test). **When round R2 moves the landing to the room before
+Julius's fight, that room must also have no statue** (checked then against the same list).
+
+### 4.2 The suite (`make test JOBS=10` at bad5984)
+
+- **338 unit tests OK (one expected failure, 2.6); 393 of 393 emulator checks PASS** in one run, none failed or
+  skipped (VERIFIED; 17 min 18 s). 338 = 334 + 4 of lane S2 (`tests/test_links.py`: the arrivals that commit).
+  393 = 391 + `ship-prompt`, `ship-landing`. The reworked `swap-station` and `swap-station-mars` (real keys at the
+  prompt), the updated `samus-mode` and `soma-mode`, `swap-statue*`, `swap-first-station-mars`, `foreign-*`,
+  `crossing-progress` and `save-ownership` passed in it.
+- Count lines (`CLAUDE.md`, `tools/README.md`) at 338 and 393.
+- **Frame time:** `soma-cost-mars-demo` standing 9.00, walking 10.15 (budget 9.5 and 10.5); `soma-cost` 8.93, 10.25;
+  60 of 60 game frames each (VERIFIED, the suite's run): unchanged by S2. (S2's own branch measured 8.98 on the MARS
+  demo, as this branch did before PT.) **The swing budget** (65.2's runs at bad5984, VERIFIED): unchanged, line 148
+  (crouched 139); `SW_BURN` 4500 no lag, 5500 lags.
+
+### 4.3 The images (VERIFIED, built at bad5984 after the suite)
+
+| Target | SHA-1 | Against batch 2 |
+|---|---|---|
+| `make samus-mode` | **7635fffbf1b62055238cbc47d693638d0e58109f** | changed (64d2f471): lane S2 |
+| `make demo` | 736119a5abf4aad2b2e70646a9dda723ea773c30 | changed (e6636b69) |
+| `make demo-mars` | 84de732058fbdb0937dc898077dbd3b53e18a587 | changed (c404dc6f) |
+
+S2's own branch recorded samus-mode 175ae906, demo-mars 345b08db and demo 0e698f26; it lacks lanes G, X and PT, so the
+merged images differ, as expected.
+
+### 4.4 Seed 1
+
+`python3 -m tools.rando generate --seed 1` at bad5984: code **`AOF1-0YuLNtSprtVRSjUytlSKBQA`**, both heroes beatable,
+**`seedspec.json` SHA-1 b24ecb2d4a6bfcd69965743c83bb5c236f2c3172** (spoiler.txt 9305a9546c49bff6d4200951071feef48490ba73).
+**It is not batch 2's 3cb19e4d**, although S2 changed no generator code. The reason (VERIFIED): the generator's data
+version (`tools/rando/gen/data.py`) is a hash of every data file it reads, `crossings/aria.json` among them, and it
+seeds the crossing shuffle and the fill. S2 appended `aria/ship-landing` and its `commit` field to that file, so the
+data version went from 1e3569f093a6caed to e23973ccdd3b7391, the seed code's tag with it, and every placement moved
+(336 of 354 locations differ, the crossing seed too). Generating seed 1 on this tree with batch 2's
+`crossings/aria.json` put back gives 3cb19e4d and `AOF1-KRmLNtSprtVRMkw1NlWKBQA` again, byte for byte (VERIFIED). The new
+arrival appears nowhere in the seed. So any edit to `crossings/aria.json` or `crossings/fusion.json`, a comment
+included, changes every seed: by lane G's design (the seed code names the data it was made with), noted here because
+crossing data is edited by lanes that never touch the generator.
+
+### 4.5 Known gaps carried
+
+- A Soma who has never been in the castle has no record (`m14-swap.md` 9.2); whether each hero's starting items go into
+  that hero's first record at New (`m14-swap.md` 10.5, open for the lead).
+- The wording "To castle" (not "Return to castle", which does not fit the banner) is a Reading for the lead
+  (`m14-swap.md` 10.2).
+- Mina's and Arikado's way back to the station and the ship's release stay in group `samus-mode`; a randomizer image
+  that wants them needs them taken out of that group (R2, the patcher's images; `m14-swap.md` 10.3).
+- The landing's room moves in R2 (4.1: it must have no statue).
 - Not run: a swap on a `--one-pool` image.
