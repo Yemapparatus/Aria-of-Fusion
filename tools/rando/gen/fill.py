@@ -2,13 +2,14 @@
 the character select offers, and the sweep self-test.
 
 Each progression item (one some requirement of L's world names, Graham's rolled souls and the books included) is
-placed, all copies of one item at a time, in a random order: its copies go to random empty locations that L's sweep
-reaches from EVERY start while holding every progression item not yet placed (the assumed ones), whatever placed
-items that sweep collects, and the start items. By induction the seed stays beatable from each start: with the
-unplaced items assumed, the sweep collects every placed one and reaches the goal. No progression item goes behind
-the point of no return (L's W.after_ponr): everything the finale needs is collected before the destruct sequence.
-Then the rest of the pool goes to the other locations at random; if the pool outnumbers them, restoratives are left
-out; spare locations get the filler.
+placed, all copies of one item at a time, in a random order: its copies go to random empty **canisters** (the lead,
+2026-11-21: any fixed item spot, not an enemy's drop, which is by chance) that L's sweep reaches from EVERY start
+while holding every progression item not yet placed (the assumed ones), whatever placed items that sweep collects,
+and the start items. By induction the seed stays beatable from each start. No progression item goes behind the point
+of no return (L's W.after_ponr): everything the finale needs is collected before the destruct sequence.
+Then each of Graham's three souls gets its second copy at an enemy's drop (the one its book names), and the rest of
+the pool goes to the other locations, drops and canisters alike; an item is left out only if the counts force it;
+spare locations get the filler.
 """
 import os
 
@@ -18,6 +19,7 @@ from . import items as I
 
 MUTATION = os.environ.get("AOF_RANDO_MUTATE", "")     # unit tests' mutations (tools/tests/test_rando.py)
 ATTEMPTS = 20
+COLOURS = ("red", "blue", "yellow")
 
 
 class FillError(RuntimeError):
@@ -27,7 +29,7 @@ class FillError(RuntimeError):
 def roll_goal_souls(cat, rng, settings):
     """Graham's three souls, one of each colour (the lead, 2026-11-21: rolled per seed), not a start soul."""
     start = set(settings["start_items"]["soma"])
-    return {c: rng.choice([s for s in cat.souls(c + " soul") if s.name not in start]) for c in ("red", "blue", "yellow")}
+    return {c: rng.choice([s for s in cat.souls(c + " soul") if s.name not in start]) for c in COLOURS}
 
 
 def _swap(settings):
@@ -43,12 +45,16 @@ class Filler:
         self.W, self.cat, self.settings = W, cat, settings
         self.start = [it.id for it in cat.start_items(settings)]
         self.finale = {lid for lid, L in W.locations.items() if L["node"] in W.after_ponr}
+        self.drops = {lid for lid, L in W.locations.items() if L.get("kind") == "drop"}
+        self.hint_at = {}
+        self.left_out = []
 
     def run(self, hero, placement, assumed=(), swap=None):
         return sweep(self.W, {lid: it.id for lid, it in placement.items()}, start_hero=hero,
                      starting=self.start + list(assumed), swap=swap or _swap(self.settings))
 
-    def fill(self, pool, prog_ids, rng, starts):
+    def fill(self, pool, prog_ids, rng, starts, hints):
+        """pool: the Items to place; hints: {colour: soul Item}, the second copies of Graham's souls (for drops)."""
         prog = [it for it in pool if it.id in prog_ids]
         junk = [it for it in pool if it.id not in prog_ids]
         for sh in starts:
@@ -63,6 +69,14 @@ class Filler:
                 last = e
         else:
             raise FillError("no fill after %d attempts: %s" % (ATTEMPTS, last))
+        free = sorted(l for l in self.drops if l not in placement and l not in self.finale)
+        for c in COLOURS:
+            if c in hints:
+                if not free:
+                    raise FillError("no enemy's drop left for the %s book's soul" % c)
+                lid = free.pop(rng.randrange(len(free)))
+                placement[lid] = hints[c]
+                self.hint_at[c] = lid
         self._rest(placement, junk, rng)
         return placement
 
@@ -73,6 +87,7 @@ class Filler:
         order = sorted(groups)
         rng.shuffle(order)
         placement = {}
+        banned = set(self.finale) | (set() if MUTATION == "drops_for_logic" else self.drops)
         while order:
             iid = order.pop()
             copies = groups[iid]
@@ -80,7 +95,7 @@ class Filler:
             cands = None
             for sh in _starts(starts):
                 res = self.run(sh, placement, assumed)
-                reach = {l for l in res.locations_reached if l not in placement and l not in self.finale}
+                reach = {l for l in res.locations_reached if l not in placement and l not in banned}
                 cands = reach if cands is None else cands & reach
             if MUTATION == "ponr_ignored":        # the mutation: the fill forgets the point of no return
                 cands |= {l for l in self.finale if l not in placement}
@@ -95,7 +110,6 @@ class Filler:
         rng.shuffle(empty)
         junk = junk[:]
         rng.shuffle(junk)
-        self.left_out = []
         while len(junk) > len(empty):
             k = next((k for k, it in enumerate(junk) if I.removable(it, self.cat)), None)
             if k is None:
@@ -107,15 +121,17 @@ class Filler:
     def verify(self, placement, prog_ids, starts):
         """The sweep self-test: from each start, L's sweep with the seed's own swap rule (whatever the fill used):
         the goal (Chaos, through the point of no return), every progression item collected, none behind the point
-        of no return. {start: {"beatable", "collected", "missing", "finale_progression"}}."""
+        of no return, none at an enemy's drop (the books' second copies aside). {start: {...}}."""
         out = {}
-        prog_locs = [lid for lid, it in placement.items() if it.id in prog_ids]
+        hints = set(self.hint_at.values())
+        prog_locs = [lid for lid, it in placement.items() if it.id in prog_ids and lid not in hints]
         for sh in starts:
             res = self.run(sh, placement, swap=self.settings["swap"])
             got = set(res.collected)
             out[sh] = {"beatable": res.beatable, "collected": list(res.collected),
                        "missing": [l for l in prog_locs if l not in got],
-                       "finale_progression": [l for l in prog_locs if l in self.finale]}
+                       "finale_progression": [l for l in prog_locs if l in self.finale],
+                       "drop_progression": [l for l in prog_locs if l in self.drops]}
         return out
 
 
@@ -126,5 +142,5 @@ def progression(W, pool_ids, goal_souls, cat):
     for e in W.edges:
         for h in ("samus", "soma"):
             deps |= set(W.deps(W.edge_req(e, h), h, e["game"]))
-    deps |= {s.id for s in goal_souls.values()} | {cat.book(c).id for c in ("red", "blue", "yellow")}
+    deps |= {s.id for s in goal_souls.values()} | {cat.book(c).id for c in COLOURS}
     return {i for i in pool_ids if i in deps}

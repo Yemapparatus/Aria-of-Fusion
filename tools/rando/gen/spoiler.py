@@ -1,4 +1,5 @@
 """The spoiler log: a readable account of one seed (what is where, the goal, and a way through from each start)."""
+from ..logic import spheres
 
 HERO_NAME = {"samus": "Samus", "soma": "Soma", "world": "the world"}
 
@@ -7,7 +8,7 @@ def _item(d):
     return "%s (%s's %s)" % (d["name"], HERO_NAME[d["hero"]], d["kind"])
 
 
-def text(spec, W, placement, report, prog):
+def text(spec, W, placement, report, prog, starting):
     L = []
     w = L.append
     s = spec["settings"]
@@ -22,6 +23,7 @@ def text(spec, W, placement, report, prog):
     for h in ("samus", "soma"):
         if s["start_items"][h]:
             w("%s starts with: %s" % (HERO_NAME[h], ", ".join(s["start_items"][h])))
+    by_id = {l["id"]: l for l in spec["locations"]}
     w("")
     w("The goal")
     g = spec["goal"]
@@ -36,20 +38,21 @@ def text(spec, W, placement, report, prog):
         w("Crossings")
         for ln in spec["links"]["links"]:
             w("  %s  ->  %s" % (ln["exit"], ln["arrival"]))
-    by_id = {l["id"]: l for l in spec["locations"]}
-    for sh, r in report.items():
+    ids = {lid: it.id for lid, it in placement.items()}
+    for sh in report:
+        sph, _ = spheres(W, ids, start_hero=sh, starting=starting, swap=s["swap"])
         w("")
-        w("A way through from %s's start (progression items in the order a sweep collects them)" % HERO_NAME[sh])
-        n = 0
-        for lid in r["collected"]:
-            if placement[lid].id in prog:
-                n += 1
-                w("  %3d. %s at %s" % (n, _item(by_id[lid]["item"]), by_id[lid]["label"]))
+        w("A way through from %s's start (lane L's spheres: what each sphere's items open; progression items only)"
+          % HERO_NAME[sh])
+        for k, sphere in enumerate(sph):
+            rows = [l for l in sphere if placement[l].id in prog]
+            if rows:
+                w("  Sphere %d" % k)
+                for lid in rows:
+                    w("    %s at %s" % (_item(by_id[lid]["item"]), by_id[lid]["label"]))
         w("  Then go mode, the destruct sequence and the finale to Chaos.")
-    if spec["souls_at_enemies"]:
-        w("")
-        w("Souls left with their own enemies (no requirement names them): %d" % len(spec["souls_at_enemies"]))
     if spec["left_out"]:
+        w("")
         w("Left out of the pool (more items than locations): %s" % ", ".join(d["name"] for d in spec["left_out"]))
     w("")
     w("Every location")

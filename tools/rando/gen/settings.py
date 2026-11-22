@@ -20,6 +20,7 @@ import base64
 import binascii
 import copy
 import json
+import os
 import zlib
 
 from . import items
@@ -30,10 +31,12 @@ DEFAULTS = {
     "metroids": 5,
     "swap": "save_rooms",
     "starts": ["samus", "soma"],
-    "start_items": {"samus": [], "soma": ["Grave Keeper", "Kicker Skeleton"]},
+    "start_items": {"samus": [], "soma": ["Grave Keeper"]},
     "chaos_ring": "rare",
     "logic": {},
 }
+if os.environ.get("AOF_RANDO_MUTATE") == "kicker_start":     # a unit test's mutation: the old playtest start
+    DEFAULTS["start_items"]["soma"].append("Kicker Skeleton")
 LOGIC_KEYS = ("resources", "energy", "fusion_damage", "ammo", "aria_pairs", "ship_to_castle", "castle_to_ship")
 CODE_PREFIX = "AOF1-"
 MAX_SEED = 2 ** 63 - 1

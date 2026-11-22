@@ -7,6 +7,9 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
   route_to_collector   SeedSpec gives an item to the finder's hero  -> test_foreign_items_go_to_their_owner
   swap_anywhere        the fill's sweeps swap anywhere              -> test_swap_only_in_save_rooms
   nondeterministic     the fill's random stream is not seeded       -> test_deterministic
+  drops_for_logic      the fill may put a needed item at a drop     -> test_no_logic_item_at_a_drop
+  book_soul_once       Graham's souls only once in the pool         -> test_book_souls_at_their_enemy_and_in_a_canister
+  kicker_start         Soma starts with Kicker Skeleton again       -> test_kicker_skeleton_in_the_pool
 """
 import ast
 import collections
@@ -64,15 +67,16 @@ class TestBeatable(unittest.TestCase):
 
     def test_point_of_no_return(self):
         """No progression item lies behind the destruct sequence: the finale's locations (the Chaotic Realm's and
-        Julius's) hold none, so the finale is reached with what was collected before it."""
+        Julius's pickups and the Chaotic Realm's enemies' drops) hold none, so the finale is reached with what was
+        collected before it."""
         for settings, seed in ((SOMA_ALONE, 0), (SOMA_ALONE, 1), ({}, 1)):
             r = gen(settings, seed)
+            finale = {lid for lid, L in r.world.locations.items() if L["node"] in r.world.after_ponr}
+            self.assertTrue(set(FINALE) <= finale)
             for l in r.spec["locations"]:
-                if l["id"] in FINALE:
+                if l["id"] in finale:
                     self.assertNotIn(l["item"]["id"], r.progression, (seed, l["id"]))
             self.assertTrue(all(x["finale_progression"] == [] for x in r.report.values()))
-        self.assertEqual(set(FINALE), {lid for lid, L in r.world.locations.items()
-                                       if L["node"] in r.world.after_ponr})
 
 
 class TestHeroes(unittest.TestCase):
@@ -93,16 +97,56 @@ class TestHeroes(unittest.TestCase):
 
     def test_swap_only_in_save_rooms(self):
         """The fill and the self-test sweep with the seed's own swap rule: with rule 0 (never), seeds from Soma's
-        start are beatable by him alone; Samus alone cannot win (Graham is Soma's), so the rule is what makes the
-        seed. SeedSpec writes lane S's byte."""
+        start are beatable by him alone, with no swap. SeedSpec writes lane S's byte. (The lead, 2026-11-21: either
+        hero may win Graham's event, so rule 0 works from either start once lane L's world lets Samus win it.)"""
         for seed in (0, 1, 2):
             r = gen(SOMA_ALONE, seed)
             self.assertEqual(r.spec["swap_rule"], 0)
             self.assertTrue(r.report["soma"]["beatable"])
-        W = r.world
-        self.assertFalse(sweep(W, {}, start_hero="samus", starting=list(W.items), swap="never").beatable)
+        self.assertTrue(sweep(r.world, {}, start_hero="soma", starting=list(r.world.items), swap="never").beatable)
         self.assertEqual(gen({}, 1).spec["swap_rule"], 1)
         self.assertEqual(S.SWAP_RULE, {"never": 0, "save_rooms": 1})
+
+
+class TestDrops(unittest.TestCase):
+    def test_no_logic_item_at_a_drop(self):
+        """Every enemy's drop is a location and may hold any item, but no item the logic needs (a drop is by chance):
+        those are in canisters (the lead, 2026-11-21, and the Reading for every needed item)."""
+        for settings, seed in ((SOMA_ALONE, 0), ({}, 1)):
+            r = gen(settings, seed)
+            drops = [l for l in r.spec["locations"] if l["id"].startswith("aria.drop.")]
+            self.assertEqual(len(drops), 110)
+            hints = {s["drop"] for s in r.spec["goal"]["graham"]["souls"].values()}
+            for l in drops:
+                if l["id"] not in hints:
+                    self.assertNotIn(l["item"]["id"], r.progression, (seed, l["id"]))
+            kinds = collections.Counter(l["item"]["kind"] for l in drops)
+            self.assertGreater(kinds["weapon"] + kinds["armor"] + kinds["item"], 0)   # not only souls
+            self.assertTrue(all(x["drop_progression"] == [] for x in r.report.values()))
+
+    def test_book_souls_at_their_enemy_and_in_a_canister(self):
+        """Each book names its soul and the enemy that drops it; that enemy's drop holds the soul, and a canister (a
+        fixed spot, not a drop) holds a second copy, which the sweep collects."""
+        for settings, seed in ((SOMA_ALONE, 0), ({}, 1)):
+            r = gen(settings, seed)
+            by = {l["id"]: l for l in r.spec["locations"]}
+            g = r.spec["goal"]["graham"]
+            for b in g["books"]:
+                s = g["souls"][b["colour"]]
+                self.assertTrue(s["drop"].startswith("aria.drop."), (seed, s))
+                self.assertEqual(by[s["drop"]]["item"]["name"], s["soul"])
+                self.assertEqual(s["holder"], seedspec.enemy_of(r.world, I.Catalogue(DATA.json("pool")), s["drop"]))
+                self.assertEqual(b["text"], "%s (%s)" % (s["soul"], s["holder"]))
+                self.assertFalse(s["location"].startswith("aria.drop."), (seed, s))
+                self.assertEqual(by[s["location"]]["item"]["name"], s["soul"])
+                self.assertIn(s["location"], r.report[r.spec["starts"]["select"][0]]["collected"])
+
+    def test_kicker_skeleton_in_the_pool(self):
+        """Kicker Skeleton is in the pool again and Grave Keeper stays Soma's from New (the lead, 2026-11-21)."""
+        r = gen({}, 1)
+        self.assertEqual([d["name"] for d in r.spec["starts"]["soma"]["items"] if d["hero"] == "soma"],
+                         ["Grave Keeper"])
+        self.assertEqual(sum(l["item"]["name"] == "Kicker Skeleton" for l in r.spec["locations"]), 1)
 
 
 class TestOutput(unittest.TestCase):
@@ -154,16 +198,17 @@ class TestOutput(unittest.TestCase):
         self.assertEqual(json.loads(m.group(1)), json.loads(json.dumps(seedspec.SCHEMA)))
 
     def test_pool_and_placement(self):
-        """Every item of the pool is placed once, left with its enemy (a soul no requirement names) or left out (a
-        restorative, when the pool outnumbers the locations); the rest is the filler. Graham's souls are one of each
-        colour and placed."""
+        """Every item of the pool is placed once (Graham's three souls twice), with drops as locations nothing is
+        left out, and the rest is the filler. Graham's souls are one of each colour."""
         cat = I.Catalogue(DATA.json("pool"))
         pool, _ = I.build_pool(cat, S.resolve({}), 0.5)
-        self.assertEqual(len(pool), 128 + 202)            # Samus 18 + 4 + 101 + 5 Metroids; Soma's round-6 pool
+        self.assertEqual(len(pool), 128 + 203)            # Samus 18 + 4 + 101 + 5 Metroids; Soma's round-6 pool
         r = gen({}, 1)
+        self.assertEqual(r.spec["left_out"], [])
+        self.assertEqual(len(r.spec["locations"]), 354)   # lane L's 244 fixed spots and 110 drops
         got = collections.Counter(l["item"]["id"] for l in r.spec["locations"])
-        got.update(d["id"] for d in r.spec["souls_at_enemies"] + r.spec["left_out"])
         want = collections.Counter(it.id for it in pool)
+        want.update(cat.get("soma", s["soul"]).id for s in r.spec["goal"]["graham"]["souls"].values())
         extra = got - want
         self.assertEqual(want - got, collections.Counter())
         self.assertEqual(set(extra), {cat.filler.id} if extra else set())

@@ -22,7 +22,7 @@ SCHEMA = {
     "title": "AOF SeedSpec",
     "type": "object",
     "required": ["format", "version", "game", "header", "seed", "seed_code", "data_version", "graph", "settings",
-                 "swap_rule", "starts", "links", "goal", "chaos_ring", "souls_at_enemies", "left_out",
+                 "swap_rule", "starts", "links", "goal", "chaos_ring", "left_out",
                  "locations"],
     "additionalProperties": False,
     "properties": {
@@ -70,7 +70,6 @@ SCHEMA = {
                 "point_of_no_return": {"const": "destruct"},
                 "end": {"const": "chaos"}}},
         "chaos_ring": {"type": "boolean"},
-        "souls_at_enemies": {"type": "array", "items": _ITEM},
         "left_out": {"type": "array", "items": _ITEM},
         "locations": {"type": "array", "items": {
             "type": "object", "required": ["id", "world", "label", "ref", "item", "foreign"],
@@ -82,9 +81,10 @@ SCHEMA = {
         "start": {"type": "object", "required": ["arrival", "items"], "additionalProperties": False,
                   "properties": {"arrival": {"type": "string"},
                                  "items": {"type": "array", "items": _ITEM}}},
-        "goal_soul": {"type": "object", "required": ["soul", "location", "holder"], "additionalProperties": False,
+        "goal_soul": {"type": "object", "required": ["soul", "location", "drop", "holder"],
+                      "additionalProperties": False,
                       "properties": {"soul": {"type": "string"}, "location": {"type": "string"},
-                                     "holder": {"type": "string"}}},
+                                     "drop": {"type": "string"}, "holder": {"type": "string"}}},
     },
 }
 
@@ -102,7 +102,8 @@ def item_json(W, it):
 
 
 def book_text(soul, holder):
-    """The book's hint, as Fuse's randomizer shows it: the soul and, in brackets, who holds it."""
+    """The book's hint, as Fuse's randomizer shows it: the soul and, in brackets, the enemy that drops it (the lead,
+    2026-11-21: the only hint)."""
     return "%s (%s)" % (soul, holder)
 
 
@@ -116,19 +117,23 @@ def owner_of(W, it, lid):
     return I.owner(W, it.id)
 
 
-def holder_of(L):
-    """Who holds a location, for the books' text: the boss's name, else the room's (lane L's label before " - ")."""
-    return L.get("boss_hint_name") or L.get("label", "").split(" - ")[0]
+def enemy_of(W, cat, lid):
+    """The enemy whose drop a location is, by name: its vanilla soul's name (INFERRED: Aria names each soul after its
+    enemy; lane L gives the enemy's id and its vanilla soul)."""
+    L = W.locations.get(lid) or {}
+    it = cat.by_id.get(L.get("vanilla"))
+    return it.name if it else L.get("enemy", "")
 
 
 def build(W, cat, placement, settings, seed, code, data_version, facts, goal_souls):
-    where = {it.id: lid for lid, it in placement.items()}
+    hint_at = facts["hint_at"]
     souls, books = {}, []
     for colour in ("red", "blue", "yellow"):
         soul = goal_souls[colour]
-        lid = where[soul.id]
-        holder = holder_of(W.locations[lid])
-        souls[colour] = {"soul": soul.name, "location": lid, "holder": holder}
+        drop = hint_at.get(colour, "")
+        canister = next((lid for lid, it in placement.items() if it.id == soul.id and lid != drop), "")
+        holder = enemy_of(W, cat, drop) if drop else ""
+        souls[colour] = {"soul": soul.name, "location": canister, "drop": drop, "holder": holder}
         books.append({"book": cat.book(colour).name, "colour": colour, "text": book_text(soul.name, holder)})
     starts = {"select": list(settings["starts"])}
     for h in settings["starts"]:
@@ -152,7 +157,6 @@ def build(W, cat, placement, settings, seed, code, data_version, facts, goal_sou
                  "metroids": {"count": settings["metroids"], "required": settings["metroids"]},
                  "point_of_no_return": "destruct", "end": "chaos"},
         "chaos_ring": facts["chaos_ring"],
-        "souls_at_enemies": [item_json(W, it) for it in facts["at_enemies"]],
         "left_out": [item_json(W, it) for it in facts["left_out"]],
         "locations": locs,
     }

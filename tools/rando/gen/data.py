@@ -6,7 +6,7 @@ import hashlib
 import json
 import os
 
-GENERATOR = "aof-rando r1.1"   # the generator's own version: part of the data version (code changes change seeds)
+GENERATOR = "aof-rando r1.2"   # the generator's own version: part of the data version (code changes change seeds)
 
 # logical name -> path from the repository root
 FILES = {
@@ -17,6 +17,7 @@ FILES = {
     "logic:saves": "tools/rando/logic/data/aria-saves.json",
     "logic:crossings_fusion": "crossings/fusion.json",
     "logic:crossings_aria": "crossings/aria.json",
+    "logic:drops": "tools/rando/logic/data/aria-drops.json",
 }
 
 

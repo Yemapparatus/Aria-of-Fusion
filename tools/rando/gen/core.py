@@ -31,7 +31,7 @@ def _stream(seed, settings, data, label):
 def world_for(s, goal_souls, data):
     """Lane L's world for these settings: its own options, the swap rule, Graham's souls, the Metroids, the links."""
     ls = dict(s["logic"])
-    ls.update({"goal": "combined", "swap": s["swap"], "metroids": s["metroids"],
+    ls.update({"goal": "combined", "swap": s["swap"], "metroids": s["metroids"], "drops": True,
                "graham_souls": [goal_souls[c].id for c in ("red", "blue", "yellow")]})
     links = s["crossings"].get("links") if s["crossings"]["mode"] == "links" else None
     return load_world(settings=ls, links=links, docs=data.logic_docs())
@@ -52,21 +52,22 @@ def generate(settings, seed, data):
     if unknown:
         raise F.FillError("pool items lane L's world does not know: %s" % ", ".join(unknown[:8]))
     prog = F.progression(W, {it.id for it in pool}, goal_souls, cat)
-    # Souls no requirement names stay with their enemies (L's world has no drop locations; doc 10.2)
-    at_enemies = [it for it in pool if it.kind in I.SOUL_KINDS and it.id not in prog]
-    pool = [it for it in pool if it not in at_enemies]
+    # the lead (2026-11-21): each of Graham's souls also in a canister, unhinted, besides the copy at the enemy its book
+    # names: the pool holds it twice (the fill puts the logic's copy in a canister, the other at a drop)
+    hints = {} if F.MUTATION == "book_soul_once" else dict(goal_souls)
     filler = F.Filler(W, cat, s)
-    placement = filler.fill(pool, prog, _stream(seed, s, data, "fill"), s["starts"])
+    placement = filler.fill(pool, prog, _stream(seed, s, data, "fill"), s["starts"], hints)
     report = filler.verify(placement, prog, s["starts"])
     for sh, r in report.items():
-        if not r["beatable"] or r["missing"] or r["finale_progression"]:
+        if not r["beatable"] or r["missing"] or r["finale_progression"] or r["drop_progression"]:
             raise F.FillError("seed %d fails its sweep from %s's start: beatable %s, %d progression items not "
-                              "collected, %d after the point of no return" % (
-                                  seed, sh, r["beatable"], len(r["missing"]), len(r["finale_progression"])))
-    facts.update({"at_enemies": at_enemies, "left_out": filler.left_out})
+                              "collected, %d after the point of no return, %d at an enemy's drop" % (
+                                  seed, sh, r["beatable"], len(r["missing"]), len(r["finale_progression"]),
+                                  len(r["drop_progression"])))
+    facts.update({"left_out": filler.left_out, "hint_at": filler.hint_at})
     spec = seedspec.build(W, cat, placement, s, seed, code, data.version, facts, goal_souls)
     seedspec.validate(spec)
-    return Result(spec, spoiler.text(spec, W, placement, report, prog), code, report, W, prog)
+    return Result(spec, spoiler.text(spec, W, placement, report, prog, filler.start), code, report, W, prog)
 
 
 def generate_json(settings_json, seed, texts):
