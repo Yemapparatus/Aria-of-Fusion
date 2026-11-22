@@ -28,6 +28,10 @@ MUTATIONS = {
                          "tools/tests/test_patch.py"),
     "capacity-ignored": (PATCH + "dataasm.py", "        if last in capacity:\n", "        if False:\n",
                          "tools/tests/test_patch.py"),
+    "mars-soma-as-tank": (PATCH + "mars.py", "item = loc[\"item\"].get(\"mars\") or \"NONE\"",
+                          "item = loc[\"item\"].get(\"mars\") or \"MISSILE_TANK\"", "tools/tests/test_patch.py"),
+    "mars-count-unchecked": (PATCH + "mars.py", "    if len(majors) != MAJORS or len({m[\"source\"] for m in majors}) != MAJORS:",
+                             "    if len(majors) > MAJORS:", "tools/tests/test_patch.py"),
 }
 
 

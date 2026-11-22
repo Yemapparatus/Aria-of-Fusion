@@ -15,7 +15,7 @@ the caller places on an address aligned to ALIGN (16), so every .balign up to 16
 
 capacity ({label: bytes}): a label whose length differs from seed to seed (a list of things) is given that many bytes
 whatever it holds, so every label after it lies at the same offset for every seed (the one code bundle links them
-there, docs/design/m14-patcher.md 4). More than its capacity is an error.
+there, docs/design/m14-patcher.md 3). More than its capacity is an error.
 """
 import re
 

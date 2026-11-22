@@ -1,4 +1,4 @@
-"""The one code bundle (round R2, lane P, step 3; docs/design/m14-patcher.md 4; m14-web.md W0 (b)).
+"""The one code bundle (round R2, lane P, step 3; docs/design/m14-patcher.md 3; m14-web.md W0 (b)).
 
 Our GBA code is compiled and linked once per release, by tools/build_combined.py with the randomizer image's
 composition and bundle=True. The bundle is the parts tools/rando/patch/image.py place() takes (the units' binaries

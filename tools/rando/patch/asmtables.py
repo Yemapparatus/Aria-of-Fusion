@@ -20,7 +20,10 @@ OWNS = ("crossings_fusion", "crossings_aria", "soma_start", "samus_pickups", "so
 # same address for every seed: the one code bundle (step 3) is linked with those addresses. Every other label's length
 # is fixed by the release (the arrival and exit counts, the MARS location counts); the patcher compares each seed's
 # label addresses with its bundle's and stops if one moved.
-CAPACITY = {"soma_pk_things": 0x400, "soma_pk_adds": 0x100}
+CAPACITY = {"soma_pk_minor": 0x200,    # 2 bytes a MARS minor location, up to the last the seed names (at most 256)
+            "soma_pk_things": 0x400,   # 2 bytes a thing (the unit's offsets are one byte: at most 256 things)
+            "soma_pk_adds": 0x100,     # 6 bytes a tank the base's room data lacks
+            "soma_pk_pic": 0x100}      # 1 byte a minor location, as soma_pk_minor
 FIELDS = {"crossings_fusion": {"data": DATA_AT}, "crossings_aria": {"data": DATA_AT}, "soma_start": {"data": DATA_AT},
           "samus_pickups": {"data": DATA_AT}, "soma_pickups": {"data": DATA_AT}}
 

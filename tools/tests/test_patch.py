@@ -22,8 +22,11 @@ PATCH_DIR = os.path.join(TOOLS, "rando", "patch")
 # What the patch path may import: the standard library modules a browser's Python has, this package, and the pure
 # tools of tools/ it reuses (each of which is held to the same list, TOOLS_PURE's own imports included).
 ALLOWED_IMPORTS = {"struct", "hashlib", "importlib", "json", "zlib", "base64", "binascii", "copy", "itertools",
-                   "collections", "functools", "math", "re", "os", "sys", "argparse", "io", "contextlib"}
-TOOLS_PURE = {"bps", "reloc_aria", "layout", "projconfig", "verify_roms", "crossings"}
+                   "collections", "functools", "math", "re", "os", "sys", "argparse", "io", "contextlib", "builtins",
+                   "random"}
+TOOLS_PURE = {"bps", "reloc_aria", "layout", "projconfig", "verify_roms", "crossings",
+              "aria_doors", "samus_pickups", "soma_pickups"}   # the last three: compose.py (lane D's generators, given
+#                                                                the ROMs' bytes; they read a ROM by path only if not)
 
 
 def small_layout():
@@ -270,7 +273,8 @@ class PureTest(unittest.TestCase):
         for fn in sorted(os.listdir(PATCH_DIR)):
             if fn.endswith(".py"):
                 for n in self.imports(os.path.join(PATCH_DIR, fn)):
-                    self.assertIn(n, ALLOWED_IMPORTS | TOOLS_PURE, "%s imports %s" % (fn, n))
+                    self.assertIn(n, ALLOWED_IMPORTS | TOOLS_PURE | {"mars_patcher"}, "%s imports %s" % (fn, n))
+        # (mars_patcher: MARS's own patcher, pure Python on the path mars.py takes: tools/spikes/patcher/mars_no_rpds.py)
         # the tools the patch path reuses: their module-level imports (crossings.check_world's world_links, which
         # imports subprocess, is a function-level import the patch path never reaches)
         for m in sorted(TOOLS_PURE):
@@ -369,6 +373,52 @@ class MakeImageTest(unittest.TestCase):
             MK.make_image(fusion, aria, bundle, relink, None, {"soma_start": "    .byte 0\n" + SAMPLE})
         with self.assertRaises(P.PatchError):                       # another relink list
             MK.make_image(fusion, aria, bundle, relink + b" ", None, sources)
+
+
+class SeedComposeTest(unittest.TestCase):
+    """MARS's patch data and the station's document from a generated SeedSpec (seed 1, default settings): no ROM."""
+
+    @classmethod
+    def setUpClass(cls):
+        from rando.gen import core, data
+        cls.spec = json.loads(core.generate({}, 1, data.load_dir()).spec_json())
+
+    def test_mars_patch_data(self):
+        from rando.patch import mars
+        d = mars.patch_data(self.spec)
+        self.assertEqual(len(d["locations"]["major_locations"]), 23)
+        self.assertEqual(len(d["locations"]["minor_locations"]), 103)
+        self.assertRegex(d["seed_hash"], r"^[0-9A-Z]{8}$")
+        self.assertEqual(d["required_metroid_count"], self.spec["goal"]["metroids"]["required"])
+        self.assertEqual(d["starting_items"]["security_levels"], [0])
+        # every station spot: Samus's (and the world's MARS) items by MARS's name, everything else NONE
+        by_spot = {}
+        for loc in self.spec["locations"]:
+            r = loc["ref"]
+            if r.get("engine") == "fusion":
+                key = r["source"] if r["mars"] == "major" else (r["area"], r["room"], r["block_x"], r["block_y"])
+                by_spot[key] = loc["item"].get("mars") or "NONE"
+        got = {m["source"]: m["item"] for m in d["locations"]["major_locations"]}
+        got.update({(m["area"], m["room"], m["block_x"], m["block_y"]): m["item"]
+                    for m in d["locations"]["minor_locations"]})
+        self.assertEqual(got, by_spot)
+
+    def test_mars_refuses_a_short_seed(self):
+        from rando.patch import mars
+        bad = dict(self.spec, locations=[x for x in self.spec["locations"] if x["ref"].get("mars") != "major"][:-1])
+        with self.assertRaises(P.PatchError):
+            mars.patch_data(bad)
+
+    def test_station_doc(self):
+        from rando.patch import compose
+        un = []
+        doc = compose.station_doc(self.spec, un)
+        soma_at_station = [x for x in self.spec["locations"] if x["ref"].get("engine") == "fusion"
+                           and not x["item"].get("mars")]
+        self.assertEqual(len(doc["spots"]) + len(un), len(soma_at_station))
+        self.assertEqual(doc["start"], [["ability soul", "Grave Keeper"]])
+        for u in un:   # what the station's table cannot hold: a security room's spot, or MARS's ARCData2
+            self.assertIn("no row", u["why"])
 
 
 if __name__ == "__main__":

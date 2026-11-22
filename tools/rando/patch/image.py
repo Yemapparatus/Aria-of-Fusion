@@ -1,4 +1,4 @@
-"""The image put together from its parts, in pure Python (round R2, lane P; docs/design/m14-patcher.md 4).
+"""The image put together from its parts, in pure Python (round R2, lane P; docs/design/m14-patcher.md 3).
 
 tools/build_combined.py compiles the units and the patches' bytes, then calls place() with them; the one code bundle
 (bundle.py) is those same parts saved once per release, and the patcher calls place() with the bundle and the
@@ -52,6 +52,24 @@ def check_guard(p, rom, vanilla_base):
                          % (p["name"], p["engine"], _int(p["at"])))
     if not p["data"] or len(p["data"]) > n:
         raise PatchError("patch %s: %d bytes, but its guard covers %d" % (p["name"], len(p["data"]), n))
+
+
+def write_aria(img, writes, layout, patches=()):
+    """A seed's writes into Aria's data (compose.castle_writes: the castle pickups' room entities), each at its
+    vanilla Aria address moved by ARIA_DELTA; none may touch a guarded patch's bytes or leave Aria's region."""
+    base = _int(layout["image"]["base"])
+    g = layout["games"]["aria"]
+    lo, hi = _int(g["base"]), _int(g["base"]) + _int(g["size"])
+    delta = _int(g["base"]) - _int(g["vanilla_base"])
+    sites = [(_int(p["image_at"]), _int(p["image_at"]) + len(p["data"]), p["name"]) for p in patches]
+    for at, data in writes:
+        a = _int(at) + delta
+        if not (lo <= a and a + len(data) <= hi):
+            raise PatchError("a write at Aria 0x%08X lies outside Aria" % _int(at))
+        for s0, s1, name in sites:
+            if a < s1 and s0 < a + len(data):
+                raise PatchError("a write at Aria 0x%08X touches patch %s" % (_int(at), name))
+        img[a - base:a - base + len(data)] = data
 
 
 def place(parts, fusion, aria_relocated, aria, layout):
