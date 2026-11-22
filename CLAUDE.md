@@ -48,7 +48,10 @@ randomized world. Read `README.md` for what exists, `docs/README.md` for where t
   the lead (fine to commit, said on 2026-11-11). It is fusecv's work and is not relicensed by this project. Keep the
   file byte-identical (the build checks its SHA-256) and keep the credit to fusecv. `ARIA_RELINK_DATA` can point the
   build at another copy.
-- **Reference only, copy nothing:** fusecv's randomizer data and logic other than the relink lists, Xanthus's Ghidra labels and `aos_patches`, the
+- **fusecv's randomizer logic** (Aria of Sorrow Randomizer 2) may be used for the combined randomizer's Aria logic,
+  with fusecv's permission as relayed by the lead (2026-11-17, 2026-11-21): credited in `THIRD-PARTY.md`, kept under
+  `third_party/`, not relicensed.
+- **Reference only, copy nothing:** Xanthus's Ghidra labels and `aos_patches`, the
   CopperSoul QoL templates, and `ref/mf-zm-info` (no licence). Do not use Xanthus-only labels as identifiers until Q11
   is answered; use DSVEdit names, diamondsoul's own symbols, or a neutral name plus an address.
 - **diamondsoul is the lead's separate project, read-only and external.** Read its files and run its prebuilt

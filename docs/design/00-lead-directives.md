@@ -3015,3 +3015,43 @@ What this fixes:
   Valmanway as Aria's, and the mirror's whip in its attack state.
 - **The final merge:** the final notes' batch with Valmanway goes into `m1/crossing-prototype` once its suite is green.
 - **Next:** the lead and the coordinating session discuss the next phase, completing the combined randomizer.
+
+## 2026-11-21: the combined randomizer: scope, sources, pool, crossings and name
+
+Asked the seven questions that open the randomizer phase (architecture.md section 12), the lead answered:
+
+> 1: The full version. I envision swaps being allowed strictly at Save Rooms in either game. Both heroes everywhere.
+> 2: Randovania's Fusion Database should be good. That's what MARS is based on anyway
+> 3: You should be able to get logic via Fuse's randomizer, we have permission
+> 4: Your call on this one, whatever you think is best
+> 5: One pool for both games of all of the items of both games. If Soma picks up a Samus item, that item simply goes
+> into Samus's inventory to be used by her after a swap. Same with vice versa with Soma
+> 6: The crossing links will exist at elevators and sector tubes for Fusion and area transition hallways for Aria. There
+> should be custom options allowing the player to choose how random they want the swaps to be. For a default rule to
+> start, lets include every Aria transition, all of the numbered tubes that separate sectors, and the 6 main sector
+> elevators
+> 7: The combined game is called Metroidvania: Aria of Fusion Randomizer
+
+What this fixes:
+
+- **Scope: the full version** (architecture.md M7): both heroes everywhere, **swaps allowed only in save rooms**, in
+  either game (Fusion's save stations, Aria's save rooms). The swap rule stays seed data (CLAUDE.md), its default "save
+  rooms only".
+- **Fusion's logic comes from Randovania's Fusion database** (the source MARS is built on), through a converter.
+  **Reading:** this is the lead's approval to download that database (Q2's item for it), pinned at a commit and
+  recorded in `THIRD-PARTY.md`; GPL-3.0, compatible.
+- **Aria's logic comes from Fuse's randomizer** (fusecv's Aria of Sorrow Randomizer 2), with fusecv's permission as
+  the lead relays it, as the relink lists and the item logic of 2026-11-17 already are (`third_party/`): credited, not
+  relicensed. CLAUDE.md's "reference only" line for fusecv's data and logic is changed to match.
+- **The generator's language is the coordinating session's choice: Python** (AD-23 settled): every tool of the
+  project is Python, MARS's patcher and Randovania are Python, and an Archipelago world is Python; a browser front end
+  can run it later (Pyodide) if wanted.
+- **One item pool for both games**, every item of both. **A foreign item goes to the other hero:** a Samus item picked
+  up by Soma goes into Samus's inventory (hers to use after a swap), and a Soma item picked up by Samus into his.
+- **Crossings:** at Fusion's elevators and sector tubes and Aria's area transition hallways. **Options let the player
+  choose how random the crossings are;** the **default** includes every Aria area transition, all the numbered tubes
+  that separate sectors, and the six main sector elevators. **Reading:** "how random they want the swaps to be" in the
+  lead's sentence about crossing links is read as the crossings' randomness (which ends are shuffled and with what);
+  the swap rule's own option is the save-room rule above.
+- **The combined game's name: "Metroidvania: Aria of Fusion Randomizer".** The GBA header's 12-character title and
+  4-character game code are proposed in the phase's plan for the lead to confirm.
