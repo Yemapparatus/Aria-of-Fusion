@@ -438,7 +438,9 @@ A first version applied it unconditionally there (as the one-pool images do). Th
 read inside the room load, and his elevator ride in `soma-panel-mars-demo` came one frame later than Samus's (276 and
 275 frames), which that check compares frame by frame: it failed in the full suite. So whether Samus is the hero is
 asked once in `fusion_arrive`, during the start-up (IWRAM 0x03006FDF, lane S's), and the room load reads the record
-only for her. Then `soma-panel-mars-demo` and `swap-first-station-mars` both pass (VERIFIED). The one-pool images keep
+only for her. Then `soma-panel-mars-demo` and `swap-first-station-mars` both pass (VERIFIED). The start-up question
+is part of the native record, so `AOF_NO_NATIVE_RECORD` (the native checks' images) compiles it out; without that the
+four native MARS checks' frames moved (they failed in the suite at b7c6a4a and pass at 55fe78e). The one-pool images keep
 lane F's unconditional call. SHA-1: `make samus-mode` b2925e7d..., `make demo-mars` 5193be2f... (without the fix:
 9a042799... and 7e586c37...).
 
