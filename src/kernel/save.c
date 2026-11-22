@@ -510,11 +510,15 @@ static void sb_fresh(u32 row, u32 hero)
         z[i] = 0;
     z[HS_ACTIVE] = (u8)hero;
     z[HS_WRITER] = 0xFFu;
+#if AOF_ONE_POOL
     z[HS_FLAGS] = (u8)first_flags(hero);
+#endif
     ksram_kernel_copy(z, (volatile u8 *)(AOF_SAVE_CHIP + row + AOF_SAVE_SHARED_STATE), 0x20);
     z[HS_ACTIVE] = 0;
     z[HS_WRITER] = 0;
+#if AOF_ONE_POOL
     z[HS_FLAGS] = 0;
+#endif
     ksram_kernel_copy(z, (volatile u8 *)(AOF_SAVE_CHIP + row + 0x10u), 0x10);   /* header tail: 0 */
     for (i = AOF_SAVE_SHARED_STATE + 0x20u; i < SB_USED; i += SB_CHUNK) {
         u32 k = SB_USED - i < SB_CHUNK ? SB_USED - i : SB_CHUNK;
@@ -552,7 +556,11 @@ static u32 sb_is_fresh(const struct dir *d, u32 f, u32 hero)
     if (state[HS_ACTIVE] != hero || state[HS_WRITER] != 0xFFu || h.seq != 0)
         return 0;
     for (i = 2; i < 0x20u; i++)
+#if AOF_ONE_POOL
         if (state[i] != (i == HS_FLAGS ? first_flags(hero) : 0u))
+#else
+        if (state[i])
+#endif
             return 0;
     return 1;
 }
@@ -1083,9 +1091,9 @@ unsigned kernel_hero_set_active(unsigned engine, unsigned hero)
  * set when a Samus item at that enemy's drop is taken (the lead, 2026-11-22: once only). No valid flag: a fresh block
  * holds zeros. Read from the copy the hero calls read; set in the live block as kernel_hero_write writes, so it joins
  * the checkpoint at the next commit and a death drops it. */
+#if AOF_ONE_POOL
 unsigned kernel_drop_taken(unsigned i)
 {
-#if AOF_ONE_POOL
     struct dir d;
     struct sb_hdr h;
     u8 state[0x20], b;
@@ -1097,15 +1105,10 @@ unsigned kernel_drop_taken(unsigned i)
         return 0;
     chip_read(row + AOF_SAVE_SHARED_DROPS_OFF + i / 8u, &b, 1);
     return (b >> (i & 7u)) & 1u;
-#else
-    (void)i;
-    return 0;
-#endif
 }
 
 unsigned kernel_drop_take(unsigned engine, unsigned i)
 {
-#if AOF_ONE_POOL
     u8 ob[4];
     u32 o = AOF_SAVE_SHARED_DROPS_OFF + i / 8u;
     if (i >= 8u * AOF_SAVE_SHARED_DROPS_SIZE)
@@ -1115,9 +1118,5 @@ unsigned kernel_drop_take(unsigned engine, unsigned i)
     ob[2] = (u8)(1u << (i & 7u));
     ob[3] = 0;
     return sb_update(engine, SB_OR_BYTE, ob, HERO_NONE);
-#else
-    (void)engine;
-    (void)i;
-    return 0;
-#endif
 }
+#endif

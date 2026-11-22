@@ -188,11 +188,16 @@ const char *const sm_pk_texts[32] = {
  * answers 64 ids in a --one-pool image, pickups_hook.s), and the Metroid's. The table above stays as it was. */
 #define SNAME(s)       ("\x01\x00" "Samus: " s "\x06\x0a")
 static const char n_metroid[] = NAME("Infant Metroid");
+/* R2 (lane D): the security levels (MARS's upgrades 1, 5, 9, 12, 19) may lie in the castle too; shared by both heroes
+ * (the lead, 2026-11-21), so their box names the level alone, as the Metroid's does */
+static const char n_l0[] = NAME("Security Level 0"), n_l1[] = NAME("Security Level 1"),
+                  n_l2[] = NAME("Security Level 2"), n_l3[] = NAME("Security Level 3"),
+                  n_l4[] = NAME("Security Level 4");
 const char *const sm_pk_texts_more[32] = {
-    n_none, n_none, SNAME("Missiles"), SNAME("Morph Ball"), SNAME("Charge Beam"), n_none, SNAME("Bombs"),
-    SNAME("Hi-Jump"), SNAME("Speed Booster"), n_none, SNAME("Super Missiles"), SNAME("Varia Suit"), n_none,
+    n_none, n_l0, SNAME("Missiles"), SNAME("Morph Ball"), SNAME("Charge Beam"), n_l1, SNAME("Bombs"),
+    SNAME("Hi-Jump"), SNAME("Speed Booster"), n_l2, SNAME("Super Missiles"), SNAME("Varia Suit"), n_l3,
     SNAME("Ice Missiles"), SNAME("Wide Beam"), SNAME("Power Bombs"), SNAME("Space Jump"), SNAME("Plasma Beam"),
-    SNAME("Gravity Suit"), n_none, SNAME("Diffusion Missiles"), SNAME("Wave Beam"), SNAME("Screw Attack"),
+    SNAME("Gravity Suit"), n_l4, SNAME("Diffusion Missiles"), SNAME("Wave Beam"), SNAME("Screw Attack"),
     SNAME("Ice Beam"), SNAME("Missile Tank"), SNAME("Energy Tank"), SNAME("Power Bomb Tank"), n_none, n_metroid,
     n_none, n_none, n_none,
 };
@@ -578,7 +583,7 @@ static void pk_foreign_take(u8 *e, u32 up, u32 f)
     PK8(0x2D) = (u8)(((PK8(0x2D) + 1) & 0x7F)
                      | (kernel_hero_write(KERNEL_ENGINE_ARIA, KERNEL_HERO_FOREIGN, r) ? 0x80 : 0));
     PK8(0x2B) = (u8)up;
-    if (up == U_METROID)
+    if (up == U_METROID || fr_level(up) >= 0)    /* the station's things: Metroids and (R2) keycards */
         PK8(0x2A)++;
     else
         PK8(0x29)++;
@@ -673,7 +678,7 @@ void sm_pk_touch(u8 *e)
             return;
         }
     }
-    if (up && (!pk_her() || up == U_METROID)) {
+    if (up && (!pk_her() || up == U_METROID || fr_level(up) >= 0)) {   /* R2: keycards are the station's too */
         pk_foreign_take(e, up, f);
         return;
     }

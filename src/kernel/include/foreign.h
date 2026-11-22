@@ -23,7 +23,11 @@
  *  +0x28 u8  drains that gave Samus something (Fusion)   +0x29 (the castle)
  *  +0x2A u8  drains that gave Soma something (the castle) +0x2B (the station)
  *  +0x2C u8  Metroid drains
- *  +0x2D..0x3F reserved, 0 */
+ *  +0x2D u8  (R2, lane D) security levels taken in the castle (either hero), bit n = level n, not yet in the station's
+ *            SamusUpgrades +0x0D: the station's, as the Metroids (the lead, 2026-11-21: keycards are shared); drained
+ *            at every start of Fusion, whoever is the hero
+ *  +0x2E u8  (R2) levels set (either hero, in the castle)   +0x2F u8 (R2) level drains
+ *  +0x30..0x3F reserved, 0 */
 #ifndef AOF_FOREIGN_H
 #define AOF_FOREIGN_H
 
@@ -51,6 +55,9 @@
 #define FR_N_DRAIN_SOMA_A 0x2Au
 #define FR_N_DRAIN_SOMA_F 0x2Bu
 #define FR_N_DRAIN_METROID 0x2Cu
+#define FR_LEVELS 0x2Du
+#define FR_N_SET_LEVEL 0x2Eu
+#define FR_N_DRAIN_LEVEL 0x2Fu
 
 /* MARS's Upgrade enum (ref/mars-fusion-asm/inc/enums.inc) */
 #define FR_U_MISSILES 2u
@@ -59,6 +66,12 @@
 #define FR_U_ENERGY_TANK 25u
 #define FR_U_PB_TANK 26u
 #define FR_U_INFANT_METROID 28u
+
+/* MARS's security levels as upgrades (Upgrade_SecurityLevel0-4: 1, 5, 9, 12, 19): the level, or -1. */
+static inline int fr_level(unsigned up)
+{
+    return up == 1u ? 0 : up == 5u ? 1 : up == 9u ? 2 : up == 12u ? 3 : up == 19u ? 4 : -1;
+}
 
 static inline unsigned fr_get32(const unsigned char *r, unsigned o)
 {
@@ -106,6 +119,10 @@ static inline void fr_add_samus(unsigned char *r, unsigned up)
     else if (up == FR_U_INFANT_METROID) {
         fr_inc8(r, FR_METROIDS);
         fr_inc8(r, FR_N_SET_METROID);
+        return;
+    } else if (fr_level(up) >= 0) {         /* R2: a keycard, the station's whoever takes it */
+        r[FR_LEVELS] |= (unsigned char)(1u << fr_level(up));
+        fr_inc8(r, FR_N_SET_LEVEL);
         return;
     } else if (up < 32)
         fr_put32(r, FR_MAJORS, fr_get32(r, FR_MAJORS) | 1u << up);

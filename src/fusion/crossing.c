@@ -605,6 +605,17 @@ static void fusion_foreign_drain(void)
         changed = 1;
     }
 #endif
+#ifndef FUSION_MUT_FR_NO_LEVELS          /* R2 (lane D): the castle's keycards never reach the station */
+    if (r[FR_LEVELS]) {                  /* R2: keycards taken in the castle (either hero): the station's levels, as
+                                          * MARS's ObtainUpgrade gives one (its bit in SamusUpgrades +0x0D, and
+                                          * SecurityLevelFlash, MARS address 0x0300001C, the same value) */
+        FR_EQUIP[0x0D] |= r[FR_LEVELS];
+        *(volatile u8 *)0x0300001Cu = FR_EQUIP[0x0D];
+        r[FR_LEVELS] = 0;
+        fr_inc8(r, FR_N_DRAIN_LEVEL);
+        changed = 1;
+    }
+#endif
 #ifndef FUSION_MUT_FR_NO_SAMUS          /* the foreign-items check's breakage: her castle items never reach her */
     if (kernel_hero_active() == KERNEL_HERO_SAMUS && fr_samus_pending(r)) {
         const s16 *ti = FR_TANK_INCREMENTS;

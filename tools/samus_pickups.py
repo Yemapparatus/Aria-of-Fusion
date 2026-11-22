@@ -66,15 +66,21 @@ UPGRADES = {"Missiles": 2, "Morph Ball": 3, "Charge Beam": 4, "Bombs": 6, "Hi-Ju
 # generated table is what it was.
 METROID = {"Infant Metroid": 28}
 GRAPHIC = {28: 30}
+# R2 (lane D, docs/design/m14-drops.md; --one-pool only): the security levels too (MARS's Upgrade_SecurityLevel0-4,
+# drawn with their own item graphics, which have the same numbers): shared by both heroes, the station's whoever takes
+# one in the castle (the lead, 2026-11-21), as the Metroid is.
+LEVELS = {"Level 0": 1, "Level 1": 5, "Level 2": 9, "Level 3": 12, "Level 4": 19}
 
 
 def upgrades(one_pool=False):
-    """The names a seed row may give: MARS's upgrades, and with --one-pool the infant Metroid as well."""
-    return dict(UPGRADES, **METROID) if one_pool else UPGRADES
+    """The names a seed row may give: MARS's upgrades, and with --one-pool the infant Metroid and the security levels
+    as well."""
+    return dict(UPGRADES, **METROID, **LEVELS) if one_pool else UPGRADES
 
 
 # TankPalettes (tank-majors.s): the items MARS draws with its own second palette; every other one uses palette 0.
-PALETTE1 = {"Speed Booster", "Super Missiles", "Plasma Beam", "Diffusion Missiles"}
+PALETTE1 = {"Speed Booster", "Super Missiles", "Plasma Beam", "Diffusion Missiles", "Level 0", "Level 1", "Level 2",
+            "Level 3", "Level 4"}
 
 # Addresses in a MARS-patched Fusion ROM (MARS addresses; the Fusion half of the image is not relocated).
 MARS_TANK_ANIM = 0x08069A98       # UpdateTankAnimation, .org in tank-majors.s (area 0x6C): its pool names @TankTiles
@@ -166,7 +172,8 @@ def resolve(seed, rows, one_pool=False):
             raise PickupsError("seed row %s %d, %d appears twice" % key)
         if s["gets"] not in ups:
             raise PickupsError("seed row %s %d, %d: unknown item %r%s" % (key + (s["gets"],) + (
-                " (an infant Metroid needs --one-pool)" if s["gets"] in METROID else "",)))
+                " (an infant Metroid or a security level needs --one-pool)" if s["gets"] in dict(METROID, **LEVELS)
+                else "",)))
         if s.get("soul") and by_pos[key]["subtype"] not in CANISTERS:
             raise PickupsError("seed row %s %d, %d: \"soul\" is for a soul canister's row" % key)
         seen.add(key)
@@ -289,7 +296,7 @@ def asm(seed_file, from_, A=None, one_pool=False):
               "    .byte " + ", ".join("%d" % v for v in nearest_lut(from_, 0)),
               "    .byte " + ", ".join("%d" % v for v in nearest_lut(from_, 1)),
               "    .global sm_pk_pal1", "sm_pk_pal1:           @ by MARS upgrade id: 1 = drawn with palette 1",
-              "    .byte " + ", ".join("1" if any(UPGRADES[n] == u for n in PALETTE1) else "0" for u in range(32)),
+              "    .byte " + ", ".join("1" if any(ups.get(n) == u for n in PALETTE1) else "0" for u in range(32)),
               "    .global sm_pk_rows", "sm_pk_rows:           @ by MARS upgrade id: her common-sheet row it is drawn in",
               "    .byte " + ", ".join("%d" % maps[u]["row"] for u in range(32)),
               "    .global sm_pk_luts", "sm_pk_luts:           @ by MARS upgrade id: its 16 colour indices in that row"]
