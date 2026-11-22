@@ -138,3 +138,5 @@ aria_disp_bldy              0x03002CAC  data    # u16 gDisplayRegisters.bldY
 aria_string_table           0x08506B38  data    # the string table: one pointer per entry (sub_08041434's literal); 28 the scene after Graham with the souls, 374-376 the Ancient Books' descriptions
 aria_graham_check_resume    0x080D4D0E  thumb   # sub_080D4C98 (Graham's first form's hit handler) after its soul comparison: `movs r0, #0xed` (the sound, then the return)
 aria_set_player_input       0x080009A0  thumb   # SetPlayerInput(priority, keys): the player's keys for this frame (cvaos code_080009A0.c); the landing's hold (swap.c)
+aria_fx_puff                0x08045CEC  thumb   # sub_08045CEC(x, y, anim, pal): an effect particle (slots 0x49-0xCF, the common effects' sprites), x/y screen 16.16; the barrier's smoke (Object06Update), goal.c 4
+aria_fx_wisp                0x08045B44  thumb   # sub_08045B44(x, y, vx, vy, kind, pal): a drifting effect particle; the barrier's other smoke, goal.c 4
