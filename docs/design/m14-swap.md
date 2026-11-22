@@ -604,5 +604,11 @@ Aria EWRAM `aria_swap_state` +5..+7, its spare bytes, and +2 shared with the sta
 0x03006370 gains bit 2. Released: `fusion-mode-gunship-refill` (0x0801FE78). No OBJ tile, palette row, chip row or
 kernel RAM. Rows in `m3-heroes.md` 6.
 
+**The suite** (`make test JOBS=6` at 037176b, the code of this section; VERIFIED): 277 unit tests OK, 380 emulator
+checks PASS (lane S's 378 and `ship-prompt`, `ship-landing`), none failing. `soma-cost` (vanilla base): Soma standing
+8.92 lines a frame on average (10 at most), walking 10.23 (11); `soma-cost-mars-demo`: standing 8.98 (10), walking 10.12
+(11), under its 9.00 budget. Images: `make samus-mode` 175ae906a8cc8722991688f3b5564e58762bcde5, `make demo-mars`
+345b08dbf51144385ae68041063dca909d60764c, `make demo` 0e698f26d3ff7080731a41b1b72935da3c1b60d7.
+
 Open for the lead (not built): a Soma who has never been in the castle has no record (9.2's known gap); whether each
 hero's starting items go into that hero's first record at New. The wording "To castle" (10.2).
