@@ -3126,3 +3126,22 @@ What this fixes:
   starts him at the castle's start.
 - **The header:** title `AOF RANDO`, game code `AOFE` (checked unused by any released game before it is used).
 - **Round R1 starts** as parallel lanes (`m14-randomizer.md` 4), the usage limit set aside as in rounds 4 to 6.
+
+## 2026-11-21: the final product is a randomizer web page
+
+> The final product will be a randomizer webpage that's sharable with the community. Would it be best to require the
+> user to upload there own dumped ROMs of both games? Is that practical for you to design?
+
+What this fixes:
+
+- **The randomizer ships as a web page** the community can share; the command-line tools stay for development.
+- **Reading (the coordinating session's recommendation, awaiting the lead):**
+  - The player selects their own dumps of both games. The page checks them by SHA-1 and builds the image in the
+    browser. The ROMs are never uploaded to any server.
+  - The page is a static site, with no server.
+  - The page and its files carry none of Nintendo's or Konami's bytes. A build check proves that.
+  - Python runs in the browser (Pyodide), so the generator and patcher are not rewritten.
+  - Our GBA code is built once and shipped as our own patch. Each seed's data is written into fixed tables at patch
+    time, so the browser needs no compiler.
+  - Seeds are shared as a code (settings plus seed): the same code and the same ROMs give the same image byte for
+    byte.
