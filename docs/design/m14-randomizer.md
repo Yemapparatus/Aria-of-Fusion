@@ -204,3 +204,9 @@ New shared resources: a 64 KiB **seed region** at 0x097E0000-0x097F0000 (taken f
 where every per-seed table lives with a pure-Python writer; and the shared block's version 3 on `--one-pool` images
 (used 0x2C0: drops taken once, and world flags for Graham's defeat, the destruct sequence and the ship's flight). The
 ledger is the coordinating session's shared notes, `R2-ram.md`.
+
+**Batch 1 merged into m1 (2026-11-22, e8dfbc9; the lead: "Merge now").** Lanes D, P, GF and X2 as lane I's batch 1
+(`m14-integration.md` 5): 385 unit tests and 423 of 423 emulator checks at the tested code abec917. m1's merged tree
+differs from it only in `00-lead-directives.md`; on m1 `make test-unit` passes (385, one expected failure) and the
+images rebuild identical: `make samus-mode` 2d11cdce, `make demo` da7ff46f, `make demo-mars` ce11ee8d (VERIFIED).
+Batch 2 (GA, SX, D's drops by kind, P's follow-ups) is on lane I's branch; batch 3 holds the lead's latest answers.
