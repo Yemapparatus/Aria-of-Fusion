@@ -375,13 +375,23 @@ class MakeImageTest(unittest.TestCase):
             MK.make_image(fusion, aria, bundle, relink + b" ", None, sources)
 
 
+_SEED1 = []
+
+
+def seed1():
+    """Seed 1's SeedSpec with the default settings (generated once)."""
+    if not _SEED1:
+        from rando.gen import core, data
+        _SEED1.append(json.loads(core.generate({}, 1, data.load_dir()).spec_json()))
+    return _SEED1[0]
+
+
 class SeedComposeTest(unittest.TestCase):
     """MARS's patch data and the station's document from a generated SeedSpec (seed 1, default settings): no ROM."""
 
     @classmethod
     def setUpClass(cls):
-        from rando.gen import core, data
-        cls.spec = json.loads(core.generate({}, 1, data.load_dir()).spec_json())
+        cls.spec = seed1()
 
     def test_mars_patch_data(self):
         from rando.patch import mars
@@ -419,6 +429,51 @@ class SeedComposeTest(unittest.TestCase):
         self.assertEqual(doc["start"], [["ability soul", "Grave Keeper"]])
         for u in un:   # what the station's table cannot hold: a security room's spot, or MARS's ARCData2
             self.assertIn("no row", u["why"])
+
+
+class EveryLocationHeldTest(unittest.TestCase):
+    """A seed never loses an item (the coordinating session, 2026-11-22): seeds 1-40 with the default settings put
+    nothing where the image cannot hold it (compose.unheld, the patcher's own refusal rule), and the generator's
+    placement rule (gen/data/patcher.json) is the patcher's list."""
+
+    def test_rule_lists_agree(self):
+        from rando.patch import compose
+        root = os.path.join(TOOLS, "rando", "gen", "data")
+        with open(os.path.join(root, "patcher.json"), encoding="utf-8") as f:
+            rule = json.load(f)
+        with open(os.path.join(root, "pool.json"), encoding="utf-8") as f:
+            filler = json.load(f)["filler"]
+        self.assertEqual(set(rule["unheld"]), set(compose.UNHELD))
+        self.assertEqual(tuple(rule["special_not_at"]), compose.SPECIAL_NOT_AT)
+        self.assertEqual({k: filler[k] for k in compose.FILLER}, compose.FILLER)
+
+    def test_seeds_1_to_40(self):
+        from rando.gen import core, data
+        from rando.patch import compose
+        d = data.load_dir()
+        bad = {}
+        for seed in range(1, 41):
+            spec = json.loads(core.generate({}, seed, d).spec_json())
+            u = compose.unheld(spec)
+            if u:
+                bad[seed] = u[:2]
+            for loc in spec["locations"]:
+                if loc["id"] in compose.UNHELD:
+                    self.assertTrue(compose.is_filler(loc["item"]), (seed, loc))
+        self.assertEqual(bad, {})
+
+    def test_refused(self):
+        """The mutation's partner: a seed with a pool item at a candle is refused before anything is made."""
+        from rando.patch import compose
+        spec = seed1()
+        bad = copy.deepcopy(spec)
+        for loc in bad["locations"]:
+            if loc["id"] == "aria.loc.item_73":
+                loc["item"] = {"hero": "samus", "kind": "tank", "name": "Missile Tank", "id": "fusion.MissileTank",
+                               "mars": "MISSILE_TANK"}
+        self.assertTrue(compose.unheld(bad))
+        with self.assertRaisesRegex(P.PatchError, "never lose an item"):
+            compose.sources(bad, {}, {}, b"", b"")
 
 
 if __name__ == "__main__":

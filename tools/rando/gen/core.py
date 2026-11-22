@@ -9,6 +9,7 @@ from ..logic import load_world
 from . import counts
 from . import crossing_ends as CE
 from . import fill as F
+from . import unheld as UH
 from . import items as I
 from . import seedspec, spoiler
 from . import settings as S
@@ -102,10 +103,11 @@ def generate(settings, seed, data):
     # the lead (2026-11-21): each of Graham's souls also in a canister, unhinted, besides the copy at the enemy its book
     # names: the pool holds it twice (the fill puts the logic's copy in a canister, the other at a drop)
     hints = {} if F.MUTATION == "book_soul_once" else dict(goal_souls)
-    filler = F.Filler(W_fill, cat, s)
+    rules = UH.Rules(data.json("patcher"))       # R2 lane P: the patcher's unheld locations (gen/unheld.py)
+    filler = F.Filler(W_fill, cat, s, rules)
     placement = filler.fill(needed, junk, _stream(seed, s, data, "fill"), s["starts"], hints)
     if W_fill is not W:                          # the mutation: the fill saw no crossings; the check sees them
-        checker = F.Filler(W, cat, s)
+        checker = F.Filler(W, cat, s, rules)
         checker.prog_locs, checker.hint_at = filler.prog_locs, filler.hint_at
         filler = checker
     report = filler.verify(placement, s["starts"])
