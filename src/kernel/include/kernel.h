@@ -166,9 +166,16 @@ unsigned kernel_hero_read(unsigned hero, void *buf) __attribute__((long_call));
  * hero calls read the previous valid copy or, if a power cut interrupts it, the checkpoint's. */
 unsigned kernel_hero_write(unsigned engine, unsigned hero, const void *buf) __attribute__((long_call));
 
-/* Make `hero` the active hero of the active file (a swap, later; nothing calls it in this build). Same rules as
- * kernel_hero_write. Returns 1, or 0 for an unknown engine or hero. */
+/* Make `hero` the active hero of the active file. Same rules as kernel_hero_write. Returns 1, or 0 for an unknown
+ * engine or hero. Called by a swap (docs/design/m14-swap.md): after the outgoing hero's record and the engine's live
+ * copy are written, before the hand-over that re-enters the engine with KERNEL_LOCAL_RESUME. */
 unsigned kernel_hero_set_active(unsigned engine, unsigned hero) __attribute__((long_call));
+
+/* The seed's swap rule (src/kernel/swap.c; docs/design/m14-swap.md 4): KERNEL_SWAP_NEVER, or KERNEL_SWAP_SAVE_ROOMS
+ * (a save room's dialogue offers the swap; the default). Ask it, never the byte: the patcher may move the byte. */
+#define KERNEL_SWAP_NEVER 0u
+#define KERNEL_SWAP_SAVE_ROOMS 1u
+unsigned kernel_swap_rule(void) __attribute__((long_call));
 
 /* Diagnostics: bits 0-7 active hero, 8-9 valid records (bit hero), 16-23 where it was read (1 live, 2 committed),
  * 24-31 the engine that last wrote the block (0xFF the kernel). With no valid block: the hero recorded at New and

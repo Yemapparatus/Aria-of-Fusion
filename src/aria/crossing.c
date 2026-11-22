@@ -57,6 +57,8 @@ s32 aria_slot_header(s32 slot, s32 index);
 void aria_new_game_player(void);
 void aria_set_event_flag(s32 flag);
 void aria_soma_init(void *entity);
+void aria_statue_position(void *unk60);     /* lane S, R1: the statue save's spot and summary (swap) */
+void aria_statue_summary(void *unk60);
 void aria_dg_boot(void);                    /* doppel.c (Lane D) */
 void aria_dg_status(u8 *st);
 
@@ -242,7 +244,13 @@ static void aria_continue(void)
 /* m5 39, the kernel's "resume the suspend" (local KERNEL_LOCAL_RESUME): the same as the continue above, but the
  * copy loaded is the **live** one, which SLEEP wrote where vanilla writes its own suspend (the odd slot 2f + 1).
  * The kernel has already consumed the record, so this runs once; the file's checkpoint is untouched and a death
- * after it goes there. A live copy that does not load sends the player back to the kernel's screen. */
+ * after it goes there. A live copy that does not load sends the player back to the kernel's screen.
+ * Round R1, lane S (docs/design/m14-swap.md 3): a swap at a statue re-enters Aria here as well (aria_swap_leave
+ * below), with the other hero active. So the player's create treats this entry as an arrival does: the stage byte
+ * carries ARRIVAL_MARK with local 0 (no arrival record, so no facing is applied), and aria_player_init applies Soma's
+ * record (soma_native_apply) when he is the hero. After SLEEP that changes nothing (SLEEP wrote his record from the
+ * same block); after a swap it gives him what his record holds, as an arrival would. ARIA_MUT_SWAP_NO_APPLY (the
+ * check's breakage) leaves the mark out. */
 static void aria_resume_suspend(void)
 {
     unsigned file = kernel_save_active_file();
@@ -258,7 +266,11 @@ static void aria_resume_suspend(void)
     aria_disp_bldcnt = BLDCNT_ALL_DARKEN;
     aria_disp_bldy = BLDY_MAX;
     aria_game_mode = GAME_MODE_IN_GAME;
+#if AOF_HERO_UNITS && !defined(ARIA_MUT_SWAP_NO_APPLY)
+    aria_game_mode_stage = ARRIVAL_MARK;                /* local 0: the record applied, no facing (lane S, R1) */
+#else
     aria_game_mode_stage = 0;
+#endif
     aria_game_mode_sub = 0;
 }
 
@@ -540,6 +552,55 @@ void aria_leave(unsigned target)
     }
     kernel_handover(target);
 }
+
+#if AOF_HERO_UNITS
+/* Round R1, lane S: the swap at a save statue (swap.c, after "Swap" and the darkening; docs/design/m14-swap.md 3). One
+ * body: the hero standing at the statue becomes the other one, in place. It is an exit into the same room, through
+ * the kernel, with the other hero active:
+ *  1. the hero's spot as the statue's own save records it (sub_08012688: area, room, the player's room-entry screen
+ *     position and the camera; sub_080135C0: the summary), so that the resume below puts the incoming hero where the
+ *     outgoing one stood, as a Continue puts the hero where the save was made;
+ *  2. a visitor is healed as the statue heals whoever uses it (VISITOR_STATUE; Soma was healed by the statue's touch);
+ *  3. aria_leave's order: Soma's block as she found it (VISITOR_HOST), the live flag cleared, Aria's live copy written
+ *     (past the A5 hook: nothing is committed, the checkpoint stays the last save), the outgoing hero's record
+ *     (VISITOR_RECORD, or soma_native_store while he is the hero), the live flag set;
+ *  4. kernel_hero_set_active(the other hero), then the hand-over into Aria with KERNEL_LOCAL_RESUME: aria_mode_reset
+ *     loads that live copy at that spot (aria_resume_suspend), mode 4 creates the incoming hero, who takes his or her
+ *     record as at an arrival.
+ * A live copy that cannot be written leaves the swap undone and the player at the last save (kernel_restore_entry, as
+ * a death): the live copy is no longer valid then, and play cannot go on from it.
+ * Breakages for the check: ARIA_MUT_SWAP_SAME_HERO (the active hero is not changed) and ARIA_MUT_SWAP_COMMITS (the
+ * swap also saves: a statue save and its kernel commit first). */
+void aria_swap_leave(void) __attribute__((noreturn));
+void aria_swap_leave(void)
+{
+    unsigned out = kernel_hero_active(), file = aria_current_save_slot >> 1, ok;
+
+    if (file < KERNEL_SAVE_FILES)
+        kernel_save_set_active_file(file);
+    file = kernel_save_active_file();
+    aria_statue_position((void *)0x02000060);       /* gEwramData->unk_60 */
+    aria_statue_summary((void *)0x02000060);
+#ifdef ARIA_MUT_SWAP_COMMITS
+    aria_native_save(COMMITTED_SLOT(file));         /* the breakage: the swap also saves (a commit) */
+#endif
+    aria_visitor(VISITOR_STATUE);
+    aria_visitor(VISITOR_HOST);
+    kernel_save_clear_live(KERNEL_ENGINE_ARIA);
+    ok = aria_save_slot_raw(LIVE_SLOT(file)) == 0;
+    if (ok) {
+        aria_visitor(VISITOR_RECORD);
+        soma_native_store();
+        kernel_save_mark_live(KERNEL_ENGINE_ARIA);
+    }
+    if (!ok)
+        kernel_restore_entry();
+#ifndef ARIA_MUT_SWAP_SAME_HERO
+    kernel_hero_set_active(KERNEL_ENGINE_ARIA, out == KERNEL_HERO_SOMA ? KERNEL_HERO_SAMUS : KERNEL_HERO_SOMA);
+#endif
+    kernel_handover(KERNEL_ARRIVAL(KERNEL_ENGINE_ARIA, KERNEL_LOCAL_RESUME));
+}
+#endif
 
 /* The crossing target of a door record (an image address), or CROSSING_NO_ARRIVAL for a door that is not an exit
  * or not linked. Called by aria_door_exit_hook (hooks.s) with r4 of the door loader. */

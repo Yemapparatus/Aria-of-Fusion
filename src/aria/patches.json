@@ -212,6 +212,45 @@
         "sha1": "9d7b08e4cf1063e5432249a44ac6ab6eecc75075"
       },
       "why": "Round 5, lane M2 (the lead, 2026-11-20: \"We need an on-screen indicator of which Doppelganger loadout is selected (A or B)\"; m10-doppelganger.md 10). The HP display's draw (sub_08042E98, the HUD entity's +4, every frame in play; the Samus unit's sm_hud_draw calls it too): the hook re-does its first 8 bytes (push {r4-r7, lr}; mov r7, r8; push {r7}; adds r5, r0, #0), lets aria_dg_hud draw or clear the mark of Soma's set beside the HUD, and resumes at 0x08042EA0. r1-r3 are free at the entry (one argument); r3 is reloaded by the body before it is read. The guard also covers the resume instruction."
+    },
+    {
+      "name": "swap-statue-prompt",
+      "at": "0x08054280",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "aria_swap_prompt_hook",
+      "define": "AOF_HERO_UNITS",
+      "guard": {
+        "len": 12,
+        "sha1": "c1d8c4e2c0997db4314dd4af1f892930b3101a65"
+      },
+      "why": "Round R1, lane S (the lead, 2026-11-21: every save room gets a dialogue, save or swap characters; docs/design/m14-swap.md). The entry of sub_08054280, the save statue's prompt, whose only caller is Object1CUpdate's state 0: while the seed's swap rule allows a swap, swap.c draws \"Save, or swap characters?\" with Save, Swap and Cancel instead; otherwise the hook re-does the 8-byte prologue (push {r4-r7, lr}; mov r7, r9; mov r6, r8; push {r6, r7}) and the vanilla prompt goes on at 0x08054288. r3 is free at the entry (no argument). The guard also covers the resume instruction and the pc-relative load after it."
+    },
+    {
+      "name": "swap-statue-case1",
+      "at": "0x0805477C",
+      "kind": "word",
+      "symbol": "aria_swap_case1",
+      "add": -1,
+      "define": "AOF_HERO_UNITS",
+      "guard": {
+        "len": 4,
+        "sha1": "f0790d951672ea4cd2c8ed9baf1ee57daf9e43fb"
+      },
+      "why": "Round R1, lane S. Object1CUpdate's jump table (0x08054778, `mov pc, r0`; the word holds the even address, as the vanilla entries do: add -1 drops the Thumb bit), entry 1 (vanilla 0x080549C2, which shows the statue's Yes and No boxes): while the dialogue is up the state goes on to 2 with the boxes hidden (0x08054BE8); otherwise the vanilla case."
+    },
+    {
+      "name": "swap-statue-case2",
+      "at": "0x08054780",
+      "kind": "word",
+      "symbol": "aria_swap_case2",
+      "add": -1,
+      "define": "AOF_HERO_UNITS",
+      "guard": {
+        "len": 4,
+        "sha1": "1cbd499d1ddcbdbc3a51f005b062a280148ba121"
+      },
+      "why": "Round R1, lane S. The same table, entry 2 (vanilla 0x080549F8, the answer): while the dialogue is up aria_swap_frame answers: Save enters the statue's own yes path (0x08054A0E: the summary, the save and its kernel commit, the saved sequence), Cancel its own no path (0x08054AD8), Swap darkens the picture and re-enters Aria with the other hero (crossing.c aria_swap_leave); otherwise the vanilla case."
     }
   ]
 }
