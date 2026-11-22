@@ -29,7 +29,8 @@
  *
  * RAM: STATE, Fusion IWRAM 0x03006FDC-0x03006FDF (lane S's, r6-ram.md; Fusion's start-up clears it; in Aria the same
  * addresses are the Samus unit's IWRAM code, so nothing here runs there): +0 1 while a swap's fade runs, +1 the test
- * answer (test images only: 0 none, 1 + STATION_*), +2 swaps begun (diagnostic), +3 spare.
+ * answer (test images only: 0 none, 1 + STATION_*), +2 swaps begun (diagnostic), +3 1 = Samus is the hero of this
+ * start-up's fresh MARS arrival (crossing.c fusion_arrive, read by fusion_mars_exit_pos).
  *
  * Breakages for the checks (tools/emu_checks/swap_station.py): FUSION_MUT_SWAP_SAME_HERO and FUSION_MUT_SWAP_NO_APPLY
  * (crossing.c). */

@@ -334,6 +334,12 @@ void fusion_arrive(void)
          * the exit-position hook (hooks.s, 0x08064E38) places Samus at the door and gives her pose and facing. */
         gEventCounter = 0;
         fusion_xing_place = FUSION_PLACE_FRESH;
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+        /* Lane S, R1 batch 2: whether Samus is the hero, asked here, during the start-up, so that the room load's
+         * exit-position step (fusion_mars_exit_pos) pays no kernel read when Soma is the hero (one there moved his
+         * elevator ride by a frame: soma-panel-mars-demo). IWRAM 0x03006FDF, lane S's (src/fusion/swap.c STATE +3). */
+        *(volatile u8 *)0x03006FDF = (u8)(kernel_hero_active() == KERNEL_HERO_SAMUS);
+#endif
 #else
         gEventCounter = a->event;   /* the arrival's story state and (fusion_arrival_pose) security: fresh game only */
         fusion_xing_arrival = (u8)local;
@@ -945,8 +951,11 @@ u32 fusion_mars_exit_pos(const u8 *door)
          * statue swap makes the case reachable without the one pool: New as Soma, a swap to Samus in the castle, her
          * first crossing onto the station (check swap-first-station-mars). FUSION_MUT_MARS_FIRST_NO_APPLY is that
          * check's breakage (her record taken only in one-pool images, as before). */
-#if AOF_ONE_POOL || !defined(FUSION_MUT_MARS_FIRST_NO_APPLY)
+#if AOF_ONE_POOL
         native_apply();
+#elif AOF_HERO_UNITS && AOF_SAVE_LAYER && !defined(FUSION_MUT_MARS_FIRST_NO_APPLY)
+        if (*(volatile u8 *)0x03006FDF)         /* Samus is the hero (fusion_arrive, at the start-up) */
+            native_apply();
 #endif
 #if AOF_ONE_POOL
         fusion_foreign_drain();

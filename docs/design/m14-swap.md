@@ -431,9 +431,16 @@ No OBJ tile, no OBJ palette row, no save-chip row and no kernel RAM is taken.
 New as Soma, a statue swap to Samus, then her first crossing onto the station: Fusion's first room of the adventure,
 a fresh MARS arrival (MARS's start-location step, `fusion_mars_exit_pos`), took her record only in one-pool images
 (lane F). Reproduced on the old code: the station's Samus had the seed's new-game kit (99 of 99, missiles 10 of 10)
-instead of her record's (maximum 150, missiles 20 of 25). Fixed: her record is applied on every fresh MARS arrival.
-VERIFIED (`swap-first-station-mars`; its breakage `no-first-apply`, the old code, fails it). SHA-1: `make
-samus-mode` d53b4eac... (9a042799... without the fix), `make demo-mars` e2eae71b... (7e586c37... without).
+instead of her record's (maximum 150, missiles 20 of 25). Fixed: her record is applied on every fresh MARS arrival
+when Samus is the hero. VERIFIED (`swap-first-station-mars`; its breakage `no-first-apply`, the old code, fails it).
+
+A first version applied it unconditionally there (as the one-pool images do). Then even Soma's arrival paid a kernel
+read inside the room load, and his elevator ride in `soma-panel-mars-demo` came one frame later than Samus's (276 and
+275 frames), which that check compares frame by frame: it failed in the full suite. So whether Samus is the hero is
+asked once in `fusion_arrive`, during the start-up (IWRAM 0x03006FDF, lane S's), and the room load reads the record
+only for her. Then `soma-panel-mars-demo` and `swap-first-station-mars` both pass (VERIFIED). The one-pool images keep
+lane F's unconditional call. SHA-1: `make samus-mode` b2925e7d..., `make demo-mars` 5193be2f... (without the fix:
+9a042799... and 7e586c37...).
 
 ### 9.5 Designed, not built: the three-answer prompt and the ship
 
