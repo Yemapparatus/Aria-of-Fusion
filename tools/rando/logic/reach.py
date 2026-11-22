@@ -184,6 +184,24 @@ def sweep(W, placement=None, start_hero="samus", starting=(), start_node=None, s
     return R
 
 
+def spheres(W, placement, start_hero="samus", starting=(), start_node=None, swap=None, heroes=None, goal=None):
+    """The spoiler's spheres: sphere 0 is what is reachable with what is held from New; sphere k + 1 what the items of
+    spheres 0..k open besides. Returns (spheres, beatable): spheres a list of sorted lists of location ids (each
+    holding something; the empty locations are left out), beatable as sweep's. Each sphere is one sweep with a fixed
+    inventory, so an item counts only from the sphere after the one it is found in."""
+    held = list(starting)
+    got, out = set(), []
+    while True:
+        r = sweep(W, {}, start_hero=start_hero, starting=held, start_node=start_node, swap=swap, heroes=heroes,
+                  goal=goal)
+        new = sorted(l for l in r.locations_reached if l not in got and placement.get(l) is not None)
+        if not new:
+            return out, r.beatable
+        out.append(new)
+        got.update(new)
+        held += [placement[l] for l in new]
+
+
 def reachable_locations(W, hero, inv, start=None, heroes=None):
     """The locations a sweep reaches with a fixed inventory and nothing collected on the way (an assumed fill's
     question): {location id}."""

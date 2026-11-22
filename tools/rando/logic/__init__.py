@@ -8,5 +8,5 @@ build-time tools.
     res.beatable, res.collected, res.events
 """
 from .expr import cost, holds, simplify, terms, to_text  # noqa: F401
-from .reach import SweepResult, reachable_locations, sweep  # noqa: F401
+from .reach import SweepResult, reachable_locations, spheres, sweep  # noqa: F401
 from .world import DEFAULTS, HEROES, World, WorldError, load_world  # noqa: F401

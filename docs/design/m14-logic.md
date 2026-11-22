@@ -71,8 +71,19 @@ loaded (`expr.fold`), so what the sweep and a fill evaluate names only items, ev
 "room", "block_x", "block_y"}`, matched by the converter against MARS's own `locations.json` (MARS_PATCHER: 23 of its 24
 majors, all 103 minors, each once; VERIFIED). Two of Randovania's minors needed the area's room list: Zozoro Wine Cellar
 (no room in its extra: room 15) and Animorphs Cache (Randovania 51, MARS 52). MARS's `ARC_DATA_2` has no Randovania
-node. Castle `{"engine": "aria", "entity", "fuse"}` (the room entity record and Fuse's key). Enemies' soul drops are
-not locations: Fuse's graph places no enemy (the drops stay Aria's own, or lane G's to add with a node each).
+node. Castle `{"engine": "aria", "entity", "fuse"}` (the room entity record and Fuse's key).
+
+**Enemy drops** (setting `drops`, default off until the lead says what a drop may hold): one location
+`aria.drop.0xNN` per enemy kind whose record names a soul (110: Aria's enemy table at 0x080E9644, DSVEdit's fields,
+soul type and soul at +0x17/+0x18, rarity at +0x12; VERIFIED read: no soul twice), `kind: "drop"`, with the enemy id,
+its areas and rooms (the room entity lists, type 1), the soul it drops (`vanilla`), its rarity byte and `ref` `{"engine":
+"aria", "enemy", "soul"}`. Its node is reached, one way, from the Fuse node of every room that places the enemy,
+attached as the save rooms are (5.4, INFERRED). Defeating an ordinary enemy asks nothing more (ASSUMED: Fuse's maps
+hold no enemy); a boss's room is its trigger node, whose own edges carry the fight's skill. Every one of the 110 is
+reached with everything (VERIFIED, test). Data: `tools/rando/logic/data/aria-drops.json`, made by `convert_aria.py`.
+
+**Owners.** `W.owner(id)` is `soma` for any `aria.<hex code>` the tables do not name otherwise (weapons, armour, every
+soul), so the generator's pool needs no list of them here.
 
 ## 4. Fusion: Randovania's database (L1)
 
@@ -203,7 +214,11 @@ retested only when a resource they depend on changes. A whole-world sweep takes 
 laptop). Not modelled: one-way drops beyond what the graphs say (a reached place is assumed left again), and the order of
 a single walk (Randovania's resolver walks one state; section 9).
 
-## 9. Tests (`tools/tests/test_rando_logic.py`, 23, in `make test-unit`)
+`spheres(W, placement, ...)` gives the spoiler's spheres: sphere 0 what is reachable with what is held from New, sphere
+k + 1 what spheres 0..k's items open besides (one fixed-inventory sweep each), and whether the seed is beatable.
+`sweep`'s `collected` is the order of one walk, where an item may open more in the same round.
+
+## 9. Tests (`tools/tests/test_rando_logic.py`, 27, in `make test-unit`)
 
 | Check | Source's answer reproduced | Mutation that makes it fail |
 |---|---|---|
@@ -212,13 +227,15 @@ a single walk (Randovania's resolver walks one state; section 9).
 | Fuse's own placements, Normal and Area presets, 20 seeds each | every progression placement reachable when Fuse made it, every seed completable: **40 of 40** | Fuse's `dj` skill false: seeds fail |
 | `samus_random.py` seeds 1-12, Samus in the castle | its answers (all six collected, Graham reached): **11 of 12**; seed 5 differs: the graph asks Fuse's `boss` skill (a double jump: Samus's Hi-Jump) at the Study's boss, defs-b does not. A difference between Fuse's two logics | Skula's row (Gravity Suit) false: a seed differs |
 | The combined world | with every item beatable from either start, not without a Metroid, a book or one of Graham's souls, not with a Metroid behind the point of no return, not by Samus alone or without swaps (Graham is Soma's), Mega-X needs the charged swing, B.O.X. the dive kick; the crossing links join the worlds | Soma's Morph Ball row false: he reaches fewer station locations |
+| For the generator | an owner for any Aria code; the 110 drops only with the setting, one soul each, all reached with everything | a drop moved to Graham's node is not reached without his souls |
+| The spheres | a Randovania layout's spheres: each location once, the same set as the sweep's, sphere 0 = reachable from New | |
 | The data | the committed JSON is the converters' output; the runtime imports only the standard library; no `not` once settings are decided; every location's ref, Fusion's matching MARS's list once each | |
 
 All VERIFIED by running them (section 10).
 
 ## 10. Run
 
-`python3 -m unittest tools/tests/test_rando_logic.py`: 23 tests, OK, 1 expected failure, 6-13 s (VERIFIED).
+`python3 -m unittest tools/tests/test_rando_logic.py`: 27 tests, OK, 1 expected failure, 6-15 s (VERIFIED).
 `make test`: see the lane's report.
 
 ## 11. Open questions for the lead
