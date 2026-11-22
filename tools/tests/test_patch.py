@@ -476,5 +476,48 @@ class EveryLocationHeldTest(unittest.TestCase):
             compose.sources(bad, {}, {}, b"", b"")
 
 
+class CastleSwingTest(unittest.TestCase):
+    """The Charged Swing at a castle room pickup (the integration, R2 batch 2, on the coordinating session's word):
+    lane D's castle table row (tools/samus_pickups.py SPECIALS) and lane P's composition of it (compose.py, c227dea).
+    None of seeds 1-40 puts the swing there, so seed 1 is changed by hand: the swing and a castle room pickup's thing
+    of Soma's swap places. The seed composes, nothing is refused, and the castle's table holds "gets": "Charged
+    Swing". Needs the ROMs and the MARS base (skipped without them); with SPECIALS emptied it fails (the seed is
+    refused: "unknown item 'Charged Swing'")."""
+
+    def test_swing_at_a_castle_pickup(self):
+        try:
+            import crossings
+            import fusion_base
+            import verify_roms
+            aria = verify_roms.verified_rom("aria")
+            fb = fusion_base.rom("mars")
+        except Exception as e:      # no ROMs, no MARS base patch here
+            self.skipTest("needs the ROMs and the MARS base: %s" % e)
+        from rando.patch import compose
+        spec = copy.deepcopy(seed1())
+        A = compose._aria(aria)
+
+        def room_pickup(loc):
+            r = loc["ref"]
+            return (r.get("engine") == "aria" and "entity" in r and loc["id"] not in compose.UNHELD
+                    and A.b[int(r["entity"], 16) - 0x08000000 + 5] == 4)
+
+        swing = [loc for loc in spec["locations"] if loc["item"]["kind"] == "special"]
+        self.assertEqual(len(swing), 1)
+        cand = next(loc for loc in spec["locations"] if room_pickup(loc) and loc["item"]["hero"] == "soma"
+                    and loc["item"]["kind"] in ("item", "weapon", "armor"))
+        swing[0]["item"], cand["item"] = cand["item"], swing[0]["item"]
+        self.assertEqual(compose.unheld(spec), [])
+        un = []
+        doc = compose.castle_doc(spec, aria, un)
+        self.assertEqual(un, [])
+        self.assertEqual([r["gets"] for r in doc["pickups"]].count("Charged Swing"), 1)
+        texts, report, _, writes = compose.sources(spec, layout.load().raw, crossings.load(), fb, aria)
+        self.assertEqual(report["unsupported"], [])
+        self.assertIn("samus_pickups", texts)
+        ent = int(cand["ref"]["entity"], 16)
+        self.assertFalse([w for w in writes if ent <= w[0] < ent + 12])   # no entity write: the table gives it
+
+
 if __name__ == "__main__":
     unittest.main()
