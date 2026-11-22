@@ -8,6 +8,7 @@
                                     [--start-arrival-samus ID] [--start-arrival-soma ID] [--cold-boot-hero HERO]
                                     [--no-hero-screen] [--hero-units] [--samus-pickups SEED]
                                     [--soma-pickups SEED] [--one-pool] [--swap-rule RULE] [--seedspec FILE]
+                                    [--seed-tables FILE]
 
 Needs build/aria/aria-relocated.bin from tools/reloc_aria.py (`make aria-reloc`).
 
@@ -68,6 +69,12 @@ Options:
                        made from. The writers of tools/rando/patch (TABLES) fill the seed region's tables from it;
                        its swap rule is the image's. Without it they write what an image without a seed needs (the
                        header, docs/design/m14-patcher.md), and every byte outside the seed region is what it was.
+  --seed-tables        a SeedSpec handed only to the seed region's writers (tools/rando/patch TABLES), for test images
+                       (the integration, R2 batch 1; docs/design/m14-patcher.md 7): its swap rule is the image's and
+                       the writers fill their tables from it (lane D's drops and first records), while the links,
+                       Soma's start, both pickup tables and the Fusion base stay the caller's (--links,
+                       --soma-start, --samus-pickups, --soma-pickups, --fusion-base), as --seedspec worked before R2
+                       step 7. Not with --seedspec, which composes the whole randomizer image from the seed.
   --define             extra build define for every unit (as --defsym / -D), e.g. AOF_TEST_HANDOVER_FRAME=200.
   --fusion-base        the Fusion ROM to build on (layout.json "fusion_bases", tools/fusion_base.py): vanilla (the
                        default) or mars (MARS's 0.14.1 base patch applied to the verified ROM at build time; needs the
@@ -307,7 +314,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
           save_layer=True, fusion_base=None, front_end=None, start_arrival=None, links=None,
           start_arrival_samus=None, start_arrival_soma=None, cold_boot_hero=None, hero_screen=True, soma_start=None,
           hero_units=False, samus_mode=False, samus_pickups=None, soma_pickups=None, one_pool=False,
-          swap_rule=None, ship_depart=False, seedspec=None, bundle=False, header=None, bundle_scan=True):
+          swap_rule=None, ship_depart=False, seedspec=None, bundle=False, header=None, bundle_scan=True,
+          seed_tables=None):
     """Build one image variant. Returns the info dict also written to <out_dir>/combined.json.
 
     ship_depart: the ship's departure and the flight after the Omega (layout.json ship; docs/design/m14-swap.md 10):
@@ -325,6 +333,11 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     as the patcher composes it (tools/rando/patch/compose.py): the Fusion base is the MARS base with MARS's per-seed
     writes (tools/rando/patch/mars.py), the crossing tables have the seed's links, Soma's start and both pickup
     tables are the seed's; links, soma_start, samus_pickups and soma_pickups must then be left out.
+
+    seed_tables: a SeedSpec (a dict, or a path to its JSON) handed only to the writers of tools/rando/patch, for test
+    images (the integration, R2 batch 1): its swap rule is the image's and the writers fill their tables from it, while
+    links, soma_start, samus_pickups, soma_pickups and the Fusion base stay the caller's (what seedspec did before R2
+    step 7). Not with seedspec.
 
     header: {"title", "game_code"} for the GBA header (the randomizer's "AOF RANDO" / "AOFE"); None keeps Fusion's.
 
@@ -354,6 +367,16 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                     seedspec = json.load(f)
             except (OSError, ValueError) as e:
                 raise BuildError("seedspec: %s" % e)
+        if isinstance(seed_tables, str):    # the integration (R2 batch 1): a SeedSpec for the writers only
+            try:
+                with open(seed_tables if os.path.isabs(seed_tables) else os.path.join(projconfig.ROOT, seed_tables),
+                          encoding="utf-8") as f:
+                    seed_tables = json.load(f)
+            except (OSError, ValueError) as e:
+                raise BuildError("seed_tables: %s" % e)
+        if seedspec is not None and seed_tables is not None:
+            raise BuildError("--seedspec composes the image from the seed and --seed-tables gives the seed to the "
+                             "writers only: give one of them")
         if seedspec is not None:
             # R2 step 7: the seed's Fusion base, MARS's per-seed writes in this process (the patcher's own function)
             if fbase.family(base, L) != "mars" or fbase.like(base, L) != base:
@@ -436,8 +459,9 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         cold_hero = HERO_NAMES.index(str(cold_boot_hero).lower())
     else:
         raise BuildError("--cold-boot-hero must be samus or soma")
-    if seedspec is not None:
-        rule = seedspec.get("swap_rule")
+    writer_spec = seedspec if seedspec is not None else seed_tables     # what the seed region's writers get
+    if writer_spec is not None:
+        rule = writer_spec.get("swap_rule")
         if not isinstance(rule, int) or not 0 <= rule < len(SWAP_RULES):
             raise BuildError("seedspec: swap_rule %r is not one this build knows (%s)"
                              % (rule, ", ".join("%d %s" % kv for kv in enumerate(SWAP_RULES))))
@@ -670,7 +694,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
 
     # R2 (lane P): the seed region's writers, after everything else (docs/design/m14-patcher.md)
     try:
-        spec = seedpatch.make_spec(seedspec, {"swap_rule": SWAP_RULES.index(swap_rule),
+        spec = seedpatch.make_spec(writer_spec, {"swap_rule": SWAP_RULES.index(swap_rule),
                                               "samus_pickups": bool(pickups_asm), "soma_pickups": bool(soma_pk_asm),
                                               "one_pool": bool(one_pool), "hero_units": bool(hero_units)}, sources)
         seed_report = seedpatch.write_all(img, spec, L.raw)
@@ -716,6 +740,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                          "address": "0x%08X" % all_defs["AOF_SEED_HEADER_SWAP_RULE"]}
     info["seed"] = {"seedspec": None if seedspec is None else {k: seedspec.get(k) for k in
                                                                  ("seed", "seed_code", "data_version")},
+                    "seed_tables": None if seed_tables is None else {k: seed_tables.get(k) for k in
+                                                                     ("seed", "seed_code", "data_version")},
                     "report": compose_report,
                     "image": spec["image"], "writers": seed_report,
                     "symbols": {sym: "0x%08X" % a for t in sorted(table_syms) for sym, a in sorted(table_syms[t].items())},
@@ -775,6 +801,9 @@ def main():
                     help="also write <out>/bundle.json, the one code bundle (docs/design/m14-patcher.md 3)")
     ap.add_argument("--seedspec", default=None,
                     help="a SeedSpec file: the seed the image is made from (docs/design/m14-patcher.md)")
+    ap.add_argument("--seed-tables", default=None,
+                    help="a SeedSpec file handed only to the seed region's writers (test images; links, starts, "
+                         "pickups and the Fusion base stay the caller's); not with --seedspec")
     ap.add_argument("--ship-depart", action="store_true",
                     help="the ship's departure and the flight after the Omega (layout.json ship; needs --hero-units;"
                          " --samus-mode implies it)")
@@ -790,6 +819,8 @@ def main():
         defs[n.strip()] = int(v, 0)
     try:
         if a.rando:
+            if a.seed_tables:
+                raise BuildError("--seed-tables is for test images, not the randomizer's composition (--seedspec)")
             info = rando_build(a.out_dir, seedspec=a.seedspec, bundle=a.bundle, defines=defs or None)
             print(json.dumps({k: info[k] for k in ("out", "title", "game_code", "swap_rule")}, indent=1))
             return
@@ -800,7 +831,7 @@ def main():
               cold_boot_hero=a.cold_boot_hero, hero_screen=not a.no_hero_screen, hero_units=a.hero_units,
               soma_start=a.soma_start, samus_mode=a.samus_mode, samus_pickups=a.samus_pickups,
               soma_pickups=a.soma_pickups, one_pool=a.one_pool, swap_rule=a.swap_rule, ship_depart=a.ship_depart,
-              seedspec=a.seedspec, bundle=a.bundle)
+              seedspec=a.seedspec, bundle=a.bundle, seed_tables=a.seed_tables)
     except BuildError as e:
         raise SystemExit("build_combined: %s" % e)
 

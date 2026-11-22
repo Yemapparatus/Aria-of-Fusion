@@ -96,7 +96,7 @@ def seedspec(out):
 def image(name, out, seed=True, defines=None, castle=None):
     return C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
                            test_hooks="hero-probe", samus_pickups=castle or CASTLE_SEED, soma_pickups=STATION_SEED,
-                           one_pool=True, defines=defines, seedspec=seedspec(out) if seed else None,
+                           one_pool=True, defines=defines, seed_tables=seedspec(out) if seed else None,
                            **C.base_opts(BASE))
 
 
@@ -381,7 +381,7 @@ def first_records_spec(out):
 def fr_image(name, out, defines=None):
     return C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
                            test_hooks="hero-probe", samus_pickups=CASTLE_SEED, soma_pickups=STATION_SEED,
-                           one_pool=True, defines=defines, seedspec=first_records_spec(out), **C.base_opts(BASE))
+                           one_pool=True, defines=defines, seed_tables=first_records_spec(out), **C.base_opts(BASE))
 
 
 def table_records(img):

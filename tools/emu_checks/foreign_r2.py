@@ -391,7 +391,7 @@ def foreign_swap(check="foreign-swap"):
     mut, defs = mutation({"same-hero": "ARIA_MUT_SWAP_SAME_HERO", "no-first": "KERNEL_MUT_NO_FIRST_RECORD"})
     img, info = C.build_variant(check + ("-mut-" + mut if defs else ""), units="all", front_end=True, hero_screen=True,
                                 hero_units=True, links=W.LINKS, samus_pickups=CASTLE, soma_pickups=STATION_SEED,
-                                one_pool=True, seedspec=seedspec(out), defines=defs,
+                                one_pool=True, seed_tables=seedspec(out), defines=defs,
                                 **dict(W.starts(), **C.base_opts(BASE)))
     P, res = [], {"base": BASE, "mutation": mut or None}
 

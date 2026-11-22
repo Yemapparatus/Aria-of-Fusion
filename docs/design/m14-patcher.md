@@ -21,7 +21,7 @@ grants them) and the tables themselves (`tables`):
 | Range | Owner | Tables now |
 |---|---|---|
 | 0x097E0000-0x097E7FFF | P | `header` 0x097E0000-0x097E00FF; step 2 adds the crossing tables, Soma's start and both pickup tables |
-| 0x097E8000-0x097E9FFF | D | `drops` (reserved for lane D, no writer yet) |
+| 0x097E8000-0x097E9FFF | D | `drops` (lane D's writer `tools/rando/patch/drops.py`: each Aria enemy's drop and each hero's first record at New, written in `--one-pool` images only; `m14-drops.md`) |
 | 0x097EA000-0x097EBFFF | GA | `castle_goal` (reserved for lane GA, no writer yet) |
 | 0x097EC000-0x097EC0FF | GF | `station_goal` (reserved for lane GF, no writer yet) |
 | 0x097EC100-0x097EFFFF | free | ask the coordinating session |
@@ -54,6 +54,8 @@ of its own owner, names unique, no two defines alike (unit tests `SeedLayoutTest
   outside it by hashing everything else before and after each writer (`write_all`). The build's `--seedspec FILE`
   (`build(seedspec=...)`) gives the writers a SeedSpec; its swap rule becomes the image's (a different `--swap-rule` is
   refused). `combined.json` `seed` names the SeedSpec's seed, code and data version (or null), `image` and the writers.
+  Since step 7 `--seedspec` composes the whole randomizer image from the seed (section 7); a test image that wants a
+  SeedSpec for the writers only uses `--seed-tables FILE` (section 7, the integration's option).
 - **Merging:** each lane edits its own entry in `layout.json` `seed.tables` and its own line in `TABLES` in place,
   and adds further entries right after its own; the entries are kept apart by blank and comment lines so the merges
   stay apart.
@@ -297,6 +299,17 @@ none is given).
 - VERIFIED (run): seed 1 takes about 9 s by the command line, the generator included.
 
 ## 7. The randomizer image's composition (step 7)
+
+**The writers-only option** (added by the integration, R2 batch 1, 2026-11-22, on the coordinating session's word):
+`build_combined.py --seed-tables FILE` (`build(seed_tables=...)`) hands a SeedSpec only to the seed region's writers
+(`TABLES`), as `--seedspec` did before this step. Its swap rule is the image's and every writer fills its tables from
+it; the links, Soma's start, both pickup tables and the Fusion base stay the caller's (`--links`, `--soma-start`,
+`--samus-pickups`, `--soma-pickups`, `--fusion-base`): no MARS per-seed writes, no `compose.sources()`, no castle
+entity writes. It is for test images such as lane D's (`drops-*`, `foreign-*` of `m14-drops.md`, which give the drops
+writer a seed's drops beside their own pickup tables). It is refused together with `--seedspec` and with `--rando`.
+`combined.json` `seed.seed_tables` names its seed, code and data version (`seed.seedspec` stays null). `--seedspec`
+keeps the meaning below. VERIFIED (run at the integration's merged tree): lane D's eight checks pass with it, and
+`DROPS_MUTATE=repeat` (`drops-castle`, 7 problems) and `no-first` (`drops-first-records`, 6) still fail them.
 
 - **`build_combined.py` `RANDO_OPTIONS`** (also `--rando` and `rando_build()`):
   - all hook units and both hero units;
