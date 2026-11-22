@@ -29,11 +29,12 @@ MUTATION = os.environ.get("AOF_RANDO_MUTATE", "")     # unit tests' mutations (t
 # R2 (lane GF; lane SX's SO-X ending): the souls the SO-X takes from Soma at the end of the mimic fight, until the
 # Omega: his red, blue and yellow ones (Fuse's codes 0x5nn, 0x6nn, 0x7nn; items.py ARIA_BASE); his ability souls stay
 SOULS_TAKEN = (0x500, 0x800)
-# R2 (lane GF; lane SX, m14-sox.md 10.4, check sox-reach): at the end of the mimic fight the blue core X rests on a
+# R2 (lane GF; lane SX, m14-sox.md 10.4, check sox-reach): at the end of the mimic fight the blue core X rested on a
 # middle platform of the Operations Deck (Fusion's own place, 1056, 896), and the room's doors stay locked until it
-# flees. Soma reaches it only by climbing from the floor onto a platform: what his capability table counts as a higher
-# ledge, Fusion's Hi-Jump (Malphas's double jump, or flight), with the souls the SO-X has just taken not held (the
-# Giant Bat's flight is a blue soul). Samus needs nothing more there.
+# flees, so Soma needed a climb (Fusion's Hi-Jump in his table: Malphas's double jump, or flight). Since lane SX's batch
+# 3 (the lead's answer 11, m14-sox.md 12.1, check sox-rest) the core rests low when he owns neither Malphas nor
+# Hippogryph, so he reaches it with nothing: the logic asks him nothing for the climb (the integration, R2 batch 3, on
+# the coordinating session's word). SOMA_CORE_X_CLIMB is kept only for the mutation core_x_climb (the old rule).
 SOMA_CORE_X_CLIMB = "fusion.Hi-Jump"
 
 # Graham's three souls when the seed rolls none: Aria's own (Flame Demon red 43, Giant Bat blue 2, Succubus yellow 6;
@@ -275,9 +276,9 @@ class World:
         hero who fights the mimic is the hero at the Omega. The sweep's phase after the point of no return walks only
         the finale's nodes, whose first save is the ship after the Omega (goal:ship), so no swap is counted between
         the two fights (unit test test_mimic_fighter_fights_the_omega; mutation mimic_swap: a swap at the fight).
-        Soma must also climb to the core X the fight leaves on a platform before the room's doors open: that edge asks
-        him for SOMA_CORE_X_CLIMB ("hero_req", edge_req), passed with the souls taken (unit test
-        test_soma_climbs_to_the_core_x; mutation core_x_floor: not asked)."""
+        The core X the fight leaves rests low when Soma cannot climb (lane SX, sox-rest), so the edge asks him nothing
+        for it (unit test test_soma_reaches_the_core_x; mutation core_x_climb: the old climb rule, SOMA_CORE_X_CLIMB as
+        his "hero_req", asked again)."""
         chain = []
         for a, b in ((SAX, SAX_HATCH), (SAX_HATCH, SAX_DOOR), (SAX_DOOR, CONTROLS_DOOR), (CONTROLS_DOOR, CONTROLS)):
             e = next((e for e in self.edges if e["from"] == a and e["to"] == b), None)
@@ -291,7 +292,7 @@ class World:
                 e["ponr"] = True
         route = {"from": SAX, "to": CONTROLS, "req": X.all_of(*chain), "game": "fusion", "kind": "goal",
                  "souls_taken": ("soma",)}
-        if MUTATION != "core_x_floor":        # the mutation: Soma's climb to the core X not asked
+        if MUTATION == "core_x_climb":        # the mutation: Soma's climb to the core X asked again (before SX's rest)
             route["hero_req"] = {"soma": X.res(SOMA_CORE_X_CLIMB)}
         self.edges.append(route)
         if MUTATION == "mimic_swap":          # the mutation: the other hero may take over at the mimic's fight
