@@ -14,13 +14,14 @@ m14-crossings.md, functions resolve_settings, gen_options, end_catalog.
 
 Design: docs/design/m2-world-links.md. Terms:
   end       one side of one vanilla boundary link: a Fusion area-connection door (tube, elevator, one-block passage,
-            the AQA-ARC side link) or one side of an Aria transition room. As an EXIT the hero leaves through it; as an
+            the AQA-ARC side link), or an Aria transition room's door or its neighbour's door back into it. As an EXIT the hero leaves through it; as an
             ARRIVAL the hero comes in through it. crossings/<engine>.json lists exits and arrivals separately; this
             tool joins an exit and an arrival into one end by the door they name, not by their names.
   out / in  the direction the hero walks when leaving through the end (out) and when arriving through it (in):
             left, right, up (rising in an elevator), down. For one door out and in are opposite.
-  partner   the end at the other side of the same vanilla link (Fusion only; an Aria end's vanilla neighbour is an
-            ordinary door that keeps leading into the transition room).
+  partner   the end at the other side of the same vanilla link. Aria (round R2): each side of a transition room is
+            one boundary with two ends, the room's door (bound-SS-RR-side, arriving in the room at that edge) and
+            the neighbour's door into the room (nbr-SS-RR-side, arriving in the neighbour room at that door).
 Rules (architecture 7.2), checked on a links file whose "rules" is "world":
   W1 every link names a boundary end on both sides (no test points), and no excluded end;
   W2 an exit is linked at most once, an arrival is the target of at most one exit;
@@ -32,11 +33,11 @@ Rules (architecture 7.2), checked on a links file whose "rules" is "world":
      record of a door). Aria's lookup (aria_exit_target in src/aria/crossing.c) returns the first LINKED record of a
      door, so a later Aria record may be linked as long as no earlier record of the same door is linked too (two
      linked records of one door: the later one never fires);
-  W8 each Aria transition room keeps at least one vanilla door: at most one of its two ends is linked. A link on one
-     end replaces that side's neighbour with the other world; the hero arriving there walks out of the other door
-     into the castle. With both ends linked the hero only ever passes through the one-screen room;
-  warning: a linked Fusion end whose vanilla partner keeps its vanilla door (an orphan: the partner then leads one
-     way into the linked end's room).
+  (W8, one end per transition room, is gone since round R2: each side of a transition room is now one boundary with
+     two ends, the room's door and the neighbour's door, linked together like a Fusion tube's two ends, so both
+     sides of a room may cross and no castle door is one-way; docs/design/m14-crossings.md 8);
+  warning: a linked end whose vanilla partner keeps its vanilla door (an orphan: the partner then leads one way into
+     the linked end's room). The randomizer's tables (gen_options) never have one.
 End metadata (direction, area, partner) comes from the ROM through the world study's connector inventory
 (build/world-interleave/*_connectors.json; regenerated into build/world-links/connectors/ from the user's ROMs if
 missing). Numbers and names only; no ROM bytes.
@@ -133,15 +134,26 @@ def boundary_table(fconn, aconn, allow_passages=False):
         doors = {d["side"]: d for d in t["doors"]}
         for side in ("left", "right"):
             other = doors[OPPOSITE[side]]
-            key = ("aria", t["room"], side)
+            key, nkey = ("aria", t["room"], side), ("aria", t["room"], side, "door")
+            group = "forbidden" if t["room"] in ARIA_EXCLUDED else "transition"
             ends[key] = {"key": key, "engine": "aria", "kind": "horizontal", "class": "transition",
-                         "group": "forbidden" if t["room"] in ARIA_EXCLUDED else "transition", "out": side,
+                         "group": group, "out": side,
                          "in": OPPOSITE[side], "area_from": "aria:" + other["to_sector"],
-                         "area_to": "aria:" + doors[side]["to_sector"], "partner": None,
+                         "area_to": "aria:" + doors[side]["to_sector"], "partner": nkey,
                          "neighbour": doors[side]["to"], "walks_into_room": other["to"],
                          "excluded": ARIA_EXCLUDED.get(t["room"]), "room_ptr": _int(t["ptr"]),
                          "label": "transition room %s, %s door (toward %s %s)" % (t["room"], side, doors[side]["to"],
                                                                                  doors[side]["to_sector"])}
+            # Round R2 (the lead, 2026-11-22: two-way castle crossings): the other end of the same boundary, at the
+            # neighbour's door into the room. The hero leaves the neighbour walking into the room (out: the other
+            # side) and arrives in the neighbour walking away from it (in: this side).
+            ends[nkey] = {"key": nkey, "engine": "aria", "kind": "horizontal", "class": "neighbour",
+                          "group": group, "out": OPPOSITE[side], "in": side,
+                          "area_from": "aria:" + doors[side]["to_sector"], "area_to": ROOM_NODE + t["room"],
+                          "partner": key, "neighbour": doors[side]["to"], "transition_room": t["room"],
+                          "excluded": ARIA_EXCLUDED.get(t["room"]),
+                          "label": "%s's door into transition room %s (its %s side, %s)" % (
+                              doors[side]["to"], t["room"], side, doors[side]["to_sector"])}
     return ends
 
 
@@ -159,6 +171,7 @@ def match_records(raw, fconn, aconn, table):
             for d in trans[r["src_room"]]["doors"]:
                 door_rec[base + 16 * d["door_index"]] = ("aria", r["src_room"], d["side"])
     room_by_ptr = {_int(t["ptr"]): t["room"] for t in aconn["transition_rooms"]}
+    nbr_door, nbr_arrival = aria_neighbour_doors(aconn)
     for kind in ("exits", "arrivals"):
         for r in raw["fusion"].get(kind, []):
             key = ("fusion", _int(r["area"]), _int(r["room"]), _int(r["door"]))
@@ -169,16 +182,34 @@ def match_records(raw, fconn, aconn, table):
                                                                                            *key[1:]))
         for r in raw["aria"].get(kind, []):
             if kind == "exits":
-                key = door_rec.get(_int(r["door"]))
+                key = door_rec.get(_int(r["door"])) or nbr_door.get(_int(r["door"]))
             else:
                 room = room_by_ptr.get(_int(r["room"]))
-                # walking left in = came in through the right door, and the other way round
-                key = ("aria", room, "right" if _int(r["facing"]) else "left") if room else None
+                # walking left in = came in through the right door, and the other way round; an arrival in a
+                # neighbour room is that side's neighbour-door end when its room, facing and camera are the ones a
+                # vanilla walk out of the transition room leaves (aria_neighbour_doors)
+                key = (("aria", room, "right" if _int(r["facing"]) else "left") if room else
+                       nbr_arrival.get((_int(r["room"]), _int(r["facing"]), _int(r["cam_x"]), _int(r["cam_y"]))))
             if key in table:
                 by_ref[(kind[:-1], "aria/" + r["name"])] = key
             else:
                 notes.append("aria %s %s: not a boundary end" % (kind[:-1], r["name"]))
     return by_ref, notes
+
+
+def aria_neighbour_doors(aconn=None):
+    """The neighbour-door ends from the user's Aria ROM (tools/aria_bounds.py; numbers only): ({door record of the
+    neighbour's door into the transition room: end key}, {(neighbour room header, facing, camera x, y) an arrival
+    there names: end key}). The connector inventory does not hold those door records, so they are read here; the
+    ROM is needed wherever the inventory is (build time; the generator's data file holds the joined refs)."""
+    import aria_bounds
+    door, arrival = {}, {}
+    for e in aria_bounds.ends():
+        key = ("aria", "%02d-%02d" % e["room_key"], e["side"], "door")
+        door[e["back"]["record"]] = key
+        cam = e["door"]["dest_camera"]
+        arrival[(e["door"]["dest"], 1 if e["side"] == "left" else 0, cam[0], cam[1])] = key
+    return door, arrival
 
 
 class World:
@@ -278,17 +309,9 @@ def check(links, world, groups=None):
                 world.exit_of.get(xk), world.arrival_of.get(yk), world.exit_of.get(yk, "<no exit record>"),
                 world.arrival_of.get(xk, "<no arrival record>")))
     linked = {xk for xk, _ in pairs}
-    aria_rooms = {}
-    for k in linked | {yk for _, yk in pairs}:
-        if k[0] == "aria":
-            aria_rooms.setdefault(k[1], set()).add(k[2])
-    for room, sides in sorted(aria_rooms.items()):
-        if len(sides) > 1:
-            errors.append("W8 transition room %s has both doors linked; it must keep one vanilla door so the hero "
-                          "arriving there can walk into the castle" % room)
     for k in sorted(linked):
-        p = world.table[k]["partner"]
-        if p is not None and p not in linked:
+        p = world.table[k].get("partner")
+        if p is not None and p in world.table and p not in linked:
             warnings.append("orphan: %s is linked but its vanilla partner %s is not; the partner now leads one way "
                             "into %s's room" % (world.table[k]["label"], world.table[p]["label"],
                                                 world.table[k]["label"]))
@@ -303,6 +326,8 @@ def generate(world, seed):
     rng = random.Random(seed)
     unlinked, usable = [], []
     for k, e in sorted(world.table.items()):
+        if e.get("class") == "neighbour":
+            continue            # the older demo generator links room ends only (R1); the randomizer's is gen_options
         if e["excluded"]:
             unlinked.append((e, e["excluded"]))
         elif k not in world.exit_of or k not in world.arrival_of:
@@ -314,7 +339,7 @@ def generate(world, seed):
     keys = {e["key"] for e in usable}
     for e in list(usable):
         p = e["partner"]
-        if p is not None and p not in keys:
+        if p is not None and p not in keys and e["engine"] == "fusion":
             usable.remove(e)
             unlinked.append((e, "its vanilla partner %s cannot be linked (kept as a vanilla pair)"
                              % world.table[p]["label"]))
@@ -371,7 +396,7 @@ def generate(world, seed):
             x = left.pop()
             for j in range(len(right) - 1, -1, -1):
                 y = right[j]
-                if x["key"][:2] != y["key"][:2] and x["partner"] != y["key"]:
+                if x["key"][:2] != y["key"][:2] and (x["engine"] == "aria" or x["partner"] != y["key"]):
                     pairs.append((x, right.pop(j), form))
                     break
             else:
@@ -386,7 +411,8 @@ def generate(world, seed):
     # a Fusion end left over together with its vanilla partner simply keeps its vanilla link (no orphan)
     left_keys = {e["key"] for e, _ in unlinked}
     unlinked = [(e, "kept as a vanilla pair with %s" % world.table[e["partner"]]["label"])
-                if r.startswith("no facing") and e["partner"] in left_keys else (e, r) for e, r in unlinked]
+                if r.startswith("no facing") and e["engine"] == "fusion" and e["partner"] in left_keys else (e, r)
+                for e, r in unlinked]
     links = []
     for x, y, _ in pairs:
         links.append({"exit": world.exit_of[x["key"]], "arrival": world.arrival_of[y["key"]]})
@@ -397,36 +423,42 @@ def generate(world, seed):
 # ---------------------------------------------------------------- link options (docs/design/m14-crossings.md)
 # The lead (2026-11-21): crossings at Fusion's elevators and sector tubes and Aria's area transition hallways, with
 # options for how random; the default every Aria transition, all the numbered tubes between sectors and the six main
-# sector elevators. A seed's settings name a preset and may override its groups and its pairing.
+# sector elevators. 2026-11-22: every castle crossing two-way (each side of a transition room is one boundary with
+# two ends, the room's door and the neighbour's door, linked together or not at all); the middle option the same
+# doors as the default with a random mix of station-castle, station-station and castle-castle links; "everything"
+# every end. A seed's settings name a preset and may override its groups and its pairing.
 
 SETTINGS_VERSION = 1
 GROUPS = {
     "tube": "Fusion's numbered tubes between sectors: the six tubes whose two rooms are 19x14 tube rooms (12 ends)",
     "elevator": "Fusion's six main elevators, Main Deck - Sector 1 to 6 (12 ends)",
-    "transition": "Aria's area transition rooms outside the Forbidden Area (14 rooms, one end each: W8)",
-    "forbidden": "Aria's two Forbidden Area transition rooms, 02-13 and 10-07 (one end each: W8)",
+    "transition": "Aria's area transition rooms outside the Forbidden Area: 14 rooms, each side one boundary with two "
+                  "ends, the room's door and the neighbour's door (56 ends)",
+    "forbidden": "Aria's two Forbidden Area transition rooms, 02-13 and 10-07, the same way (8 ends)",
     "side-link": "Fusion's AQA-ARC side link, Sector 4 room 23 - Sector 5 room 50 (2 ends; large rooms, no tube)",
     "passage": "Fusion's three one-block passages, Main Deck - Sector 2 (two) and Main Deck - Sector 6 (6 ends, 16 px "
-               "tall: Samus arrives as a ball; Soma does not fit, port-terrain-fit.md)",
-    "lab-elevator": "Fusion's Restricted Lab elevator (2 ends; story-bound, m2-boundaries-elevators.md 6)",
+               "tall: Samus arrives as a ball and needs the Morph Ball, Soma arrives crouched and needs his slide, "
+               "Skeleton Blaze, or the Giant Bat)",
+    "lab-elevator": "Fusion's Restricted Lab elevator (2 ends; m14-crossings.md 8 says what its story asks)",
 }
 PAIRINGS = {
-    "cross-only": "every link joins the station and the castle; Fusion ends without a castle partner keep their "
-                  "vanilla link, castle rooms without one keep their doors",
-    "cross-first": "as many station-castle links as the castle's rooms allow, then the rest inside its own game",
-    "any": "any legal pair, inside a game or across, drawn at random",
+    "cross-only": "every link joins the station and the castle; what cannot cross keeps its vanilla link",
+    "cross-first": "as many station-castle links as the smaller side allows, then the rest inside its own game",
+    "any": "any legal pair, inside a game or across, drawn at random: the mix of station-castle, station-station and "
+           "castle-castle links differs per seed",
 }
 PRESETS = {
     "vanilla": {"groups": [], "pairing": "cross-first",
                 "comment": "no crossing link: every door leads where it does in its own game"},
-    "sectors": {"groups": ["elevator", "transition", "forbidden"], "pairing": "cross-only",
-                "comment": "the middle option: only the six main elevators cross; each of their 12 ends leads into a "
-                           "castle transition, the tubes and the rest of each game stay vanilla"},
+    "sectors": {"groups": ["tube", "elevator", "transition", "forbidden"], "pairing": "any",
+                "comment": "the middle option (the lead, 2026-11-22): the default's doors (the sector tubes, the six "
+                           "main elevators, every castle transition), linked as a random mix of station-castle, "
+                           "station-station and castle-castle"},
     "default": {"groups": ["tube", "elevator", "transition", "forbidden"], "pairing": "cross-first",
                 "comment": "the lead's default (2026-11-21): every Aria transition, the numbered tubes, the six main "
-                           "elevators"},
+                           "elevators; station to castle first (2026-11-22)"},
     "all": {"groups": list(GROUPS), "pairing": "any",
-            "comment": "every boundary end of both games, any legal pair"},
+            "comment": "everything: every boundary end of both games, any legal pair"},
 }
 SETTINGS_KEYS = {"version", "preset", "groups", "pairing", "keep_vanilla", "seed"}
 
@@ -483,14 +515,15 @@ def end_name(world, key):
 
 
 def _pool(world, cfg):
-    """(fusion ends, {room: [aria ends]}, unlinked [(end, reason)]) for resolved settings."""
+    """(ends in play, unlinked [(end, reason)]) for resolved settings. An end whose vanilla partner (the other end of
+    its boundary) stays vanilla stays too, so no end is ever left an orphan: a boundary is linked whole or not."""
     keep = set(cfg["keep_vanilla"])
     known = {r for (_, r) in world.by_ref}
     unknown = sorted(keep - known)
     if unknown:
         raise WorldError("crossing settings: keep_vanilla names no end: %s" % ", ".join(unknown))
     keep_keys = {world.by_ref[(k, r)] for (k, r) in world.by_ref if r in keep}
-    fusion, rooms, unlinked = [], {}, []
+    pool, unlinked = [], []
     for k, e in sorted(world.table.items()):
         g = group_of(e)
         if g not in cfg["groups"]:
@@ -500,165 +533,153 @@ def _pool(world, cfg):
         elif world.pref("exit", k) is None or world.pref("arrival", k) is None:
             unlinked.append((e, "no %s record in crossings/%s.json yet" % (
                 "exit" if world.pref("exit", k) is None else "arrival", e["engine"])))
-        elif e["engine"] == "fusion":
-            fusion.append(e)
         else:
-            rooms.setdefault(k[1], []).append(e)
-    keys = {e["key"] for e in fusion}
-    for e in list(fusion):          # a Fusion end whose vanilla partner stays vanilla stays too: no orphan
-        if e["partner"] not in keys:
-            fusion.remove(e)
+            pool.append(e)
+    while True:
+        keys = {e["key"] for e in pool}
+        orphan = [e for e in pool if e.get("partner") not in keys]
+        if not orphan:
+            break
+        for e in orphan:
+            pool.remove(e)
+            p = e.get("partner")
             unlinked.append((e, "its vanilla partner %s stays vanilla (kept as a vanilla pair)"
-                             % (world.table[e["partner"]]["label"] if e["partner"] in world.table else e["partner"])))
-    return fusion, rooms, unlinked
+                             % (world.table[p]["label"] if p in world.table else p)))
+    return pool, unlinked
 
 
-def _aria_side_for(f):
-    """The side of a transition room that may pair with Fusion end f (W4): a walk-left Fusion exit needs the hero to
-    walk left into the room, through its right door; an elevator takes either side (None)."""
-    if f["kind"] == "elevator":
-        return None
-    return "right" if f["out"] == "left" else "left"
+def _compatible(x, y):
+    """May ends x and y be linked to each other (two coupled one-way links)? Not an end with itself or its own vanilla
+    partner (that is the vanilla link); facing-correct both ways (W4, elevators with an Aria end in the mixed form);
+    inside Fusion the same kind and never two ends of one area (a loop inside a sector); inside the castle never two
+    ends of one transition room (its two doors joined to each other would make a loop of one screen)."""
+    if x["key"] == y["key"] or x.get("partner") == y["key"]:
+        return False
+    if not (facing_ok(x, y) and facing_ok(y, x)):
+        return False
+    if x["engine"] == y["engine"] == "fusion":
+        return x["kind"] == y["kind"] and x["area_from"] != y["area_from"]
+    if x["engine"] == y["engine"] == "aria":
+        return x["key"][1] != y["key"][1]
+    return True
 
 
-def _fusion_ok(x, y):
-    """May Fusion ends x and y pair inside Fusion? Not an end with itself or its own vanilla partner (that is the
-    vanilla link), not two ends of one area (a loop inside a sector), and facing-correct both ways (W4)."""
-    return (x["key"] != y["key"] and x["partner"] != y["key"] and x["kind"] == y["kind"]
-            and x["area_from"] != y["area_from"] and facing_ok(x, y) and facing_ok(y, x))
-
-
-def _orient(world, rooms, rng):
-    """Choose, per transition room of the pool, the one end that may be linked (W8), so that every castle area keeps
-    at least one transition room that still leads into it. Linking a room's end on area A's side takes A's way in
-    through that room (A's own door still leads into the room, but nothing in the room leads back to A), so an area
-    whose every room were linked on its side could not be entered at all (the Arena has a single room). A room whose
-    two sides are both last ways in stays vanilla in this attempt. Returns {room: [the chosen end]}."""
-    ways_in = {}
-    for t, e in world.table.items():               # every transition room counts, linked or not
-        if e["engine"] == "aria":
-            ways_in[e["area_to"]] = ways_in.get(e["area_to"], 0) + 1
-    out = {}
-    order = sorted(rooms)
-    rng.shuffle(order)
-    for r in order:
-        sides = list(rooms[r])
-        rng.shuffle(sides)
-        for e in sides:
-            if ways_in[e["area_to"]] > 1:
-                ways_in[e["area_to"]] -= 1
-                out[r] = [e]
-                break
+def _units(ends):
+    """The pool's boundaries: [(end, its partner)], each once, in the pool's order."""
+    keys, seen, out = {e["key"]: e for e in ends}, set(), []
+    for e in ends:
+        if e["key"] not in seen:
+            out.append((e, keys[e["partner"]]))
+            seen |= {e["key"], e["partner"]}
     return out
 
 
-def _match(fusion, rooms, pairing, rng):
-    """One random matching -> (pairs [(a, b, form)], leftover fusion ends, leftover rooms) or None (dead end)."""
-    fusion = list(fusion)
-    rng.shuffle(fusion)
-    room_ids = sorted(rooms)
-    rng.shuffle(room_ids)
-    free_rooms = {r: {e["out"]: e for e in rooms[r]} for r in room_ids}
-    pairs, done = [], set()
-
-    def take_room(side):
-        cands = [r for r in free_rooms if side is None or side in free_rooms[r]]
+def _perfect(ends, ok, rng):
+    """A random perfect matching of `ends` under the predicate ok(x, y), or None: the end with the fewest partners
+    left goes first (ties at random), so the last ones are not left without any."""
+    todo = list(ends)
+    rng.shuffle(todo)
+    opts = {e["key"]: [y for y in todo if ok(e, y)] for e in todo}
+    free = {e["key"] for e in todo}
+    pairs = []
+    while free:
+        live = [e for e in todo if e["key"] in free]
+        x = min(live, key=lambda e: (sum(1 for y in opts[e["key"]] if y["key"] in free), rng.random()))
+        cands = [y for y in opts[x["key"]] if y["key"] in free]
         if not cands:
             return None
-        r = rng.choice(cands)
-        sides = free_rooms.pop(r)
-        return sides[side] if side else sides[rng.choice(sorted(sides))]
+        y = rng.choice(cands)
+        free -= {x["key"], y["key"]}
+        pairs.append((x, y))
+    return pairs
 
-    def fusion_partner(x, pool):
-        cands = [y for y in pool if y["key"] not in done and _fusion_ok(x, y)]
-        return rng.choice(cands) if cands else None
 
-    if pairing in ("cross-first", "cross-only"):
-        n_cross = min(len(fusion), len(free_rooms))
-        if pairing == "cross-only":
-            # whole vanilla boundaries cross (both ends) or stay vanilla (both ends): no orphan, no same-game link
-            units, seen = [], set()
-            for e in fusion:
-                if e["key"] not in seen:
-                    units.append((e, next(p for p in fusion if p["key"] == e["partner"])))
-                    seen |= {e["key"], e["partner"]}
-            crossing = [e for u in units[:n_cross // 2] for e in u]
+def _form(x, y):
+    kind = "cross" if x["engine"] != y["engine"] else x["engine"]
+    return "%s-%s (%s)" % (x["class"], y["class"], kind)
+
+
+def cross_counts(pool):
+    """The numbers of station-castle links a pairing "any" table may have for this pool: every even number from 2 (the
+    worlds joined at all) to the smaller side's end count (the counts must leave an even number of ends in each game,
+    to pair inside it), or [0] when one game has no end in play."""
+    nf = sum(1 for e in pool if e["engine"] == "fusion")
+    na = len(pool) - nf
+    top = min(nf, na)
+    return [c for c in range(2, top + 1, 2)] or [0]
+
+
+def _match_any(pool, n_cross, rng):
+    """Pairing "any" with n_cross station-castle links (the seed's draw from cross_counts): n_cross / 2 Fusion ends
+    walked out leftwards with as many walked out rightwards (or elevator ends down with up) cross, each to a free
+    castle end it faces; the castle ends taken keep as many walked into leftwards as rightwards, so that what is left
+    of each game can pair inside it. Then each game's rest pairs inside it."""
+    F = [e for e in pool if e["engine"] == "fusion"]
+    A = [e for e in pool if e["engine"] == "aria"]
+    rng.shuffle(F)
+    rng.shuffle(A)
+    by = {}
+    for e in F:
+        by.setdefault(("h" if e["kind"] == "horizontal" else "v", e["out"]), []).append(e)
+    hl, hr, vd, vu = (by.get(k, []) for k in (("h", "left"), ("h", "right"), ("v", "down"), ("v", "up")))
+    half = n_cross // 2
+    opts = [h for h in range(0, half + 1) if h <= min(len(hl), len(hr)) and half - h <= min(len(vd), len(vu))]
+    if not opts:
+        return None
+    h = rng.choice(opts)
+    v = half - h
+    cross_f = hl[:h] + hr[:h] + vd[:v] + vu[:v]
+    free = list(A)
+    pairs = []
+    need = {"left": v, "right": v}            # elevator ends take as many castle ends of each side
+    for x in cross_f:
+        if x["kind"] == "elevator":
+            side = rng.choice([s for s in ("left", "right") if need[s]])
+            need[side] -= 1
+            cands = [y for y in free if y["in"] == side and _compatible(x, y)]
         else:
-            if (len(fusion) - n_cross) % 2:
-                n_cross -= 1
-            # the same-game pairs first, so that what is left over can always pair inside Fusion
-            m = (len(fusion) - n_cross) // 2
-            for x in fusion:
-                if m == 0:
-                    break
-                if x["key"] in done:
-                    continue
-                y = fusion_partner(x, fusion)
-                if y is None:
-                    continue
-                done |= {x["key"], y["key"]}
-                pairs.append((x, y, "%s-%s (fusion)" % (x["class"], y["class"])))
-                m -= 1
-            if m:
-                return None
-            crossing = [e for e in fusion if e["key"] not in done]
-        # the most constrained first: horizontal ends need a given side, elevators take either
-        crossing.sort(key=lambda e: e["kind"] == "elevator")
-        for x in crossing:
-            a = take_room(_aria_side_for(x))
-            if a is None:
-                return None
-            done.add(x["key"])
-            pairs.append((x, a, "%s-transition (cross)" % x["class"]))
-        left = [e for e in fusion if e["key"] not in done]
-        if pairing == "cross-only":
-            # what does not cross stays vanilla in whole boundaries
-            if any(e["partner"] not in {f["key"] for f in left} for e in left):
-                return None
-    else:   # any: each Fusion end draws any free compatible partner, a Fusion end or a castle room alike
-        def options(x):
-            side = _aria_side_for(x)
-            return (side, [y for y in fusion if y["key"] not in done and _fusion_ok(x, y)],
-                    [r for r in free_rooms if side is None or side in free_rooms[r]])
-        while True:
-            todo = [x for x in fusion if x["key"] not in done]
-            if not todo:
-                break
-            # the end with the fewest partners first (ties at random), so the last ones are not left without any
-            x = min(todo, key=lambda e: (sum(map(len, options(e)[1:])), rng.random()))
-            side, fy, ry = options(x)
-            if not fy and not ry:
-                return None
-            pick = rng.randrange(len(fy) + len(ry))
-            done.add(x["key"])
-            if pick < len(fy):
-                y = fy[pick]
-                done.add(y["key"])
-                pairs.append((x, y, "%s-%s (fusion)" % (x["class"], y["class"])))
-            else:
-                r = ry[pick - len(fy)]
-                sides = free_rooms.pop(r)
-                a = sides[side] if side else sides[rng.choice(sorted(sides))]
-                pairs.append((x, a, "%s-transition (cross)" % x["class"]))
-        left = [e for e in fusion if e["key"] not in done]
-        if left:
+            cands = [y for y in free if _compatible(x, y)]
+        if not cands:
             return None
-    # castle rooms left over: pairs inside the castle (cross-first, any), one end of each room (W8)
-    if pairing != "cross-only":
-        rest = list(free_rooms)
-        rng.shuffle(rest)
-        while len(rest) >= 2:
-            r1 = rest.pop()
-            for j in range(len(rest) - 1, -1, -1):
-                r2 = rest[j]
-                opts = [(s, OPPOSITE[s]) for s in ("left", "right")
-                        if s in free_rooms[r1] and OPPOSITE[s] in free_rooms[r2]]
-                if opts:
-                    s1, s2 = rng.choice(opts)
-                    pairs.append((free_rooms.pop(r1)[s1], free_rooms.pop(r2)[s2], "transition-transition"))
-                    rest.pop(j)
-                    break
-    return pairs, left, sorted(free_rooms)
+        y = rng.choice(cands)
+        free.remove(y)
+        pairs.append((x, y, _form(x, y)))
+    for ends in ([e for e in F if e not in cross_f], free):
+        mm = _perfect(ends, _compatible, rng)
+        if mm is None:
+            return None
+        pairs += [(x, y, _form(x, y)) for x, y in mm]
+    return pairs, []
+
+
+def _match(pool, pairing, rng, n_cross=None):
+    """One random matching of the pool's ends -> (pairs [(a, b, form)], ends kept vanilla) or None (a dead end).
+    cross-only / cross-first: k = the smaller side's boundary count; k random boundaries of each game cross (their
+    ends matched station to castle), the rest stay vanilla (cross-only) or pair inside their own game (cross-first).
+    any: n_cross station-castle links (drawn once per seed from cross_counts), the rest inside each game."""
+    if pairing == "any":
+        return _match_any(pool, n_cross, rng)
+    fu = _units([e for e in pool if e["engine"] == "fusion"])
+    au = _units([e for e in pool if e["engine"] == "aria"])
+    rng.shuffle(fu)
+    rng.shuffle(au)
+    k = min(len(fu), len(au))
+    cross_f = [e for u in fu[:k] for e in u]
+    cross_a = [e for u in au[:k] for e in u]
+    m = _perfect(cross_f + cross_a, lambda x, y: x["engine"] != y["engine"] and _compatible(x, y), rng)
+    if m is None:
+        return None
+    pairs = [(x, y, _form(x, y)) for x, y in m]
+    rest = [e for u in fu[k:] + au[k:] for e in u]
+    if pairing == "cross-only":
+        return pairs, rest
+    for game in ("fusion", "aria"):
+        ends = [e for e in rest if e["engine"] == game]
+        mm = _perfect(ends, _compatible, rng)
+        if mm is None:
+            return None
+        pairs += [(x, y, _form(x, y)) for x, y in mm]
+    return pairs, []
 
 
 def strongly_connected(links, world):
@@ -694,77 +715,70 @@ def strongly_connected(links, world):
     return ok, facts
 
 
-def one_way_neighbours(links, world):
-    """For each linked Aria end: its neighbour on the linked side still enters the transition room through its own
-    door (vanilla), but nothing in the room leads back to it (the room's door on that side leads into the other
-    world). [{room, side, neighbour, enters, leaves_to}]: lane G's logic needs these directed edges."""
-    out = []
-    for ln in links:
-        x = world.end("exit", ln["exit"])
-        if x and x["engine"] == "aria":
-            y = world.end("arrival", ln["arrival"])
-            out.append({"room": x["key"][1], "side": x["key"][2], "neighbour": x.get("neighbour"),
-                        "neighbour_area": x["area_to"], "enters": "transition room %s at its %s edge, walking %s"
-                        % (x["key"][1], x["key"][2], x["in"]), "room_door_leads_to": ln["arrival"],
-                        "linked_end": ln["exit"], "arrival_label": y["label"] if y else None})
+def kinds(pairs, world=None):
+    """{"station-castle": n, "station-station": n, "castle-castle": n} of a links document's pairs (or of
+    gen_options' (a, b, form) triples)."""
+    out = {"station-castle": 0, "station-station": 0, "castle-castle": 0}
+    for p in pairs:
+        a, b = (p["a"], p["b"]) if isinstance(p, dict) else (p[0]["engine"], p[1]["engine"])
+        ea, eb = (a.split("/", 1)[0], b.split("/", 1)[0]) if isinstance(p, dict) else (a, b)
+        if ea != eb:
+            out["station-castle"] += 1
+        else:
+            out["station-station" if ea == "fusion" else "castle-castle"] += 1
     return out
 
 
 def gen_options(world, settings=None, seed=None, attempts=2000):
     """A seed's link table from its crossing settings (resolve_settings). Deterministic from (settings, seed). Each
-    attempt is a random legal matching (W1-W8 by construction); the first whose area graph is strongly connected
-    from both starts is kept (the vanilla preset has no links and is not judged: its two worlds are joined only
-    outside the link table). Returns the links document (the format of crossings/links-world.json, with the resolved
-    settings under "crossings")."""
+    attempt is a random legal matching (W1-W6 by construction, every boundary linked whole: no orphan, so every
+    crossing is two-way and walking straight back through one returns the hero where he was); the first whose area
+    graph is strongly connected from both starts is kept (the vanilla preset has no links and is not judged: its two
+    worlds are joined only outside the link table). Returns the links document (the format of
+    crossings/links-world.json, with the resolved settings under "crossings")."""
     cfg = resolve_settings(settings)
     if seed is None:
         seed = cfg["seed"] if cfg["seed"] is not None else 1
     cfg = dict(cfg, seed=seed)
-    fusion, rooms, unlinked = _pool(world, cfg)
+    pool, unlinked = _pool(world, cfg)
     rng = random.Random(seed)
+    # pairing "any" (the lead, 2026-11-22: "the degree to which the Station and the Castle are linked to each other
+    # or themselves should be randomized"): the number of station-castle links is drawn once per seed, uniformly
+    # from every count the pool allows; the rest of each game pairs inside it
+    n_cross = rng.choice(cross_counts(pool)) if cfg["pairing"] == "any" else None
     result = None
     for attempt in range(1, attempts + 1):
-        m = _match(fusion, _orient(world, rooms, rng), cfg["pairing"], rng)
+        m = _match(pool, cfg["pairing"], rng, n_cross)
         if m is None:
             continue
-        pairs, left, free_rooms = m
+        pairs, left = m
         links = []
         for x, y, _ in pairs:
             links.append({"exit": world.pref("exit", x["key"]), "arrival": world.pref("arrival", y["key"])})
             links.append({"exit": world.pref("exit", y["key"]), "arrival": world.pref("arrival", x["key"])})
         errors, warnings = check(links, world, groups=cfg["groups"])
-        if errors:
-            raise WorldError("gen_options made links that break the rules (a bug):\n  " + "\n  ".join(errors))
+        if errors or warnings:
+            raise WorldError("gen_options made links that break the rules (a bug):\n  " + "\n  ".join(errors +
+                                                                                                   warnings))
         ok, conn = strongly_connected(links, world)
         if ok or not links:
-            result = (attempt, pairs, left, free_rooms, links, warnings, conn)
+            result = (attempt, pairs, left, links, conn)
             break
     if result is None:
         raise WorldError("no strongly connected world in %d attempts for %r" % (attempts, cfg))
-    attempt, pairs, left, free_rooms, links, warnings, conn = result
+    attempt, pairs, left, links, conn = result
     un = [{"end": end_name(world, e["key"]), "label": e["label"], "reason": r} for e, r in unlinked]
     un += [{"end": end_name(world, e["key"]), "label": e["label"],
-            "reason": "kept as a vanilla pair (no partner left in this seed)"} for e in left]
-    for room in free_rooms:
-        for e in rooms[room]:
-            un.append({"end": end_name(world, e["key"]), "label": e["label"],
-                       "reason": "no partner left in this seed: the room keeps both its doors"})
-    for room, es in sorted(rooms.items()):
-        used = {k for x, y, _ in pairs for k in (x["key"], y["key"])}
-        if room not in free_rooms:
-            for e in es:
-                if e["key"] not in used:
-                    un.append({"end": end_name(world, e["key"]), "label": e["label"],
-                               "reason": "kept vanilla: the room's other end is linked and this door leads into "
-                                         "the castle (W8)"})
+            "reason": "kept as a vanilla pair (the other game had no boundary left to cross with, cross-only)"}
+           for e in left]
     doc = {"comment": "Generated by tools/world_links.py gen --preset/--settings from the ends of crossings/fusion.json "
                       "and crossings/aria.json (docs/design/m14-crossings.md). Each pair is two coupled one-way "
                       "links. Regenerate, do not edit.",
            "rules": "world", "crossings": cfg, "attempt": attempt, "links": links,
            "pairs": [{"a": end_name(world, x["key"]), "b": end_name(world, y["key"]), "form": f} for x, y, f in pairs],
+           "kinds": kinds(pairs),
            "unlinked": sorted(un, key=lambda u: u["end"]),
-           "one_way_neighbours": one_way_neighbours(links, world),
-           "connected": conn, "warnings": warnings}
+           "connected": conn, "warnings": []}
     return doc
 
 
@@ -774,10 +788,15 @@ def end_catalog(world):
     for k, e in sorted(world.table.items()):
         row = {"end": end_name(world, k), "exit": world.pref("exit", k), "arrival": world.pref("arrival", k),
                "engine": e["engine"], "group": group_of(e), "class": e["class"], "out": e["out"], "in": e["in"],
-               "area": e["area_from"], "vanilla_to": e["area_to"], "label": e["label"]}
+               "area": e["area_from"], "vanilla_to": e["area_to"], "label": e["label"],
+               "partner": end_name(world, e["partner"]) if e.get("partner") in world.table else None}
         if e["engine"] == "fusion":
-            row.update({"fusion_area": k[1], "fusion_room": k[2], "fusion_door": k[3],
-                        "partner": end_name(world, e["partner"]) if e["partner"] in world.table else None})
+            row.update({"fusion_area": k[1], "fusion_room": k[2], "fusion_door": k[3]})
+        elif e["class"] == "neighbour":
+            row.update({"aria_room": k[1], "side": k[2], "neighbour": e.get("neighbour"),
+                        "note": "arriving puts the hero in %s at its door into transition room %s, walking %s, "
+                                "into %s; leaving walks him through that door" % (e.get("neighbour"), k[1], e["in"],
+                                                                                 e["area_from"])})
         else:
             row.update({"aria_room": k[1], "side": k[2], "neighbour": e.get("neighbour"),
                         "walks_into_room": e.get("walks_into_room"),
@@ -792,8 +811,10 @@ def end_catalog(world):
 
 def graph(links, world):
     """Area graph: vanilla boundary links, with each linked exit redirected. Each transition room is its own node
-    (ROOM_NODE + room): an arrival through an Aria end lands in the room, which reaches a castle area only through a
-    door that still leads to its vanilla neighbour. Returns (edges {node: set}, reachable areas without room nodes)."""
+    (ROOM_NODE + room): it is entered through its two sides and left through its two doors. A side of the room is one
+    boundary with two ends: the room's door (leaving the room) and the neighbour's door (leaving the neighbour's area
+    into the room); a linked end leads where its link does, an unlinked one where vanilla does. Returns (edges
+    {node: set}, reachable areas without room nodes)."""
     target = {}
     for ln in links:
         x, y = world.end("exit", ln["exit"]), world.end("arrival", ln["arrival"])
@@ -802,20 +823,22 @@ def graph(links, world):
     edges = {}
 
     def node(y):
-        # arriving through a Fusion end puts the hero in that end's room, in its area; arriving through an Aria end
-        # puts the hero in the transition room itself, which leads on only through its doors
-        return y["area_from"] if y["engine"] == "fusion" else ROOM_NODE + y["key"][1]
+        # arriving through a Fusion end puts the hero in that end's room, in its area; through an Aria room end in
+        # the transition room itself; through a neighbour's door in the neighbour's area
+        if y["engine"] == "aria" and y["class"] == "transition":
+            return ROOM_NODE + y["key"][1]
+        return y["area_from"]
 
     for k, e in world.table.items():
         y = target.get(k)
-        dst = e["area_to"] if y is None else node(y)
         if e["engine"] == "fusion":
-            edges.setdefault(e["area_from"], set()).add(dst)
+            edges.setdefault(e["area_from"], set()).add(e["area_to"] if y is None else node(y))
+        elif e["class"] == "transition":
+            edges.setdefault(ROOM_NODE + k[1], set()).add(e["area_to"] if y is None else node(y))
+            if k + ("door",) not in world.table:       # a world without the neighbour's end: its door is vanilla
+                edges.setdefault(e["area_to"], set()).add(ROOM_NODE + k[1])
         else:
-            # the castle neighbour's door always leads into the room; from the room this door leads to its vanilla
-            # neighbour, or into the other world when linked
-            edges.setdefault(e["area_to"], set()).add(ROOM_NODE + k[1])
-            edges.setdefault(ROOM_NODE + k[1], set()).add(dst)
+            edges.setdefault(e["area_from"], set()).add(ROOM_NODE + k[1] if y is None else node(y))
     seen, todo = {START}, [START]
     while todo:
         a = todo.pop()
@@ -950,7 +973,7 @@ def main(argv):
             c["preset"], c["pairing"], c["seed"], doc["attempt"], len(doc["pairs"]), len(doc["links"]), a.out))
         for p in doc["pairs"]:
             print("  %-34s %s  <->  %s" % (p["form"], p["a"], p["b"]))
-        print("unlinked: %d; one-way castle neighbours: %d" % (len(doc["unlinked"]), len(doc["one_way_neighbours"])))
+        print("unlinked: %d; kinds: %s" % (len(doc["unlinked"]), ", ".join("%s %d" % kv for kv in doc["kinds"].items())))
         for w in doc["warnings"]:
             print("warning:", w)
         return 0

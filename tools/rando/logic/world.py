@@ -52,6 +52,10 @@ OMEGA = "fusion:Main Deck/Docking Bay Hangar/Event - Omega Metroid"
 VICTORY = "fusion:Main Deck/Docking Bay Hangar/Event - Victory"
 SHIP = "fusion:Main Deck/Docking Bay Hangar/Ship"
 CASTLE_START = "aria:InnerCorridor/Start"
+# Fusion's one-block passages: their crossing ends' names (m2-boundaries-fusion.md 1: md-s2-passage-*, md-s6-passage-*)
+# and what passing one asks of a hero (the Morph Ball; Soma's table translates it to his slide or the Giant Bat)
+PASSAGE_TAG = "-passage-"
+PASSAGE_ITEM = "fusion.MorphBall"
 CHAOTIC_DOOR = "aria:Chaotic/Door_1"
 GARDEN_DOOR3 = "aria:FloatingGardens/Door_3"
 CHAOS_END = "aria:Chaotic/End"
@@ -235,7 +239,14 @@ class World:
     def _ends(self, cf, ca, F):
         """Each crossing end (crossings/*.json) placed on a node: Fusion's by its door (Randovania's dock node with
         that door index), Aria's on Fuse's door node of its transition room ('far': the end whose door is that
-        Fuse door's own record, leading to the partner area; 'near': the room's other end, leading into the area)."""
+        Fuse door's own record, leading to the partner area; 'near': the room's other end, leading into the area).
+        Round R2 (lane X2; the lead's two-way castle crossings, 2026-11-22): each side of a transition room is one
+        boundary with two ends, the room's door (bound-SS-RR-side) and the neighbour's door into the room
+        (nbr-SS-RR-side). On the far side the neighbour's door is Fuse's partner door node ('far' too: its own
+        record). On the near side Fuse has no node for the neighbour's door (the room is part of the area), so one is
+        made here, aria:door/SS-RR-side: the room's node keeps its pair edge, the new node takes every other edge of
+        the room's node (the way through the near door into the area, with its requirements), and the two are joined
+        by a vanilla 'near' edge each way. Vanilla reachability is unchanged; a link cuts one of those edges."""
         doors = F["doors"]
         for kind in ("exits", "arrivals"):
             for e in cf[kind]:
@@ -248,10 +259,15 @@ class World:
         rec = {int(v["record"], 16): k for k, v in self.nodes.items() if v.get("record")}
         arr = {a["name"]: int(a["room"], 16) for a in ca["arrivals"]}
         ex = {e["name"]: int(e["door"], 16) for e in ca["exits"]}
+        near = self._near_doors(rec, ex)
         for name in sorted(set(arr) | set(ex)):
             node, side = None, None
             if ex.get(name) in rec:
                 node, side = rec[ex[name]], "far"
+            elif name in near:
+                node, side = near[name], "nbr-near"
+            elif name.startswith("nbr-"):
+                pass            # a neighbour's door of a room Fuse's graph does not know: no node
             elif name in arr:
                 for other in ex:
                     if other != name and arr.get(other) == arr[name] and ex[other] in rec:
@@ -263,19 +279,67 @@ class World:
             if node:
                 self.ends["aria/" + name] = {"game": "aria", "node": node, "side": side}
 
+    def _near_doors(self, rec, ex):
+        """{nbr end name: its new node} for each transition room's near side (the side whose room door is not a Fuse
+        door record), after splitting the room's node (see _ends)."""
+        out = {}
+        for name, door in sorted(ex.items()):
+            if not (name.startswith("bound-") and door in rec):
+                continue
+            room, side = name[len("bound-"):].rsplit("-", 1)
+            other = "right" if side == "left" else "left"
+            nbr = "nbr-%s-%s" % (room, other)
+            if nbr not in ex or ex[nbr] in rec:
+                continue
+            tn, nn = rec[door], "aria:door/%s-%s" % (room, other)
+            if nn in self.nodes:
+                continue
+            self.nodes[nn] = {"kind": "door", "game": "aria", "area": self.nodes[tn].get("area"),
+                              "name": "%s's door into %s" % (nbr, room), "record": "0x%08X" % ex[nbr],
+                              "split_from": tn}
+            for e in self.edges:
+                if e.get("kind") == "pair":
+                    continue
+                if e["from"] == tn and e["to"] != tn:
+                    e["from"] = nn
+                if e["to"] == tn and e["from"] not in (tn, nn):
+                    e["to"] = nn
+            for a, b in ((tn, nn), (nn, tn)):
+                self.edges.append({"from": a, "to": b, "req": True, "game": "aria", "kind": "near"})
+            out[nbr] = nn
+        return out
+
     def _link(self, exit_end, arrival_end):
-        """One crossing link: leaving through exit_end goes to arrival_end. The exit's vanilla way out is cut."""
+        """One crossing link: leaving through exit_end goes to arrival_end. The exit's vanilla way out is cut: a far
+        end's (the room's door to the partner area, or the partner's door into the room) its pair edge; the room's
+        near door its near edge into the area's new node; the near neighbour's door its near edge into the room. So a
+        boundary linked whole (both its ends, as every seed's table links them) leaves no one-way door. A Fusion
+        exit's crossing edge keeps the dock's own requirement (the hatch, or a one-block passage's Morph Ball, which
+        Randovania puts on the dock), as leaving through the end still passes that door."""
         if exit_end not in self.ends or arrival_end not in self.ends:
             raise WorldError("no node for crossing end %s or %s" % (exit_end, arrival_end))
         x, a = self.ends[exit_end], self.ends[arrival_end]
         n = x["node"]
+        req = True
         if x["game"] == "fusion":
+            docks = [e for e in self.edges if e["from"] == n and e.get("kind") == "dock"]
+            if docks and len({json.dumps(e["req"], sort_keys=True) for e in docks}) == 1:
+                req = docks[0]["req"]
             self._cut(lambda e: e["from"] == n and e.get("kind") == "dock")
         elif x["side"] == "far":
             self._cut(lambda e: e["from"] == n and e.get("kind") == "pair")
         elif x["side"] == "near":
-            self._cut(lambda e: e["from"] == n and e.get("kind") != "pair")
-        self.edges.append({"from": n, "to": a["node"], "req": True, "game": x["game"], "kind": "crossing",
+            self._cut(lambda e: e["from"] == n and e.get("kind") == "near")
+        elif x["side"] == "nbr-near":
+            self._cut(lambda e: e["from"] == n and e.get("kind") == "near")
+        game = x["game"]
+        if PASSAGE_TAG in exit_end or PASSAGE_TAG in arrival_end:
+            # the lead (2026-11-22): a one-block passage is passable for Samus with the Morph Ball, for Soma with his
+            # slide (Skeleton Blaze) or the Giant Bat (his capability table's translation of the Morph Ball), and the
+            # logic asks exactly that, leaving through one and arriving in one (Soma arrives crouched in the tunnel)
+            req = X.res(PASSAGE_ITEM) if req is True else X.all_of(req, X.res(PASSAGE_ITEM))
+            game = "fusion"
+        self.edges.append({"from": n, "to": a["node"], "req": req, "game": game, "kind": "crossing",
                            "end": exit_end, "arrival": arrival_end})
         self.links.append((exit_end, arrival_end))
 

@@ -12,7 +12,7 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
   kicker_start         Soma starts with Kicker Skeleton again       -> test_kicker_skeleton_in_the_pool
   tanks_to_drops       the needed tanks put at drops                -> test_surplus_tanks_at_drops
   crossings_ignored    the fill sees no crossings, the check does   -> test_default_crossings_beatable_from_both_starts
-  two_way_neighbours   a linked Aria end's way back assumed         -> test_one_way_neighbours
+  neighbour_doors_open the linked neighbours' doors keep their way in -> test_two_way_castle_crossings
 """
 import ast
 import collections
@@ -191,23 +191,30 @@ class TestCrossings(unittest.TestCase):
         mine = {"crossings": {"version": 1, "preset": "all", "pairing": "any", "keep_vanilla": ["aria/bound-07-38-left"]}}
         self.assertEqual(S.decode(S.encode(5, mine, DATA.tag))[1]["crossings"], mine["crossings"])
 
-    def test_one_way_neighbours(self):
-        """Lane X's one-way neighbours (rule W8): a linked Aria end's transition room no longer leads back to its
-        neighbour on that side (lane L's world cuts the exit's vanilla way), while the neighbour still walks in."""
+    def test_two_way_castle_crossings(self):
+        """Round R2 (lane X2; the lead, 2026-11-22: every castle crossing two-way): a seed links both ends of each
+        castle boundary (the transition room's door and the neighbour's door into it), and lane L's world leaves
+        neither end its vanilla way: from each linked end's node the only way through that door is the crossing,
+        so walking through and turning straight back returns where the hero was."""
         n = 0
         for seed in (0, 1):
             r = gen({}, seed)
             W = r.world
-            for ow in r.spec["links"]["one_way_neighbours"]:
-                end = W.ends[ow["linked_end"]]
-                node, far = end["node"], end["side"] == "far"
-                back = [e for e in W.out[node] if e.get("kind") != "crossing" and (e.get("kind") == "pair") == far]
-                self.assertEqual(back, [], (seed, ow["linked_end"]))
-                into = [e for e in W.edges if e["to"] == node and e["from"] != node
-                        and (e.get("kind") == "pair") == far]
-                self.assertTrue(into, (seed, ow["linked_end"]))
+            to = {l["exit"]: l["arrival"] for l in r.spec["links"]["links"]}
+            self.assertNotIn("one_way_neighbours", r.spec["links"])
+            for x, a in to.items():
+                self.assertEqual(to.get(a), x, (seed, x))                    # coupled: back where he was
+                if not x.startswith("aria/"):
+                    continue
+                room, side = x.split("-", 1)[1].rsplit("-", 1)
+                self.assertIn("aria/%s-%s-%s" % ("nbr" if x.startswith("aria/bound-") else "bound", room, side), to,
+                              (seed, x))                                    # the boundary's other end linked too
+                end = W.ends[x]
+                kind = "pair" if end["side"] == "far" else "near"
+                back = [e for e in W.out[end["node"]] if e.get("kind") == kind]
+                self.assertEqual(back, [], (seed, x))
                 n += 1
-        self.assertGreater(n, 10)
+        self.assertGreater(n, 60)
 
 
 class TestOutput(unittest.TestCase):

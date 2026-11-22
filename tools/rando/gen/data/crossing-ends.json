@@ -15,12 +15,42 @@
    "in": "right",
    "area_from": "aria:Castle Corridor",
    "area_to": "aria:Underground Reservoir",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-04",
+    "left",
+    "door"
+   ],
    "neighbour": "07-00",
    "walks_into_room": "00-05",
    "excluded": null,
    "room_ptr": 139522532,
    "label": "transition room 00-04, left door (toward 07-00 Underground Reservoir)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-04",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Underground Reservoir",
+   "area_to": "aria-room:00-04",
+   "partner": [
+    "aria",
+    "00-04",
+    "left"
+   ],
+   "neighbour": "07-00",
+   "transition_room": "00-04",
+   "excluded": null,
+   "label": "07-00's door into transition room 00-04 (its left side, Underground Reservoir)"
   },
   {
    "key": [
@@ -36,12 +66,42 @@
    "in": "left",
    "area_from": "aria:Underground Reservoir",
    "area_to": "aria:Castle Corridor",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-04",
+    "right",
+    "door"
+   ],
    "neighbour": "00-05",
    "walks_into_room": "07-00",
    "excluded": null,
    "room_ptr": 139522532,
    "label": "transition room 00-04, right door (toward 00-05 Castle Corridor)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-04",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Castle Corridor",
+   "area_to": "aria-room:00-04",
+   "partner": [
+    "aria",
+    "00-04",
+    "right"
+   ],
+   "neighbour": "00-05",
+   "transition_room": "00-04",
+   "excluded": null,
+   "label": "00-05's door into transition room 00-04 (its right side, Castle Corridor)"
   },
   {
    "key": [
@@ -57,12 +117,42 @@
    "in": "right",
    "area_from": "aria:Castle Corridor",
    "area_to": "aria:Dance Hall",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-07",
+    "left",
+    "door"
+   ],
    "neighbour": "03-14",
    "walks_into_room": "00-08",
    "excluded": null,
    "room_ptr": 139522996,
    "label": "transition room 00-07, left door (toward 03-14 Dance Hall)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-07",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Dance Hall",
+   "area_to": "aria-room:00-07",
+   "partner": [
+    "aria",
+    "00-07",
+    "left"
+   ],
+   "neighbour": "03-14",
+   "transition_room": "00-07",
+   "excluded": null,
+   "label": "03-14's door into transition room 00-07 (its left side, Dance Hall)"
   },
   {
    "key": [
@@ -78,12 +168,42 @@
    "in": "left",
    "area_from": "aria:Dance Hall",
    "area_to": "aria:Castle Corridor",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-07",
+    "right",
+    "door"
+   ],
    "neighbour": "00-08",
    "walks_into_room": "03-14",
    "excluded": null,
    "room_ptr": 139522996,
    "label": "transition room 00-07, right door (toward 00-08 Castle Corridor)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-07",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Castle Corridor",
+   "area_to": "aria-room:00-07",
+   "partner": [
+    "aria",
+    "00-07",
+    "right"
+   ],
+   "neighbour": "00-08",
+   "transition_room": "00-07",
+   "excluded": null,
+   "label": "00-08's door into transition room 00-07 (its right side, Castle Corridor)"
   },
   {
    "key": [
@@ -99,12 +219,42 @@
    "in": "right",
    "area_from": "aria:Floating Garden",
    "area_to": "aria:Castle Corridor",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-27",
+    "left",
+    "door"
+   ],
    "neighbour": "00-19",
    "walks_into_room": "05-01",
    "excluded": null,
    "room_ptr": 139526156,
    "label": "transition room 00-27, left door (toward 00-19 Castle Corridor)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-27",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Castle Corridor",
+   "area_to": "aria-room:00-27",
+   "partner": [
+    "aria",
+    "00-27",
+    "left"
+   ],
+   "neighbour": "00-19",
+   "transition_room": "00-27",
+   "excluded": null,
+   "label": "00-19's door into transition room 00-27 (its left side, Castle Corridor)"
   },
   {
    "key": [
@@ -120,12 +270,42 @@
    "in": "left",
    "area_from": "aria:Castle Corridor",
    "area_to": "aria:Floating Garden",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-27",
+    "right",
+    "door"
+   ],
    "neighbour": "05-01",
    "walks_into_room": "00-19",
    "excluded": null,
    "room_ptr": 139526156,
    "label": "transition room 00-27, right door (toward 05-01 Floating Garden)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-27",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Floating Garden",
+   "area_to": "aria-room:00-27",
+   "partner": [
+    "aria",
+    "00-27",
+    "right"
+   ],
+   "neighbour": "05-01",
+   "transition_room": "00-27",
+   "excluded": null,
+   "label": "05-01's door into transition room 00-27 (its right side, Floating Garden)"
   },
   {
    "key": [
@@ -141,12 +321,42 @@
    "in": "right",
    "area_from": "aria:Underground Reservoir",
    "area_to": "aria:Castle Corridor",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-28",
+    "left",
+    "door"
+   ],
    "neighbour": "00-16",
    "walks_into_room": "07-17",
    "excluded": null,
    "room_ptr": 139526292,
    "label": "transition room 00-28, left door (toward 00-16 Castle Corridor)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-28",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Castle Corridor",
+   "area_to": "aria-room:00-28",
+   "partner": [
+    "aria",
+    "00-28",
+    "left"
+   ],
+   "neighbour": "00-16",
+   "transition_room": "00-28",
+   "excluded": null,
+   "label": "00-16's door into transition room 00-28 (its left side, Castle Corridor)"
   },
   {
    "key": [
@@ -162,12 +372,42 @@
    "in": "left",
    "area_from": "aria:Castle Corridor",
    "area_to": "aria:Underground Reservoir",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-28",
+    "right",
+    "door"
+   ],
    "neighbour": "07-17",
    "walks_into_room": "00-16",
    "excluded": null,
    "room_ptr": 139526292,
    "label": "transition room 00-28, right door (toward 07-17 Underground Reservoir)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-28",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Underground Reservoir",
+   "area_to": "aria-room:00-28",
+   "partner": [
+    "aria",
+    "00-28",
+    "right"
+   ],
+   "neighbour": "07-17",
+   "transition_room": "00-28",
+   "excluded": null,
+   "label": "07-17's door into transition room 00-28 (its right side, Underground Reservoir)"
   },
   {
    "key": [
@@ -183,12 +423,42 @@
    "in": "right",
    "area_from": "aria:Castle Corridor",
    "area_to": "aria:Top Floor",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-29",
+    "left",
+    "door"
+   ],
    "neighbour": "09-10",
    "walks_into_room": "00-21",
    "excluded": null,
    "room_ptr": 139526428,
    "label": "transition room 00-29, left door (toward 09-10 Top Floor)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-29",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Top Floor",
+   "area_to": "aria-room:00-29",
+   "partner": [
+    "aria",
+    "00-29",
+    "left"
+   ],
+   "neighbour": "09-10",
+   "transition_room": "00-29",
+   "excluded": null,
+   "label": "09-10's door into transition room 00-29 (its left side, Top Floor)"
   },
   {
    "key": [
@@ -204,12 +474,42 @@
    "in": "left",
    "area_from": "aria:Top Floor",
    "area_to": "aria:Castle Corridor",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-29",
+    "right",
+    "door"
+   ],
    "neighbour": "00-21",
    "walks_into_room": "09-10",
    "excluded": null,
    "room_ptr": 139526428,
    "label": "transition room 00-29, right door (toward 00-21 Castle Corridor)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-29",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Castle Corridor",
+   "area_to": "aria-room:00-29",
+   "partner": [
+    "aria",
+    "00-29",
+    "right"
+   ],
+   "neighbour": "00-21",
+   "transition_room": "00-29",
+   "excluded": null,
+   "label": "00-21's door into transition room 00-29 (its right side, Castle Corridor)"
   },
   {
    "key": [
@@ -225,12 +525,42 @@
    "in": "right",
    "area_from": "aria:Clock Tower",
    "area_to": "aria:Castle Corridor",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-30",
+    "left",
+    "door"
+   ],
    "neighbour": "00-23",
    "walks_into_room": "06-33",
    "excluded": null,
    "room_ptr": 139526564,
    "label": "transition room 00-30, left door (toward 00-23 Castle Corridor)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-30",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Castle Corridor",
+   "area_to": "aria-room:00-30",
+   "partner": [
+    "aria",
+    "00-30",
+    "left"
+   ],
+   "neighbour": "00-23",
+   "transition_room": "00-30",
+   "excluded": null,
+   "label": "00-23's door into transition room 00-30 (its left side, Castle Corridor)"
   },
   {
    "key": [
@@ -246,12 +576,42 @@
    "in": "left",
    "area_from": "aria:Castle Corridor",
    "area_to": "aria:Clock Tower",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-30",
+    "right",
+    "door"
+   ],
    "neighbour": "06-33",
    "walks_into_room": "00-23",
    "excluded": null,
    "room_ptr": 139526564,
    "label": "transition room 00-30, right door (toward 06-33 Clock Tower)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-30",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Clock Tower",
+   "area_to": "aria-room:00-30",
+   "partner": [
+    "aria",
+    "00-30",
+    "right"
+   ],
+   "neighbour": "06-33",
+   "transition_room": "00-30",
+   "excluded": null,
+   "label": "06-33's door into transition room 00-30 (its right side, Clock Tower)"
   },
   {
    "key": [
@@ -267,12 +627,42 @@
    "in": "right",
    "area_from": "aria:Chapel",
    "area_to": "aria:Castle Corridor",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-32",
+    "left",
+    "door"
+   ],
    "neighbour": "00-26",
    "walks_into_room": "01-04",
    "excluded": null,
    "room_ptr": 139526820,
    "label": "transition room 00-32, left door (toward 00-26 Castle Corridor)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-32",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Castle Corridor",
+   "area_to": "aria-room:00-32",
+   "partner": [
+    "aria",
+    "00-32",
+    "left"
+   ],
+   "neighbour": "00-26",
+   "transition_room": "00-32",
+   "excluded": null,
+   "label": "00-26's door into transition room 00-32 (its left side, Castle Corridor)"
   },
   {
    "key": [
@@ -288,12 +678,42 @@
    "in": "left",
    "area_from": "aria:Castle Corridor",
    "area_to": "aria:Chapel",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-32",
+    "right",
+    "door"
+   ],
    "neighbour": "01-04",
    "walks_into_room": "00-26",
    "excluded": null,
    "room_ptr": 139526820,
    "label": "transition room 00-32, right door (toward 01-04 Chapel)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-32",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Chapel",
+   "area_to": "aria-room:00-32",
+   "partner": [
+    "aria",
+    "00-32",
+    "right"
+   ],
+   "neighbour": "01-04",
+   "transition_room": "00-32",
+   "excluded": null,
+   "label": "01-04's door into transition room 00-32 (its right side, Chapel)"
   },
   {
    "key": [
@@ -309,12 +729,42 @@
    "in": "right",
    "area_from": "aria:Inner Quarters",
    "area_to": "aria:Castle Corridor",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-34",
+    "left",
+    "door"
+   ],
    "neighbour": "00-33",
    "walks_into_room": "04-16",
    "excluded": null,
    "room_ptr": 139527108,
    "label": "transition room 00-34, left door (toward 00-33 Castle Corridor)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-34",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Castle Corridor",
+   "area_to": "aria-room:00-34",
+   "partner": [
+    "aria",
+    "00-34",
+    "left"
+   ],
+   "neighbour": "00-33",
+   "transition_room": "00-34",
+   "excluded": null,
+   "label": "00-33's door into transition room 00-34 (its left side, Castle Corridor)"
   },
   {
    "key": [
@@ -330,12 +780,42 @@
    "in": "left",
    "area_from": "aria:Castle Corridor",
    "area_to": "aria:Inner Quarters",
-   "partner": null,
+   "partner": [
+    "aria",
+    "00-34",
+    "right",
+    "door"
+   ],
    "neighbour": "04-16",
    "walks_into_room": "00-33",
    "excluded": null,
    "room_ptr": 139527108,
    "label": "transition room 00-34, right door (toward 04-16 Inner Quarters)"
+  },
+  {
+   "key": [
+    "aria",
+    "00-34",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Inner Quarters",
+   "area_to": "aria-room:00-34",
+   "partner": [
+    "aria",
+    "00-34",
+    "right"
+   ],
+   "neighbour": "04-16",
+   "transition_room": "00-34",
+   "excluded": null,
+   "label": "04-16's door into transition room 00-34 (its right side, Inner Quarters)"
   },
   {
    "key": [
@@ -351,12 +831,42 @@
    "in": "right",
    "area_from": "aria:Study",
    "area_to": "aria:Chapel",
-   "partner": null,
+   "partner": [
+    "aria",
+    "01-13",
+    "left",
+    "door"
+   ],
    "neighbour": "01-00",
    "walks_into_room": "02-06",
    "excluded": null,
    "room_ptr": 139534980,
    "label": "transition room 01-13, left door (toward 01-00 Chapel)"
+  },
+  {
+   "key": [
+    "aria",
+    "01-13",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Chapel",
+   "area_to": "aria-room:01-13",
+   "partner": [
+    "aria",
+    "01-13",
+    "left"
+   ],
+   "neighbour": "01-00",
+   "transition_room": "01-13",
+   "excluded": null,
+   "label": "01-00's door into transition room 01-13 (its left side, Chapel)"
   },
   {
    "key": [
@@ -372,12 +882,42 @@
    "in": "left",
    "area_from": "aria:Chapel",
    "area_to": "aria:Study",
-   "partner": null,
+   "partner": [
+    "aria",
+    "01-13",
+    "right",
+    "door"
+   ],
    "neighbour": "02-06",
    "walks_into_room": "01-00",
    "excluded": null,
    "room_ptr": 139534980,
    "label": "transition room 01-13, right door (toward 02-06 Study)"
+  },
+  {
+   "key": [
+    "aria",
+    "01-13",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Study",
+   "area_to": "aria-room:01-13",
+   "partner": [
+    "aria",
+    "01-13",
+    "right"
+   ],
+   "neighbour": "02-06",
+   "transition_room": "01-13",
+   "excluded": null,
+   "label": "02-06's door into transition room 01-13 (its right side, Study)"
   },
   {
    "key": [
@@ -393,12 +933,42 @@
    "in": "right",
    "area_from": "aria:Study",
    "area_to": "aria:Forbidden Area",
-   "partner": null,
+   "partner": [
+    "aria",
+    "02-13",
+    "left",
+    "door"
+   ],
    "neighbour": "10-01",
    "walks_into_room": "02-14",
    "excluded": "Forbidden Area link (excluded at first, architecture 7.2)",
    "room_ptr": 139539292,
    "label": "transition room 02-13, left door (toward 10-01 Forbidden Area)"
+  },
+  {
+   "key": [
+    "aria",
+    "02-13",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "forbidden",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Forbidden Area",
+   "area_to": "aria-room:02-13",
+   "partner": [
+    "aria",
+    "02-13",
+    "left"
+   ],
+   "neighbour": "10-01",
+   "transition_room": "02-13",
+   "excluded": "Forbidden Area link (excluded at first, architecture 7.2)",
+   "label": "10-01's door into transition room 02-13 (its left side, Forbidden Area)"
   },
   {
    "key": [
@@ -414,12 +984,42 @@
    "in": "left",
    "area_from": "aria:Forbidden Area",
    "area_to": "aria:Study",
-   "partner": null,
+   "partner": [
+    "aria",
+    "02-13",
+    "right",
+    "door"
+   ],
    "neighbour": "02-14",
    "walks_into_room": "10-01",
    "excluded": "Forbidden Area link (excluded at first, architecture 7.2)",
    "room_ptr": 139539292,
    "label": "transition room 02-13, right door (toward 02-14 Study)"
+  },
+  {
+   "key": [
+    "aria",
+    "02-13",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "forbidden",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Study",
+   "area_to": "aria-room:02-13",
+   "partner": [
+    "aria",
+    "02-13",
+    "right"
+   ],
+   "neighbour": "02-14",
+   "transition_room": "02-13",
+   "excluded": "Forbidden Area link (excluded at first, architecture 7.2)",
+   "label": "02-14's door into transition room 02-13 (its right side, Study)"
   },
   {
    "key": [
@@ -435,12 +1035,42 @@
    "in": "right",
    "area_from": "aria:Inner Quarters",
    "area_to": "aria:Dance Hall",
-   "partner": null,
+   "partner": [
+    "aria",
+    "03-23",
+    "left",
+    "door"
+   ],
    "neighbour": "03-13",
    "walks_into_room": "04-03",
    "excluded": null,
    "room_ptr": 139545968,
    "label": "transition room 03-23, left door (toward 03-13 Dance Hall)"
+  },
+  {
+   "key": [
+    "aria",
+    "03-23",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Dance Hall",
+   "area_to": "aria-room:03-23",
+   "partner": [
+    "aria",
+    "03-23",
+    "left"
+   ],
+   "neighbour": "03-13",
+   "transition_room": "03-23",
+   "excluded": null,
+   "label": "03-13's door into transition room 03-23 (its left side, Dance Hall)"
   },
   {
    "key": [
@@ -456,12 +1086,42 @@
    "in": "left",
    "area_from": "aria:Dance Hall",
    "area_to": "aria:Inner Quarters",
-   "partner": null,
+   "partner": [
+    "aria",
+    "03-23",
+    "right",
+    "door"
+   ],
    "neighbour": "04-03",
    "walks_into_room": "03-13",
    "excluded": null,
    "room_ptr": 139545968,
    "label": "transition room 03-23, right door (toward 04-03 Inner Quarters)"
+  },
+  {
+   "key": [
+    "aria",
+    "03-23",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Inner Quarters",
+   "area_to": "aria-room:03-23",
+   "partner": [
+    "aria",
+    "03-23",
+    "right"
+   ],
+   "neighbour": "04-03",
+   "transition_room": "03-23",
+   "excluded": null,
+   "label": "04-03's door into transition room 03-23 (its right side, Inner Quarters)"
   },
   {
    "key": [
@@ -477,12 +1137,42 @@
    "in": "right",
    "area_from": "aria:Top Floor",
    "area_to": "aria:Inner Quarters",
-   "partner": null,
+   "partner": [
+    "aria",
+    "04-15",
+    "left",
+    "door"
+   ],
    "neighbour": "04-19",
    "walks_into_room": "09-10",
    "excluded": null,
    "room_ptr": 139551848,
    "label": "transition room 04-15, left door (toward 04-19 Inner Quarters)"
+  },
+  {
+   "key": [
+    "aria",
+    "04-15",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Inner Quarters",
+   "area_to": "aria-room:04-15",
+   "partner": [
+    "aria",
+    "04-15",
+    "left"
+   ],
+   "neighbour": "04-19",
+   "transition_room": "04-15",
+   "excluded": null,
+   "label": "04-19's door into transition room 04-15 (its left side, Inner Quarters)"
   },
   {
    "key": [
@@ -498,12 +1188,42 @@
    "in": "left",
    "area_from": "aria:Inner Quarters",
    "area_to": "aria:Top Floor",
-   "partner": null,
+   "partner": [
+    "aria",
+    "04-15",
+    "right",
+    "door"
+   ],
    "neighbour": "09-10",
    "walks_into_room": "04-19",
    "excluded": null,
    "room_ptr": 139551848,
    "label": "transition room 04-15, right door (toward 09-10 Top Floor)"
+  },
+  {
+   "key": [
+    "aria",
+    "04-15",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Top Floor",
+   "area_to": "aria-room:04-15",
+   "partner": [
+    "aria",
+    "04-15",
+    "right"
+   ],
+   "neighbour": "09-10",
+   "transition_room": "04-15",
+   "excluded": null,
+   "label": "09-10's door into transition room 04-15 (its right side, Top Floor)"
   },
   {
    "key": [
@@ -519,12 +1239,42 @@
    "in": "right",
    "area_from": "aria:Floating Garden",
    "area_to": "aria:Clock Tower",
-   "partner": null,
+   "partner": [
+    "aria",
+    "06-34",
+    "left",
+    "door"
+   ],
    "neighbour": "06-11",
    "walks_into_room": "05-10",
    "excluded": null,
    "room_ptr": 139565216,
    "label": "transition room 06-34, left door (toward 06-11 Clock Tower)"
+  },
+  {
+   "key": [
+    "aria",
+    "06-34",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Clock Tower",
+   "area_to": "aria-room:06-34",
+   "partner": [
+    "aria",
+    "06-34",
+    "left"
+   ],
+   "neighbour": "06-11",
+   "transition_room": "06-34",
+   "excluded": null,
+   "label": "06-11's door into transition room 06-34 (its left side, Clock Tower)"
   },
   {
    "key": [
@@ -540,12 +1290,42 @@
    "in": "left",
    "area_from": "aria:Clock Tower",
    "area_to": "aria:Floating Garden",
-   "partner": null,
+   "partner": [
+    "aria",
+    "06-34",
+    "right",
+    "door"
+   ],
    "neighbour": "05-10",
    "walks_into_room": "06-11",
    "excluded": null,
    "room_ptr": 139565216,
    "label": "transition room 06-34, right door (toward 05-10 Floating Garden)"
+  },
+  {
+   "key": [
+    "aria",
+    "06-34",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Floating Garden",
+   "area_to": "aria-room:06-34",
+   "partner": [
+    "aria",
+    "06-34",
+    "right"
+   ],
+   "neighbour": "05-10",
+   "transition_room": "06-34",
+   "excluded": null,
+   "label": "05-10's door into transition room 06-34 (its right side, Floating Garden)"
   },
   {
    "key": [
@@ -561,12 +1341,42 @@
    "in": "right",
    "area_from": "aria:Underground Reservoir",
    "area_to": "aria:The Arena",
-   "partner": null,
+   "partner": [
+    "aria",
+    "07-38",
+    "left",
+    "door"
+   ],
    "neighbour": "08-20",
    "walks_into_room": "07-04",
    "excluded": null,
    "room_ptr": 139575388,
    "label": "transition room 07-38, left door (toward 08-20 The Arena)"
+  },
+  {
+   "key": [
+    "aria",
+    "07-38",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:The Arena",
+   "area_to": "aria-room:07-38",
+   "partner": [
+    "aria",
+    "07-38",
+    "left"
+   ],
+   "neighbour": "08-20",
+   "transition_room": "07-38",
+   "excluded": null,
+   "label": "08-20's door into transition room 07-38 (its left side, The Arena)"
   },
   {
    "key": [
@@ -582,12 +1392,42 @@
    "in": "left",
    "area_from": "aria:The Arena",
    "area_to": "aria:Underground Reservoir",
-   "partner": null,
+   "partner": [
+    "aria",
+    "07-38",
+    "right",
+    "door"
+   ],
    "neighbour": "07-04",
    "walks_into_room": "08-20",
    "excluded": null,
    "room_ptr": 139575388,
    "label": "transition room 07-38, right door (toward 07-04 Underground Reservoir)"
+  },
+  {
+   "key": [
+    "aria",
+    "07-38",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Underground Reservoir",
+   "area_to": "aria-room:07-38",
+   "partner": [
+    "aria",
+    "07-38",
+    "right"
+   ],
+   "neighbour": "07-04",
+   "transition_room": "07-38",
+   "excluded": null,
+   "label": "07-04's door into transition room 07-38 (its right side, Underground Reservoir)"
   },
   {
    "key": [
@@ -603,12 +1443,42 @@
    "in": "right",
    "area_from": "aria:Clock Tower",
    "area_to": "aria:Top Floor",
-   "partner": null,
+   "partner": [
+    "aria",
+    "09-24",
+    "left",
+    "door"
+   ],
    "neighbour": "09-18",
    "walks_into_room": "06-00",
    "excluded": null,
    "room_ptr": 139594504,
    "label": "transition room 09-24, left door (toward 09-18 Top Floor)"
+  },
+  {
+   "key": [
+    "aria",
+    "09-24",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Top Floor",
+   "area_to": "aria-room:09-24",
+   "partner": [
+    "aria",
+    "09-24",
+    "left"
+   ],
+   "neighbour": "09-18",
+   "transition_room": "09-24",
+   "excluded": null,
+   "label": "09-18's door into transition room 09-24 (its left side, Top Floor)"
   },
   {
    "key": [
@@ -624,12 +1494,42 @@
    "in": "left",
    "area_from": "aria:Top Floor",
    "area_to": "aria:Clock Tower",
-   "partner": null,
+   "partner": [
+    "aria",
+    "09-24",
+    "right",
+    "door"
+   ],
    "neighbour": "06-00",
    "walks_into_room": "09-18",
    "excluded": null,
    "room_ptr": 139594504,
    "label": "transition room 09-24, right door (toward 06-00 Clock Tower)"
+  },
+  {
+   "key": [
+    "aria",
+    "09-24",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "transition",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Clock Tower",
+   "area_to": "aria-room:09-24",
+   "partner": [
+    "aria",
+    "09-24",
+    "right"
+   ],
+   "neighbour": "06-00",
+   "transition_room": "09-24",
+   "excluded": null,
+   "label": "06-00's door into transition room 09-24 (its right side, Clock Tower)"
   },
   {
    "key": [
@@ -645,12 +1545,42 @@
    "in": "right",
    "area_from": "aria:Forbidden Area",
    "area_to": "aria:Underground Reservoir",
-   "partner": null,
+   "partner": [
+    "aria",
+    "10-07",
+    "left",
+    "door"
+   ],
    "neighbour": "07-27",
    "walks_into_room": "10-00",
    "excluded": "Forbidden Area link (excluded at first, architecture 7.2)",
    "room_ptr": 139597968,
    "label": "transition room 10-07, left door (toward 07-27 Underground Reservoir)"
+  },
+  {
+   "key": [
+    "aria",
+    "10-07",
+    "left",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "forbidden",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Underground Reservoir",
+   "area_to": "aria-room:10-07",
+   "partner": [
+    "aria",
+    "10-07",
+    "left"
+   ],
+   "neighbour": "07-27",
+   "transition_room": "10-07",
+   "excluded": "Forbidden Area link (excluded at first, architecture 7.2)",
+   "label": "07-27's door into transition room 10-07 (its left side, Underground Reservoir)"
   },
   {
    "key": [
@@ -666,12 +1596,42 @@
    "in": "left",
    "area_from": "aria:Underground Reservoir",
    "area_to": "aria:Forbidden Area",
-   "partner": null,
+   "partner": [
+    "aria",
+    "10-07",
+    "right",
+    "door"
+   ],
    "neighbour": "10-00",
    "walks_into_room": "07-27",
    "excluded": "Forbidden Area link (excluded at first, architecture 7.2)",
    "room_ptr": 139597968,
    "label": "transition room 10-07, right door (toward 10-00 Forbidden Area)"
+  },
+  {
+   "key": [
+    "aria",
+    "10-07",
+    "right",
+    "door"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "neighbour",
+   "group": "forbidden",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Forbidden Area",
+   "area_to": "aria-room:10-07",
+   "partner": [
+    "aria",
+    "10-07",
+    "right"
+   ],
+   "neighbour": "10-00",
+   "transition_room": "10-07",
+   "excluded": "Forbidden Area link (excluded at first, architecture 7.2)",
+   "label": "10-00's door into transition room 10-07 (its right side, Forbidden Area)"
   },
   {
    "key": [
@@ -2138,6 +3098,326 @@
    ]
   ],
   [
+   "exit",
+   "aria/nbr-09-24-left",
+   [
+    "aria",
+    "09-24",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-09-24-right",
+   [
+    "aria",
+    "09-24",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-06-34-left",
+   [
+    "aria",
+    "06-34",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-06-34-right",
+   [
+    "aria",
+    "06-34",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-04-15-left",
+   [
+    "aria",
+    "04-15",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-04-15-right",
+   [
+    "aria",
+    "04-15",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-29-left",
+   [
+    "aria",
+    "00-29",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-29-right",
+   [
+    "aria",
+    "00-29",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-03-23-left",
+   [
+    "aria",
+    "03-23",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-03-23-right",
+   [
+    "aria",
+    "03-23",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-34-left",
+   [
+    "aria",
+    "00-34",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-34-right",
+   [
+    "aria",
+    "00-34",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-07-left",
+   [
+    "aria",
+    "00-07",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-07-right",
+   [
+    "aria",
+    "00-07",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-30-left",
+   [
+    "aria",
+    "00-30",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-30-right",
+   [
+    "aria",
+    "00-30",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-32-left",
+   [
+    "aria",
+    "00-32",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-32-right",
+   [
+    "aria",
+    "00-32",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-27-left",
+   [
+    "aria",
+    "00-27",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-27-right",
+   [
+    "aria",
+    "00-27",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-04-left",
+   [
+    "aria",
+    "00-04",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-04-right",
+   [
+    "aria",
+    "00-04",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-28-left",
+   [
+    "aria",
+    "00-28",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-00-28-right",
+   [
+    "aria",
+    "00-28",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-01-13-left",
+   [
+    "aria",
+    "01-13",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-01-13-right",
+   [
+    "aria",
+    "01-13",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-02-13-left",
+   [
+    "aria",
+    "02-13",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-02-13-right",
+   [
+    "aria",
+    "02-13",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-10-07-left",
+   [
+    "aria",
+    "10-07",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-10-07-right",
+   [
+    "aria",
+    "10-07",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-07-38-left",
+   [
+    "aria",
+    "07-38",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "exit",
+   "aria/nbr-07-38-right",
+   [
+    "aria",
+    "07-38",
+    "right",
+    "door"
+   ]
+  ],
+  [
    "arrival",
    "fusion/s1-west-tube",
    [
@@ -2772,6 +4052,326 @@
     "aria",
     "07-38",
     "right"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-09-24-left",
+   [
+    "aria",
+    "09-24",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-09-24-right",
+   [
+    "aria",
+    "09-24",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-06-34-left",
+   [
+    "aria",
+    "06-34",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-06-34-right",
+   [
+    "aria",
+    "06-34",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-04-15-left",
+   [
+    "aria",
+    "04-15",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-04-15-right",
+   [
+    "aria",
+    "04-15",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-29-left",
+   [
+    "aria",
+    "00-29",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-29-right",
+   [
+    "aria",
+    "00-29",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-03-23-left",
+   [
+    "aria",
+    "03-23",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-03-23-right",
+   [
+    "aria",
+    "03-23",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-34-left",
+   [
+    "aria",
+    "00-34",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-34-right",
+   [
+    "aria",
+    "00-34",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-07-left",
+   [
+    "aria",
+    "00-07",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-07-right",
+   [
+    "aria",
+    "00-07",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-30-left",
+   [
+    "aria",
+    "00-30",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-30-right",
+   [
+    "aria",
+    "00-30",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-32-left",
+   [
+    "aria",
+    "00-32",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-32-right",
+   [
+    "aria",
+    "00-32",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-27-left",
+   [
+    "aria",
+    "00-27",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-27-right",
+   [
+    "aria",
+    "00-27",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-04-left",
+   [
+    "aria",
+    "00-04",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-04-right",
+   [
+    "aria",
+    "00-04",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-28-left",
+   [
+    "aria",
+    "00-28",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-00-28-right",
+   [
+    "aria",
+    "00-28",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-01-13-left",
+   [
+    "aria",
+    "01-13",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-01-13-right",
+   [
+    "aria",
+    "01-13",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-02-13-left",
+   [
+    "aria",
+    "02-13",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-02-13-right",
+   [
+    "aria",
+    "02-13",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-10-07-left",
+   [
+    "aria",
+    "10-07",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-10-07-right",
+   [
+    "aria",
+    "10-07",
+    "right",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-07-38-left",
+   [
+    "aria",
+    "07-38",
+    "left",
+    "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/nbr-07-38-right",
+   [
+    "aria",
+    "07-38",
+    "right",
+    "door"
    ]
   ]
  ]

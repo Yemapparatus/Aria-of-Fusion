@@ -28,21 +28,29 @@ def fpair(a, b, out_a, group, kind="horizontal"):
 
 
 def room(name, left_area, right_area, group="transition"):
-    """Both ends of one transition room between left_area and right_area."""
+    """The four ends of one transition room between left_area and right_area: per side the room's door and the
+    neighbour's door into the room, partners (round R2: each side one boundary, as world_links.boundary_table)."""
     out = []
     for side in ("left", "right"):
         to = left_area if side == "left" else right_area
         frm = right_area if side == "left" else left_area
-        out.append({"key": ("aria", name, side), "engine": "aria", "kind": "horizontal", "class": "transition",
+        key, nkey = ("aria", name, side), ("aria", name, side, "door")
+        out.append({"key": key, "engine": "aria", "kind": "horizontal", "class": "transition",
                     "group": group, "out": side, "in": OPP[side], "area_from": "aria:" + frm,
-                    "area_to": "aria:" + to, "partner": None, "excluded": None, "neighbour": name + "-n" + side[0],
+                    "area_to": "aria:" + to, "partner": nkey, "excluded": None, "neighbour": name + "-n" + side[0],
                     "label": "A%s-%s" % (name, side)})
+        out.append({"key": nkey, "engine": "aria", "kind": "horizontal", "class": "neighbour",
+                    "group": group, "out": OPP[side], "in": side, "area_from": "aria:" + to,
+                    "area_to": W.ROOM_NODE + name, "partner": key, "excluded": None,
+                    "neighbour": name + "-n" + side[0], "transition_room": name, "label": "N%s-%s" % (name, side)})
     return out
 
 
 def ref(e):
     k = e["key"]
-    return "fusion/f%d-%d-%d" % k[1:] if k[0] == "fusion" else "aria/bound-%s-%s" % (k[1], k[2])
+    if k[0] == "fusion":
+        return "fusion/f%d-%d-%d" % k[1:]
+    return "aria/%s-%s-%s" % ("nbr" if len(k) == 4 else "bound", k[1], k[2])
 
 
 def sample():
@@ -95,8 +103,10 @@ class SettingsTest(unittest.TestCase):
 
     def test_presets(self):
         self.assertEqual(W.resolve_settings({"preset": "vanilla"})["groups"], [])
-        self.assertEqual(W.resolve_settings({"preset": "sectors"})["pairing"], "cross-only")
-        self.assertNotIn("tube", W.resolve_settings({"preset": "sectors"})["groups"])
+        # the middle option (the lead, 2026-11-22): the default's doors, a random mix of links
+        self.assertEqual(W.resolve_settings({"preset": "sectors"})["pairing"], "any")
+        self.assertEqual(W.resolve_settings({"preset": "sectors"})["groups"],
+                         W.resolve_settings({"preset": "default"})["groups"])
         self.assertEqual(W.resolve_settings({"preset": "all"})["groups"], list(W.GROUPS))
 
     def test_overrides(self):
@@ -122,8 +132,11 @@ class OptionsTest(Starts, unittest.TestCase):
         errors, warnings = W.check(doc["links"], w, groups=doc["crossings"]["groups"])
         self.assertEqual(errors, [])
         self.assertEqual(warnings, [])                                  # no orphan
-        rooms = [k for p in doc["pairs"] for k in (p["a"], p["b"]) if k.startswith("aria/")]
-        self.assertEqual(len({r.rsplit("-", 1)[0] for r in rooms}), len(rooms))   # W8: one end per room
+        # every crossing two-way, and each boundary linked whole: an end is linked with its partner or not at all
+        linked = {w.end("exit", ln["exit"])["key"] for ln in doc["links"]}
+        for k in linked:
+            self.assertIn(w.table[k]["partner"], linked, k)
+        self.assertNotIn("one_way_neighbours", doc)
         if doc["links"]:
             ok, facts = W.strongly_connected(doc["links"], w)
             self.assertTrue(ok, facts)
@@ -145,19 +158,27 @@ class OptionsTest(Starts, unittest.TestCase):
             # every Fusion end of the pool is linked (its partner too, so nothing is left an orphan)
             pool = [e for e in w.table.values() if e["engine"] == "fusion" and e["group"] in ("tube", "elevator")]
             self.assertEqual({W.end_name(w, e["key"]) for e in pool} - linked, set(), seed)
-            # 12 Fusion ends and 7 rooms: cross-first uses every room (one cross link per room) and pairs the rest in
-            # Fusion; the leftover is even
+            # 12 Fusion ends (6 boundaries) and 7 rooms (14 boundaries, 28 ends): cross-first crosses every Fusion end
+            # and pairs the castle's other 16 ends inside the castle; nothing is left unlinked
             cross = [p for p in doc["pairs"] if "(cross)" in p["form"]]
-            self.assertEqual(len(cross), 6 if len(cross) % 2 == 0 else 7)
-            self.assertTrue(any("W8" in u["reason"] for u in doc["unlinked"]))
+            self.assertEqual(len(cross), 12)
+            self.assertEqual(doc["kinds"], {"station-castle": 12, "station-station": 0, "castle-castle": 8})
+            self.assertFalse(any(u["end"].startswith("aria/") for u in doc["unlinked"]), doc["unlinked"])
 
-    def test_sectors_cross_only(self):
-        for seed in range(20):
+    def test_sectors_random_mix(self):
+        """The middle option: the default's doors; the number of station-castle links drawn per seed (every even
+        count from 2 to the station's 12 ends), the rest paired inside each game."""
+        seen = set()
+        for seed in range(30):
             w, doc = self.gen({"preset": "sectors"}, seed)
             self.assert_valid(w, doc)
-            self.assertTrue(all("(cross)" in p["form"] for p in doc["pairs"]))
-            self.assertEqual(self.groups_linked(w, doc) - {"elevator", "transition", "forbidden"}, set())
-            self.assertEqual(len(doc["pairs"]), 6)                     # three elevators, both ends each
+            self.assertEqual(self.groups_linked(w, doc) - {"tube", "elevator", "transition", "forbidden"}, set())
+            k = doc["kinds"]
+            self.assertEqual(2 * (k["station-station"]) + k["station-castle"], 12)     # every station end linked
+            self.assertEqual(2 * (k["castle-castle"]) + k["station-castle"], 28)       # every castle end linked
+            seen.add(k["station-castle"])
+        self.assertGreater(len(seen), 3, seen)
+        self.assertTrue(min(seen) >= 2 and max(seen) <= 12 and all(c % 2 == 0 for c in seen), seen)
 
     def test_cross_only_leaves_whole_boundaries(self):
         # more Fusion ends than rooms: what does not cross stays a vanilla pair, never an orphan
@@ -190,6 +211,7 @@ class OptionsTest(Starts, unittest.TestCase):
             self.assert_valid(w, doc)
             names = {ln["exit"] for ln in doc["links"]} | {ln["arrival"] for ln in doc["links"]}
             self.assertNotIn("aria/bound-00-04-left", names)
+            self.assertNotIn("aria/nbr-00-04-left", names)          # its boundary's other end stays with it
             # the tube's other end stays with it: kept as a vanilla pair
             self.assertNotIn("fusion/f1-48-104", names)
             self.assertNotIn("fusion/f2-52-127", names)
@@ -212,10 +234,34 @@ class OptionsTest(Starts, unittest.TestCase):
                     x, y = w.end("exit", p["a"]), w.end("exit", p["b"])
                     self.assertNotEqual(x["area_from"], y["area_from"], p)
 
-    def test_one_way_neighbours_listed(self):
-        w, doc = self.gen({}, 3)
-        linked_aria = [ln["exit"] for ln in doc["links"] if ln["exit"].startswith("aria/")]
-        self.assertEqual(sorted(o["linked_end"] for o in doc["one_way_neighbours"]), sorted(linked_aria))
+    def test_turning_straight_back_returns(self):
+        """Round R2 (the lead: two-way castle crossings): from every end, leaving and then leaving again through the
+        end arrived at brings the hero back to the end he left from, and an end of a transition room's side is
+        linked only together with the other end of that side."""
+        for preset in ("default", "sectors", "all"):
+            for seed in range(10):
+                w, doc = self.gen({"preset": preset}, seed)
+                to = {ln["exit"]: ln["arrival"] for ln in doc["links"]}
+                for x, y in to.items():
+                    self.assertEqual(to.get(y), x, (preset, seed, x))
+                rooms = {}
+                for ln in doc["links"]:
+                    k = w.end("exit", ln["exit"])["key"]
+                    if k[0] == "aria":
+                        rooms.setdefault((k[1], k[2]), set()).add(len(k))
+                self.assertTrue(all(v == {3, 4} for v in rooms.values()), (preset, seed, rooms))
+
+    def test_both_sides_of_a_room_may_cross(self):
+        both = 0
+        for seed in range(20):
+            w, doc = self.gen({}, seed)
+            sides = {}
+            for ln in doc["links"]:
+                k = w.end("exit", ln["exit"])["key"]
+                if k[0] == "aria":
+                    sides.setdefault(k[1], set()).add(k[2])
+            both += sum(1 for v in sides.values() if v == {"left", "right"})
+        self.assertGreater(both, 0)
 
     def test_check_refuses_a_group_out_of_play(self):
         w, doc = self.gen({"preset": "all"}, 2)
