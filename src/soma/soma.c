@@ -2562,6 +2562,9 @@ u32 soma_update(void)
     if (!S.on) {
         BOX[0] = 0;         /* soma-fix: Samus is the hero again: Fusion's own HUD (hud.c restores the labels) */
         { extern void soma_chg_drop(void); soma_chg_drop(); }  /* lane C (charge.c): his charge is not hers */
+#if defined(SOMA_PICKUPS) && AOF_ONE_POOL
+        { extern void soma_pk_step_her(void); soma_pk_step_her(); }  /* lane D (pickups.c): her hit on a canister */
+#endif
         return sa_SamusUpdate();
     }
     if (nw & 0x0004) {      /* m9 his menu (amenu.c): SELECT pauses on the station's map, as START does for Samus */

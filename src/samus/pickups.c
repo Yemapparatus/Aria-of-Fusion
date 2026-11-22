@@ -125,8 +125,12 @@ typedef void (*entity_fn)(u8 *e);
 #include "kernel.h"
 #include "foreign.h"
 #define U_METROID      28u
-#define U_LAST         28u
-#define PK_GFX(up)     ((up) == U_METROID ? 30u : (up))
+/* Lane D, 2026-11-22: Soma's charged swing may lie at a castle pickup too (the seed's "special"; tools/samus_pickups.py
+ * SPECIALS): id 29, no MARS upgrade's, drawn with MARS's anonymous item graphic 27 (UpgradeSprite_Anonymous). Whoever
+ * takes it, it is his (pk_swing_take). */
+#define U_SWING        29u
+#define U_LAST         29u
+#define PK_GFX(up)     ((up) == U_METROID ? 30u : (up) == U_SWING ? 27u : (up))
 #else
 #define U_LAST         26u
 #define PK_GFX(up)     (up)
@@ -193,13 +197,18 @@ static const char n_metroid[] = NAME("Infant Metroid");
 static const char n_l0[] = NAME("Security Level 0"), n_l1[] = NAME("Security Level 1"),
                   n_l2[] = NAME("Security Level 2"), n_l3[] = NAME("Security Level 3"),
                   n_l4[] = NAME("Security Level 4");
+/* lane D, 2026-11-22: the charged swing, whoever takes it; the lead: "The charged attack box should probably mention
+ * about how it only works on the station". Aria's box holds one short line (measured: "Charged Swing: station only"
+ * wrapped and showed its last letters; a first letter "C" lost its left edge), so it is named as the station's, as
+ * "Samus: " names hers; the station's box gives the whole sentence (src/soma/pickups.c) */
+static const char n_swing[] = NAME("Station: Charged Swing");
 const char *const sm_pk_texts_more[32] = {
     n_none, n_l0, SNAME("Missiles"), SNAME("Morph Ball"), SNAME("Charge Beam"), n_l1, SNAME("Bombs"),
     SNAME("Hi-Jump"), SNAME("Speed Booster"), n_l2, SNAME("Super Missiles"), SNAME("Varia Suit"), n_l3,
     SNAME("Ice Missiles"), SNAME("Wide Beam"), SNAME("Power Bombs"), SNAME("Space Jump"), SNAME("Plasma Beam"),
     SNAME("Gravity Suit"), n_l4, SNAME("Diffusion Missiles"), SNAME("Wave Beam"), SNAME("Screw Attack"),
     SNAME("Ice Beam"), SNAME("Missile Tank"), SNAME("Energy Tank"), SNAME("Power Bomb Tank"), n_none, n_metroid,
-    n_none, n_none, n_none,
+    n_swing, n_none, n_none,
 };
 #endif
 
@@ -229,24 +238,11 @@ static int pk_may(void)
 #define PK_SOUL_TOO    0x80
 
 #if AOF_ONE_POOL
-/* R2 (lane D, docs/design/m14-drops.md): a Samus item an enemy dropped (drops.c sm_pk_drop): state bit 6; +0x36 its
- * MARS id, +0x32 its once-flag index (the drops row), +0x30 a boss's flag (0 for an ordinary enemy), +0x0B 2 at a
- * boss's drop, as Aria's boss soul carries them (cvaos sub_080D7308). */
+/* R2 (lane D, docs/design/m14-drops.md): a Samus item an enemy dropped at an item drop slot (drops.c sm_pk_drop): state
+ * bit 6; +0x36 its MARS id, +0x32 its once-flag index (the drops row), +0x30 0 (no collected flag). The bosses' certain
+ * drops hold only souls (the lead, 2026-11-22), so no Samus item carries a boss's flag. */
 #define PK_DROP        0x40
-#define BOSS_FLAGS     (*(volatile u16 *)0x0200037Eu)   /* cvaos: the bosses whose soul was taken (0x08044544) */
-#define BOSS_STATE     (*(volatile u32 *)0x0200042Cu)   /* +0x42C: bit 1 cleared when a boss's soul is taken */
 extern u32 sm_drop_claim(u8 *e);                        /* drops.c: 1 = this drop is given now (its bit set) */
-
-/* A boss's drop taken (or found taken already): what Aria's touch does at the end for a boss's soul (cvaos 0x08044544:
- * the boss's bit in +0x37E, +0x42C bit 1 cleared), so the fight ends as it does when the soul is absorbed. */
-static void pk_drop_boss(u8 *e)
-{
-    u32 f = *(volatile u16 *)(e + 0x30);
-    if ((e[0x0A] & PK_DROP) && (e[0x0B] & 2) && f && f < 16) {
-        BOSS_FLAGS |= (u16)(1u << f);
-        BOSS_STATE &= ~2u;
-    }
-}
 #endif
 
 static u32 pk_item(const u8 *e)
@@ -442,11 +438,11 @@ u8 *sm_pk_from_canister(u8 *can)
 }
 
 #if AOF_ONE_POOL
-/* R2 (lane D, docs/design/m14-drops.md): a Samus item an enemy drops (drops.c), where Aria drops its own (the enemy's
- * x, its y - 8): an entity of ours as a room pickup's, set up by its first update and falling to the floor as Aria's
- * own drop falls. Its once-flag index at +0x32; at a boss's drop, the boss's flag at +0x30 and +0x0B 2. 0 when the
- * pool is full (as Aria's create returns). */
-u8 *sm_pk_drop(s32 x, s32 y, u32 up, u32 once, u32 boss_flag)
+/* R2 (lane D, docs/design/m14-drops.md): a Samus item an enemy drops at an item drop slot (drops.c), where Aria drops
+ * its own (the enemy's x, its y - 8): an entity of ours as a room pickup's, set up by its first update and falling to
+ * the floor as Aria's own drop falls. Its once-flag index at +0x32. 0 when the pool is full (as Aria's create
+ * returns). */
+u8 *sm_pk_drop(s32 x, s32 y, u32 up, u32 once)
 {
     u8 *e;
     if (!up || up > U_LAST)
@@ -457,8 +453,8 @@ u8 *sm_pk_drop(s32 x, s32 y, u32 up, u32 once, u32 boss_flag)
     *(volatile s16 *)(e + 0x42) = (s16)x;
     *(volatile s16 *)(e + 0x46) = (s16)y;
     *(volatile u16 *)(e + 0x32) = (u16)once;
-    *(volatile u16 *)(e + 0x30) = (u16)boss_flag;
-    e[0x0B] = boss_flag ? 2 : 0;
+    *(volatile u16 *)(e + 0x30) = 0;
+    e[0x0B] = 0;
     e[0x36] = (u8)up;
     e[0x0A] = PK_DROP;
     e[0x0C] = 0xFF;
@@ -603,7 +599,6 @@ static void pk_foreign_take(u8 *e, u32 up, u32 f)
     }
     if (f && !(e[0x0B] & 2))
         FLAGS[f >> 5] |= 1u << (f & 31);
-    pk_drop_boss(e);
     if ((e[0x0A] & 0x80) && f < 256 && (sm_pk_table[f] & PK_SOUL_TOO)) {
         u8 *soul;
         PK8(1) = 1;
@@ -661,6 +656,36 @@ void sm_pk_drain(void)
 #endif
 
 /* Aria's contact rule calls this when the player touches the item (as it calls sub_080441F8 for its own). */
+#if AOF_ONE_POOL
+/* Lane D, 2026-11-22: Soma's charged swing at a castle pickup, taken by either hero, is his: bit 0 of his record's
+ * status byte +8 (lane C, docs/design/m13-charged-swing.md 6), through the castle's copy of that byte, the Aria unit's
+ * struct Dg +0xF (src/aria/doppel.c; EWRAM 0x0203F2FF), which goes into his record at every store
+ * (src/aria/crossing.c soma_native_store: aria_dg_status while he plays; while she plays, its bit 0 ORed into the
+ * record's byte). Aria's own item sound, the box "Station: Charged Swing", Aria's flag set as for every take. */
+#define DG_ST8         (*(volatile u8 *)0x0203F2FFu)
+static void pk_swing_take(u8 *e, u32 f)
+{
+    u32 id = TEXT_FIRST + 32 + U_SWING;
+    e[0x59] |= 8;
+#ifndef SM_PK_MUT_SWING_LOST             /* the foreign-swing check's breakage: the castle's swing is lost, as before */
+    DG_ST8 |= 1;
+#endif
+    PK8(0x2B) = (u8)U_SWING;
+    if (!(PK8(0) & 4))
+        sm_aria_play_song(SND_ARIA_ITEM);
+    if (!(PK8(0) & 2)) {
+        sm_aria_item_box(id);
+        PK16(0x2E) = (u16)id;
+    }
+    if (f && !(e[0x0B] & 2))
+        FLAGS[f >> 5] |= 1u << (f & 31);
+    pk_free_cell(e);
+    PK16(8)++;
+    PK16(0x0A) = (u16)f;
+    PK8(0x0C) = (u8)U_SWING;
+}
+#endif
+
 void sm_pk_touch(u8 *e)
 {
     u32 up = pk_item(e), f = *(volatile u16 *)(e + 0x30);
@@ -674,9 +699,12 @@ void sm_pk_touch(u8 *e)
         if (!sm_drop_claim(e)) {         /* drops.c: a copy of it was taken already: it goes, giving nothing */
             e[0x59] |= 8;
             pk_free_cell(e);
-            pk_drop_boss(e);
             return;
         }
+    }
+    if (up == U_SWING) {                 /* lane D, 2026-11-22: his charged swing, whoever takes it */
+        pk_swing_take(e, f);
+        return;
     }
     if (up && (!pk_her() || up == U_METROID || fr_level(up) >= 0)) {   /* R2: keycards are the station's too */
         pk_foreign_take(e, up, f);
@@ -718,9 +746,6 @@ void sm_pk_touch(u8 *e)
 #ifndef SM_PK_MUT_NO_FLAG                /* the check's deliberate breakage: the flag is not set, so it comes back */
     if (f && !(e[0x0B] & 2))             /* as sub_080441F8 sets it (cvaos 0x08044508) */
         FLAGS[f >> 5] |= 1u << (f & 31);
-#endif
-#if AOF_ONE_POOL
-    pk_drop_boss(e);
 #endif
 #ifndef SM_PK_MUT_NO_SOUL
     if ((e[0x0A] & 0x80) && f < 256 && (sm_pk_table[f] & PK_SOUL_TOO)) {

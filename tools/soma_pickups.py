@@ -81,7 +81,9 @@ KINDS = {"item": (0x5B, 32, 0, 1), "weapon": (0x7B, 59, 0, 2), "armor": (0xB6, 4
 # Lane C, round 6 (docs/design/m13-charged-swing.md): things of the station's own with no Aria name, unit kind 8, by
 # index: (name, description). 0 the charged swing (B1: the Charge Core-X's spot), a bit of his record's status byte +8
 # (src/soma/charge.c soma_chg_give). The unit's text is the same (src/soma/pickups.c thing_text).
-SPECIAL = {0: ("Charged Swing", "Hold B to charge; let go to strike as a charged beam")}
+# Lane D, 2026-11-22 (the lead: "The charged attack box should probably mention about how it only works on the
+# station"): the description's last sentence (two rows in the box's small font, measured).
+SPECIAL = {0: ("Charged Swing", "Hold B to charge; let go to strike as a charged beam. Works only on the station")}
 SOUL_KINDS = ("red soul", "blue soul", "yellow soul", "ability soul")
 
 # The 17 ability spots by the Samus upgrade Fusion has there (MARS's list order is the story's): what Soma gets

@@ -489,7 +489,8 @@ static const u8 *first_record(u32 hero)
 #ifdef KERNEL_MUT_NO_FIRST_RECORD           /* a check's breakage: no first record, as before R2 */
     return 0;
 #endif
-    if (t[0] != 1)
+    if (t[0] != AOF_SEED_DROPS_VERSION)         /* the writer's (drops.py VERSION; 2 since 2026-11-22, the records'
+                                                 * place unchanged) */
         return 0;
     if (hero == KERNEL_HERO_SAMUS && (t[1] & AOF_SEED_DROPS_HAVE_SAMUS_REC))
         return (const u8 *)AOF_SEED_DROPS_SAMUS_REC;
