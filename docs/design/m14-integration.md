@@ -603,3 +603,30 @@ lacked D's rework.
   New. The swing at a castle pickup is run by D's `foreign-swing` on a test image, not in a seed's image (no seed of
   1-40 puts it there).
 - `samus-speed-mars-demo` has no margin left (6.4).
+
+## 7. Batch 3 (2026-11-22): m1's documents, lanes GA and D, then SX
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` 59b2fb9 (documents: the lead's twelve answers of 2026-11-22, R2 batch 1 in m1); `00-lead-directives.md` is m1's | ab43522 | none |
+| 2 | Lane GA (`worktree-agent-a7c9bc6ae8fab750b` 1c7d616, on this branch's f9542a9): Aria's barrier smoke over 05-05's hole (`src/aria/goal.c`, two symbols), `goal-seal`'s new requirement and its `nosmoke` mutation | 1e44afd | none |
+| 3 | Lane D (`worktree-agent-ab4125d36f52451be` 379c8bd, code 6cdda2b, a fast-forward of f9542a9): every enemy's soul drop holds a soul; the station's "Soma: " / "Samus: " prefixes and the castle's "Samus: " gone; Fusion IWRAM 0x03006411-0x03006412 freed (recorded in `R2-ram.md`) | f557526 | none |
+
+**Checked before SX** (VERIFIED, run at f557526; not the batch's suite): `make test-unit` 399 OK (one expected
+failure); `make guards` 397 of 397; the goal, drops, foreign and rando checks, **26 of 26 PASS** (3 min 4 s; the names
+compared with `--list`'s 26). `--list` has 436 checks. Seed 1's image (`rando-equal`):
+89eaf52a4728c38d8c369843bbee31e4452ff0be both ways, unsupported 0.
+
+### 7.1 A seed's code does not name the generator's code
+
+Seed 1's code is **AOF1-Q3qLNtSprtVRMjewNFKKBQA** at f9542a9 and again after D's batch 3, but its placements differ:
+`seedspec.json` 9db9aec753160ddb314ca8bfbe385f2d16c015f2 at f9542a9 (6.6), 8b889729c731296c5920256043a06b03ecd485e7 at
+f557526 (VERIFIED: `python3 -m tools.rando generate --seed 1` at both trees; D's page records the same 8b889729). The
+reason: the data version that the code carries (`tools/rando/gen/data.py`) hashes the generator's version string
+(`GENERATOR`, "aof-rando r1.5") and the data files' texts, not the generator's Python files. D's change was to
+`tools/rando/gen/fill.py` only (every soul drop a soul), and `GENERATOR` was not bumped, so the code stayed while the
+seed moved. Said plainly: **within this repository, between releases, a seed code names the data and the settings,
+not the placements; the same code can give a different seed after a change to the generator's code.** The page's
+releases are versioned (each release fixes its generator), so a code stays valid against the release that made it.
+The mechanism to make code changes change codes is there (`GENERATOR`: "code changes change seeds"); bumping it with
+every change to the generator's code is not done here (the lanes' or the coordinating session's call).
