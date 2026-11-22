@@ -3442,3 +3442,20 @@ What this fixes:
 - Then, as a separate message, question 4 (in the middle option, the number of station-castle links drawn evenly from
   2 to 24 per seed): "Yes, let's try that to start". **Kept as built, for now;** the lead may change it after playing.
 - Still open: lane GF's three questions.
+
+## 2026-11-22: the station-side goal lane's three answers
+
+Lane GF's questions (`m14-goal-station.md`): 1 the message after the last Metroid while Graham lives, 2 the station
+closed at the destruct sequence, 3 the flight's ending scene. The lead:
+
+> 1: Yes
+> 2: Yes
+> 3: Yes
+
+What this fixes:
+
+- **After the last Metroid, while Graham is still alive, the message tells the player to defeat Graham** instead of
+  MARS's "Return to Operations Deck."
+- **From the destruct sequence every elevator, tube and passage leads back where the hero came from,** so only the Main
+  Deck (the way to the Omega) stays open.
+- **The flight after the Omega shows Fusion's whole first ending scene,** the station falling (about 10 s).
