@@ -938,12 +938,17 @@ u32 fusion_mars_exit_pos(const u8 *door)
     if (how == FUSION_PLACE_FRESH) {
         gSamusData_pose = (u8)arrival_pose_at(door);
         gSamusData_direction = ((s8)door[7] < 0) ? KEY_LEFT : KEY_RIGHT;
-#if AOF_ONE_POOL
-        /* m14 (--one-pool): a fresh arrival on MARS reaches neither fusion_arrival_pose (vanilla's keep-door hook)
-         * nor fusion_resume_place, so her record and the foreign record are taken here, as fusion_arrival_pose takes
-         * them on the vanilla base (measured: without this, a Metroid from the castle never reached MARS's count on
-         * a first arrival on the station) */
+        /* m14: a fresh arrival on MARS reaches neither fusion_arrival_pose (vanilla's keep-door hook) nor
+         * fusion_resume_place, so her record is taken here, as fusion_arrival_pose takes it on the vanilla base. Lane
+         * F found it for the one-pool images (measured: without it, a Metroid from the castle never reached MARS's
+         * count on a first arrival on the station); lane S (R1) takes her record here in every MARS image, since a
+         * statue swap makes the case reachable without the one pool: New as Soma, a swap to Samus in the castle, her
+         * first crossing onto the station (check swap-first-station-mars). FUSION_MUT_MARS_FIRST_NO_APPLY is that
+         * check's breakage (her record taken only in one-pool images, as before). */
+#if AOF_ONE_POOL || !defined(FUSION_MUT_MARS_FIRST_NO_APPLY)
         native_apply();
+#endif
+#if AOF_ONE_POOL
         fusion_foreign_drain();
 #endif
     }
