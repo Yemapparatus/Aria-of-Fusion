@@ -297,7 +297,7 @@
 
       {"name": "castle_goal", "start": "0x097EA000", "end": "0x097EC000", "owner": "GA", "note": "reserved for lane GA's tables (no writer yet: fill)"},
 
-      {"name": "station_goal", "start": "0x097EC000", "end": "0x097EC100", "owner": "GF", "note": "go mode's condition on the station (tools/rando/patch/goal_fusion.py; docs/design/m14-goal-station.md 2): +0 version 1, +1 flags (bit 0 Graham's defeat required), +2 the seed's Metroid count, +3 the Metroids required"}
+      {"name": "station_goal", "start": "0x097EC000", "end": "0x097EC100", "owner": "GF", "note": "go mode's condition on the station (tools/rando/patch/goal_fusion.py; docs/design/m14-goal-station.md 2): +0 version 1, +1 flags (bit 0 Graham's defeat required), +2 the seed's Metroid count (also MARS's Metroid message's total in images made from a SeedSpec: patch fusion-mars-total-metroids-message), +3 the Metroids required"}
     ]
   },
   "aria_relink_data": {

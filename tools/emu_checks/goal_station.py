@@ -70,6 +70,26 @@ goal-way-back  One session, New as SOMA at the castle's start.
   X  world flag bit 1 written into the live block (the destruct sequence, as gomode.c writes it on the station): her
      talk again ends without the question (phase 0 for 120 frames after the talk's end).
   Mutation always (ARIA_MUT_WAY_BACK_ALWAYS: the question regardless) fails X.
+
+goal-metroid-text  The Metroid message (m14-goal-station.md 2.1). The goal image made from seed 1's SeedSpec with its
+               goal changed to three Metroids (count 3, required 3; MARS's own total in the bare base is 5), and with a
+               station table without the spot of Main Deck room 46's Metroid (its things moved to the Quarantine
+               Bay's spot), so that this Metroid is MARS's own for Samus. One session, New as SAMUS. Each take: MARS's
+               count set, the spot's collected bit cleared, room 46 loaded by its door 106, the tank of the room's slot
+               0 (which MARS's room load gives this location; the bare base's room data has air at the block, so the
+               tank a seed would place is written into the clip layer, value 0x62) at block (9, 8), the frozen Ridley
+               before it removed, Samus put in the block; MARS's touch, its message (LastAbility) and the box's lines
+               (EWRAM 0x02000000 and 0x02000800, the extent of their drawn pixels; pictures P1-3-box.png).
+  A  the start-up's counts: 0xFF (Graham not defeated) and 3.
+  P1 one held: the second gives MARS's "1 more remains." (message 0x19: the total is the seed's 3).
+  P2 two held: the third gives "Found the last Infant Metroid." (0x1B), and its second line is "Defeat Graham."
+     centred (the drawn extent at (224 - width) / 2 of Fusion's glyph widths, within 2 px).
+  R  Graham's bit written, a Fusion entry: the count 3.
+  P3 two held again: "Found the last Infant Metroid." with MARS's own second line "Return to Operations Deck." (drawn
+     from x 14), line 1 the same pixels as P2's, line 2 not.
+  Mutations: total (the literal of patch fusion-mars-total-metroids-message put back to MARS's TotalMetroidCount in
+  the built image) fails P1 and P2 ("more needed", "Enough Infant Metroids found."); graham
+  (FUSION_MUT_GOAL_NO_GRAHAM_TEXT: MARS's line always) fails P2.
 """
 import json
 import os
@@ -83,7 +103,7 @@ import sram_trace as T  # noqa: E402
 
 AREA, ROOM, DOOR = 0x0300002C, 0x0300002D, 0x0300002E
 F_MODE, F_SUB = 0x03000BDE, 0x03000BE0
-F_X, F_POSE = 0x0300125A, 0x03001245
+F_X, F_Y, F_POSE = 0x0300125A, 0x0300125C, 0x03001245
 DOOR_POS, DOOR_OFFSET = 0x03004E0C, 0x03004E38          # mf gDoorPositionStart, gSamusDoorPositionOffset
 SPRITES = 0x03000140                                     # mf gSpriteData[24], 0x38 each
 EVENT = 0x03000B87                                       # mf gEventCounter (MARS's CurrEvent)
@@ -131,13 +151,14 @@ def links_file(out):
     return path
 
 
-def image(name, defines=None, links=None):
-    """The goal image (module docstring), with breakage defines. Returns (path, build info)."""
+def image(name, defines=None, links=None, spec=None, soma_pickups=None):
+    """The goal image (module docstring), with breakage defines; spec: another SeedSpec, soma_pickups: another station
+    table. Returns (path, build info)."""
     sm = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["samus_mode"]
     opts = dict(units="all", front_end=True, hero_screen=True, hero_units=True, fusion_base="mars",
                 start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
-                samus_pickups="seeds/samus-pickups.json", soma_pickups="seeds/soma-pickups.json", one_pool=True,
-                ship_depart=True, seedspec=seedspec(), links=links or sm["links"])
+                samus_pickups="seeds/samus-pickups.json", soma_pickups=soma_pickups or "seeds/soma-pickups.json",
+                one_pool=True, ship_depart=True, seedspec=spec or seedspec(), links=links or sm["links"])
     if defines:
         opts["defines"] = dict(defines)
     return C.build_variant(name, **opts)
@@ -703,5 +724,208 @@ def goal_way_back():
     return not res["problems"], res
 
 
+# ------------------------------------------------------------------------------------------------- goal-metroid-text
+
+TEXT_MUTATIONS = {"total": None, "graham": "FUSION_MUT_GOAL_NO_GRAHAM_TEXT"}
+TEXT_COUNT = 3                                           # the check's seed: three Metroids (the bare base's total is 5)
+SPOT = (0, 46, 9, 8)                                     # Main Deck room 46, block (9, 8): an Infant Metroid, a minor
+#                                                          location of the bare MARS base (item-check.s); MARS's room
+#                                                          load gives it the room's tank slot 0 (RoomTanks), but the
+#                                                          bare base's room data has air at the block (measured)
+DOOR_INTO_SPOT_ROOM = 106                                # a door of room 46 (tools/fusion_doors.py room 0 46)
+SPOT_GETS_TO = (0, 71, 6, 9)                             # the station-table spot that takes its things instead
+FROZEN_RIDLEY = 0xC6                                     # mf PSPRITE_FROZEN_RIDLEY: stands before that block
+CLIP_LAYER = 0x03000084 + 0x18                           # MARS LevelLayers: the clip layer's u32 data, u16 stride
+TANK_CLIP = 0x62                                         # the clip value of a room's tank slot 0 (as the station
+#                                                          table's room adds write it: soma_quarantine_bay)
+ROOM_TANKS = 0x030053DC                                  # MARS RoomTanks: 3 x {delay, frame, location index, sprite}
+MINORS_PTR = 0x087FF004                                  # MARS's reserved pointer to MinorLocations (16 B each)
+TANKS_COLLECTED = 0x02037200                             # MARS TanksCollected: a bit per minor location
+LAST_TANK = 0x03004FA4                                   # MARS LastTankCollected: non-zero while a tank's box is up
+LAST_ABILITY = 0x0300001B                                # MARS LastAbility: the item box's message
+MSG = {0x17: "remain", 0x18: "needed", 0x19: "second last", 0x1A: "sufficient", 0x1B: "last"}  # MARS enums.inc
+LINES = ((0x02000000, 0x02000400), (0x02000800, 0x02000C00))   # the banner's two lines in EWRAM: top and bottom tile
+#                                                                rows of 28 tiles (mf text.c TextDisplayMessage)
+TOTAL_LITERAL = 0x08083DCC                               # patch fusion-mars-total-metroids-message (MARS address)
+BOX_W = 224
+
+
+def station_table(out):
+    """seeds/soma-pickups.json without the spot at SPOT, so that its Metroid is MARS's own for Samus too (in a
+    --one-pool image a station-table spot gives its Aria thing, not MARS's item); its things go to SPOT_GETS_TO's
+    (every soul must be given once)."""
+    with open(os.path.join(C.projconfig.ROOT, "seeds", "soma-pickups.json"), encoding="utf-8") as f:
+        s = json.load(f)
+    at = lambda p: (p["area"], p["room"], p.get("x"), p.get("y"))  # noqa: E731
+    gone = [p for p in s["spots"] if at(p) == SPOT]
+    to = [p for p in s["spots"] if at(p) == SPOT_GETS_TO]
+    if len(gone) != 1 or len(to) != 1:
+        raise RuntimeError("seeds/soma-pickups.json has no single spot at %r or %r" % (SPOT, SPOT_GETS_TO))
+    to[0]["gets"] += gone[0]["gets"]
+    s["spots"], s["name"] = [p for p in s["spots"] if at(p) != SPOT], "goal-metroid-text"
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, "station-table.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(s, f, indent=1)
+    return path
+
+
+def minor_index(rom, area, room, x, y):
+    tab = int.from_bytes(rom[MINORS_PTR - 0x08000000:MINORS_PTR - 0x08000000 + 4], "little") - 0x08000000
+    for i in range(256):
+        e = rom[tab + 16 * i:tab + 16 * i + 16]
+        if (e[0], e[1], e[3], e[4]) == (area, room, x, y):
+            return i
+    return None
+
+
+def line_ink(t, line):
+    """(first x, last x) of the pixels of a banner line that are not the fill (4 bits a pixel, 0xF the fill), and the
+    line's bytes."""
+    xs, raw = [], b""
+    for row in LINES[line]:
+        d = bytes(t.mem(row, 28 * 32))
+        raw += d
+        for k in range(28):
+            for y in range(8):
+                for b in range(4):
+                    v = d[32 * k + 4 * y + b]
+                    for h in (0, 1):
+                        if (v >> (4 * h)) & 0xF != 0xF:
+                            xs.append(8 * k + 2 * b + h)
+    return (min(xs), max(xs)) if xs else None, raw
+
+
+def centred(widths, s):
+    """(x, width) of a line centred on the banner as gomode.c lays it out (Fusion's glyph widths)."""
+    import soma_pickups as SP
+    w = SP.text_width(widths, s)
+    return (BOX_W - w) // 2, w
+
+
+def goal_metroid_text():
+    import soma_pickups as SP
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir("goal-metroid-text")
+    mut = _mutation("GOAL_TEXT_MUTATE", TEXT_MUTATIONS)
+    spec = seedspec()
+    spec["goal"]["metroids"] = {"count": TEXT_COUNT, "required": TEXT_COUNT}
+    img, info = image("goal-metroid-text" + ("-mut-" + mut if mut else ""),
+                      {TEXT_MUTATIONS[mut]: 1} if TEXT_MUTATIONS.get(mut) else None, spec=spec,
+                      soma_pickups=station_table(out))
+    if mut == "total":                                   # the literal put back: MARS's own TotalMetroidCount
+        import fusion_base
+        base = fusion_base.rom("mars")
+        o = TOTAL_LITERAL - 0x08000000
+        with open(img, "r+b") as f:
+            f.seek(o)
+            f.write(base[o:o + 4])
+    rom = open(img, "rb").read()
+    idx = minor_index(rom, *SPOT)
+    widths = SP.char_widths(rom)
+    graham, mars_line = centred(widths, "Defeat Graham."), (14, None)
+    res = {"mutation": mut or None, "spot_index": idx,
+           "defines": {k: info["defines"].get(k) for k in ("AOF_GOAL_FUSION", "AOF_GOAL_SEED", "AOF_ONE_POOL")},
+           "total_literal": "0x%08X" % int.from_bytes(rom[TOTAL_LITERAL - 0x08000000:TOTAL_LITERAL - 0x08000000 + 4],
+                                                       "little"),
+           "graham_line_expected": graham}
+    problems = []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    want(idx is not None and res["defines"] == {"AOF_GOAL_FUSION": "0x1", "AOF_GOAL_SEED": "0x1",
+                                                 "AOF_ONE_POOL": "0x1"},
+         "not the goal image from a seed, or no minor location at %r: %r", SPOT, res)
+    if problems:
+        res["problems"] = problems
+        return False, res
+    t, P, p = _session(img, out)
+
+    def take(tag, held):
+        """Samus holding `held` Metroids takes the spot's Metroid: its collected bit cleared, the room loaded, the
+        tank of the room's slot 0 (which MARS's room load gives this location) written into the clip layer at its
+        block as a seed's room data would hold it, the frozen Ridley before it taken away (its sprite's status 0), she
+        stands in the block. Returns MARS's message and the box's two lines."""
+        t.write(INFANTS, 8, held)
+        o = TANKS_COLLECTED + idx // 8
+        t.write(o, 8, t.read(o, 8) & ~(1 << (idx % 8)))
+        room = warp(t, 0, DOOR_INTO_SPOT_ROOM)
+        t.run(20)
+        slot0 = t.read(ROOM_TANKS + 2, 8)
+        data, stride = t.read(CLIP_LAYER, 32), t.read(CLIP_LAYER + 4, 16)
+        t.write(data + 2 * (SPOT[3] * stride + SPOT[2]), 16, TANK_CLIP)
+        for s in sprites(t):
+            if s["id"] == FROZEN_RIDLEY and not s["sec"]:
+                t.write(SPRITES + 0x38 * s["i"], 16, 0)
+        t.run(2)
+        for _ in range(3):
+            t.write(F_X, 16, SPOT[2] * 64 + 32)
+            t.write(F_Y, 16, (SPOT[3] + 1) * 64 - 1)
+            t.run(1)
+        r = {"held": held, "room": room, "tank_slot0": slot0, "touched": None, "closed": None}
+        for f in range(900):
+            lt = t.read(LAST_TANK, 16)
+            if r["touched"] is None and lt:
+                r["touched"] = f
+            if r["touched"] is not None and f == r["touched"] + 60:
+                m = t.read(LAST_ABILITY, 8)
+                r["message"] = MSG.get(m, "0x%02X" % m)
+                r["metroids"] = t.read(INFANTS, 8)
+                r["line1"], r["_raw1"] = line_ink(t, 0)
+                r["line2"], r["_raw2"] = line_ink(t, 1)
+                t.shot(os.path.join(out, "%s-box.png" % tag))
+            if r["touched"] is not None and not lt and f > r["touched"] + 60:
+                r["closed"] = f
+                break
+            t.keys("A" if r["touched"] is not None and f > r["touched"] + 60 and f % 40 == 20 else "none")
+            t.run(1)
+        t.keys("none")
+        t.run(10)
+        return r
+
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        H.new_game(p, 0, P, "New as SAMUS")
+        t.run(120)
+        a = res["A"] = {"required": t.read(REQUIRED, 8), "shown": t.read(SHOWN, 8), "world": world(t)}
+        want(a["required"] == 0xFF and a["shown"] == TEXT_COUNT and a["world"]["read"] == 0,
+             "A: the start-up's counts are not 0xFF and %d: %r", TEXT_COUNT, a)
+        p1 = res["P1"] = take("P1", 1)
+        want(p1.get("message") == "second last" and p1.get("metroids") == 2,
+             "P1: the second of %d Metroids did not give MARS's \"1 more remains.\": %r", TEXT_COUNT,
+             {k: v for k, v in p1.items() if not k.startswith("_")})
+        p2 = res["P2"] = take("P2", 2)
+        l2 = p2.get("line2")
+        want(p2.get("message") == "last" and p2.get("metroids") == TEXT_COUNT,
+             "P2: the last of %d Metroids did not give MARS's \"Found the last Infant Metroid.\": %r", TEXT_COUNT,
+             {k: v for k, v in p2.items() if not k.startswith("_")})
+        want(l2 is not None and abs(l2[0] - graham[0]) <= 2 and graham[0] + graham[1] - 6 <= l2[1] < graham[0] + graham[1],
+             "P2: with Graham still to be beaten the second line is not \"Defeat Graham.\" centred at %d, %d px wide "
+             "(ink %r)", graham[0], graham[1], l2)
+        set_world(t, WORLD_GRAHAM)
+        toks, ok = enter_by_exit(t, fusion_arrival("md-docking-hall"))
+        r = res["R"] = {"in_play": ok, "required": t.read(REQUIRED, 8), "shown": t.read(SHOWN, 8),
+                        "world": world(t)}
+        want(ok and r["required"] == TEXT_COUNT and r["world"]["read"] == WORLD_GRAHAM,
+             "R: after Graham's defeat a Fusion entry did not make go mode's count the seed's %d: %r", TEXT_COUNT, r)
+        p3 = res["P3"] = take("P3", 2)
+        l3 = p3.get("line2")
+        want(p3.get("message") == "last" and l3 is not None and abs(l3[0] - mars_line[0]) <= 2
+             and p3.get("_raw2") != p2.get("_raw2") and p3.get("_raw1") == p2.get("_raw1"),
+             "P3: with Graham defeated the box is not MARS's own (line 1 as P2's, line 2 \"Return to Operations "
+             "Deck.\" at x 14): %r", {k: v for k, v in p3.items() if not k.startswith("_")})
+    finally:
+        t.close()
+    for k in ("P1", "P2", "P3"):
+        for raw in ("_raw1", "_raw2"):
+            res.get(k, {}).pop(raw, None)
+    res["problems"] = problems + P + p.violations
+    return not res["problems"], res
+
+
 CHECKS = {"goal-gomode": goal_gomode, "goal-destruct": goal_destruct, "goal-flight": goal_flight,
-          "goal-mimic": goal_mimic, "goal-way-back": goal_way_back}
+          "goal-mimic": goal_mimic, "goal-way-back": goal_way_back, "goal-metroid-text": goal_metroid_text}

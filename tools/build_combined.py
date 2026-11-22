@@ -93,7 +93,8 @@ AOF_SHIP_LANDING_ARRIVAL (the ship's departure and the flight after the Omega: l
 10; --samus-mode implies it, --ship-depart gives it to any image with the hero units), with AOF_WAY_BACK and
 AOF_MODE_RETURN_ARRIVAL (Mina's and Arikado's way back to the station, layout.json ship.return_arrival; R2, lane GF);
 and AOF_GOAL_FUSION (the station's goal, docs/design/m14-goal-station.md: in every image with --seedspec or
---samus-mode on a MARS base).
+--samus-mode on a MARS base), with AOF_GOAL_SEED where it comes from --seedspec (the Metroid message's total and its
+Graham line).
 
 The seed region (layout.json region "seed" and "seed"; docs/design/m14-patcher.md): every unit gets AOF_SEED_<TABLE>
 and AOF_SEED_<TABLE>_SIZE for each table, and AOF_SEED_<TABLE>_<FIELD> for the fields its writer lists; after the
@@ -233,7 +234,11 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     AOF_MODE_RETURN_ARRIVAL (layout.json ship.return_arrival), and the patches that name AOF_WAY_BACK.
 
     The station's goal (R2, lane GF; docs/design/m14-goal-station.md): every image with a seedspec or samus_mode, on a
-    MARS base, defines AOF_GOAL_FUSION and applies the patches that name it.
+    MARS base, defines AOF_GOAL_FUSION and applies the patches that name it; with a seedspec also AOF_GOAL_SEED (the
+    Metroid message's total is the seed's count, its second line says to defeat Graham while the seed asks for him).
+
+    Patches may name the seed region's table and field addresses (AOF_SEED_<TABLE>, AOF_SEED_<TABLE>_<FIELD>) as
+    data symbols, for a literal pointed at a table's byte.
 
     swap_rule: the seed's swap rule (docs/design/m14-swap.md 4), one of SWAP_RULES: "save-rooms" (the default: a save
     room's dialogue offers the swap, in images with the hero units) or "never"; None: the SeedSpec's, else
@@ -348,6 +353,9 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     # from a seed and in the Samus playtest mode's (whose table, without a seed, asks nothing: go mode with no Metroid),
     # on a MARS base (go mode is MARS's).
     goal_fusion = (seedspec is not None or bool(samus_mode)) and fbase.family(base, L) == "mars"
+    # ... and from a seed only: the Metroid message's total and its Graham line (AOF_GOAL_SEED; only a seed asks for
+    # Graham, and without one the total stays MARS's own)
+    goal_seed = goal_fusion and seedspec is not None
     if swap_rule not in SWAP_RULES:
         raise BuildError("--swap-rule must be one of %s" % ", ".join(SWAP_RULES))
     can_front = bool(save_layer) and cold == NO_ARRIVAL
@@ -373,7 +381,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 "AOF_SAMUS_MODE": 1 if samus_mode else 0, "AOF_MODE_DEPART_ARRIVAL": ship_ids[0],
                 "AOF_MODE_RETURN_ARRIVAL": mode_ids[1], "AOF_SWAP_RULE": SWAP_RULES.index(swap_rule),
                 "AOF_SHIP_DEPART": 1 if ship_depart else 0, "AOF_SHIP_LANDING_ARRIVAL": ship_ids[1],
-                "AOF_WAY_BACK": 1 if ship_depart else 0, "AOF_GOAL_FUSION": 1 if goal_fusion else 0}
+                "AOF_WAY_BACK": 1 if ship_depart else 0, "AOF_GOAL_FUSION": 1 if goal_fusion else 0,
+                "AOF_GOAL_SEED": 1 if goal_seed else 0}
     # m6: the title art, in front-end images (region front_art; the kernel's screen draws it from AOF_FRONT_ART)
     art_region = next((r for r in L.regions if r["name"] == "front_art"), None)
     if art_region is None:
@@ -515,10 +524,17 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                      if (save_layer or p.get("group") != "save") and (samus_mode or p.get("group") != "samus-mode")
                      and (not p.get("define") or all_defs.get(p["define"]))]
 
+        # the seed region's table and field addresses as data symbols (R2, lane GF: a literal pointed at a table's
+        # byte); the sizes and the writers' constants are not addresses in the region and are left out
+        seed_lo = seed_defs.get("AOF_SEED_REGION")
+        seed_syms = {} if seed_lo is None else {
+            kk: (v, "data") for kk, v in seed_defs.items()
+            if seed_lo <= v < seed_lo + seed_defs["AOF_SEED_REGION_SIZE"]}
+
         def ctx_for(uname):
             b = built[uname]
             syms = {kk: (v["addr"], v["kind"]) for kk, v in b["engine_symbols"].items()}
-            for src in (kernel_exports, b["globals"]):
+            for src in (kernel_exports, b["globals"], seed_syms):
                 for kk, v in src.items():
                     if kk in syms and syms[kk] != v:
                         raise patchspec.PatchError("unit %s: symbol %s has two values" % (uname, kk))

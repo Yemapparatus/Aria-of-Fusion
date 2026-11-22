@@ -24,6 +24,10 @@ Tags: **VERIFIED** (measured or read in this session, and how), **INFERRED**, **
   and Omega fights". The coordinating session's brief: world flag bit 3 when the mimic is beaten, and no Swap offered
   from then until the Omega (stations, the ship before the Omega, Aria's statues); saving keeps its rules; the ship
   after the Omega still offers Swap; in the generator the hero who fights the mimic is the hero at the Omega.
+- 2026-11-22, the lead's answers to section 13's three questions (`00-lead-directives.md` on m1, relayed by the
+  coordinating session): "Yes" to each. So the Metroid message tells the player to defeat Graham while he is still
+  alive (section 2.1, built), the station stays closed as built (section 4), and the flight keeps the whole ending
+  scene (section 5). The coordinating session also granted MARS's `TotalMetroidCount` literal (section 2.1).
 
 ## 2. Go mode on Graham and every Metroid
 
@@ -67,7 +71,8 @@ The code reads the table through `AOF_SEED_STATION_GOAL_*` (P's FIELDS defines).
 - **A table of another version** closes go mode (0xFF).
 
 **Where it is built.** `build_combined.py` defines `AOF_GOAL_FUSION` in every image made from a seed (`--seedspec`) and
-in the Samus playtest mode's (`--samus-mode`), on a MARS base. No new build flag.
+in the Samus playtest mode's (`--samus-mode`), on a MARS base. No new build flag. Images made from a seed also get
+`AOF_GOAL_SEED` (section 2.1).
 
 **Measured** (VERIFIED, check `goal-gomode`, below):
 
@@ -78,6 +83,61 @@ in the Samus playtest mode's (`--samus-mode`), on a MARS base. No new build flag
 - With four Metroids: no SA-X boss. With five: the SA-X boss.
 - The spike `tools/spikes/goal-station/probe.py gomode` found the observable. The room number stays 13 when the room is
   loaded this way; MARS's room state 0x55 was not seen.
+
+### 2.1 The Metroid message: the seed's total, and "Defeat Graham."
+
+**MARS's message** (VERIFIED by reading mars-fusion-asm `nonlinear/common.s` `ObtainUpgrade`, `@@setMetroidMessage`).
+A Metroid taken on the station adds 1 to MARS's count, then picks the item box's message (stored in `LastAbility`,
+0x0300001B):
+
+- the count at or above `TotalMetroidCount`: "Found the last Infant Metroid. Return to Operations Deck." (0x1B);
+- else the count at or above the required count: "Enough Infant Metroids found. Return to Operations Deck." (0x1A);
+- else, when the total and the required count are equal: "1 more remains." (0x19) or "N remain" (0x17);
+- else: "N more needed." (0x18).
+
+**The total.** MARS's patcher writes `TotalMetroidCount` as the number of Metroids it places among the station's own
+locations (VERIFIED: `mars-patcher-py` `item_patcher.py`, the `total_metroids` it counts and writes through
+`MetroidCountPointer`; the demo's base `mars-demo` holds 4, the bare base 5, measured in the ROMs). This page said
+before that the patcher never writes it: that was wrong. The total is still wrong for our seeds in two cases:
+
+- the goal image is built on the bare base, where it is 5 whatever the seed's count;
+- with one pool, a seed may place Metroids in the castle, which MARS's patcher does not count (INFERRED from the same
+  code).
+
+**Built.** In images made from a SeedSpec (`AOF_GOAL_SEED`, MARS bases), patch `fusion-mars-total-metroids-message`
+points `common.s`'s `ldr r1, =TotalMetroidCount` literal (MARS address 0x08083DCC, the word before the required count's
+0x08083DD0) at the seed table's +2, the seed's Metroid count (ROM, `AOF_SEED_STATION_GOAL_COUNT`). No RAM and no code.
+Patches may now name the seed region's table and field addresses (`build_combined.py`, `patchspec.py`'s docstring).
+MARS's own pointer to the byte (`MetroidCountPointer`, MARS address 0x087FF010), which only its patcher reads, stays.
+Without a SeedSpec (the playtest images) nothing changes: the total stays MARS's own, and the table's count there is 0.
+
+**"Defeat Graham."** The lead's answer to question 1 (2026-11-22: "Yes"). While the seed asks for Graham and he is not
+yet defeated, the second line of messages 0x1A and 0x1B, MARS's "Return to Operations Deck.", is "Defeat Graham."
+instead. The first line stays MARS's. Built in `gomode.c` `fusion_goal_item_text`, in images with `AOF_GOAL_SEED`:
+
+- MARS's item box is Fusion's message banner of roomSlot 0. TextDisplayMessage (0x080798E0) draws it, and MARS takes
+  the message from `LastAbility` there (0x080798F8). Its stage 4 draws the second line through MARS's RenderMessage
+  (VERIFIED by reading mf `text.c` and disassembling the MARS base).
+- Patch `fusion-goal-item-text`, a longjump at TextDisplayMessage's entry (8 bytes, r3 free), asks
+  `fusion_goal_item_text`. At stage 4 of messages 0x1A and 0x1B with Graham pending, it draws "Defeat Graham." and the
+  routine returns, as vanilla's stage 4 does after its one call. Every other call re-does the four instructions.
+- "Graham pending" needs no new RAM and no chip read: it is `fusion_goal_required` at 0xFF while `fusion_goal_shown`
+  is not (a valid table, the seed asks for him, world flag bit 0 clear).
+- The line is in Fusion's own character codes, centred by Fusion's own glyph widths at (224 - width) / 2 (59 for its
+  106 pixels; MARS's centres "Return to Operations Deck." at 14).
+
+**Measured** (VERIFIED, check `goal-metroid-text`, section 9). Seed 1's SeedSpec with three Metroids, MARS's total
+in that image's base 5:
+
+- one held, the second taken: "1 more remains." (MARS's base would say "1 more needed": breakage `total`);
+- two held, the third: "Found the last Infant Metroid." and "Defeat Graham." (pictures looked at:
+  `build/test/goal-metroid-text/P2-box.png`);
+- Graham's bit written and Fusion entered again, the third again: "Found the last Infant Metroid." and "Return to
+  Operations Deck." (`P3-box.png`).
+
+The "Enough Infant Metroids found." case gets the same line by the same condition. It does not occur with the
+generator's seeds (required equals the count). It was seen once, in the `total` breakage's run, where the third
+Metroid gave message 0x1A. Its line was not judged there.
 
 ## 3. The world flags and the destruct sequence
 
@@ -290,6 +350,8 @@ VERIFIED:
 | | | `noflag3` (FUSION_MUT_NO_MIMIC_FLAG) | S1 |
 | | | `statue` (ARIA_MUT_MIMIC_SWAP) | A1 |
 | `goal-way-back` | W the question in an image without the playtest mode; X after bit 1: none | `always` (ARIA_MUT_WAY_BACK_ALWAYS) | X |
+| `goal-metroid-text` | The SeedSpec's count 3, room 46's Metroid MARS's own: A the counts 0xFF / 3; P1 the second: "1 more remains."; P2 the third: "Found the last Infant Metroid.", "Defeat Graham." centred; R Graham's bit, a Fusion entry: 3; P3 the third again: MARS's "Return to Operations Deck." | `total` (the literal put back in the built image) | P1 ("more needed"), P2 ("Enough...") |
+| | | `graham` (FUSION_MUT_GOAL_NO_GRAHAM_TEXT) | P2 (MARS's line, drawn from x 14) |
 | unit `test_save` `test_world_flags`, `test_layout_and_header` | the v3 block's parts and defines; the world byte read and written as the kernel does | | |
 | unit `test_rando_logic`, `test_rando` | sections 7 and 8 | `souls_kept`, `mimic_swap` | each its tests |
 | unit `test_patch` | the writers, `station_goal` among them, in P's small layout | | |
@@ -297,19 +359,36 @@ VERIFIED:
 Run times: about 18-26 s each (one tracer session); `goal-mimic` about 47 s (two).
 
 Runs to rely on: each check and breakage above was run singly on the goal image (the first four at e0e971e; after
-the mimic lock `goal-mimic` with its three, and `goal-flight` again with its two). `ship-landing` was run too (PASS:
-the flight is now 682 ending frames there), and so were the unit tests. The full suite's result is in section 11.
+the mimic lock `goal-mimic` with its three, and `goal-flight` again with its two; `goal-metroid-text` with its two
+after section 2.1 was built). `ship-landing` was run too (PASS: the flight is now 682 ending frames there), and so
+were the unit tests. The full suite's result is in section 11.
+
+How `goal-metroid-text` reaches a Metroid: the bare base's room 46 has its Metroid in MARS's table (minor location
+5, given the room's tank slot 0 by MARS's room load), but air at its block in the room's data, and the frozen Ridley
+stands in front of it (measured). The check writes the slot's tank (clip 0x62, as the station table's room adds
+write one) into the loaded clip layer and removes the frozen Ridley's sprite. From the touch on, everything is
+MARS's own code and ours.
 
 ## 10. Resources taken
 
-All granted (R2-ram.md):
+Granted in R2-ram.md, except the one patch site marked below:
 
 - **RAM:** Fusion EWRAM 0x020334F9 `fusion_goal_required` and 0x020334FA `fusion_goal_shown`, in the Fusion unit's own
   slice (`symbols.txt`). The departure's byte 0x03006370 bit 3 (the ship code's own byte).
-- **ROM:** the seed table `station_goal` 0x097EC000-0x097EC0FF.
+- **ROM:** the seed table `station_goal` 0x097EC000-0x097EC0FF. Its +2 (the count) is now also read by MARS's Metroid
+  message through the literal below.
 - **Save chip:** world flag bits 1, 2 and 3 (shared block v3 +0x2A0, `--one-pool` images).
-- **Patch sites:** none new. The five `fusion-mars-req-metroids-*` words were retargeted. `fusion-mode-gunship-release`
-  and `mode-scene-script` moved from group `samus-mode` to `"define": "AOF_WAY_BACK"`.
+- **Patch sites:** the five `fusion-mars-req-metroids-*` words were retargeted. `fusion-mode-gunship-release` and
+  `mode-scene-script` moved from group `samus-mode` to `"define": "AOF_WAY_BACK"`. Two new sites, both MARS bases only
+  and `"define": "AOF_GOAL_SEED"`:
+  - `fusion-mars-total-metroids-message`, a word at MARS address 0x08083DCC (4 bytes; MARS's `TotalMetroidCount`
+    literal in `common.s`). Granted 2026-11-22. The same guard on `mars` and `mars-demo`.
+  - `fusion-goal-item-text`, a longjump at 0x080798E0 (8 bytes, r3; TextDisplayMessage's entry, the same bytes on
+    all three bases). Taken for the lead's answer 1 (2026-11-22); **not in R2-ram.md yet**.
+  - Overlap: none with any Fusion patch in the `patches.json` files of m1 (4fc5251), of lane P's cc13e67 and of this
+    branch (131 Fusion patches each; scanned 0x08083DCC+4 and 0x080798E0+8). The nearest is
+    `fusion-mars-req-metroids-message` at 0x08083DD0, right after the literal.
+- **Defines:** `AOF_GOAL_SEED` (`build_combined.py`: `AOF_GOAL_FUSION` from a SeedSpec).
 - **Rows:** in `m3-heroes.md` 6 and `layout.json` (`one_pool`, `ship.return_arrival`, `seed.tables` `station_goal`).
 - No OBJ tile, palette row or kernel RAM.
 
@@ -327,13 +406,11 @@ See the final report: `make test JOBS=10` at the branch's head.
 
 ## 12. Not done, and limits
 
-- **MARS's total.** The Metroid message's "the last Infant Metroid" uses MARS's own `TotalMetroidCount`, which MARS's
-  patcher never writes (only the required count; VERIFIED, `mars-patcher-py` `set_required_metroid_count`). For a
-  seed whose count is not 5, that message comes at the wrong Metroid. The table holds the count. A sixth literal
-  (`common.s`'s `ldr r1, =TotalMetroidCount`) pointed at it would fix it: a new site, for lane P's MARS writes or a
-  grant.
-- **The message after the last Metroid** says "Return to Operations Deck." even when Graham is still to be beaten
-  (question 1).
+- **The Metroid message for Soma.** Built and measured for Samus only. Soma taking a station Metroid goes through
+  MARS's own pickup and message (`m14-foreign-items.md` 2), so the same total and line apply (INFERRED, not run).
+- **A Metroid taken in the castle** shows the castle's own box, not MARS's message; it reaches MARS's count at the
+  next start of Fusion (`m14-foreign-items.md`). The station's message at the next station Metroid then counts it
+  (INFERRED from the code: the count is MARS's, the total the seed's).
 - **A bounce after the Omega.** The closure also applies after event 0x6C, while MARS's countdown runs. A re-entry
   through the live copy may not keep the escape timer (`m14-swap.md` 5.4, ASSUMED). It is not measured; the hero is
   then in the Omega's room with the ship. INFERRED: no area connection lies between them.
@@ -344,15 +421,16 @@ See the final report: `make test JOBS=10` at the branch's head.
   (Samus's SA-X or lane SX's SO-X) was not run with the goal image; SX's ending is ASSUMED to keep the core X's flight
   (section 8).
 
-## 13. Questions for the lead
+## 13. Questions for the lead (answered 2026-11-22: "Yes" to each)
 
 1. **The Metroid message before Graham.** With every Metroid found and Graham not yet defeated, MARS says "Enough
    Infant Metroids found. Return to Operations Deck.", and nothing happens there until Graham falls. Recommendation:
    change that message, in images with the goal, to "Enough Infant Metroids found. Defeat Graham." while Graham is
-   still to be beaten. It is the same message slot; the text is data.
+   still to be beaten. **Yes: built (section 2.1), for both of MARS's messages that say "Return to Operations
+   Deck."** It needed a hook, not data: the line depends on Graham at the time of the message.
 2. **"The station is closed"**, read as: from the destruct sequence on, every elevator, tube and passage takes the hero
    back where they were, so only the Main Deck (with the Operations Room, the docking bay and the Omega) can be walked.
-   Recommendation: keep it. The alternative is locked doors, which would need room edits.
+   Recommendation: keep it. The alternative is locked doors, which would need room edits. **Yes: kept as built.**
 3. **The flight's length.** Fusion's whole first ending scene (the station falling into SR388, the ship flying from
    the explosion) takes about 10 seconds before the landing. Recommendation: keep it. Shortening it to the impact is a
-   one-line change.
+   one-line change. **Yes: kept as built.**

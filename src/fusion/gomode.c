@@ -18,6 +18,10 @@
  *    Fusion start-up with an entry (fusion_arrive calls fusion_goal_arrive first): Graham can be defeated only in the
  *    castle, so the condition cannot change while the hero is on the station. The table is the seed region's
  *    station_goal (tools/rando/patch/goal_fusion.py); a table of another version closes go mode (0xFF).
+ *    The message's total ("the last Infant Metroid" at that count; MARS's TotalMetroidCount, which MARS's patcher sets
+ *    to the Metroids it places among the station's own locations) is the seed's count itself in images made from a
+ *    SeedSpec: patch fusion-mars-total-metroids-message points common.s's literal at the table's +2 (ROM), so a
+ *    Metroid placed in the castle (one pool) still counts. No code here.
  * 2. The destruct sequence (m14-goal-station.md 3). OperationsRoomPadStartEscape (mf operations_room_pad.c, 0x08039C1C;
  *    MARS keeps it, only its EventCheckAdvance becomes MARS's SetEvent at 0x08039C42) sets event 0x67
  *    (EVENT_ORBIT_CHANGE_IMPLEMENTED) and spawns message banner 0xB in the same frame. The banner's text hook (lane
@@ -43,6 +47,7 @@
  *    anywhere else; Aria's statues (src/aria/swap.c) offer no swap while bit 3 is set and bit 2 (the flight after the
  *    Omega) is not. No patch site: there is no banner after the mimic's defeat to hook (mf beam_core_x.c), and the
  *    flag is read where it matters. Saving keeps its rules.
+ * 6. The Metroid message says "Defeat Graham." while he is still to be beaten (below, fusion_goal_item_text).
  *
  * RAM: fusion_goal_required and fusion_goal_shown, EWRAM 0x020334F9 and 0x020334FA (the Fusion unit's own slice
  * 0x020334F0-0x020334FF, symbols.txt; granted to lane GF in R2-ram.md); Fusion's start-up zero-fills them.
@@ -52,7 +57,7 @@
  * open after the destruct sequence), FUSION_MUT_NO_DESTRUCT_FLAG (bit 1 never set), FUSION_MUT_DESTRUCT_ANY_BANNER (bit
  * 1 at any banner, the event not asked), FUSION_MUT_DESTRUCT_EVERY_STAGE (written at every stage of the banner, not
  * once), FUSION_MUT_MIMIC_SWAP (a swap still offered after the mimic), FUSION_MUT_NO_MIMIC_FLAG (world bit 3 never
- * set). */
+ * set), FUSION_MUT_GOAL_NO_GRAHAM_TEXT (MARS's "Return to Operations Deck." while Graham is still to be beaten). */
 #include "kernel.h"
 #include "crossings.h"
 
@@ -153,5 +158,96 @@ u32 fusion_goal_closed_target(u32 area, u32 room, u32 door)
     }
     return CROSSING_NO_ARRIVAL;
 }
+
+/* 6. The Metroid message while Graham is still to be beaten (the lead, 2026-11-22, question 1: "Yes";
+ *    m14-goal-station.md 2.1). MARS's messages "Enough Infant Metroids found." and "Found the last Infant Metroid."
+ *    (Message_SufficientInfantMetroids 0x1A, Message_LastInfantMetroid 0x1B, nonlinear/messages/english-messages.s)
+ *    both say "Return to Operations Deck." on their second line. While the seed asks for Graham and he is not yet
+ *    defeated, that line is "Defeat Graham." instead: go mode waits for him (section 1). MARS's item box is Fusion's
+ *    message banner of roomSlot 0 (mf message_banner.c), drawn by TextDisplayMessage(gfxSlot, stage) (0x080798E0; MARS
+ *    takes its index from LastAbility, 0x080798F8); stage 4 draws the second line through MARS's RenderMessage (the
+ *    same address as vanilla's TextDrawLocationTextCharacters, the same codes). Patch fusion-goal-item-text enters
+ *    fusion_goal_item_text_entry at the routine's entry; at stage 4 of those two messages, with Graham pending
+ *    (fusion_goal_required at GOAL_CLOSED while the table is valid, so fusion_goal_shown is not), our line is drawn
+ *    there, in Fusion's own character codes, centred by Fusion's own glyph widths, and the routine returns, as
+ *    vanilla's stage 4 does after its one call. Images made from a SeedSpec only (AOF_GOAL_SEED): only a seed asks for
+ *    Graham. Breakage FUSION_MUT_GOAL_NO_GRAHAM_TEXT: MARS's line always. */
+#if AOF_GOAL_SEED
+#define LAST_ABILITY (*(volatile u8 *)0x0300001B)  /* MARS LastAbility (inc/structs.inc): the item box's message */
+#define MSG_SUFFICIENT_METROIDS 0x1A
+#define MSG_LAST_METROID 0x1B
+#define STAGE_LINE_2 4
+#define F_NEW_LINE 0xFE00
+#define F_END 0xFF00
+#define F_ADVANCE 0x8000                       /* MARS's 0x80nn: x += nn (nonlinear/messages.s) */
+#define BOX_W 224                              /* the banner's line, 28 tiles (its DMA of 0xE0 words a row) */
+
+extern u32 TextGetCharacterWidth(u32 c);
+extern void TextDrawLocationTextCharacters(u32 line, const u16 **pp);
+
+static const char T_DEFEAT_GRAHAM[] = "Defeat Graham.";
+
+/* Fusion's character code of a letter, space or full stop (swap.c's fcode, the part this line needs). */
+static u32 goal_fcode(u32 c)
+{
+    if (c >= 0x20 && c < 0x40)
+        return c + 0x20;
+    if (c >= 'A' && c <= 'Z')
+        return c + 0x40;
+    if (c >= 'a' && c <= 'z')
+        return c + 0x60;
+    return 0;
+}
+
+/* From fusion_goal_item_text_entry: 1 = the second line is drawn here (the routine returns), 0 = MARS's stage. */
+u32 fusion_goal_item_text(u32 slot, u32 stage)
+{
+    u16 t[4 + sizeof T_DEFEAT_GRAHAM];
+    const u16 *p = t;
+    u32 n = 0, w = 0, i, msg = LAST_ABILITY;
+
+    (void)slot;
+    if ((stage & 0xFF) != STAGE_LINE_2 || (msg != MSG_SUFFICIENT_METROIDS && msg != MSG_LAST_METROID))
+        return 0;
+    if (fusion_goal_required != GOAL_CLOSED || fusion_goal_shown == GOAL_CLOSED)
+        return 0;                                  /* Graham defeated, not asked for, or no valid table */
+#ifdef FUSION_MUT_GOAL_NO_GRAHAM_TEXT
+    return 0;
+#endif
+    for (i = 0; T_DEFEAT_GRAHAM[i]; i++)
+        w += TextGetCharacterWidth(goal_fcode((u8)T_DEFEAT_GRAHAM[i]));
+    t[n++] = F_NEW_LINE;                           /* line 2 is what follows the first new line */
+    t[n++] = (u16)(F_ADVANCE | (w < BOX_W ? (BOX_W - w) / 2 : 0));
+    for (i = 0; T_DEFEAT_GRAHAM[i]; i++)
+        t[n++] = (u16)goal_fcode((u8)T_DEFEAT_GRAHAM[i]);
+    t[n] = F_END;
+    TextDrawLocationTextCharacters(2, &p);
+    return 1;
+}
+
+/* Patch fusion-goal-item-text (TextDisplayMessage 0x080798E0, its first eight bytes: push {r4-r7, lr}; sub sp, #8;
+ * lsls r0, r0, #24; lsrs r5, r0, #24), r3 free at the entry (written at 0x080798EA before it is read). */
+__attribute__((naked)) void fusion_goal_item_text_entry(void)
+{
+    __asm__ volatile(
+        "push {r0, r1, lr}\n"
+        "ldr r3, =fusion_goal_item_text\n"
+        "bl 9f\n"
+        "cmp r0, #0\n"
+        "pop {r0, r1}\n"
+        "pop {r3}\n"
+        "mov lr, r3\n"                             /* flags kept: pop and a high-register mov set none */
+        "bne 1f\n"
+        "push {r4, r5, r6, r7, lr}\n"
+        "sub sp, #8\n"
+        "lsl r0, r0, #24\n"
+        "lsr r5, r0, #24\n"
+        "ldr r3, =fusion_text_display_resume\n"
+        "bx r3\n"
+        "1: bx lr\n"
+        "9: bx r3\n"
+        ".ltorg\n");
+}
+#endif /* AOF_GOAL_SEED */
 
 #endif
