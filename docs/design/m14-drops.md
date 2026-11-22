@@ -425,6 +425,14 @@ Answered in batch 3 (kept for the record), each with my recommendation then:
 
 VERIFIED (run, `make test JOBS=10`, mGBA 0.10.5 with its HLE BIOS):
 
+- **6cdda2b** (batch 3, on lane I's batch-2 head f9542a9): 399 unit tests OK (1 expected failure; lane P's seeds 1-40
+  held among them); **436 emulator checks: 436 PASS, 0 FAIL, 0 SKIP**, in 42 min 47 s; before it, the drops-*,
+  foreign-* and rando-* checks (14) PASS. The run's images were deleted after it. Seed 1:
+  `AOF1-Q3qLNtSprtVRMjewNFKKBQA`, data version `70920092312c29bc`, **`seedspec.json` SHA-1
+  8b889729c731296c5920256043a06b03ecd485e7**. Images: `make demo` 6fff0bdb, `make demo-mars` 3299228c, `make
+  samus-mode` 54a9d842, each the same as built from f9542a9's `src/` (batch 3 changes no image without the one item
+  pool).
+
 - **7a79666** (this rework and the castle Charged Swing, on lane P's interface 9f8c748): 374 unit tests OK (1
   expected failure); **403 emulator checks: 403 PASS, 0 FAIL, 0 SKIP**, in 17 min 50 s. The images of the run
   (`build/test/images-j*`) were deleted after it.
