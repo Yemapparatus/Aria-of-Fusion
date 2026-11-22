@@ -1016,6 +1016,15 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         if (s[0x1D] == SSPRITE_GATE_SWITCH && (s[0x34] & SP_SECONDARY)) {
 #ifndef SOMA_MUT_WAVE_OLD
             gate = WEAK_BEAM_BOMBS;         /* m8-soma-souls.md 7.4: any soul meets it as a beam, from either side */
+#ifndef SOMA_MUT_PB_GATE            /* the soma-pt check's breakage: his Power Bombs open a gate, as before */
+            /* Lane PT (the lead, 2026-11-21: "Power bombs are not supposed to activate wave gates"; m8-soma-souls.md
+             * 43.5): his Power Bombs (Mandragora's and Bomber Armor's blasts, md_hit: Fusion's power bomb's weakness)
+             * meet a switch as Fusion's own Power Bomb does: weak to beams and bombs alone (mf sSecondarySpriteStats),
+             * it is not weak to WEAKNESS_POWER_BOMB, so ProjectilePowerBombHitSprite leaves it (read; measured with
+             * Samus's Power Bomb on the station, tools/spikes/pt-notes/survey.py pbgate) */
+            if (weak & WEAK_POWER_BOMB)
+                gate = 0;
+#endif
 #else
             if (weak & ON_WAVE)
                 gate = WEAK_BEAM_BOMBS;
@@ -1968,6 +1977,37 @@ u32 sc_ghost_out(void)
     return G.blue == SOUL_GIANT_GHOST && G.on == 1;
 }
 
+/* Lane PT (the lead, 2026-11-21: "I hippogryphed into two Space Pirates while using Giant Ghost, the first pirate died
+ * on contact as it should, but the second one traded a hit with Soma as it died", "Giant Ghost doesn't seem to reflect
+ * projectiles like pirate lasers and Scizer balls, he took damage when he should be immune"; m8-soma-souls.md 43.3,
+ * 43.4). soma.c calls this at the end of his update, once his place of the frame is Fusion's (gSamusData x, y): the
+ * ghost's touch ran in sc_souls_step, before his move, at his place of the frame before, and Fusion's touch
+ * (SpriteUtilSamusAndSpriteCollision, at the start of SpriteUpdate, after his update) at the new one, so a sprite his
+ * move reached that frame (a Hippogryph rises 10 px a frame) hurt him before the ghost met it, and died the frame after
+ * (measured: tools/spikes/pt-notes/survey.py ghost). Now the touch is at the place Fusion's own test uses, and a sprite
+ * it kills is passed by that test the same frame (ProjecileDealDamage's kill sets ignoreSamusCollisionTimer, read).
+ * Then, once the ghost has grown (its 9th frame, as the Witch's shield: Aria's state 2), the shots meeting its box are
+ * repelled (blues.c blues_ghost_repel): Fusion's touch, later in the frame, finds them gone. */
+#define GHOST_GROWN 8                   /* PIC.gage: frames 1-8 it grows (ghost_draw), its box live from the 9th */
+void sc_ghost_late(void)
+{
+    s32 x, y, h;
+    if (G.blue != SOUL_GIANT_GHOST || G.on != 1)
+        return;
+    x = S_X >> 8;
+    y = S_Y >> 8;
+    h = (S_MOVE == 1 || S_MOVE == 2) ? 14 * 4 : 28 * 4;
+#if !defined(SOMA_MUT_GHOST_NO_SCREW) && !defined(SC_MUT_GHOST_EARLY)
+    screw_touch(x - 7 * 4, x + 7 * 4, y - h, y, &EL_SCREWS, 1);    /* Lane R: his Screw Attack's touch */
+#else
+    (void)h;
+#endif
+    if (PIC.gage > GHOST_GROWN) {
+        extern void blues_ghost_repel(s32 x, s32 y);
+        blues_ghost_repel(x, y);
+    }
+}
+
 void sc_ghost_side(s32 xs, s32 y, s32 h)
 {
     s32 d;
@@ -1981,7 +2021,8 @@ void sc_ghost_side(s32 xs, s32 y, s32 h)
 static void ghost_body(void)
 {
     s32 x = S_X >> 8, y = S_Y >> 8, h = (S_MOVE == 1 || S_MOVE == 2) ? 14 * 4 : 28 * 4, d;
-#ifndef SOMA_MUT_GHOST_NO_SCREW      /* the soma-shells check's breakage (ghost): his body kills nothing, as before */
+#if !defined(SOMA_MUT_GHOST_NO_SCREW) && defined(SC_MUT_GHOST_EARLY)
+    /* (the soma-pt check's breakage: the touch here, at his place of the frame before, as before lane PT) */
     screw_touch(x - 7 * 4, x + 7 * 4, y - h, y, &EL_SCREWS, 1);    /* Lane R: his Screw Attack's touch */
 #endif
     for (d = 0; d < 3; d++) {
@@ -2067,6 +2108,10 @@ static void guard_step(void)
     u32 k, b, m;
     s32 cx, cy;
 
+    if (*(volatile u8 *)0x03006E48) {   /* Lane PT (blues.c struct Gr +0): the Giant Ghost's bolts fly */
+        extern void blues_ghost_bolts(void);
+        blues_ghost_bolts();
+    }
     if (PIC.gleave)
         PIC.gleave--;                   /* m8 35: the ghost's leaving, one frame of it a frame */
     if ((G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_FLYING_ARMOR) || !G.on)

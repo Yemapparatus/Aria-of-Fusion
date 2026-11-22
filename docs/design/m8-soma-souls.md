@@ -3917,3 +3917,133 @@ Not run by the check: the souls' hits on a sprite when thrown from the bat (the 
 same), B and R on the same frame (the throw first, then R ends the flight, on the station; Aria's the same order:
 INFERRED from the player's entity updating before the soul's, not measured), a hit or a door while souls thrown from
 the bat are out.
+
+## 43. The playtest notes of 2026-11-21, lane PT: Chronomage, Red Minotaur at Ridley, Giant Ghost, Power Bombs at gates
+
+The lead's notes (`00-lead-directives.md`, 2026-11-21, "the generator's eight questions; playtest notes; the SO-X
+ending"), one small fix batch on `m1/crossing-prototype` at 713f48c. Each cause was measured in the playtest image's own
+rooms (`make samus-mode`'s image: the spike `tools/spikes/pt-notes/survey.py`, which loads a room through one of its
+doors after the docking bay's release, as `soma-boss` does); each fix has a check part in that image (`soma-pt-a`,
+`soma-pt-b`, `tools/emu_checks/soma_pt.py`, MARS base, skipped without MARS's patch) and a mutation recorded failing
+(`build/mut-pt-<name>/`, not committed). RAM: IWRAM 0x03006E48-0x03006E4B and 0x030067A8-0x030067BF (lane PT's ranges,
+the coordinating session's `R1-ram.md`); no patch site, OBJ tile or palette row.
+
+### 43.1 Chronomage: Sector 5's Space Pirates and their beams stand too
+
+The lead: "Space Pirates still don't freeze during Chronomage, including their lasers" (after 42.5's repair).
+**Cause** (VERIFIED, measured): 41.1's chosen set (`sight.c` `CHOSEN`) left out mf `PSPRITE_ZEBESIAN_PRE_AQUA` (0xB4),
+the walking, shooting Space Pirates of Sector 5 rooms 45 and 46 (their AI is the ground Zebesian's, `zebesian_ground.c`,
+read), and the X one turns into when killed (`PSPRITE_X_PARASITE_AQUA_ZEBESIAN`, 0xB9, the X parasites' AI). In room 46,
+with the stop on (struct Sight +0 bit 2), three of them changed pose and their beams (secondary 0x3F) flew 10
+sub-pixels a frame (`survey.py engage 5:46`). In the rooms of the other pirate ids (Sector 1 rooms 8, 16, 18, 22, 25,
+35, 51, Main Deck rooms 50 and 51) no pirate or beam moved under the stop (`survey.py chrono`, thrown where he arrives;
+many stood idle there anyway, so this is weaker evidence than room 46's; their ids are chosen, and 42.5's check covers
+a shooting ground Zebesian). The census
+of the ROM's room lists (`tools/spikes/soma-elements/census.py ZEBESIAN`): 0x14, 0x73, 0xA2, 0xB3 and 0xB4 are the
+pirates rooms place; only 0xB4 was missing.
+**Fix:** 0xB4 and 0xB9 are chosen (74 ids), and 0xB9 counts as an X that flies (`X_FLIES`: it runs while he absorbs it,
+and Nemesis lets it hover). So the dish, the doll and Nemesis now redirect Sector 5's pirates too (the same rule as
+every enemy, 41.1).
+**Check** `soma-pt-a` C: room 46, he is put 2.5 blocks beside a pirate until one shoots; Chronomage: the stop on for
+frames 6-289, pirates and a beam out, none of them moves or changes pose; after the stop they act again. Mutation
+`preaqua` (`SIGHT_MUT_NO_PRE_AQUA`, the set as before) fails it (two pirates moved on the stop's 7th frame).
+
+### 43.2 Red Minotaur in Ridley's fight: no slot is free there
+
+The lead: "Red Minotaur messed up Ridley's graphics during his fight when used".
+**Cause** (VERIFIED, measured in Sector 1 room 27, `survey.py ridley`): Ridley's sheet comes into OBJ VRAM at run time,
+not by the room's set. The set holds only the frozen body (mf `PSPRITE_PRE_SPAWN` 0xCC in slot 0, two slots), and
+`RidleyPreSpawnTurningIntoRidley` (pose 0x1C, read) loads `PSPRITE_RIDLEY`'s sheet, eight slots (tiles 0x200-0x3FF),
+and its eight palette rows (8-15). `combat.c` `gs_set_free` reads only the set, so slots 2-7 looked free: the axe took
+slot 6 (41.8: tiles 0x380-0x3BF, row 14) and his hit effects slot 7 (columns 8-31, row 15). Measured: 69 of Ridley's
+tiles changed (Ridley's own OAM entries use 0x396, 0x39A, 0x39E, 0x3DA and 0x3DE in those slots) and its rows 14 and
+15. The same holds for every user of the free slot (the LEVEL UP sign, the bonk pieces, the companions, Shadow Knight)
+and for two more bosses Fusion loads the same way: Zazabi and Arachnus, formed by their Core-X (`core_x.c`
+`CoreXAbilitySpawningBoss`, pose 0x1A of the High Jump and Morph Ball Core-X: "Loads 8 graphics rows", read; Zazabi's
+room's set holds the Core-X alone, five slots).
+**Fix:** `boss.c` `boss_fusion_slots` (which `gs_set_free` already takes: 13.3's escape rule) answers every slot while
+Ridley (0xCB), Zazabi (0x4B) or Arachnus (0x3A) is there, or the sprite turning into one (0xCC in pose 0x1C; the High
+Jump or Morph Ball Core-X in pose 0x1A). So in those fights the axe is drawn partly (41.8's way: seven halves in his red
+souls' tiles 0x80-0x9B and row 2, which are his anyway), and the sign, the hit effects, the bonk pieces and the
+companions have no picture, as in any room whose set fills all eight slots. An axe already in a slot when Fusion takes
+it (Ridley forming while it flies) is drawn partly from that frame (`reds.c` `mino_step`, `sc_slot_fusion`). No hero row
+or tile is taken. **Reading:** "give the axe room" is read as room that is not Ridley's; the whole axe needs a slot of
+64 tiles and a row, and Ridley's fight has none free (all eight are its sheet), so it is drawn partly there, as in the
+SA-X's room.
+**Check** `soma-pt-a` R: room 27, Ridley forms; its tiles 0x200-0x3FF and rows 8-15 kept; Red Minotaur thrown with
+Ridley's health held: no slot taken (struct Mino +0 stays 0), drawn partly (+6 counts 96 frames), and after its 140
+frames, its hit and the hit's effect included, Ridley's tiles and colours unchanged. Mutation `ridley`
+(`SOMA_MUT_RIDLEY_SLOTS_FREE`) fails it (the axe in slot 6, 69 tiles changed). `soma-boss-ridley`, `soma-boss-zazabi`
+and `soma-boss-arachnus` pass with the rule.
+
+### 43.3 Giant Ghost: the touch at his place of the frame
+
+The lead: "I hippogryphed into two Space Pirates while using Giant Ghost, the first pirate died on contact as it should,
+but the second one traded a hit with Soma as it died."
+**Cause** (VERIFIED, reproduced: `survey.py ghost 1:18` with the old code): the ghost's touch (`combat.c` `ghost_body`,
+lane R's `screw_touch`) ran in `sc_souls_step`, before his move, so it tested his place of the frame before, while
+Fusion's touch (`SpriteUtilSamusAndSpriteCollision`, at the start of `SpriteUpdate`, after his update) tests the new one.
+A Hippogryph rises about 10 px a frame: a pirate 40 px over the first was met by Fusion's touch first (50 HP on the
+rise's 11th frame, his invincibility 49) and killed by the ghost the frame after; the first, already in reach of the
+old place, died clean. **Fix:** `sc_ghost_late`, called by `soma.c` at the end of his update once `gSamusData`'s x and
+y are this frame's, runs the touch (the same box and rule); a sprite it kills is passed by Fusion's touch that frame
+(`ProjecileDealDamage`'s kill sets `ignoreSamusCollisionTimer`, read). The blocks his body breaks are as before.
+**Check** `soma-pt-b` H: room 18, an open floor with nine empty cells over it; the ghost out; the room's pirate and a
+copy of it in a free sprite slot held over his head, the second 40 px over the first; UP+L: both die (the screw kills
++2), his HP kept. Mutation `early` (`SC_MUT_GHOST_EARLY`, the touch where it was) fails it.
+
+### 43.4 Giant Ghost repels shots
+
+The lead: "Giant Ghost doesn't seem to reflect projectiles like pirate lasers and Scizer balls, he took damage when he
+should be immune" (and of the mirror, 2026-11-20: "Giant Ghost should reflect projectiles").
+**Aria, read** (`Skill_Witch_GiantGhost_Use` 0x0802F96C, VERIFIED): the Giant Ghost and the Witch's shield are one
+routine; both register the same touch handler `sub_0802F8CC` with a box of kind 7 before it parts on +0x1C, so the
+ghost repels an enemy's attack as the shield does (the shot taken, a bolt sent back from where they met, section 21).
+The ghost's box is `sub_08042884`'s word 0x2830D8E8: (-24, -40, 48, 40), 24 px either side of his whole pixel and 40 px
+up from his feet (the shield's 0x2010E010). Not measured in Aria (read only, as the shield's shots in section 21).
+**Cause on the station:** the ghost's body killed on touch (its screw attack, round 6's batch) but nothing took shots.
+Measured (`survey.py reflect 1:18`): with the ghost out, a pirate 80 px away hurt him with its beam on frame 33.
+**Fix:** `blues.c`'s shield repel is shared (`repel`, `bolts_step`) and the ghost uses it with its own box once grown
+(its 9th frame, as the shield's state 2), from `sc_ghost_late` (his place of the frame: a shot that would meet his body
+meets the ghost's larger box first and is gone before Fusion's touch). The shots are the shield's list (section 21: the
+station's spits, beams and balls, the Zebesian beams and the Sciser ball among them; a boss's shot on the list, as
+Nettori's plasma beam, too). Two bolts at a time (`struct Gr` at 0x03006E48: +0 the bolts flying, +1 shots repelled,
++2 u16 frames its box was live; the bolts at 0x030067A8 and 0x030067B4, 12 bytes each), base 30, a sprite once every 11
+frames, flying on after the ghost has gone (`combat.c` `guard_step` steps them). **Readings:** two bolts, not the
+shield's three (24 bytes of RAM); the shots' list is the shield's.
+**Check** `soma-pt-b` F: room 18, the ghost grown, the pirate held 80 px before him facing him for 240 frames: four
+beams repelled, bolts flown, his HP kept; room 38, a Sciser held 40 px before him until a ball comes, the ball made to
+fly (its pose 2 and its touch, as `SciserProjectileInit` sets them) and put on his body: gone the next frame, repelled,
+his HP kept. Mutation `norepel` (`BLUES_MUT_GHOST_NOREPEL`) fails both (a beam took 68 HP, the ball 10).
+`soma-swingscale`'s ghostkill now wants Nettori's plasma beam on his body untouched by his touch (no hurt, no kill
+counted) and taken by the ghost's repel; its mutation `ghostkill` still fails. `soma-souls-witch` (both bases) passes
+with the shared code.
+
+### 43.5 Power Bombs do not press a gate's switch
+
+The lead: "Power bombs are not supposed to activate wave gates".
+**Fusion, measured** (`survey.py samusgate`, Samus in the same image: Fusion's own code): in Sector 1 room 14, with
+Morph Ball and five power bombs given, her Power Bomb laid 2 blocks right of the gate went off (`gCurrentPowerBomb`
+states 3-5, a bomb spent) and the switch kept its 1 health; her beam aimed up under the switch's box pressed it (the
+control). Read: the switch is weak to beams and bombs alone (`sSecondarySpriteStats`), and
+`ProjectilePowerBombHitSprite` hurts only a sprite weak to `WEAKNESS_POWER_BOMB`. So Samus's Power Bomb is Fusion's and
+needs nothing.
+**Cause, his:** 7.4's rule lets any soul meet a switch as a beam, so Mandragora's and Bomber Armor's blasts (Fusion's
+explosion with his hit over its box, 42.1-42.2: `md_hit`) pressed it (measured: Mandragora 32 px right of the gate:
+the switch pressed, pose 0x1A). **Fix:** `attack_box` gives a switch the beam's weakness for every attack but his Power
+Bombs (an attack with Fusion's power-bomb weakness), which meet it as Fusion's Power Bomb does. **Reading:** the lead's
+"power bombs" are his (Mandragora, Bomber Armor); Samus's already behave so. His logical Wave Beam (7.4's twelve souls)
+is unchanged: neither soul is on it.
+**Check** `soma-pt-a` G: room 14, he is put 2 blocks right of the gate; Mandragora, then Bomber Armor: each ends in
+Fusion's explosion, whose box at its largest covers the switch's, and the switch keeps 1. Mutation `pbgate`
+(`SOMA_MUT_PB_GATE`) fails it (both pressed it).
+
+### 43.6 What lane PT leaves
+
+- Not run: a pirate of Sector 5 forming from its X (0xB9) under the stop (chosen now; INFERRED from 42.5's rule);
+  Zazabi's and Arachnus's fights with a free-slot picture out (the same test as Ridley's; `soma-boss-zazabi` and
+  `soma-boss-arachnus` pass, neither looks at the pictures); the ghost's touch while Zazabi or Yakuza holds him (his
+  update returns before its end there, so the late touch does not run; INFERRED harmless: those holds are bosses'); the
+  bolts' picture (none, as the shield's).
+- For the lead: 43.2's Reading (the axe drawn partly in Ridley's, Zazabi's and Arachnus's fights; the sign, the hit
+  effects and the companions without a picture there); 43.4's two Readings; 43.5's Reading.

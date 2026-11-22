@@ -53,7 +53,8 @@ A second session in Sector 1's west tube room (the Giant Ghost owned and equippe
   ghostwall  a wall of two Screw Attack blocks three cells right of him, walked into with the ghost out from six
              starting places a sub-pixel apart (every phase of his walk against the wall): it breaks every time.
   ghostkill  a Hornoad on his body with the ghost out: killed (El +0x1A); Nettori's plasma beam (weak to nothing) on
-             his body: left alone.
+             his body: his touch neither hurts nor kills it (since lane PT, m8-soma-souls.md 43.4, the grown ghost
+             repels it as a shot: taken away, blues.c struct Gr +1).
   ghostgeron a Super Missile Geron 40 px ahead, walked into with the ghost out: killed (her screw attack's rule).
 soma-swingscale-mars-demo: the same on the MARS demo base (skipped without the MARS patch).
 
@@ -91,6 +92,7 @@ MUTS = {"old": "SOMA_MUT_SWING_OLD", "boss": "SOMA_MUT_SWING_BOSS", "panther": "
 from ._charged import REC_CHG, LEAD_MULT  # noqa: E402  (lane C: his record's charged-swing bit; the lead's x3)
 GERON_SUPER, GERON_MISSILE, PLASMA = 0x78, 0x41, 0x53
 BLUE_BUER, BLUE_GHOST = 4, 6
+GR = 0x03006E48                                     # blues.c struct Gr (lane PT): +1 shots the Giant Ghost repelled
 W_CUTALL, W_KATANA, W_GUNGNER, W_MACH = 42, 28, 48, 52
 MULTI = (W_CUTALL, W_KNIFE, W_KATANA, W_GUNGNER, W_MACH)
 WEAPONS = 0x08505D3C                                # Aria's weapon records, 28 B: +0x17 the re-hit wait
@@ -630,11 +632,18 @@ def ghost_session(img, out, want, base):
         r.tick(5)
         b = r.put(PLASMA, y0 - 12 * 4, x0, secondary=True)
         r.hold(b, x0, y0 - 12 * 4)
+        rep0 = t.read(GR + 1, 8)
+        s0 = t.read(EL + 0x1A, 8)
         r.tick(3)
         a = r.act("none", 20, (b,))
+        a["repelled"] = (t.read(GR + 1, 8) - rep0) & 0xFF
+        a["screws"] = (t.read(EL + 0x1A, 8) - s0) & 0xFF
         res["ghostkill-plasma"] = a
-        want(a["alive"][b] and not a["destroyed"][b] and a["took"][b] == 0,
-             "ghostkill: the plasma beam (weak to nothing) was hurt or killed: %r", a)
+        # Lane PT (m8-soma-souls.md 43.4; the lead, 2026-11-21: "Giant Ghost doesn't seem to reflect projectiles"): a
+        # shot (the Witch's list, Nettori's plasma beam on it) meeting the grown ghost is repelled (taken away, a bolt
+        # sent back: blues.c struct Gr +1); his touch still neither hurts nor kills it (weak to nothing)
+        want(not a["destroyed"][b] and a["took"][b] == 0 and not a["screws"] and (a["alive"][b] or a["repelled"] == 1),
+             "ghostkill: the plasma beam (weak to nothing) was hurt or killed by his touch: %r", a)
         r.clear()
         # ghostgeron: a Super Missile Geron 40 px ahead (solid to him, as to Samus), walked into with the ghost out:
         # her screw attack kills it on touch (the lead: "Giant ghost kills: Correct")

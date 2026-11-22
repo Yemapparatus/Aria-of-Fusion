@@ -786,15 +786,42 @@ static void wi_box(s32 *l, s32 *r, s32 *t, s32 *b)
     *b = py << 2;
 }
 
-/* Enemy shots meeting the live shield: removed, and a bolt sent back from where they met. */
-static void wi_repel(void)
+/* Lane PT (the lead, 2026-11-21: "Giant Ghost doesn't seem to reflect projectiles like pirate lasers and Scizer balls,
+ * he took damage when he should be immune"; m8-soma-souls.md 43.4): the Giant Ghost repels shots as the shield does.
+ * Aria's Giant Ghost is the Witch's routine (Skill_Witch_GiantGhost_Use, read: both register the same touch handler
+ * sub_0802F8CC with a box of kind 7 before the routine parts on its +0x1C), with its own box (-24, -40, 48, 40): 24 px
+ * either side of his whole pixel, 40 px up from his feet (sub_08042884's word: the shield's 0x2010E010, the ghost's
+ * 0x2830D8E8, read). Two of its bolts fly at once (a third takes the first's place): struct Gr at IWRAM 0x03006E48 (+0
+ * the bolts flying, bit k bolt k; +1 shots repelled; +2 u16 frames its box was live), the bolts at 0x030067A8 and
+ * 0x030067B4 (lane PT's ranges, the coordinating session's R1-ram.md). */
+struct Gr {                 /* at 0x03006E48 */
+    u8 bolt;
+    u8 repelled;
+    u16 live;
+};
+#define GR (*(volatile struct Gr *)0x03006E48)
+#define GR_BOLTS 2
+#define GR_B(k) ((volatile struct WiBolt *)(0x030067A8u + 12u * (k)))
+#define GR_HALF 24                                      /* px either side of him */
+#define GR_UP 40                                        /* px up from his feet */
+
+/* bolt k of a repeller: which 0 the Witch's, 1 the Giant Ghost's */
+static volatile struct WiBolt *bolt_of(u32 which, u32 k)
 {
-    s32 l, r, t, b, i;
-    wi_box(&l, &r, &t, &b);
+    return which ? GR_B(k) : WI_B(k);
+}
+
+/* Enemy shots meeting a repeller's box (Fusion sub-pixels): removed, and a bolt sent back from where they met, away from
+ * his x, 16 px over his feet (Aria's sub_0802F8CC). Returns the shots repelled. */
+static u32 repel(s32 l, s32 r, s32 t, s32 b, u32 right, volatile u8 *mask, u32 nbolts, u32 which)
+{
+    s32 i;
+    u32 n = 0;
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx, ml, mr, mt, mb, dx, dy;
-        u32 d;
+        u32 d, k;
+        volatile struct WiBolt *bo;
         if (!(*(volatile u16 *)s & 1) || !(s[0x34] & SP_SECONDARY) || !is_shot(s[0x1D]))
             continue;
         sy = *(volatile u16 *)(s + 2);
@@ -805,48 +832,43 @@ static void wi_repel(void)
         mb = sy + *(volatile s16 *)(s + 0x0C);
         if (ml > r || mr < l || mt > b || mb < t)
             continue;
-#ifndef BLUES_MUT_WI_NOREPEL    /* the soma-souls-witch check's breakage: shots pass the shield */
         *(volatile u16 *)s = 0;                         /* the shot is gone */
         ml = ml > l ? ml : l;                           /* where they met: the overlap's middle, px */
         mr = mr < r ? mr : r;
         mt = mt > t ? mt : t;
         mb = mb < b ? mb : b;
-        {
-            u32 k;
-            volatile struct WiBolt *b;
-            for (k = 0; k < WI_BOLTS && (WI.bolt >> k & 1); k++)
-                ;
-            if (k == WI_BOLTS)
-                k = 0;                                  /* (all flying: the first's place) */
-            b = WI_B(k);
-            b->x = ((ml + mr) >> 1) << 6;
-            b->y = ((mt + mb) >> 1) << 6;
-            dx = (b->x >> 8) - (S_X >> 10);
-            dy = (b->y >> 8) - ((S_Y >> 10) - 16);
-            d = isqrt((u32)(dx * dx + dy * dy));
-            if (!d) {
-                dx = WI.right ? 1 : -1;
-                d = 1;
-            }
-            b->vx = (s16)(dx * WI_SPEED * 256 / (s32)d);
-            b->vy = (s16)(dy * WI_SPEED * 256 / (s32)d);
-            WI.bolt = (u8)(WI.bolt | 1u << k);
+        for (k = 0; k < nbolts && (*mask >> k & 1); k++)
+            ;
+        if (k == nbolts)
+            k = 0;                                      /* (all flying: the first's place) */
+        bo = bolt_of(which, k);
+        bo->x = ((ml + mr) >> 1) << 6;
+        bo->y = ((mt + mb) >> 1) << 6;
+        dx = (bo->x >> 8) - (S_X >> 10);
+        dy = (bo->y >> 8) - ((S_Y >> 10) - 16);
+        d = isqrt((u32)(dx * dx + dy * dy));
+        if (!d) {
+            dx = right ? 1 : -1;
+            d = 1;
         }
-        WI.repelled++;
+        bo->vx = (s16)(dx * WI_SPEED * 256 / (s32)d);
+        bo->vy = (s16)(dy * WI_SPEED * 256 / (s32)d);
+        *mask = (u8)(*mask | 1u << k);
+        n++;
         song(WI_BOLT_SONG);
-#endif
     }
+    return n;
 }
 
-/* One frame of the bolts: each moves, hurts what it meets (the soul's one wait per sprite: Aria's kind 6 is shared by
- * all its entities), and ends 24 px off the screen. */
-static void wi_bolt(void)
+/* One frame of a repeller's bolts: each moves, hurts what it meets (the soul's one wait per sprite: Aria's kind 6 is
+ * shared by all its entities), and ends 24 px off the screen. */
+static void bolts_step(volatile u8 *mask, u32 nbolts, u32 which)
 {
     u32 k;
-    for (k = 0; k < WI_BOLTS; k++) {
-        volatile struct WiBolt *b = WI_B(k);
+    for (k = 0; k < nbolts; k++) {
+        volatile struct WiBolt *b = bolt_of(which, k);
         s32 x, y, sx, sy;
-        if (!(WI.bolt >> k & 1))
+        if (!(*mask >> k & 1))
             continue;
         b->x += b->vx;
         b->y += b->vy;
@@ -855,11 +877,48 @@ static void wi_bolt(void)
         sx = x - (sa_gBg1XPosition >> 2);
         sy = y - (sa_gBg1YPosition >> 2);
         if (sx < -WI_MARGIN || sx > 240 + WI_MARGIN || sy < -WI_MARGIN || sy > 160 + WI_MARGIN) {
-            WI.bolt = (u8)(WI.bolt & ~(1u << k));
+            *mask = (u8)(*mask & ~(1u << k));
             continue;
         }
         sc_blue_box((x - 4) << 2, (x + 4) << 2, (y - 4) << 2, (y + 4) << 2, WI_BASE, WI_COOL);
     }
+}
+
+/* Enemy shots meeting the live shield: removed, and a bolt sent back from where they met. */
+static void wi_repel(void)
+{
+    s32 l, r, t, b;
+    wi_box(&l, &r, &t, &b);
+#ifndef BLUES_MUT_WI_NOREPEL    /* the soma-souls-witch check's breakage: shots pass the shield */
+    WI.repelled = (u8)(WI.repelled + repel(l, r, t, b, WI.right, &WI.bolt, WI_BOLTS, 0));
+#endif
+}
+
+/* One frame of the Witch's bolts. */
+static void wi_bolt(void)
+{
+    bolts_step(&WI.bolt, WI_BOLTS, 0);
+}
+
+/* Lane PT: combat.c sc_ghost_late, at the end of his update (his place of the frame: x, y his feet, Fusion sub-pixels),
+ * while the Giant Ghost's box is live: the shots meeting it are repelled. */
+void blues_ghost_repel(s32 x, s32 y)
+{
+    GR.live++;
+#ifndef BLUES_MUT_GHOST_NOREPEL     /* the soma-pt check's breakage: shots pass the Giant Ghost, as before */
+    GR.repelled = (u8)(GR.repelled + repel(x - GR_HALF * 4, x + GR_HALF * 4, y - GR_UP * 4, y, (DIR & KEY_RIGHT) != 0,
+                                           &GR.bolt, GR_BOLTS, 1));
+#else
+    (void)x;
+    (void)y;
+#endif
+}
+
+/* Lane PT: combat.c guard_step, every frame of his update while a bolt of the Giant Ghost's flies (on after the ghost
+ * has gone, as Aria's bolt is its own entity). */
+void blues_ghost_bolts(void)
+{
+    bolts_step(&GR.bolt, GR_BOLTS, 1);
 }
 
 static u32 wi_obj(u32 i, struct CdObj *o)

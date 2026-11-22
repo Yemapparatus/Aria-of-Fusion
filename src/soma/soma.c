@@ -3612,6 +3612,11 @@ placed:
     d->yPosition = (u16)(y >> 8);
     S.lastx = d->xPosition;
     S.lasty = d->yPosition;
+    {   /* Lane PT (combat.c sc_ghost_late, m8-soma-souls.md 43.3-43.4): the Giant Ghost's touch and its repelled shots
+         * at his place of this frame, the one Fusion's touch with the sprites uses after his update */
+        extern void sc_ghost_late(void);
+        sc_ghost_late();
+    }
     /* Truthful velocities for readers (sprite AI, camera), in Samus's units (sub-px per frame). */
     /* soma-moves fix: Fusion's velocities are 1/8 sub-pixel per frame (mf macros.h SUB_PIXEL_TO_VELOCITY = x8), so
      * sub-pixel << 8 becomes >> 5. soma-proto wrote them 8 times too small, which made a jump off a solid sprite
