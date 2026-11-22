@@ -155,7 +155,10 @@ class Image:
         self.incs = list(struct.unpack_from("<5h", self.b, ptr - 0x08000000))
         self.pal0 = list(struct.unpack_from("<16H", self.b, SP.COMMON_BG_PAL - 0x08000000))
         self.pal1 = list(struct.unpack_from("<16H", self.b, SP.ALT_TANK_PAL - 0x08000000))
-        self.pal1_items = {SP.UPGRADES[n] for n in SP.PALETTE1}
+        # The ids drawn with palette 1, as the build's sm_pk_pal1 has them: PALETTE1 also names the security levels,
+        # which only a --one-pool image's table can hold.
+        ups = SP.upgrades(one_pool=bool(info.get("one_pool")))
+        self.pal1_items = {ups[n] for n in SP.PALETTE1 if n in ups}
         self.her_rows = {r: list(struct.unpack_from("<16H", self.b, a - 0x08000000)) for r, a in SP.HER_ROWS}
         self.maps = SP.her_row_maps(self.b, self.tiles) if self.tiles else {}
 
