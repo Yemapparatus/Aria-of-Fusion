@@ -747,6 +747,8 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
     extern u32 boss_box_open(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 kind);
     extern void boss_box_hit(u32 kind);
     extern u32 soma_charged_overhead(void);
+    extern s32 boss_open_bottom(volatile u8 *s);
+    extern void boss_open_hit(u32 slot, s32 t);
     for (i = 0; i < 24; i++) {
         volatile u8 *sp = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -781,7 +783,10 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         if (!open) {
             if (sx + *(volatile s16 *)(sp + 0x0E) > r || sx + *(volatile s16 *)(sp + 0x10) < l)
                 continue;
-            if (sy + *(volatile s16 *)(sp + 0x0A) > b || sy + *(volatile s16 *)(sp + 0x0C) < t)
+            /* the final batch (boss.c boss_open_bottom, m8-soma-bosses.md 14): the Omega's weak point reaches lower
+             * for his attacks (the lead: "open the hitbox a bit") */
+            if (sy + *(volatile s16 *)(sp + 0x0A) > b
+                || (sp[0x1D] == 0xC3 ? boss_open_bottom(sp) : sy + *(volatile s16 *)(sp + 0x0C)) < t)
                 continue;
         }
         if (sp[0x1D] == 0x0F && sc_gate_behind(sp))
@@ -854,6 +859,8 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             boss_any_weapon_hit();
         if (open)
             boss_box_hit(bxk);              /* Lane B, round 6's batch: counted (boss.c struct B6) */
+        if (sp[0x1D] == 0xC3)
+            boss_open_hit((u32)i, t);       /* the final batch (boss.c struct Ob): the Omega's weak point, counted */
         landed++;
         k = boss_k((u32)i);                 /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = soma_el_worth((u32)i, el, W.atk);     /* Lane R: Aria's weak and resist, on Aria's figure */

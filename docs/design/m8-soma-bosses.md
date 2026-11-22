@@ -1693,3 +1693,154 @@ session asked (a fast-forward).
   `omega_throw_landed` (it acts only while struct Fin +0 is 2, set by the Omega's swipe). No RAM, patch site or symbol
   added; count lines unchanged by this step.
 
+## 14. The final playtest batch: the Omega's weak point opened for his straight weapons (the lead, 2026-11-21)
+
+The lead played `make samus-mode` 030063c7 (`00-lead-directives.md`, "final playtest notes") and wrote:
+
+> The Omega Metroid's weak point is quite hard to hit with most weapons, open the hitbox a bit so that straight weapons
+> like Rahab's Sword are more viable
+
+Lane B's branch `worktree-agent-a5b50a047dd4149af`, from `m1/crossing-prototype` 524d0d5. Measured in the image the
+`soma-boss-omega` checks build (MARS base, the Samus mode's pickups), New as SOMA (or SAMUS for her beam), the station,
+then the Omega's story as in 13 up to the X's absorption (0x6B). The spike is `tools/spikes/soma-bosses/omega_box.py`
+(scenarios `geo`, `reach`, `fight`, `beam`; outputs in `build/soma-bosses/obox-<tag>/`, never committed). Every figure
+below is VERIFIED by those runs or by the checks of 14.4 unless tagged otherwise. Heights are px over the arena's floor
+(his feet at y 703), Fusion's boxes inclusive.
+
+### 14.1 In short
+
+| | Before | After |
+|---|---|---|
+| The weak point (the primary, the torso) | 40 px across, 44 px tall, its bottom 43 to 47 px over the floor | the same for Samus and for the Omega's own body; for his attacks its bottom 20 px lower, 23 to 27 px |
+| A straight weapon swung standing (Rahab's Sword, the Short Sword, the Rapier, the Lance) | never met it: 0 hits in 9 swings each | 8 of 8, 8 of 8, 7 of 8, 7 of 8 |
+| The same from a short jump (Rahab's Sword, the Rapier) | 4 of 5, 6 of 7 | Rahab's Sword 4 of 5 (unchanged) |
+| Crouched (Rahab's Sword) | 0 of 9 | 0 of 9 (unchanged) |
+| The heavy weapon standing (the Broadsword) | 8 of 9 | 9 of 9 |
+| Samus's beam | straight 0 of 8 shots, aimed up 4 of 4 | the same (not changed) |
+
+### 14.2 Measured before the change
+
+**The weak point** (mf `omega_metroid.c` `OmegaMetroidInit`, read; the spike's `geo`, 900 frames after the X with him
+kept 170 sub-pixels from the Omega's x, facing it, not attacking):
+
+- Fusion's weak point is the primary sprite (0xC3, roomSlot 3, the torso): box -1.75 to +1 block high, -1.5 to +1 block
+  across, so 44 px tall and 40 px across. The seven parts (secondary 0x70, health 1) are immune; the right arm also
+  ignores projectiles.
+- **When it is open:** from the absorption on, on every frame measured (900 of 900: status 0x0003, never ignoring
+  projectiles; properties 0x00, not immune). Its poses in the 900 frames: 0x10 (the scream after the X), 0x1F/0x20
+  (idle), 0x23/0x24 (walking), 0x29/0x2A (swiping).
+- **Its height:** its bottom 43 to 47 px over the floor, its top 87 to 91 px, by pose.
+- **What covers it from his side:** its front edge stands 27 to 30 px behind the head's and 50 to 60 px behind the
+  right claw's. The head spans 43 to 99 px over the floor (by pose), the claw 43 to 68 px while it idles or walks, and
+  down to 7 to 33 px in a swipe. Taking every armoured part whose box starts nearer him (`boss.c` `boss_shielded`'s
+  rule, computed from the measured boxes), the torso is covered top to bottom on 555 of the 900 frames; on the others
+  only a band of 2 to 8 px at 43 to 54 px is open (under the claw), and on 36 frames a sliver at 84 to 89 px.
+
+**His swings** (the spike's `reach`: each weapon swung in the Omega's room before it comes, weapons.c's live box
+(struct Ws) every frame; heights over the floor of the box's bottom to its top over the swing's live frames, and how
+far it reaches in front of his x):
+
+| Weapon (Aria's class) | Standing | Crouched | Short jump (A 4 frames, the swing at once) | At a jump's top | Forward |
+|---|---|---|---|---|---|
+| Rahab's Sword (0) | 17-33 | 4-20 | 29-49 | 59-79 | 49 |
+| Short Sword (0) | 22-33 | 9-20 | 37-50 | 66-80 | 38 |
+| Rapier (2) | 23-31 | 10-18 | 38-48 | 67-78 | 35 |
+| Lance (2) | 8-28 | -5-15 | 8-42 | 8-72 (the thrust outlasts the jump) | 49 |
+| Broadsword (1, heavy, for comparison) | 5-57 | -7-45 | 13-74 | 43-104 | 34 |
+
+So a straight swing from the floor tops out 10 to 19 px under the weak point's bottom, and the heavy one's overhead arc
+reaches 57 px. A short jump already lifts a straight swing to 42 to 50 px, into the band under the claw.
+
+**Samus's beam** (HERO=samus, the spike's `beam`, 1,500 frames, by turns of 150 frames from 170 sub-pixels): her beam
+straight leaves level with her arm, 18 to 22 px over the floor (crouched 9 to 13), and never hit it (0 of 8 shots,
+crouched 0 of 3: it passes under the torso, where the legs' immune boxes, up to 31 and 55 px, stand in its way,
+INFERRED). Aimed up (L held) it rises from 34 to 38 px to 46 to 50 px and hit it with every shot (4 of 4). Her jumping
+shots were not fired by the spike's keys: not measured.
+
+**The fight** (the spike's `fight`, 1,200 frames from the absorption, the Omega's health kept at 1,200, his HP kept; the
+bot as `soma-boss-omega`'s, within 170 sub-pixels of its x, facing it, B 3 frames in 12; hits are falls of its health):
+the table of 14.1. Only 5 to 9 swings come in 1,200 frames because after the X its swipes throw him and hold him
+kneeling (about 180 frames each, 13.1). Before the change every standing straight swing met the legs (immune, behind
+the torso's front: refused) and nothing of the torso. A full jump's swing was not measured in the fight (the spike's
+`jump` mode made no swing; its keys were not looked into); its heights are in the table above.
+
+### 14.3 Built: the box his attacks meet, 20 px lower
+
+- **`boss.c` `boss_open_bottom`:** the bottom of the box his attacks meet on a sprite: for the Omega's primary (0xC3, not
+  a secondary) the torso's own plus `OMEGA_OPEN_DOWN`, 80 sub-pixels (1.25 blocks, 20 px); for any other sprite its own.
+  Used by `soma.c` `swing_hit` (every weapon swing, the gun's shot), `combat.c` `attack_box` (his souls' attacks) and
+  `boss_shielded` (what hides the target from him, so a part nearer him still hides the opening as it hides the belly:
+  the claw's swipe comes down over it). Its top and sides are the torso's own.
+- **Fusion's box is not changed:** Samus's shots, the Omega's touch and its parts' boxes are as they were. Her beam on the
+  new image: the same 0 of 8 straight and 4 of 4 aimed up, the same heights.
+- **`boss_open_hit`** (called by both where a hit lands on the Omega's primary) counts in struct Ob (14.5) the hits and
+  those whose attack box lay wholly below the torso's own box (met through the opening alone), for the check.
+- **Why 20 px** (for the lead to judge): the straight weapons' standing swings top out at 28 to 33 px (the Lance 24 to 28
+  by frame, the Rapier 31, Rahab's Sword and the Short Sword 32 to 33). The weak point's bottom moves between 43 and 47
+  px with its pose, so a bottom 20 px lower (23 to 27) lies under every live frame of Rahab's Sword, the Short Sword and
+  the Rapier at both stances, and under the Lance's on 20 of its 24 live frames at the higher stance (all 24 at the
+  lower).
+  - 16 px (one block, bottom 27 to 31) would leave the Rapier at its edge at the higher stance (31 against 31), the Short
+    Sword on 3 of its 9 live frames there, and the Lance never.
+  - 24 px (1.5 blocks, bottom 19 to 23) would let crouched swings of Rahab's Sword and the Short Sword (tops 19 to 20)
+    reach it too: more than "a bit" (**Reading**).
+- **Readings:** "straight weapons" are Aria's classes 0 and 2 swung standing; "open the hitbox a bit" is this one rule
+  for all of his attacks (his souls' too, through `attack_box`), not only his weapons'; a crouched swing still misses.
+  The few tests of their own (the Giant Ghost's body in `combat.c`, `blues.c`'s shot shields, `reds.c`'s count of
+  sprites in a box) are not changed.
+- **Damage:** unchanged; only where it can be met. Hit effects in this room are dropped (13.3: no slot free during the
+  escape), so where the effect would be drawn for a hit through the opening does not show; `elemfx.c` would put it at the
+  belly's bottom edge (INFERRED from the code read: it clamps the effect to the sprite's own box).
+
+### 14.4 The check: step `straight`
+
+`soma-boss-omega`, `soma-boss-omega-vanilla` and `soma-boss-escape` (`tools/emu_checks/soma_boss.py` `straight`), after
+`absorb`: Rahab's Sword (Aria's weapon 11) owned and equipped in his record and in the unit; swung standing where the
+fight's bot stands (on the floor in front of the Omega, within 170 sub-pixels of its x, facing it; no jump, no crouch).
+Wanted within 1,200 frames: two hits on the weak point, each with his feet on the floor and not crouched, his box's top
+below the torso's own bottom and the bottom met 80 sub-pixels below it (struct Ob), both counted as below its own box,
+and its health fallen. Then his own weapon again; he waits, not swinging, until a swipe after the X meets him (after
+this step the fight can end before one comes, measured: 316 frames and none), which the step `slash` counts with the
+fight's.
+
+| Run | Measured |
+|---|---|
+| `soma-boss-omega` | two hits 36 frames apart, 102 frames into the step; his box's top 32 px, the torso's own bottom 45 px, the bottom met 25 px; 145 sub-pixels from the Omega's x; its health 1,200 to 1,140 |
+| `soma-boss-omega-vanilla` | the same heights and timing, 151 sub-pixels from its x |
+| `soma-boss-escape` | as `soma-boss-omega`; its health 1,200 to 968 |
+| mutation `obox` (`SOMA_MUT_OMEGA_BOX_OLD`, the torso's own box), `soma-boss-omega` | **FAIL** at `straight`: no hit in 1,200 frames, its health 1,200 kept, six swipes met him meanwhile; every other step passes |
+| mutation `obox`, `soma-boss-omega-vanilla` | **FAIL** at `straight` alike (seven swipes); every other step passes |
+
+The two hits take 30 each with the Broadsword's record and 116 each with Claimh Solais's: twice the fight's hit of each
+(15 and 58), so his ATK (`combat.c` struct Bal) is still the castle weapon's after the step's poke, and the Omega's Ice
+weakness (lane R's table; Rahab's Water is Aria's ice) doubles it (INFERRED from those figures; the step asserts the
+landing, not the figure).
+
+### 14.5 RAM, patch sites, symbols, files
+
+- **RAM:** `struct Ob`, IWRAM 0x03006F98-0x03006F9F (the unused end of lane B's batch range 0x03006F80-0x03006F9F); row
+  in `m3-heroes.md` 6.
+- **Patch sites, symbols, OBJ tiles, palette rows:** none. `make guards` not needed.
+- **Code:** `boss.c` (`boss_open_bottom`, `boss_open_hit` and struct Ob at its end; one line in `boss_shielded`);
+  `soma.c` `swing_hit` and `combat.c` `attack_box` (the box's bottom test, one call where a hit lands).
+- **Checks:** `tools/emu_checks/soma_boss.py` (step `straight`, helper `equip`, mutation key `obox`). No new check and no
+  unit test: the count lines are unchanged.
+- **Spike:** `tools/spikes/soma-bosses/omega_box.py` (new).
+
+### 14.6 What was run
+
+On this branch, VERIFIED, each run here: the spike's scenarios above (before: the image of 524d0d5's code; after: with
+the change; the mutation's image); `soma-boss-omega`, `soma-boss-omega-vanilla` and `soma-boss-escape` PASS (one run
+at `--jobs 3`, after the last change to `src/`); the mutation `obox` on `soma-boss-omega` and on
+`soma-boss-omega-vanilla` FAILS `straight` and nothing else; `make test-unit`. Not run: the whole suite (lane I's, for the batch), `soma-elements`
+(its `bossmd-omega` swings Rahab's Sword at the Omega placed by it: the larger box can only add a meeting, INFERRED),
+`make samus-mode`.
+
+### 14.7 For the lead
+
+1. **The figure:** 20 px (1.25 blocks) lower for his attacks, so that a straight weapon swung standing reaches it.
+   Enough, or should it be 16 px (the Rapier and the Lance then barely or not at all) or 24 px (crouched swings reach it
+   too)?
+2. **Reading:** the same opening for his souls' attacks (one rule for all of his attacks). Or weapons only?
+3. **Reading:** crouched swings still miss it (their tops 15 to 20 px). Intended?
+
