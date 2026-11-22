@@ -1,0 +1,3218 @@
+{
+ "comment": "Aria's enemies that drop a soul (the enemy table at 0x080E9644, DSVEdit's field names: the soul type and soul at +0x17/+0x18, its rarity at +0x12), keyed by enemy id, with the rooms that place them (room entity lists, type 1) and the Fuse node each room is attached to as the save rooms are (INFERRED). Read from the user's Aria ROM by tools/rando/logic/convert_aria.py; numbers only. An enemy with no places is spawned some other way (a boss's, a swarm's): no drop location.",
+ "drops": {
+  "0x00": {
+   "soul": "aria.502",
+   "rarity": 7,
+   "areas": [
+    "Castle Corridor",
+    "Chapel",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "00-05",
+     "node": "aria:InnerCorridor/9",
+     "doors_away": 0
+    },
+    {
+     "room": "00-16",
+     "node": "aria:InnerCorridor/17",
+     "doors_away": 0
+    },
+    {
+     "room": "00-35",
+     "node": "aria:InnerCorridor/15",
+     "doors_away": 0
+    },
+    {
+     "room": "00-38",
+     "node": "aria:InnerCorridor/24",
+     "doors_away": 0
+    },
+    {
+     "room": "00-42",
+     "node": "aria:InnerCorridor/36",
+     "doors_away": 1
+    },
+    {
+     "room": "01-02",
+     "node": "aria:Chapel/Door_2",
+     "doors_away": 1
+    },
+    {
+     "room": "01-11",
+     "node": "aria:Chapel/15",
+     "doors_away": 1
+    },
+    {
+     "room": "07-00",
+     "node": "aria:Reservoir/6",
+     "doors_away": 0
+    },
+    {
+     "room": "07-10",
+     "node": "aria:Reservoir/Door_4",
+     "doors_away": 0
+    },
+    {
+     "room": "07-11",
+     "node": "aria:Reservoir/36",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x01": {
+   "soul": "aria.70c",
+   "rarity": 180,
+   "areas": [
+    "Castle Corridor"
+   ],
+   "places": [
+    {
+     "room": "00-03",
+     "node": "aria:InnerCorridor/2",
+     "doors_away": 1
+    },
+    {
+     "room": "00-22",
+     "node": "aria:InnerCorridor/Door_7",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x02": {
+   "soul": "aria.503",
+   "rarity": 8,
+   "areas": [
+    "Castle Corridor",
+    "Chapel",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "00-06",
+     "node": "aria:InnerCorridor/9",
+     "doors_away": 1
+    },
+    {
+     "room": "00-20",
+     "node": "aria:InnerCorridor/27",
+     "doors_away": 2
+    },
+    {
+     "room": "00-22",
+     "node": "aria:InnerCorridor/Door_7",
+     "doors_away": 1
+    },
+    {
+     "room": "01-10",
+     "node": "aria:Chapel/13",
+     "doors_away": 1
+    },
+    {
+     "room": "07-00",
+     "node": "aria:Reservoir/6",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x03": {
+   "soul": "aria.504",
+   "rarity": 7,
+   "areas": [
+    "Castle Corridor",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "00-05",
+     "node": "aria:InnerCorridor/9",
+     "doors_away": 0
+    },
+    {
+     "room": "00-43",
+     "node": "aria:InnerCorridor/35",
+     "doors_away": 1
+    },
+    {
+     "room": "07-02",
+     "node": "aria:Reservoir/9",
+     "doors_away": 0
+    },
+    {
+     "room": "07-19",
+     "node": "aria:Reservoir/36",
+     "doors_away": 1
+    },
+    {
+     "room": "07-21",
+     "node": "aria:Reservoir/43",
+     "doors_away": 0
+    },
+    {
+     "room": "07-45",
+     "node": "aria:Reservoir/36",
+     "doors_away": 3
+    }
+   ]
+  },
+  "0x04": {
+   "soul": "aria.505",
+   "rarity": 30,
+   "areas": [
+    "Castle Corridor",
+    "Chapel"
+   ],
+   "places": [
+    {
+     "room": "00-09",
+     "node": "aria:InnerCorridor/13",
+     "doors_away": 0
+    },
+    {
+     "room": "00-15",
+     "node": "aria:InnerCorridor/27",
+     "doors_away": 0
+    },
+    {
+     "room": "00-37",
+     "node": "aria:InnerCorridor/27",
+     "doors_away": 1
+    },
+    {
+     "room": "00-38",
+     "node": "aria:InnerCorridor/24",
+     "doors_away": 0
+    },
+    {
+     "room": "01-03",
+     "node": "aria:Chapel/10",
+     "doors_away": 0
+    },
+    {
+     "room": "01-07",
+     "node": "aria:Chapel/11",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x05": {
+   "soul": "aria.506",
+   "rarity": 12,
+   "areas": [
+    "Castle Corridor",
+    "Study"
+   ],
+   "places": [
+    {
+     "room": "00-09",
+     "node": "aria:InnerCorridor/13",
+     "doors_away": 0
+    },
+    {
+     "room": "00-12",
+     "node": "aria:InnerCorridor/21",
+     "doors_away": 1
+    },
+    {
+     "room": "00-24",
+     "node": "aria:InnerCorridor/Door_7",
+     "doors_away": 1
+    },
+    {
+     "room": "00-37",
+     "node": "aria:InnerCorridor/27",
+     "doors_away": 1
+    },
+    {
+     "room": "02-14",
+     "node": "aria:Study/19",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x06": {
+   "soul": "aria.706",
+   "rarity": 120,
+   "areas": [
+    "Castle Corridor"
+   ],
+   "places": [
+    {
+     "room": "00-18",
+     "node": "aria:InnerCorridor/27",
+     "doors_away": 1
+    },
+    {
+     "room": "00-20",
+     "node": "aria:InnerCorridor/27",
+     "doors_away": 2
+    },
+    {
+     "room": "00-35",
+     "node": "aria:InnerCorridor/15",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x07": {
+   "soul": "aria.507",
+   "rarity": 15,
+   "areas": [
+    "Castle Corridor",
+    "Forbidden Area",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "00-16",
+     "node": "aria:InnerCorridor/17",
+     "doors_away": 0
+    },
+    {
+     "room": "00-42",
+     "node": "aria:InnerCorridor/36",
+     "doors_away": 1
+    },
+    {
+     "room": "07-01",
+     "node": "aria:Reservoir/7",
+     "doors_away": 0
+    },
+    {
+     "room": "07-50",
+     "node": "aria:Reservoir/12",
+     "doors_away": 4
+    },
+    {
+     "room": "10-05",
+     "node": "aria:Forbidden/6",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x08": {
+   "soul": "aria.60a",
+   "rarity": 180,
+   "areas": [
+    "Chapel",
+    "Dance Hall",
+    "Floating Garden",
+    "Study"
+   ],
+   "places": [
+    {
+     "room": "01-03",
+     "node": "aria:Chapel/10",
+     "doors_away": 0
+    },
+    {
+     "room": "01-07",
+     "node": "aria:Chapel/11",
+     "doors_away": 0
+    },
+    {
+     "room": "02-02",
+     "node": "aria:Study/7",
+     "doors_away": 0
+    },
+    {
+     "room": "02-14",
+     "node": "aria:Study/19",
+     "doors_away": 0
+    },
+    {
+     "room": "03-07",
+     "node": "aria:DanceHall/14",
+     "doors_away": 0
+    },
+    {
+     "room": "05-04",
+     "node": "aria:FloatingGardens/19",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x09": {
+   "soul": "aria.508",
+   "rarity": 30,
+   "areas": [
+    "Castle Corridor"
+   ],
+   "places": [
+    {
+     "room": "00-12",
+     "node": "aria:InnerCorridor/21",
+     "doors_away": 1
+    },
+    {
+     "room": "00-24",
+     "node": "aria:InnerCorridor/Door_7",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x0A": {
+   "soul": "aria.604",
+   "rarity": 10,
+   "areas": [
+    "Castle Corridor"
+   ],
+   "places": [
+    {
+     "room": "00-12",
+     "node": "aria:InnerCorridor/21",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x0B": {
+   "soul": "aria.71a",
+   "rarity": 10,
+   "areas": [
+    "Castle Corridor",
+    "Chapel",
+    "Dance Hall"
+   ],
+   "places": [
+    {
+     "room": "00-13",
+     "node": "aria:InnerCorridor/21",
+     "doors_away": 0
+    },
+    {
+     "room": "00-40",
+     "node": "aria:InnerCorridor/23",
+     "doors_away": 0
+    },
+    {
+     "room": "01-05",
+     "node": "aria:Chapel/21",
+     "doors_away": 0
+    },
+    {
+     "room": "03-16",
+     "node": "aria:DanceHall/29",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x0C": {
+   "soul": "aria.509",
+   "rarity": 12,
+   "areas": [
+    "Castle Corridor"
+   ],
+   "places": [
+    {
+     "room": "00-15",
+     "node": "aria:InnerCorridor/27",
+     "doors_away": 0
+    },
+    {
+     "room": "00-18",
+     "node": "aria:InnerCorridor/27",
+     "doors_away": 1
+    },
+    {
+     "room": "00-43",
+     "node": "aria:InnerCorridor/35",
+     "doors_away": 1
+    },
+    {
+     "room": "00-44",
+     "node": "aria:InnerCorridor/36",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x0D": {
+   "soul": "aria.716",
+   "rarity": 10,
+   "areas": [
+    "Castle Corridor",
+    "Chapel",
+    "Dance Hall"
+   ],
+   "places": [
+    {
+     "room": "00-15",
+     "node": "aria:InnerCorridor/27",
+     "doors_away": 0
+    },
+    {
+     "room": "00-23",
+     "node": "aria:InnerCorridor/Door_7",
+     "doors_away": 0
+    },
+    {
+     "room": "00-38",
+     "node": "aria:InnerCorridor/24",
+     "doors_away": 0
+    },
+    {
+     "room": "01-08",
+     "node": "aria:Chapel/15",
+     "doors_away": 0
+    },
+    {
+     "room": "01-09",
+     "node": "aria:Chapel/14",
+     "doors_away": 0
+    },
+    {
+     "room": "01-16",
+     "node": "aria:Chapel/21",
+     "doors_away": 1
+    },
+    {
+     "room": "03-00",
+     "node": "aria:DanceHall/17",
+     "doors_away": 3
+    }
+   ]
+  },
+  "0x0E": {
+   "soul": "aria.50a",
+   "rarity": 20,
+   "areas": [
+    "Castle Corridor",
+    "Chapel"
+   ],
+   "places": [
+    {
+     "room": "00-18",
+     "node": "aria:InnerCorridor/27",
+     "doors_away": 1
+    },
+    {
+     "room": "01-03",
+     "node": "aria:Chapel/10",
+     "doors_away": 0
+    },
+    {
+     "room": "01-04",
+     "node": "aria:Chapel/Door_1",
+     "doors_away": 1
+    },
+    {
+     "room": "01-11",
+     "node": "aria:Chapel/15",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x0F": {
+   "soul": "aria.50b",
+   "rarity": 10,
+   "areas": [
+    "Castle Corridor",
+    "Clock Tower"
+   ],
+   "places": [
+    {
+     "room": "00-09",
+     "node": "aria:InnerCorridor/13",
+     "doors_away": 0
+    },
+    {
+     "room": "06-00",
+     "node": "aria:ClockTower/Door_1",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x10": {
+   "soul": "aria.50c",
+   "rarity": 20,
+   "areas": [
+    "Castle Corridor",
+    "Chapel",
+    "Study",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "00-24",
+     "node": "aria:InnerCorridor/Door_7",
+     "doors_away": 1
+    },
+    {
+     "room": "01-00",
+     "node": "aria:Chapel/Door_2",
+     "doors_away": 0
+    },
+    {
+     "room": "01-08",
+     "node": "aria:Chapel/15",
+     "doors_away": 0
+    },
+    {
+     "room": "01-11",
+     "node": "aria:Chapel/15",
+     "doors_away": 1
+    },
+    {
+     "room": "02-19",
+     "node": "aria:Study/Door_1",
+     "doors_away": 2
+    },
+    {
+     "room": "07-00",
+     "node": "aria:Reservoir/6",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x11": {
+   "soul": "aria.50d",
+   "rarity": 40,
+   "areas": [
+    "Chapel",
+    "Dance Hall",
+    "Inner Quarters",
+    "Study"
+   ],
+   "places": [
+    {
+     "room": "01-07",
+     "node": "aria:Chapel/11",
+     "doors_away": 0
+    },
+    {
+     "room": "02-19",
+     "node": "aria:Study/Door_1",
+     "doors_away": 2
+    },
+    {
+     "room": "03-24",
+     "node": "aria:DanceHall/17",
+     "doors_away": 1
+    },
+    {
+     "room": "03-25",
+     "node": "aria:DanceHall/17",
+     "doors_away": 1
+    },
+    {
+     "room": "04-03",
+     "node": "aria:InnerQuarters/5",
+     "doors_away": 0
+    },
+    {
+     "room": "04-04",
+     "node": "aria:InnerQuarters/5",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x12": {
+   "soul": "aria.50e",
+   "rarity": 69,
+   "areas": [
+    "Castle Corridor",
+    "Chapel",
+    "Study"
+   ],
+   "places": [
+    {
+     "room": "00-24",
+     "node": "aria:InnerCorridor/Door_7",
+     "doors_away": 1
+    },
+    {
+     "room": "01-02",
+     "node": "aria:Chapel/Door_2",
+     "doors_away": 1
+    },
+    {
+     "room": "01-10",
+     "node": "aria:Chapel/13",
+     "doors_away": 1
+    },
+    {
+     "room": "01-16",
+     "node": "aria:Chapel/21",
+     "doors_away": 1
+    },
+    {
+     "room": "02-01",
+     "node": "aria:Study/12",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x13": {
+   "soul": "aria.606",
+   "rarity": 8,
+   "areas": [
+    "Chapel",
+    "Study"
+   ],
+   "places": [
+    {
+     "room": "01-08",
+     "node": "aria:Chapel/15",
+     "doors_away": 0
+    },
+    {
+     "room": "02-02",
+     "node": "aria:Study/7",
+     "doors_away": 0
+    },
+    {
+     "room": "02-21",
+     "node": "aria:Study/6",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x14": {
+   "soul": "aria.501",
+   "rarity": 12,
+   "areas": [
+    "Castle Corridor",
+    "Chapel",
+    "Dance Hall",
+    "Study"
+   ],
+   "places": [
+    {
+     "room": "00-02",
+     "node": "aria:InnerCorridor/5",
+     "doors_away": 0
+    },
+    {
+     "room": "01-15",
+     "node": "aria:Chapel/Door_2",
+     "doors_away": 1
+    },
+    {
+     "room": "02-06",
+     "node": "aria:Study/Door_1",
+     "doors_away": 1
+    },
+    {
+     "room": "03-27",
+     "node": "aria:DanceHall/24",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x15": {
+   "soul": "aria.717",
+   "rarity": 15,
+   "areas": [
+    "Dance Hall",
+    "Study"
+   ],
+   "places": [
+    {
+     "room": "02-07",
+     "node": "aria:Study/19",
+     "doors_away": 2
+    },
+    {
+     "room": "03-05",
+     "node": "aria:DanceHall/8",
+     "doors_away": 1
+    },
+    {
+     "room": "03-13",
+     "node": "aria:DanceHall/Door_2",
+     "doors_away": 0
+    },
+    {
+     "room": "03-18",
+     "node": "aria:DanceHall/8",
+     "doors_away": 2
+    },
+    {
+     "room": "03-28",
+     "node": "aria:DanceHall/24",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x16": {
+   "soul": "aria.50f",
+   "rarity": 20,
+   "areas": [
+    "Inner Quarters",
+    "Study"
+   ],
+   "places": [
+    {
+     "room": "02-11",
+     "node": "aria:Study/17",
+     "doors_away": 0
+    },
+    {
+     "room": "02-14",
+     "node": "aria:Study/19",
+     "doors_away": 0
+    },
+    {
+     "room": "02-21",
+     "node": "aria:Study/6",
+     "doors_away": 0
+    },
+    {
+     "room": "04-05",
+     "node": "aria:InnerQuarters/9",
+     "doors_away": 0
+    },
+    {
+     "room": "04-19",
+     "node": "aria:InnerQuarters/Door_3",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x17": {
+   "soul": "aria.510",
+   "rarity": 10,
+   "areas": [
+    "Study"
+   ],
+   "places": [
+    {
+     "room": "02-03",
+     "node": "aria:Study/12",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x18": {
+   "soul": "aria.511",
+   "rarity": 25,
+   "areas": [
+    "Chapel",
+    "Dance Hall",
+    "Study"
+   ],
+   "places": [
+    {
+     "room": "01-02",
+     "node": "aria:Chapel/Door_2",
+     "doors_away": 1
+    },
+    {
+     "room": "02-03",
+     "node": "aria:Study/12",
+     "doors_away": 1
+    },
+    {
+     "room": "03-03",
+     "node": "aria:DanceHall/13",
+     "doors_away": 0
+    },
+    {
+     "room": "03-09",
+     "node": "aria:DanceHall/21",
+     "doors_away": 1
+    },
+    {
+     "room": "03-15",
+     "node": "aria:DanceHall/28",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x19": {
+   "soul": "aria.512",
+   "rarity": 9,
+   "areas": [
+    "Dance Hall",
+    "Study"
+   ],
+   "places": [
+    {
+     "room": "02-02",
+     "node": "aria:Study/7",
+     "doors_away": 0
+    },
+    {
+     "room": "03-08",
+     "node": "aria:DanceHall/21",
+     "doors_away": 0
+    },
+    {
+     "room": "03-09",
+     "node": "aria:DanceHall/21",
+     "doors_away": 1
+    },
+    {
+     "room": "03-15",
+     "node": "aria:DanceHall/28",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x1A": {
+   "soul": "aria.71b",
+   "rarity": 15,
+   "areas": [
+    "Dance Hall"
+   ],
+   "places": [
+    {
+     "room": "03-02",
+     "node": "aria:DanceHall/17",
+     "doors_away": 2
+    },
+    {
+     "room": "03-04",
+     "node": "aria:DanceHall/14",
+     "doors_away": 1
+    },
+    {
+     "room": "03-18",
+     "node": "aria:DanceHall/8",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x1B": {
+   "soul": "aria.714",
+   "rarity": 150,
+   "areas": [
+    "Study"
+   ],
+   "places": [
+    {
+     "room": "02-01",
+     "node": "aria:Study/12",
+     "doors_away": 0
+    },
+    {
+     "room": "02-03",
+     "node": "aria:Study/12",
+     "doors_away": 1
+    },
+    {
+     "room": "02-07",
+     "node": "aria:Study/19",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x1C": {
+   "soul": "aria.609",
+   "rarity": 50,
+   "areas": [
+    "Castle Corridor",
+    "Dance Hall",
+    "Study"
+   ],
+   "places": [
+    {
+     "room": "00-39",
+     "node": "aria:InnerCorridor/26",
+     "doors_away": 0
+    },
+    {
+     "room": "02-01",
+     "node": "aria:Study/12",
+     "doors_away": 0
+    },
+    {
+     "room": "02-07",
+     "node": "aria:Study/19",
+     "doors_away": 2
+    },
+    {
+     "room": "02-11",
+     "node": "aria:Study/17",
+     "doors_away": 0
+    },
+    {
+     "room": "03-03",
+     "node": "aria:DanceHall/13",
+     "doors_away": 0
+    },
+    {
+     "room": "03-07",
+     "node": "aria:DanceHall/14",
+     "doors_away": 0
+    },
+    {
+     "room": "03-16",
+     "node": "aria:DanceHall/29",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x1D": {
+   "soul": "aria.722",
+   "rarity": 10,
+   "areas": [
+    "Chapel",
+    "Dance Hall"
+   ],
+   "places": [
+    {
+     "room": "01-05",
+     "node": "aria:Chapel/21",
+     "doors_away": 0
+    },
+    {
+     "room": "03-06",
+     "node": "aria:DanceHall/17",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x1E": {
+   "soul": "aria.513",
+   "rarity": 12,
+   "areas": [
+    "Dance Hall"
+   ],
+   "places": [
+    {
+     "room": "03-04",
+     "node": "aria:DanceHall/14",
+     "doors_away": 1
+    },
+    {
+     "room": "03-07",
+     "node": "aria:DanceHall/14",
+     "doors_away": 0
+    },
+    {
+     "room": "03-12",
+     "node": "aria:DanceHall/12",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x1F": {
+   "soul": "aria.533",
+   "rarity": 50,
+   "areas": [
+    "Castle Corridor",
+    "Dance Hall",
+    "Inner Quarters"
+   ],
+   "places": [
+    {
+     "room": "00-02",
+     "node": "aria:InnerCorridor/5",
+     "doors_away": 0
+    },
+    {
+     "room": "00-20",
+     "node": "aria:InnerCorridor/27",
+     "doors_away": 2
+    },
+    {
+     "room": "03-00",
+     "node": "aria:DanceHall/17",
+     "doors_away": 3
+    },
+    {
+     "room": "03-07",
+     "node": "aria:DanceHall/14",
+     "doors_away": 0
+    },
+    {
+     "room": "03-08",
+     "node": "aria:DanceHall/21",
+     "doors_away": 0
+    },
+    {
+     "room": "03-12",
+     "node": "aria:DanceHall/12",
+     "doors_away": 0
+    },
+    {
+     "room": "03-15",
+     "node": "aria:DanceHall/28",
+     "doors_away": 1
+    },
+    {
+     "room": "03-27",
+     "node": "aria:DanceHall/24",
+     "doors_away": 1
+    },
+    {
+     "room": "03-28",
+     "node": "aria:DanceHall/24",
+     "doors_away": 0
+    },
+    {
+     "room": "04-16",
+     "node": "aria:InnerQuarters/Door_2",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x20": {
+   "soul": "aria.703",
+   "rarity": 30,
+   "areas": [
+    "Castle Corridor",
+    "Chapel",
+    "Dance Hall"
+   ],
+   "places": [
+    {
+     "room": "00-02",
+     "node": "aria:InnerCorridor/5",
+     "doors_away": 0
+    },
+    {
+     "room": "01-00",
+     "node": "aria:Chapel/Door_2",
+     "doors_away": 0
+    },
+    {
+     "room": "01-15",
+     "node": "aria:Chapel/Door_2",
+     "doors_away": 1
+    },
+    {
+     "room": "03-04",
+     "node": "aria:DanceHall/14",
+     "doors_away": 1
+    },
+    {
+     "room": "03-11",
+     "node": "aria:DanceHall/21",
+     "doors_away": 1
+    },
+    {
+     "room": "03-12",
+     "node": "aria:DanceHall/12",
+     "doors_away": 0
+    },
+    {
+     "room": "03-18",
+     "node": "aria:DanceHall/8",
+     "doors_away": 2
+    },
+    {
+     "room": "03-24",
+     "node": "aria:DanceHall/17",
+     "doors_away": 1
+    },
+    {
+     "room": "03-25",
+     "node": "aria:DanceHall/17",
+     "doors_away": 1
+    },
+    {
+     "room": "03-26",
+     "node": "aria:DanceHall/21",
+     "doors_away": 2
+    },
+    {
+     "room": "03-28",
+     "node": "aria:DanceHall/24",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x21": {
+   "soul": "aria.60e",
+   "rarity": 40,
+   "areas": [
+    "Castle Corridor",
+    "Dance Hall"
+   ],
+   "places": [
+    {
+     "room": "00-10",
+     "node": "aria:InnerCorridor/11",
+     "doors_away": 0
+    },
+    {
+     "room": "03-11",
+     "node": "aria:DanceHall/21",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x22": {
+   "soul": "aria.70b",
+   "rarity": 12,
+   "areas": [
+    "Dance Hall"
+   ],
+   "places": [
+    {
+     "room": "03-09",
+     "node": "aria:DanceHall/21",
+     "doors_away": 1
+    },
+    {
+     "room": "03-26",
+     "node": "aria:DanceHall/21",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x23": {
+   "soul": "aria.709",
+   "rarity": 6,
+   "areas": [
+    "Dance Hall"
+   ],
+   "places": [
+    {
+     "room": "03-10",
+     "node": "aria:DanceHall/28",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x24": {
+   "soul": "aria.610",
+   "rarity": 50,
+   "areas": [
+    "Inner Quarters"
+   ],
+   "places": [
+    {
+     "room": "04-01",
+     "node": "aria:InnerQuarters/11",
+     "doors_away": 1
+    },
+    {
+     "room": "04-03",
+     "node": "aria:InnerQuarters/5",
+     "doors_away": 0
+    },
+    {
+     "room": "04-07",
+     "node": "aria:InnerQuarters/5",
+     "doors_away": 2
+    },
+    {
+     "room": "04-08",
+     "node": "aria:InnerQuarters/18",
+     "doors_away": 1
+    },
+    {
+     "room": "04-13",
+     "node": "aria:InnerQuarters/18",
+     "doors_away": 3
+    },
+    {
+     "room": "04-16",
+     "node": "aria:InnerQuarters/Door_2",
+     "doors_away": 1
+    },
+    {
+     "room": "04-18",
+     "node": "aria:InnerQuarters/18",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x25": {
+   "soul": "aria.71f",
+   "rarity": 15,
+   "areas": [
+    "Inner Quarters",
+    "The Arena"
+   ],
+   "places": [
+    {
+     "room": "04-08",
+     "node": "aria:InnerQuarters/18",
+     "doors_away": 1
+    },
+    {
+     "room": "04-18",
+     "node": "aria:InnerQuarters/18",
+     "doors_away": 0
+    },
+    {
+     "room": "08-08",
+     "node": "aria:Arena/10",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x26": {
+   "soul": "aria.534",
+   "rarity": 40,
+   "areas": [
+    "Dance Hall",
+    "Inner Quarters"
+   ],
+   "places": [
+    {
+     "room": "03-00",
+     "node": "aria:DanceHall/17",
+     "doors_away": 3
+    },
+    {
+     "room": "04-04",
+     "node": "aria:InnerQuarters/5",
+     "doors_away": 1
+    },
+    {
+     "room": "04-17",
+     "node": "aria:InnerQuarters/18",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x27": {
+   "soul": "aria.536",
+   "rarity": 30,
+   "areas": [
+    "Inner Quarters"
+   ],
+   "places": [
+    {
+     "room": "04-12",
+     "node": "aria:InnerQuarters/13",
+     "doors_away": 2
+    },
+    {
+     "room": "04-13",
+     "node": "aria:InnerQuarters/18",
+     "doors_away": 3
+    }
+   ]
+  },
+  "0x28": {
+   "soul": "aria.537",
+   "rarity": 6,
+   "areas": [
+    "Inner Quarters"
+   ],
+   "places": [
+    {
+     "room": "04-02",
+     "node": "aria:InnerQuarters/11",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x29": {
+   "soul": "aria.52e",
+   "rarity": 50,
+   "areas": [
+    "Clock Tower",
+    "Inner Quarters"
+   ],
+   "places": [
+    {
+     "room": "04-08",
+     "node": "aria:InnerQuarters/18",
+     "doors_away": 1
+    },
+    {
+     "room": "04-10",
+     "node": "aria:InnerQuarters/13",
+     "doors_away": 0
+    },
+    {
+     "room": "04-12",
+     "node": "aria:InnerQuarters/13",
+     "doors_away": 2
+    },
+    {
+     "room": "04-13",
+     "node": "aria:InnerQuarters/18",
+     "doors_away": 3
+    },
+    {
+     "room": "04-14",
+     "node": "aria:InnerQuarters/13",
+     "doors_away": 1
+    },
+    {
+     "room": "06-06",
+     "node": "aria:ClockTower/21",
+     "doors_away": 1
+    },
+    {
+     "room": "06-14",
+     "node": "aria:ClockTower/Door_3",
+     "doors_away": 3
+    },
+    {
+     "room": "06-23",
+     "node": "aria:ClockTower/12",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x2A": {
+   "soul": "aria.605",
+   "rarity": 7,
+   "areas": [
+    "Inner Quarters"
+   ],
+   "places": [
+    {
+     "room": "04-09",
+     "node": "aria:InnerQuarters/7",
+     "doors_away": 0
+    },
+    {
+     "room": "04-19",
+     "node": "aria:InnerQuarters/Door_3",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x2B": {
+   "soul": "aria.614",
+   "rarity": 50,
+   "areas": [
+    "Inner Quarters"
+   ],
+   "places": [
+    {
+     "room": "04-10",
+     "node": "aria:InnerQuarters/13",
+     "doors_away": 0
+    },
+    {
+     "room": "04-12",
+     "node": "aria:InnerQuarters/13",
+     "doors_away": 2
+    },
+    {
+     "room": "04-14",
+     "node": "aria:InnerQuarters/13",
+     "doors_away": 1
+    },
+    {
+     "room": "04-17",
+     "node": "aria:InnerQuarters/18",
+     "doors_away": 2
+    },
+    {
+     "room": "04-18",
+     "node": "aria:InnerQuarters/18",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x2C": {
+   "soul": "aria.514",
+   "rarity": 18,
+   "areas": [
+    "Floating Garden"
+   ],
+   "places": [
+    {
+     "room": "05-05",
+     "node": "aria:FloatingGardens/19",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x2D": {
+   "soul": "aria.71e",
+   "rarity": 10,
+   "areas": [
+    "Floating Garden"
+   ],
+   "places": [
+    {
+     "room": "05-00",
+     "node": "aria:FloatingGardens/7",
+     "doors_away": 1
+    },
+    {
+     "room": "05-02",
+     "node": "aria:FloatingGardens/3",
+     "doors_away": 1
+    },
+    {
+     "room": "05-03",
+     "node": "aria:FloatingGardens/3",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x2E": {
+   "soul": "aria.516",
+   "rarity": 15,
+   "areas": [
+    "Floating Garden"
+   ],
+   "places": [
+    {
+     "room": "05-01",
+     "node": "aria:FloatingGardens/Door_1",
+     "doors_away": 1
+    },
+    {
+     "room": "05-03",
+     "node": "aria:FloatingGardens/3",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x2F": {
+   "soul": "aria.705",
+   "rarity": 8,
+   "areas": [
+    "Floating Garden"
+   ],
+   "places": [
+    {
+     "room": "05-03",
+     "node": "aria:FloatingGardens/3",
+     "doors_away": 0
+    },
+    {
+     "room": "05-04",
+     "node": "aria:FloatingGardens/19",
+     "doors_away": 0
+    },
+    {
+     "room": "05-08",
+     "node": "aria:FloatingGardens/19",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x30": {
+   "soul": "aria.612",
+   "rarity": 32,
+   "areas": [
+    "Clock Tower",
+    "Floating Garden"
+   ],
+   "places": [
+    {
+     "room": "05-08",
+     "node": "aria:FloatingGardens/19",
+     "doors_away": 1
+    },
+    {
+     "room": "05-10",
+     "node": "aria:FloatingGardens/12",
+     "doors_away": 0
+    },
+    {
+     "room": "06-08",
+     "node": "aria:ClockTower/20",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x31": {
+   "soul": "aria.616",
+   "rarity": 15,
+   "areas": [
+    "Floating Garden",
+    "Inner Quarters",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "04-01",
+     "node": "aria:InnerQuarters/11",
+     "doors_away": 1
+    },
+    {
+     "room": "04-17",
+     "node": "aria:InnerQuarters/18",
+     "doors_away": 2
+    },
+    {
+     "room": "05-00",
+     "node": "aria:FloatingGardens/7",
+     "doors_away": 1
+    },
+    {
+     "room": "07-17",
+     "node": "aria:Reservoir/18",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x32": {
+   "soul": "aria.517",
+   "rarity": 20,
+   "areas": [
+    "Floating Garden"
+   ],
+   "places": [
+    {
+     "room": "05-10",
+     "node": "aria:FloatingGardens/12",
+     "doors_away": 0
+    },
+    {
+     "room": "05-13",
+     "node": "aria:FloatingGardens/7",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x33": {
+   "soul": "aria.71c",
+   "rarity": 20,
+   "areas": [
+    "Floating Garden",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "05-00",
+     "node": "aria:FloatingGardens/7",
+     "doors_away": 1
+    },
+    {
+     "room": "05-02",
+     "node": "aria:FloatingGardens/3",
+     "doors_away": 1
+    },
+    {
+     "room": "07-12",
+     "node": "aria:Reservoir/36",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x34": {
+   "soul": "aria.51e",
+   "rarity": 25,
+   "areas": [
+    "Floating Garden",
+    "Inner Quarters",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "04-10",
+     "node": "aria:InnerQuarters/13",
+     "doors_away": 0
+    },
+    {
+     "room": "05-09",
+     "node": "aria:FloatingGardens/10",
+     "doors_away": 0
+    },
+    {
+     "room": "05-13",
+     "node": "aria:FloatingGardens/7",
+     "doors_away": 0
+    },
+    {
+     "room": "07-45",
+     "node": "aria:Reservoir/36",
+     "doors_away": 3
+    }
+   ]
+  },
+  "0x35": {
+   "soul": "aria.718",
+   "rarity": 20,
+   "areas": [
+    "Clock Tower",
+    "Floating Garden"
+   ],
+   "places": [
+    {
+     "room": "05-13",
+     "node": "aria:FloatingGardens/7",
+     "doors_away": 0
+    },
+    {
+     "room": "06-25",
+     "node": "aria:ClockTower/Door_2",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x36": {
+   "soul": "aria.613",
+   "rarity": 32,
+   "areas": [
+    "Chapel",
+    "Floating Garden"
+   ],
+   "places": [
+    {
+     "room": "01-06",
+     "node": "aria:Chapel/13",
+     "doors_away": 0
+    },
+    {
+     "room": "05-09",
+     "node": "aria:FloatingGardens/10",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x37": {
+   "soul": "aria.723",
+   "rarity": 15,
+   "areas": [
+    "Clock Tower"
+   ],
+   "places": [
+    {
+     "room": "06-14",
+     "node": "aria:ClockTower/Door_3",
+     "doors_away": 3
+    },
+    {
+     "room": "06-23",
+     "node": "aria:ClockTower/12",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x38": {
+   "soul": "aria.518",
+   "rarity": 12,
+   "areas": [
+    "Clock Tower",
+    "Forbidden Area"
+   ],
+   "places": [
+    {
+     "room": "06-00",
+     "node": "aria:ClockTower/Door_1",
+     "doors_away": 1
+    },
+    {
+     "room": "06-04",
+     "node": "aria:ClockTower/10",
+     "doors_away": 1
+    },
+    {
+     "room": "06-05",
+     "node": "aria:ClockTower/20",
+     "doors_away": 1
+    },
+    {
+     "room": "06-13",
+     "node": "aria:ClockTower/20",
+     "doors_away": 3
+    },
+    {
+     "room": "06-19",
+     "node": "aria:ClockTower/5",
+     "doors_away": 1
+    },
+    {
+     "room": "06-24",
+     "node": "aria:ClockTower/12",
+     "doors_away": 2
+    },
+    {
+     "room": "10-05",
+     "node": "aria:Forbidden/6",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x39": {
+   "soul": "aria.60f",
+   "rarity": 120,
+   "areas": [
+    "Chaotic Realm",
+    "Clock Tower",
+    "The Arena",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "06-02",
+     "node": "aria:ClockTower/20",
+     "doors_away": 2
+    },
+    {
+     "room": "06-06",
+     "node": "aria:ClockTower/21",
+     "doors_away": 1
+    },
+    {
+     "room": "06-09",
+     "node": "aria:ClockTower/20",
+     "doors_away": 0
+    },
+    {
+     "room": "06-10",
+     "node": "aria:ClockTower/Door_3",
+     "doors_away": 2
+    },
+    {
+     "room": "06-12",
+     "node": "aria:ClockTower/Door_2",
+     "doors_away": 3
+    },
+    {
+     "room": "06-13",
+     "node": "aria:ClockTower/20",
+     "doors_away": 3
+    },
+    {
+     "room": "06-21",
+     "node": "aria:ClockTower/12",
+     "doors_away": 0
+    },
+    {
+     "room": "06-23",
+     "node": "aria:ClockTower/12",
+     "doors_away": 1
+    },
+    {
+     "room": "07-19",
+     "node": "aria:Reservoir/36",
+     "doors_away": 1
+    },
+    {
+     "room": "08-10",
+     "node": "aria:Arena/16",
+     "doors_away": 1
+    },
+    {
+     "room": "11-07",
+     "node": "aria:Chaotic/12",
+     "doors_away": 4
+    },
+    {
+     "room": "11-38",
+     "node": "aria:Chaotic/12",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x3A": {
+   "soul": "aria.52f",
+   "rarity": 60,
+   "areas": [
+    "Clock Tower",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "06-05",
+     "node": "aria:ClockTower/20",
+     "doors_away": 1
+    },
+    {
+     "room": "06-10",
+     "node": "aria:ClockTower/Door_3",
+     "doors_away": 2
+    },
+    {
+     "room": "06-26",
+     "node": "aria:ClockTower/10",
+     "doors_away": 2
+    },
+    {
+     "room": "06-28",
+     "node": "aria:ClockTower/10",
+     "doors_away": 2
+    },
+    {
+     "room": "07-43",
+     "node": "aria:Reservoir/12",
+     "doors_away": 3
+    }
+   ]
+  },
+  "0x3B": {
+   "soul": "aria.52d",
+   "rarity": 56,
+   "areas": [
+    "Clock Tower",
+    "Inner Quarters"
+   ],
+   "places": [
+    {
+     "room": "04-01",
+     "node": "aria:InnerQuarters/11",
+     "doors_away": 1
+    },
+    {
+     "room": "06-01",
+     "node": "aria:ClockTower/20",
+     "doors_away": 2
+    },
+    {
+     "room": "06-04",
+     "node": "aria:ClockTower/10",
+     "doors_away": 1
+    },
+    {
+     "room": "06-06",
+     "node": "aria:ClockTower/21",
+     "doors_away": 1
+    },
+    {
+     "room": "06-10",
+     "node": "aria:ClockTower/Door_3",
+     "doors_away": 2
+    },
+    {
+     "room": "06-12",
+     "node": "aria:ClockTower/Door_2",
+     "doors_away": 3
+    },
+    {
+     "room": "06-14",
+     "node": "aria:ClockTower/Door_3",
+     "doors_away": 3
+    },
+    {
+     "room": "06-20",
+     "node": "aria:ClockTower/12",
+     "doors_away": 1
+    },
+    {
+     "room": "06-21",
+     "node": "aria:ClockTower/12",
+     "doors_away": 0
+    },
+    {
+     "room": "06-24",
+     "node": "aria:ClockTower/12",
+     "doors_away": 2
+    },
+    {
+     "room": "06-25",
+     "node": "aria:ClockTower/Door_2",
+     "doors_away": 2
+    },
+    {
+     "room": "06-27",
+     "node": "aria:ClockTower/10",
+     "doors_away": 0
+    },
+    {
+     "room": "06-32",
+     "node": "aria:ClockTower/20",
+     "doors_away": 4
+    }
+   ]
+  },
+  "0x3C": {
+   "soul": "aria.608",
+   "rarity": 30,
+   "areas": [
+    "Clock Tower",
+    "Study"
+   ],
+   "places": [
+    {
+     "room": "02-15",
+     "node": "aria:Study/18",
+     "doors_away": 0
+    },
+    {
+     "room": "06-18",
+     "node": "aria:ClockTower/5",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x3D": {
+   "soul": "aria.519",
+   "rarity": 12,
+   "areas": [
+    "Chapel",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "01-01",
+     "node": "aria:Chapel/19",
+     "doors_away": 0
+    },
+    {
+     "room": "01-10",
+     "node": "aria:Chapel/13",
+     "doors_away": 1
+    },
+    {
+     "room": "07-43",
+     "node": "aria:Reservoir/12",
+     "doors_away": 3
+    },
+    {
+     "room": "07-47",
+     "node": "aria:Reservoir/36",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x3E": {
+   "soul": "aria.70a",
+   "rarity": 20,
+   "areas": [
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-06",
+     "node": "aria:Reservoir/36",
+     "doors_away": 2
+    },
+    {
+     "room": "07-31",
+     "node": "aria:Reservoir/31",
+     "doors_away": 0
+    },
+    {
+     "room": "07-47",
+     "node": "aria:Reservoir/36",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x3F": {
+   "soul": "aria.51a",
+   "rarity": 15,
+   "areas": [
+    "Clock Tower",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "06-08",
+     "node": "aria:ClockTower/20",
+     "doors_away": 2
+    },
+    {
+     "room": "06-33",
+     "node": "aria:ClockTower/Door_3",
+     "doors_away": 1
+    },
+    {
+     "room": "07-03",
+     "node": "aria:Reservoir/10",
+     "doors_away": 0
+    },
+    {
+     "room": "07-04",
+     "node": "aria:Reservoir/46",
+     "doors_away": 1
+    },
+    {
+     "room": "07-05",
+     "node": "aria:Reservoir/7",
+     "doors_away": 1
+    },
+    {
+     "room": "07-18",
+     "node": "aria:Reservoir/12",
+     "doors_away": 1
+    },
+    {
+     "room": "07-29",
+     "node": "aria:Reservoir/27",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x40": {
+   "soul": "aria.51b",
+   "rarity": 15,
+   "areas": [
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-05",
+     "node": "aria:Reservoir/7",
+     "doors_away": 1
+    },
+    {
+     "room": "07-21",
+     "node": "aria:Reservoir/43",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x41": {
+   "soul": "aria.51d",
+   "rarity": 12,
+   "areas": [
+    "Chaotic Realm",
+    "Forbidden Area",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-04",
+     "node": "aria:Reservoir/46",
+     "doors_away": 1
+    },
+    {
+     "room": "07-14",
+     "node": "aria:Reservoir/12",
+     "doors_away": 0
+    },
+    {
+     "room": "07-17",
+     "node": "aria:Reservoir/18",
+     "doors_away": 0
+    },
+    {
+     "room": "07-29",
+     "node": "aria:Reservoir/27",
+     "doors_away": 0
+    },
+    {
+     "room": "07-30",
+     "node": "aria:Reservoir/27",
+     "doors_away": 1
+    },
+    {
+     "room": "10-05",
+     "node": "aria:Forbidden/6",
+     "doors_away": 1
+    },
+    {
+     "room": "11-09",
+     "node": "aria:Chaotic/10",
+     "doors_away": 3
+    }
+   ]
+  },
+  "0x42": {
+   "soul": "aria.51f",
+   "rarity": 20,
+   "areas": [
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-23",
+     "node": "aria:Reservoir/18",
+     "doors_away": 1
+    },
+    {
+     "room": "07-47",
+     "node": "aria:Reservoir/36",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x43": {
+   "soul": "aria.719",
+   "rarity": 25,
+   "areas": [
+    "Chaotic Realm",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-12",
+     "node": "aria:Reservoir/36",
+     "doors_away": 0
+    },
+    {
+     "room": "07-14",
+     "node": "aria:Reservoir/12",
+     "doors_away": 0
+    },
+    {
+     "room": "07-25",
+     "node": "aria:Reservoir/22",
+     "doors_away": 0
+    },
+    {
+     "room": "07-29",
+     "node": "aria:Reservoir/27",
+     "doors_away": 0
+    },
+    {
+     "room": "11-09",
+     "node": "aria:Chaotic/10",
+     "doors_away": 3
+    }
+   ]
+  },
+  "0x44": {
+   "soul": "aria.520",
+   "rarity": 12,
+   "areas": [
+    "Chaotic Realm",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-26",
+     "node": "aria:Reservoir/22",
+     "doors_away": 1
+    },
+    {
+     "room": "07-28",
+     "node": "aria:Reservoir/33",
+     "doors_away": 0
+    },
+    {
+     "room": "07-42",
+     "node": "aria:Reservoir/12",
+     "doors_away": 2
+    },
+    {
+     "room": "07-43",
+     "node": "aria:Reservoir/12",
+     "doors_away": 3
+    },
+    {
+     "room": "07-45",
+     "node": "aria:Reservoir/36",
+     "doors_away": 3
+    },
+    {
+     "room": "07-46",
+     "node": "aria:Reservoir/36",
+     "doors_away": 2
+    },
+    {
+     "room": "11-21",
+     "node": "aria:Chaotic/3",
+     "doors_away": 5
+    }
+   ]
+  },
+  "0x45": {
+   "soul": "aria.60c",
+   "rarity": 15,
+   "areas": [
+    "Dance Hall",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "03-19",
+     "node": "aria:DanceHall/28",
+     "doors_away": 0
+    },
+    {
+     "room": "07-44",
+     "node": "aria:Reservoir/12",
+     "doors_away": 4
+    }
+   ]
+  },
+  "0x46": {
+   "soul": "aria.521",
+   "rarity": 50,
+   "areas": [
+    "Forbidden Area",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-20",
+     "node": "aria:Reservoir/29",
+     "doors_away": 1
+    },
+    {
+     "room": "10-00",
+     "node": "aria:Forbidden/Door_2",
+     "doors_away": 1
+    },
+    {
+     "room": "10-03",
+     "node": "aria:Forbidden/Door_1",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x47": {
+   "soul": "aria.713",
+   "rarity": 100,
+   "areas": [
+    "Forbidden Area",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-12",
+     "node": "aria:Reservoir/36",
+     "doors_away": 0
+    },
+    {
+     "room": "07-20",
+     "node": "aria:Reservoir/29",
+     "doors_away": 1
+    },
+    {
+     "room": "10-03",
+     "node": "aria:Forbidden/Door_1",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x48": {
+   "soul": "aria.712",
+   "rarity": 60,
+   "areas": [
+    "Inner Quarters",
+    "The Arena",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "04-00",
+     "node": "aria:InnerQuarters/11",
+     "doors_away": 0
+    },
+    {
+     "room": "07-19",
+     "node": "aria:Reservoir/36",
+     "doors_away": 1
+    },
+    {
+     "room": "07-25",
+     "node": "aria:Reservoir/22",
+     "doors_away": 0
+    },
+    {
+     "room": "08-10",
+     "node": "aria:Arena/16",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x49": {
+   "soul": "aria.60b",
+   "rarity": 20,
+   "areas": [
+    "Forbidden Area",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-11",
+     "node": "aria:Reservoir/36",
+     "doors_away": 1
+    },
+    {
+     "room": "07-54",
+     "node": "aria:Cemetary/8",
+     "doors_away": 0
+    },
+    {
+     "room": "10-09",
+     "node": "aria:Forbidden/6",
+     "doors_away": 3
+    }
+   ]
+  },
+  "0x4A": {
+   "soul": "aria.522",
+   "rarity": 30,
+   "areas": [
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-55",
+     "node": "aria:Cemetary/9",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x4B": {
+   "soul": "aria.523",
+   "rarity": 20,
+   "areas": [
+    "Forbidden Area",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-13",
+     "node": "aria:Cemetary/Door_1",
+     "doors_away": 0
+    },
+    {
+     "room": "07-34",
+     "node": "aria:Cemetary/4",
+     "doors_away": 0
+    },
+    {
+     "room": "10-00",
+     "node": "aria:Forbidden/Door_2",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x4C": {
+   "soul": "aria.51c",
+   "rarity": 15,
+   "areas": [
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-10",
+     "node": "aria:Reservoir/Door_4",
+     "doors_away": 0
+    },
+    {
+     "room": "07-11",
+     "node": "aria:Reservoir/36",
+     "doors_away": 1
+    },
+    {
+     "room": "07-20",
+     "node": "aria:Reservoir/29",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x4D": {
+   "soul": "aria.611",
+   "rarity": 60,
+   "areas": [
+    "Forbidden Area"
+   ],
+   "places": [
+    {
+     "room": "10-03",
+     "node": "aria:Forbidden/Door_1",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x4E": {
+   "soul": "aria.525",
+   "rarity": 20,
+   "areas": [
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-13",
+     "node": "aria:Cemetary/Door_1",
+     "doors_away": 0
+    },
+    {
+     "room": "07-16",
+     "node": "aria:Cemetary/Door_1",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x4F": {
+   "soul": "aria.526",
+   "rarity": 20,
+   "areas": [
+    "Floating Garden",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "05-04",
+     "node": "aria:FloatingGardens/19",
+     "doors_away": 0
+    },
+    {
+     "room": "07-46",
+     "node": "aria:Reservoir/36",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x50": {
+   "soul": "aria.708",
+   "rarity": 20,
+   "areas": [
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-15",
+     "node": "aria:Reservoir/42",
+     "doors_away": 0
+    },
+    {
+     "room": "07-23",
+     "node": "aria:Reservoir/18",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x51": {
+   "soul": "aria.615",
+   "rarity": 1,
+   "areas": [
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-12",
+     "node": "aria:Reservoir/36",
+     "doors_away": 0
+    },
+    {
+     "room": "07-44",
+     "node": "aria:Reservoir/12",
+     "doors_away": 4
+    }
+   ]
+  },
+  "0x52": {
+   "soul": "aria.71d",
+   "rarity": 25,
+   "areas": [
+    "Chaotic Realm",
+    "The Arena",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-14",
+     "node": "aria:Reservoir/12",
+     "doors_away": 0
+    },
+    {
+     "room": "08-02",
+     "node": "aria:Arena/8",
+     "doors_away": 0
+    },
+    {
+     "room": "08-13",
+     "node": "aria:Arena/6",
+     "doors_away": 2
+    },
+    {
+     "room": "08-14",
+     "node": "aria:Arena/6",
+     "doors_away": 1
+    },
+    {
+     "room": "08-19",
+     "node": "aria:Arena/Door_1",
+     "doors_away": 1
+    },
+    {
+     "room": "11-09",
+     "node": "aria:Chaotic/10",
+     "doors_away": 3
+    },
+    {
+     "room": "11-31",
+     "node": "aria:Chaotic/3",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x53": {
+   "soul": "aria.804",
+   "rarity": 2,
+   "areas": [
+    "Floating Garden"
+   ],
+   "places": [
+    {
+     "room": "05-05",
+     "node": "aria:FloatingGardens/19",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x54": {
+   "soul": "aria.524",
+   "rarity": 20,
+   "areas": [
+    "The Arena"
+   ],
+   "places": [
+    {
+     "room": "08-03",
+     "node": "aria:Arena/8",
+     "doors_away": 1
+    },
+    {
+     "room": "08-06",
+     "node": "aria:Arena/11",
+     "doors_away": 0
+    },
+    {
+     "room": "08-07",
+     "node": "aria:Arena/8",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x55": {
+   "soul": "aria.535",
+   "rarity": 13,
+   "areas": [
+    "The Arena"
+   ],
+   "places": [
+    {
+     "room": "08-03",
+     "node": "aria:Arena/8",
+     "doors_away": 1
+    },
+    {
+     "room": "08-04",
+     "node": "aria:Arena/8",
+     "doors_away": 2
+    },
+    {
+     "room": "08-06",
+     "node": "aria:Arena/11",
+     "doors_away": 0
+    },
+    {
+     "room": "08-07",
+     "node": "aria:Arena/8",
+     "doors_away": 1
+    },
+    {
+     "room": "08-19",
+     "node": "aria:Arena/Door_1",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x56": {
+   "soul": "aria.515",
+   "rarity": 11,
+   "areas": [
+    "Forbidden Area"
+   ],
+   "places": [
+    {
+     "room": "10-00",
+     "node": "aria:Forbidden/Door_2",
+     "doors_away": 1
+    },
+    {
+     "room": "10-10",
+     "node": "aria:Forbidden/7",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x57": {
+   "soul": "aria.715",
+   "rarity": 180,
+   "areas": [
+    "Forbidden Area",
+    "The Arena",
+    "Top Floor",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-10",
+     "node": "aria:Reservoir/Door_4",
+     "doors_away": 0
+    },
+    {
+     "room": "08-12",
+     "node": "aria:Arena/8",
+     "doors_away": 2
+    },
+    {
+     "room": "08-14",
+     "node": "aria:Arena/6",
+     "doors_away": 1
+    },
+    {
+     "room": "08-19",
+     "node": "aria:Arena/Door_1",
+     "doors_away": 1
+    },
+    {
+     "room": "09-01",
+     "node": "aria:TopFloor/23",
+     "doors_away": 0
+    },
+    {
+     "room": "09-03",
+     "node": "aria:TopFloor/18",
+     "doors_away": 1
+    },
+    {
+     "room": "09-09",
+     "node": "aria:TopFloor/9",
+     "doors_away": 1
+    },
+    {
+     "room": "09-13",
+     "node": "aria:TopFloor/23",
+     "doors_away": 1
+    },
+    {
+     "room": "09-15",
+     "node": "aria:TopFloor/9",
+     "doors_away": 2
+    },
+    {
+     "room": "10-02",
+     "node": "aria:Forbidden/Door_1",
+     "doors_away": 1
+    },
+    {
+     "room": "10-11",
+     "node": "aria:Forbidden/7",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x58": {
+   "soul": "aria.530",
+   "rarity": 80,
+   "areas": [
+    "The Arena",
+    "Top Floor"
+   ],
+   "places": [
+    {
+     "room": "08-07",
+     "node": "aria:Arena/8",
+     "doors_away": 1
+    },
+    {
+     "room": "09-14",
+     "node": "aria:TopFloor/23",
+     "doors_away": 2
+    },
+    {
+     "room": "09-23",
+     "node": "aria:TopFloor/23",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x59": {
+   "soul": "aria.527",
+   "rarity": 15,
+   "areas": [
+    "Chaotic Realm",
+    "The Arena"
+   ],
+   "places": [
+    {
+     "room": "08-02",
+     "node": "aria:Arena/8",
+     "doors_away": 0
+    },
+    {
+     "room": "08-03",
+     "node": "aria:Arena/8",
+     "doors_away": 1
+    },
+    {
+     "room": "08-11",
+     "node": "aria:Arena/18",
+     "doors_away": 1
+    },
+    {
+     "room": "08-13",
+     "node": "aria:Arena/6",
+     "doors_away": 2
+    },
+    {
+     "room": "08-19",
+     "node": "aria:Arena/Door_1",
+     "doors_away": 1
+    },
+    {
+     "room": "11-21",
+     "node": "aria:Chaotic/3",
+     "doors_away": 5
+    },
+    {
+     "room": "11-31",
+     "node": "aria:Chaotic/3",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x5A": {
+   "soul": "aria.617",
+   "rarity": 25,
+   "areas": [
+    "Chaotic Realm"
+   ],
+   "places": [
+    {
+     "room": "11-04",
+     "node": "aria:Chaotic/3",
+     "doors_away": 4
+    },
+    {
+     "room": "11-08",
+     "node": "aria:Chaotic/12",
+     "doors_away": 5
+    },
+    {
+     "room": "11-26",
+     "node": "aria:Chaotic/12",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x5B": {
+   "soul": "aria.528",
+   "rarity": 10,
+   "areas": [
+    "The Arena"
+   ],
+   "places": [
+    {
+     "room": "08-02",
+     "node": "aria:Arena/8",
+     "doors_away": 0
+    },
+    {
+     "room": "08-13",
+     "node": "aria:Arena/6",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x5C": {
+   "soul": "aria.529",
+   "rarity": 12,
+   "areas": [
+    "Chaotic Realm",
+    "The Arena"
+   ],
+   "places": [
+    {
+     "room": "08-06",
+     "node": "aria:Arena/11",
+     "doors_away": 0
+    },
+    {
+     "room": "11-06",
+     "node": "aria:Chaotic/3",
+     "doors_away": 3
+    }
+   ]
+  },
+  "0x5D": {
+   "soul": "aria.52a",
+   "rarity": 10,
+   "areas": [
+    "Chaotic Realm",
+    "The Arena"
+   ],
+   "places": [
+    {
+     "room": "08-12",
+     "node": "aria:Arena/8",
+     "doors_away": 2
+    },
+    {
+     "room": "11-12",
+     "node": "aria:Chaotic/3",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x5E": {
+   "soul": "aria.720",
+   "rarity": 20,
+   "areas": [
+    "The Arena",
+    "Top Floor"
+   ],
+   "places": [
+    {
+     "room": "08-02",
+     "node": "aria:Arena/8",
+     "doors_away": 0
+    },
+    {
+     "room": "09-13",
+     "node": "aria:TopFloor/23",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x5F": {
+   "soul": "aria.707",
+   "rarity": 5,
+   "areas": [
+    "Chaotic Realm",
+    "The Arena",
+    "Top Floor"
+   ],
+   "places": [
+    {
+     "room": "08-08",
+     "node": "aria:Arena/10",
+     "doors_away": 0
+    },
+    {
+     "room": "09-09",
+     "node": "aria:TopFloor/9",
+     "doors_away": 1
+    },
+    {
+     "room": "09-13",
+     "node": "aria:TopFloor/23",
+     "doors_away": 1
+    },
+    {
+     "room": "09-14",
+     "node": "aria:TopFloor/23",
+     "doors_away": 2
+    },
+    {
+     "room": "11-08",
+     "node": "aria:Chaotic/12",
+     "doors_away": 5
+    },
+    {
+     "room": "11-27",
+     "node": "aria:Chaotic/10",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x60": {
+   "soul": "aria.711",
+   "rarity": 30,
+   "areas": [
+    "Chaotic Realm",
+    "Dance Hall",
+    "Forbidden Area"
+   ],
+   "places": [
+    {
+     "room": "03-16",
+     "node": "aria:DanceHall/29",
+     "doors_away": 0
+    },
+    {
+     "room": "10-06",
+     "node": "aria:Forbidden/7",
+     "doors_away": 0
+    },
+    {
+     "room": "11-05",
+     "node": "aria:Chaotic/10",
+     "doors_away": 6
+    },
+    {
+     "room": "11-25",
+     "node": "aria:Chaotic/12",
+     "doors_away": 7
+    }
+   ]
+  },
+  "0x61": {
+   "soul": "aria.721",
+   "rarity": 25,
+   "areas": [
+    "Chaotic Realm",
+    "Top Floor"
+   ],
+   "places": [
+    {
+     "room": "09-07",
+     "node": "aria:TopFloor/18",
+     "doors_away": 2
+    },
+    {
+     "room": "11-10",
+     "node": "aria:Chaotic/12",
+     "doors_away": 3
+    }
+   ]
+  },
+  "0x62": {
+   "soul": "aria.710",
+   "rarity": 120,
+   "areas": [
+    "Chaotic Realm",
+    "The Arena",
+    "Top Floor"
+   ],
+   "places": [
+    {
+     "room": "08-10",
+     "node": "aria:Arena/16",
+     "doors_away": 1
+    },
+    {
+     "room": "09-03",
+     "node": "aria:TopFloor/18",
+     "doors_away": 1
+    },
+    {
+     "room": "09-09",
+     "node": "aria:TopFloor/9",
+     "doors_away": 1
+    },
+    {
+     "room": "09-14",
+     "node": "aria:TopFloor/23",
+     "doors_away": 2
+    },
+    {
+     "room": "09-23",
+     "node": "aria:TopFloor/23",
+     "doors_away": 0
+    },
+    {
+     "room": "11-03",
+     "node": "aria:Chaotic/10",
+     "doors_away": 4
+    },
+    {
+     "room": "11-04",
+     "node": "aria:Chaotic/3",
+     "doors_away": 4
+    },
+    {
+     "room": "11-27",
+     "node": "aria:Chaotic/10",
+     "doors_away": 1
+    },
+    {
+     "room": "11-38",
+     "node": "aria:Chaotic/12",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x63": {
+   "soul": "aria.70d",
+   "rarity": 80,
+   "areas": [
+    "Chaotic Realm",
+    "The Arena",
+    "Top Floor"
+   ],
+   "places": [
+    {
+     "room": "08-09",
+     "node": "aria:Arena/14",
+     "doors_away": 1
+    },
+    {
+     "room": "09-07",
+     "node": "aria:TopFloor/18",
+     "doors_away": 2
+    },
+    {
+     "room": "09-19",
+     "node": "aria:TopFloor/5",
+     "doors_away": 1
+    },
+    {
+     "room": "11-31",
+     "node": "aria:Chaotic/3",
+     "doors_away": 1
+    }
+   ]
+  },
+  "0x64": {
+   "soul": "aria.70f",
+   "rarity": 30,
+   "areas": [
+    "Chaotic Realm",
+    "Top Floor"
+   ],
+   "places": [
+    {
+     "room": "09-15",
+     "node": "aria:TopFloor/9",
+     "doors_away": 2
+    },
+    {
+     "room": "09-23",
+     "node": "aria:TopFloor/23",
+     "doors_away": 0
+    },
+    {
+     "room": "11-12",
+     "node": "aria:Chaotic/3",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x65": {
+   "soul": "aria.704",
+   "rarity": 20,
+   "areas": [
+    "Chaotic Realm",
+    "Top Floor"
+   ],
+   "places": [
+    {
+     "room": "09-05",
+     "node": "aria:TopFloor/22",
+     "doors_away": 1
+    },
+    {
+     "room": "11-28",
+     "node": "aria:Chaotic/12",
+     "doors_away": 0
+    },
+    {
+     "room": "11-29",
+     "node": "aria:Chaotic/3",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x66": {
+   "soul": "aria.52b",
+   "rarity": 30,
+   "areas": [
+    "Chaotic Realm"
+   ],
+   "places": [
+    {
+     "room": "11-03",
+     "node": "aria:Chaotic/10",
+     "doors_away": 4
+    },
+    {
+     "room": "11-08",
+     "node": "aria:Chaotic/12",
+     "doors_away": 5
+    }
+   ]
+  },
+  "0x67": {
+   "soul": "aria.607",
+   "rarity": 30,
+   "areas": [
+    "Chaotic Realm",
+    "Top Floor"
+   ],
+   "places": [
+    {
+     "room": "09-03",
+     "node": "aria:TopFloor/18",
+     "doors_away": 1
+    },
+    {
+     "room": "09-08",
+     "node": "aria:TopFloor/9",
+     "doors_away": 0
+    },
+    {
+     "room": "09-15",
+     "node": "aria:TopFloor/9",
+     "doors_away": 2
+    },
+    {
+     "room": "11-24",
+     "node": "aria:Chaotic/10",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x68": {
+   "soul": "aria.52c",
+   "rarity": 3,
+   "areas": [
+    "Forbidden Area",
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-13",
+     "node": "aria:Cemetary/Door_1",
+     "doors_away": 0
+    },
+    {
+     "room": "07-54",
+     "node": "aria:Cemetary/8",
+     "doors_away": 0
+    },
+    {
+     "room": "10-10",
+     "node": "aria:Forbidden/7",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x69": {
+   "soul": "aria.60d",
+   "rarity": 20,
+   "areas": [
+    "Chaotic Realm"
+   ],
+   "places": [
+    {
+     "room": "11-15",
+     "node": "aria:Chaotic/12",
+     "doors_away": 6
+    },
+    {
+     "room": "11-17",
+     "node": "aria:Chaotic/12",
+     "doors_away": 2
+    }
+   ]
+  },
+  "0x6A": {
+   "soul": "aria.70e",
+   "rarity": 0,
+   "areas": [
+    "Inner Quarters"
+   ],
+   "places": [
+    {
+     "room": "04-11",
+     "node": "aria:InnerQuarters/12",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x6B": {
+   "soul": "aria.618",
+   "rarity": 0,
+   "areas": [
+    "Clock Tower"
+   ],
+   "places": [
+    {
+     "room": "06-07",
+     "node": "aria:ClockTower/5",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x6C": {
+   "soul": "aria.531",
+   "rarity": 0,
+   "areas": [
+    "Underground Reservoir"
+   ],
+   "places": [
+    {
+     "room": "07-37",
+     "node": "aria:Cemetary/5",
+     "doors_away": 0
+    }
+   ]
+  },
+  "0x6D": {
+   "soul": "aria.532",
+   "rarity": 0,
+   "areas": [
+    "The Arena"
+   ],
+   "places": [
+    {
+     "room": "08-01",
+     "node": "aria:Arena/19",
+     "doors_away": 0
+    }
+   ]
+  }
+ }
+}
