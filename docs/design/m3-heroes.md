@@ -832,7 +832,8 @@ clears it.
 | 0x03006F60-0x03006F77 | (round 6's playtest batches, lane O2, 2026-11-21; the batch's range from the coordinating session, `r6-ram.md`, on the same ASSUMED basis) the Witch's bolts 1 and 2 (12 B each, packed: x, y 1/256 px, vx, vy; `m8-soma-souls.md` 51.7); 0x03006F78-0x03006F7F unused | `blues.c` |
 | 0x03006EE0-0x03006F3F | (round 6, lane O2, 2026-11-20; given by the coordinating session, the shared notes' `r6-ram.md`, on the same ASSUMED basis as the rows above; in Aria the same addresses hold the Samus unit's IWRAM code, so nothing may touch it there) +0 `SOUL_POSE`: Aria's player animation + 1 a blue soul holds him in (0 none; `blues.c` writes it, `soma_gfx.c`'s pose hook reads it, `souls.c` clears it at a hit; `m8-soma-souls.md` 50.5; the hook adopted by lane E, round 6, `m8-soma-engine-r6.md` 4: a hand-over leaves it 0, VERIFIED); +1 `BLUE_MET`: the sprites with health the souls' attacks have hit (`combat.c` `attack_box`, wraps; Persephone, 50.1); +2 `SF_STR`: Sky Fish's STR rise now (`blues.c`; read by `souls.c` `souls_swing_atk` and `combat.c` `red_worth` and the kick; 50.3); +3 `CD_FB` and +4 `CD_FB_CELLS` (round 6's playtest batch: a companion drawn in the red souls' tiles where no slot is free, `m8-soma-souls.md` 51.1); +5 `AU_T` and +6 `AU_STARTS` (Alura Une's flower, 51.3); +7 `YF_INT` (the yellow stat soul's INT) and +8 `SOULS_INT_LAST` (diagnostic; 51.5); +9..+0xF unused; +0x10..+0x5F Death's fourth to seventh sickles (four `struct DeS`, 20 B each; 50.2) | `blues.c`, `combat.c`, `souls.c`, `soma_gfx.c` |
 | 0x03006E40-0x03006E47 | (lane M2, round 5, 2026-11-20, `m10-doppelganger.md` 10.1; from its round-5 range 0x03006E40-0x03006E5F, the coordinating session's `r5-ram.md`) the Doppelganger's mark beside his HUD: +0 the set drawn plus 1, +1 the label colours it was drawn in, +4 the xor of OBJ tile 0x7A's words as drawn (the glyph is drawn again only when one differs). 0x03006E48-0x03006E5F unused | `hud.c` |
-| 0x030067A8-0x030067BF | (lane W's reserve, round 3) unused | |
+| 0x03006E48-0x03006E4B | (lane PT, 2026-11-21, `m8-soma-souls.md` 43.4; granted in `R1-ram.md`) `struct Gr`, the Giant Ghost's repel: +0 its bolts flying (bit k bolt k), +1 shots repelled, +2 u16 frames its box was live. 0x03006E4C-0x03006E5F unused | `blues.c`, `combat.c` |
+| 0x030067A8-0x030067BF | (lane PT, 2026-11-21, `m8-soma-souls.md` 43.4; lane W's old reserve, granted in the coordinating session's `R1-ram.md`) the Giant Ghost's two bolts, 12 bytes each from 0x030067A8 and 0x030067B4 (as the shield's `struct WiBolt`: x, y in 1/256 px, its speed) | `blues.c` |
 | 0x030067C0-0x030067C3 | (m8 lane E, round 3, 2026-11-18, `m8-soma-engine-r3.md` 1; lane E's reserve 0x030067C0-0x030067FF) `struct Bdc`: +0 Aria's back-dash flag, +1 swings cancelled into a back-dash, +2 swings or throws begun out of one, +3 the attack clock at the last cancel | `soma.c` |
 | 0x030067C4-0x030067C7 | (lane E, round 3, `m8-soma-engine-r3.md` 2) `struct Door`: the area and room Fusion last placed him in, room changes seen, souls a room change ended | `combat.c` |
 | 0x030067C8-0x030067E1 | (lane E, round 3, `m8-soma-engine-r3.md` 3) the red souls' wait: a byte per Fusion sprite slot (24 B, frames before a red soul meets that slot again; the Slime's 16), +0x18 frames before every wait has run out, +0x19 the Slime's hits | `combat.c` |
@@ -940,6 +941,14 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   pieces, the blue companions, Shadow Knight and Red Minotaur's axe choose another slot or none (in the Omega's room,
   whose set leaves no other, none); a companion that held it when the escape began chooses again (`blues.c`,
   `combat.c` `sc_slot_fusion`). Nothing claimed.
+- **Fusion's boss sheets loaded at run time** (lane PT, 2026-11-21, `m8-soma-souls.md` 43.2; the lead: "Red Minotaur
+  messed up Ridley's graphics during his fight when used"): Ridley's sheet (all eight graphics slots, tiles
+  0x200-0x3FF, and OBJ rows 8-15; mf `RidleyPreSpawnTurningIntoRidley`) and Zazabi's and Arachnus's (their Core-X's
+  "Loads 8 graphics rows") come in beyond the room's set, which held only the frozen body or the Core-X. While one of
+  them is there, or the sprite turning into it, `boss.c` `boss_fusion_slots` answers every slot, so `gs_set_free` gives
+  none: Red Minotaur's axe is drawn partly (his tiles 0x80-0x9B, row 2), and the LEVEL UP sign, the element hit
+  graphics, the bonk pieces, the companions and Shadow Knight have no picture there; an axe already in a slot when the
+  sheet comes in is drawn partly from that frame. Nothing claimed.
 - **Shadow Knight** (round 4, lane O2, `m8-soma-souls.md` 9): while it is drawn, the room's highest free sprite
   graphics slot (the LEVEL UP sign's `lv_free_slot`: tiles 0x200 + 0x40 x slot, 64 of them; slot 7, 0x3C0-0x3FF, in
   most rooms) and its palette row (8 + slot); not drawn while the sign or a broken canister holds that slot. OAM matrix

@@ -5077,6 +5077,12 @@ static void mino_step(u32 k, volatile struct Spear *sp)
         MINO.area = F_CUR_AREA;
         MINO.room = F_CUR_ROOM;
     }
+    if (!OWN && MINO.slot) {        /* Lane PT (m8-soma-souls.md 43.2): Fusion took its slot while it flew (Ridley's
+                                     * sheet coming in, boss.c boss_fusion_slots): drawn partly from now on */
+        extern u32 sc_slot_fusion(u32 s1);
+        if (sc_slot_fusion(MINO.slot))
+            MINO.slot = 0;
+    }
     if (st == 2)
         aria_box(k, (sp->x + ((sine16(a) * MINO_REACH) >> 6)) >> 10, (sp->y + ((sine16(a - 0x4000) * MINO_REACH) >> 6)) >> 10,
                  -32, -32, 64, 64, 0, 0, 0);

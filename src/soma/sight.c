@@ -102,11 +102,21 @@ extern void sa_f_MusicContinue(u32 interrupting);   /* mf unk_3338 */
  *   0x6E Evir, 0x6F Bull, 0x70 Memu, 0x71 Gerubus, 0x72 Choot, 0x73 Zebesian (ground), 0x74 blue X, 0x76 Hornoad
  *   (quarantine bay), 0x88 Ripper, 0x89 Zoro cocoon, 0x8B gold Sciser, 0x8F-0x9E the Gadoras, 0xA2 gold Zebesian, 0xA3
  *   red Zeela, 0xA4 Owtch, 0xA5 Geega, 0xA8 Genesis, 0xA9 Puyo, 0xAD-0xAE the mimics, 0xB3 Zebesian (aqua), 0xB5
- *   Skultera, 0xBA Metroid, 0xBD Powamp, 0xBE Zozoro. */
-static const u32 CHOSEN[8] = {                      /* bit id of word id / 32: the 72 ids above */
+ *   Skultera, 0xBA Metroid, 0xBD Powamp, 0xBE Zozoro.
+ * Lane PT (the lead, 2026-11-21: "Space Pirates still don't freeze during Chronomage, including their lasers";
+ * m8-soma-souls.md 43.1): 0xB4 Zebesian (pre-aqua), the walking, shooting Space Pirates of Sector 5 rooms 45 and 46 (mf
+ * PSPRITE_ZEBESIAN_PRE_AQUA: the ground Zebesian's own AI, zebesian_ground.c), and 0xB9, the X one of them turns into
+ * when killed (mf PSPRITE_X_PARASITE_AQUA_ZEBESIAN: the X parasites' AI, absorbed by her touch as any X), were left
+ * out; measured in room 46 with the stop on: three of them changed pose and their beams flew 10 sub-pixels a frame
+ * (VERIFIED, tools/spikes/pt-notes/survey.py engage). 74 ids. */
+static const u32 CHOSEN[8] = {                      /* bit id of word id / 32: the 74 ids above */
+#ifndef SIGHT_MUT_NO_PRE_AQUA   /* the soma-pt check's breakage: Sector 5's pirates and their X left out, as before */
+    0x091C0000, 0x7BDA00C4, 0x7C000000, 0x005FFC1B, 0x7FFF8B00, 0x6638633C, 0x00000000, 0x00000000,
+#else
     0x091C0000, 0x7BDA00C4, 0x7C000000, 0x005FFC1B, 0x7FFF8B00, 0x6428633C, 0x00000000, 0x00000000,
+#endif
 };
-#define X_FLIES(id) ((id) == 0x38 || (id) == 0x34 || (id) == 0x36 || (id) == 0x74)
+#define X_FLIES(id) ((id) == 0x38 || (id) == 0x34 || (id) == 0x36 || (id) == 0x74 || (id) == 0xB9)
 
 /* Killer Mantle's list (the lead's names, mf ids): Gold Space Pirates (GOLD_ZEBESIAN 0xA2), Kagos (KAGO 0x22), Rippers
  * (RIPPER 0x88), Namihe (NAHIME 0x60), Fune (FUNE 0x61), Gerubus (GERUBOSS 0x71), Powamps (POWAMP 0xBD). Primary

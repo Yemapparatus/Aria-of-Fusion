@@ -884,11 +884,51 @@ u32 boss_core_x_soul(u32 slot, u32 red)
  * whose set (husk slots 0-1, the Omega 2-6) leaves no other slot, so there his pictures now have none (the sign's song
  * and stop are kept, as in any room with no free slot). The rule keeps the boiler meltdown's and the restricted lab's
  * countdowns too (EventCheckOn_Escape 1 and 2: the same sheet, read). Returns the slots (a bit each) Fusion's own
- * graphics hold beyond the room's set: bit 7 while an escape is on. */
+ * graphics hold beyond the room's set: bit 7 while an escape is on.
+ * Lane PT (the lead, 2026-11-21: "Red Minotaur messed up Ridley's graphics during his fight when used";
+ * m8-soma-souls.md 43.2): three bosses' sheets are loaded at run time over all eight slots, not by the room's set:
+ * Ridley's (mf ridley_pre_spawn.c RidleyPreSpawnTurningIntoRidley, pose 0x1C: SpriteLoadGfx(PSPRITE_RIDLEY, 0, n), its
+ * sheet SPRITE_GFX_SIZE(8) and its eight palette rows 8-15), and Zazabi's and Arachnus's (core_x.c
+ * CoreXAbilitySpawningBoss, pose 0x1A of the High Jump and Morph Ball Core-X: "Loads 8 graphics rows" from row 0, four
+ * palette rows). Ridley's room's set (Sector 1 room 27) holds only the frozen body (0xCC, slots 0-1), so slots 2-7
+ * looked free: the axe took slot 6 (tiles 0x380-0x3BF, row 14) and the hit effects slot 7 (0x3C8-0x3DF, 0x3E8-0x3FF,
+ * row 15), over Ridley's own tiles (its OAM uses 0x396, 0x39A, 0x39E, 0x3DA, 0x3DE among them) and colours (measured:
+ * tools/spikes/pt-notes/survey.py ridley; VERIFIED). While one of them is there, or the sprite turning into it, every
+ * slot is Fusion's: his pictures that ask for a free slot have none (the axe is drawn partly in his own tiles and row
+ * 2, reds.c), as in a room whose set fills all eight. */
+#define PSPRITE_ARACHNUS_ 0x3A
+#define PSPRITE_MORPH_BALL_ABILITY_ 0x3F
+#define PSPRITE_HIGH_JUMP_ABILITY_ 0x44
+#define PSPRITE_ZAZABI_ 0x4B
+#define PSPRITE_RIDLEY_ 0xCB
+#define PSPRITE_RIDLEY_PRE_SPAWN_ 0xCC
+#define RIDLEY_TURNING 0x1C             /* mf RidleyPreSpawn's pose that loads Ridley's sheet */
+#define CORE_X_SPAWNING_BOSS 0x1A       /* mf CORE_X_POSE_SPAWINING_BOSS */
+static u32 boss_runtime_sheet(void)
+{
+    u32 i;
+#ifdef SOMA_MUT_RIDLEY_SLOTS_FREE   /* the soma-pt check's breakage: those sheets' slots free, as before */
+    return 0;
+#endif
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = SPR(i);
+        u32 id = s[0x1D], pose = s[0x24];
+        if (!(*(volatile u16 *)s & 1) || (s[0x34] & SP_SECONDARY))
+            continue;
+        if (id == PSPRITE_RIDLEY_ || id == PSPRITE_ZAZABI_ || id == PSPRITE_ARACHNUS_
+            || (id == PSPRITE_RIDLEY_PRE_SPAWN_ && pose == RIDLEY_TURNING)
+            || ((id == PSPRITE_HIGH_JUMP_ABILITY_ || id == PSPRITE_MORPH_BALL_ABILITY_) && pose == CORE_X_SPAWNING_BOSS))
+            return 1;
+    }
+    return 0;
+}
+
 extern u32 sa_EventCheckOn_Escape(void);
 u32 boss_fusion_slots(void)
 {
     u32 e;
+    if (boss_runtime_sheet())
+        return 0xFF;
 #ifdef SOMA_MUT_ESCAPE_SLOT_FREE    /* soma-boss-omega's and soma-boss-escape's breakage (steps escape, ship): slot 7 is
                                      * free during an escape, as before */
     return 0;
