@@ -1,0 +1,233 @@
+# M14: the goal on the castle side (round R2, lane GA, 2026-11-22)
+
+The combined randomizer's default goal (`m14-randomizer.md` 6) on Aria's side: the Ancient Books' text, Graham's
+three rolled souls and what his defeat sets, Arikado's message, the sealed room before Julius where the ship lands,
+the castle's point of no return, and both heroes against Julius and Chaos. The lead's decisions are
+`00-lead-directives.md` 2026-11-16 (her true ending, her Julius and Chaos notes), 2026-11-21 (the goal, the books,
+Graham's souls, Arikado, the finale's save rooms, option B) and 2026-11-22. SeedSpec's `goal` (`m14-seedspec.md` 4)
+is the input. Lane GF builds the station's side; the two meet only in the kernel's world flags.
+
+Everything below is built into images made with **`build_combined.py --goal`** (define `AOF_GOAL`, needs the hero
+units; the world flag needs `--one-pool`'s block) and a SeedSpec (`--seedspec`, lane P's interface). Without `--goal`
+an image is as before, except three changes that every image with the hero units gets (sections 4.3, 7.3 and the
+landing's record): they are named where they come.
+
+## 1. Results
+
+| Piece | State | How it is known |
+|---|---|---|
+| The books' text, "Soul (Holder)" (the lead: "Gladiator (Biphron)") | Built | `goal-books`; screenshots looked at |
+| Graham's three rolled souls, equipped by whichever hero is active | Built | `goal-graham` (Samus); Soma not run (6) |
+| World flag GRAHAM set when he is beaten with them | Built | `goal-graham` (the live block's world row) |
+| Arikado's message after Graham | Built | spike screenshots looked at; no check judges the words (8) |
+| The room before Julius (05-07) sealed; the ship lands there | Built | `goal-seal`, `ship-landing` |
+| The castle's point of no return | Built (the castle's part) | `goal-seal`; the door scan of section 4.1 |
+| The castle's save rooms through the finale (11-01's) | Works, no change | `goal-finale-statue` |
+| Samus against Julius: damage both ways, his talk and defeat, the Chaotic Realm's entry | Works, no change | `goal-julius` |
+| Samus against Chaos: the statues, the second phase's arrival | Works (rounds before) | `samus-chaos-statues`, `samus-chaos-arrival` |
+| Samus after Chaos (the lead, 2026-11-16: "Game crashes after beating Chaos") | **Repaired** | `goal-ending` |
+
+## 2. Graham, measured (VERIFIED: `tools/spikes/goal-castle/graham.py`, MARS demo image and the goal image)
+
+- **Where Aria decides the ending.** In the hit handler of Graham's first form, `sub_080D4C98` (cvaos
+  `code_080D0998.s`, read). When that form's HP runs out it compares the equipped souls, `gEwramData+0x1325C`
+  +0x0D (red), +0x0E (blue), +0x0F (yellow), with 0x2C, 2 and 7 (Flame Demon, Giant Bat, Succubus; the low byte of
+  Fuse's soul code) and, if all match, sets bit 3 of +0x16 of his controller (the entity his +0x11 names). Measured:
+  the handler is the first form's (slot 0x1E's +0x80); his second form's parts carry `sub_080D5E6C` and `sub_080D5E44`.
+- **With the souls** (written into the equipped bytes; Samus as the hero): boss flag bit 0 (`gEwramData+0x37E`) at
+  his second form's fall, then a long scene in 09-04 (string table entry 28: Soma's awakening, then Arikado), at its
+  end event flag 58 (`0x02000340` bit 26), and the hero is free in 09-04 with Arikado standing there.
+- **Without them**: boss flag bit 0, a short scene, and the hero is taken to 11-23: the bad ending.
+- **For either hero.** The bytes are the active hero's: while Samus plays, Soma's player block is her host scratch
+  (`m14-swap.md` 2.1) and her soul menu writes those bytes (INFERRED from the unit's design; her menu was not driven,
+  the bytes were written). With them she took the true path.
+- **The barrier before Julius.** 05-07 holds special object 0x06 at its left door (Julius's room). Its update
+  (`Object06Update`, read) keeps a wall of three 16 px blocks and its smoke until boss flag bit 0 is set: it is gone
+  once Graham is beaten, either way.
+
+## 3. The seed table and the code
+
+### 3.1 `castle_goal` (0x097EA000-0x097EBFFF; writer `tools/rando/patch/castle_goal.py`, in `TABLES`)
+
+| Offset | Size | What |
+|---|---|---|
+| +0x000 | 1 | version (1) |
+| +0x001 | 1 | what the seed gives: bit 0 the souls, bit 1 the books, bit 2 the scene (0 in an image built without a seed) |
+| +0x002 | 3 | Graham's souls: the equipped bytes to compare, red, blue, yellow |
+| +0x100 | 3 x 0x80 | the books' descriptions, Ancient Book 1 (red), 2 (blue), 3 (yellow), as Aria's item text |
+| +0x300 | up to 0x1D00 | the true ending's scene after Graham (entry 28) with Arikado's last box replaced |
+
+- **The souls** come from SeedSpec's `goal.graham.souls[colour].location`: the item there (its `id`, Fuse's code
+  `aria.52a` -> 0x2A) must be that soul by name and of that colour (`soul_byte`).
+- **The books** are SeedSpec's `goal.graham.books[].text` as Aria's item descriptions: `01 00`, the text, `06` (a
+  line), `0A`. A text longer than 32 characters is split before its bracket into two lines (Aria's own descriptions
+  are up to 33 characters a line; entries 374-376 are two lines each, VERIFIED by reading them). Unit test: every
+  enemy name as the soul and as the holder fits.
+- **The scene** is entry 28 of the image's own string table, copied at patch time (the user's ROM text, never in a
+  committed file; a SHA-1 in the writer checks it is Aria's), with the text of Arikado's last box (the last
+  `02 01 03 02 07 03` up to its `05 04`) replaced by the message (3.3). Everything else of the scene, his codes
+  included, is Aria's.
+- Pure Python, standard library only; lane P's `write_all` confines it to its table (VERIFIED, `test_patch`).
+
+### 3.2 The code (`src/aria/goal.c`, `goal.s`)
+
+- **`goal-text`** (0x08041462, the tail of Aria's string lookup `sub_08041434`, long jump through r0): entries
+  374-376 and 28 come from the table when its bits are set, everything else from Aria's table. The lookup's entry is
+  already the Samus unit's gate (`samus-pickups-text`), so the hook takes the tail: both stand (VERIFIED: the image
+  builds, the guards do not overlap, and `goal-books` reads the seed's text).
+- **`goal-graham-souls`** (0x080D4CEC, long jump through r0 over the comparison, resuming at 0x080D4D0E):
+  `aria_goal_graham` compares the equipped bytes with the table's souls (Aria's three when the table has none), sets
+  the controller's bit as Aria does, and calls `kernel_world_set(ARIA, KERNEL_WORLD_GRAHAM)`.
+- **When the flag is set.** At his first form's fall, where Aria fixes the true ending. The rest of the fight cannot
+  be left but by death or a reset, and both drop live world flags with the rest of the live state (the kernel's
+  contract, below). INFERRED; a death in the second form was not run.
+
+### 3.3 Arikado's message (the lead, 2026-11-21: "Arikado shoud deliver that message after Graham is defeated")
+
+Arikado already speaks after the true Graham (entry 28, measured above). His last box ("As long as my powers continue
+to affect this place ... Go quickly!") now reads, in two pages of his own box:
+
+> But the way there is sealed. / Another evil remains, and / you must defeat it first.
+> Only then will the / Chaotic Realm open to you. / Go quickly!
+
+VERIFIED by screenshots of the goal image (`build/goal-castle/sheet-read2.png`, looked at): his box, his portrait
+and name, then Soma's own "I'm going..." as in Aria. The wording is a **Reading** (question 3).
+
+### 3.4 The kernel's world flags (`src/kernel/save.c`, `kernel.h`; the coordinating session's specification)
+
+`kernel_world_flags()` returns byte 0 of the active file's world row (block offset 0x2A0) from the copy the hero calls
+read (live if valid, else committed), 0 with no block or row; `kernel_world_set(engine, bits)` ORs bits into the live
+block the way `kernel_hero_write` writes it (`sb_update` gained a fifth argument, 0 for the two hero calls). They join
+the checkpoint at the next commit and a death drops them. `--one-pool` images only: the block goes to version 3, used
+0x2C0, with lane D's drops row and the world row (`layout.json` `shared_block.one_pool`, the edit of R2-ram.md;
+`savelayout.py` defines `AOF_SAVE_SHARED_WORLD_OFF/_SIZE`, `_DROPS_OFF/_SIZE`; `test_save` updated). GA sets GRAHAM
+(0x01); GF sets DESTRUCT (0x02), FLOWN (0x04) and MIMIC (0x08). Lane GF builds the same; lane I keeps one copy.
+
+## 4. The sealed room before Julius and the castle's point of no return
+
+### 4.1 The finale's geography (VERIFIED by reading the ROM's door and entity lists, `tools/aria_doors.py`)
+
+- 05-05 (3 x 2 screens) has a hole in its floor at room x 613-667 (measured: a hero put above x 624-656 falls through,
+  at 612 or 668 stands) which is its door 3 into **05-07**, the room before Julius (1 screen; its lift, object 0x29,
+  rides x 112 between y 80 and 166, measured). 05-07's ceiling is its door back up.
+- 05-07's left door leads to **05-06** (Julius), whose left door leads to **05-14**, a dead end whose object 0x15 takes
+  the hero into the Chaotic Realm (measured: 11-32).
+- **No other door** leads from 05-06, 05-07, 05-14 or any room of sector 11 to the rest of the castle, and none of
+  them holds a warp point (special 0x1F). Save statues: 11-01, 11-18, 11-30. So closing 05-05 <-> 05-07 closes the
+  whole finale off from the castle and the Garden.
+
+### 4.2 The seal (`aria_goal_frame`, every frame in play from the HP display's hook, `doppel.s`)
+
+In 05-05 the 16 px blocks 38-41 of block row 27 (x 608-671, y 432-447: a floor over the hole) and in 05-07 block row 1
+(x 0-255, y 16-31: a ceiling under its door) are marked solid in Aria's own block bitmap (`gEwramData+0xF0C0`, read by
+Aria's collision lookup while `gEwramData+0xA074` bits 6-7 are non-zero, as `sub_08002200` sets them, and by the
+Samus unit's mirror of it). Measured: a seal in block row 0 of 05-07 stopped Soma but not Samus (she still reached the
+door), row 1 stops both; a seal lower in 05-07 would meet the lift's top. Always on in a goal image:
+
+- **before the flight** 05-07 is sealed (the lead: "which had previously been inaccessible");
+- **after the landing** nothing leads back (the lead: "The player will not be able to return to the rest of the
+  Garden, castle, or station, once they've initiated the destruct sequence"). The castle needs no world flag for it.
+
+**Room edit, reported (CLAUDE.md):** no ROM data is changed; the two blocks are set at run time. **Not data-only**:
+removing the doors leaves the hole open, a fall out of the room's bounds; covering it would need the room's tile data
+in our region. The seal is **invisible** (question 2).
+
+### 4.3 The ship's landing (`crossings/aria.json` `ship-landing`, lane S2's arrival 0x8025, `"commit": 1`)
+
+Moved to 05-07: header 0x08517790, sector 5 room 7, camera (0, 0) (the engine adds 48, measured 48), the hero at
+room x 160 on the floor (feet y 191, measured; clear of the lift), screen y 143, facing left towards Julius's door.
+05-07 holds no statue (its entities: the barrier 0x06 and the lift 0x29). Every image with the landing changes.
+
+The landing held the hero through a story scene's hold (`gEwramData+0x42C` bit 0, which only `Object20Update` turns
+into `SetPlayerInput`). 00-00 has a scene; 05-07 has none, and the hero walked 28 px under the question there
+(measured, `ship-landing` L). **`src/aria/swap.c` `aria_landing_frame`** now calls `SetPlayerInput(1, 0)` every frame
+it holds him (one marked line, apart from the statue's prompt, which lane GF changes). `ship-landing` passes with the
+landing in 05-07 (VERIFIED). Its breakage `statuespot` no longer fails it: the statue's own routine gives the right spot
+in 05-07 (it takes 0x30 off the camera only in some rooms); the record's spot is kept, as it is right in every room.
+
+### 4.4 What the castle does not close (lane GF's)
+
+During the escape the hero is on the station; a station exit linked to a castle transition is the station's to close
+after DESTRUCT. Mina's and Arikado's "Return to the station?" is in 00-00 only (`mode.c`), outside the finale.
+
+## 5. Samus against Julius and Chaos
+
+### 5.1 Julius (VERIFIED: `tools/spikes/goal-castle/julius.py`, `goal-julius`)
+
+On the true path (boss flag bit 0 and event 58 written), walking from 05-07 into 05-06: his talk (string 31) holds
+her about 420 frames; then he fights; he hits her (e.g. 99 -> 50) and her fire takes his 6000 HP down (6000 -> 5475 in
+about 300 frames of B taps); with his HP written to 1 she beats him, his defeat scene runs (about 1000 frames), boss
+flag bit 2 is set, she walks into 05-14 and its portal takes her into 11-32. Nothing to repair. (The Grand Cross and
+his crouching whip were repaired in round 7: `samus-grand-cross`, `samus-julius-crouch`.)
+
+### 5.2 Chaos and the end (VERIFIED: `tools/spikes/goal-castle/chaos.py`, `goal-ending`)
+
+His first phase's statues (`samus-chaos-statues`) and her arrival in his second phase (`samus-chaos-arrival`) are
+round 7's. **After his second phase's core falls** Aria takes the hero to 11-40 (the castle falling, then the white
+sky), where it puts the hero in state 0x11 and Soma's own update floats him there (his slot's y swinging 75-85) while
+the scene holds him; then the scene takes him to 11-23 (Mina's shrine), 00-36 and the staff roll (game mode 6).
+**Samus** has no such state: Fusion's gravity took her down through the sky's bottom edge, Aria began a door
+transition there into no room (in-game sub-state 3, slot 0 at (407, 4)) and the screen stayed black: the lead's
+"crash". **Now** (`src/samus/samus.c`, `sm_update`): while slot 0 is in state 0x11 in 11-40 her frame is not run; she
+hangs where the scene put her until it moves the hero on. Both heroes then reach the staff roll (`goal-ending`). No
+RAM. Her figure is not seen in the white sky (Soma's is; not looked into further); in the shrine scene she stands
+beside Mina (screenshot looked at).
+
+## 6. Checks (`tools/emu_checks/goal_castle.py`; all VERIFIED by running them and each breakage, 2026-11-22)
+
+One image for all (the MARS demo base, hero units, both pickup tables, `--one-pool`, `--goal`, a SeedSpec of the
+module's own: Gladiator 0x2A, Curly 0x14, Quezlcoatl 0x1B, as seed 1 rolled them). Breakage: `GOAL_CASTLE_MUTATE`.
+
+| Check | What | Breakage | Result under it |
+|---|---|---|---|
+| `goal-books-mars-demo` | ITEM USE, Ancient Books 1 and 3: the description's first line differs from Aria's, its second line blank (one line each) where Aria's has two | `notext` (ARIA_MUT_GOAL_NO_TEXT) | FAIL: Aria's text |
+| `goal-graham-mars-demo` | S: Samus with the seed's souls: the true ending's scene in 09-04, boss bit 0, world GRAHAM set; V: Aria's own three: 11-23, the flag clear | `vanilla` (ARIA_MUT_GOAL_VANILLA_SOULS) | FAIL: S bad ending, V true |
+| | | `noworld` (ARIA_MUT_GOAL_NO_WORLD) | FAIL: S's flag clear |
+| `goal-seal-mars-demo` | both heroes: above 05-05's hole at x 616, 640, 664 they stand at y 431 (DOWN+A too); in 05-07 four jumps never reach 05-05 | `noseal` (ARIA_MUT_GOAL_NO_SEAL) | FAIL: both fall in and rise out |
+| `goal-julius-mars-demo` | Samus: his talk, his hits, her fire (3+ falls of his HP between his talk and the write), boss bit 2, 05-14, sector 11; Soma (yardstick): talk and hits | `nofire` (the check's own: no B in the fight) | FAIL: 0 falls |
+| `goal-ending-mars-demo` | Soma and Samus after Chaos's core falls: 11-40, 11-23, 00-36, then game mode 6; never 300 frames in a room transition | `falls` (SM_MUT_ENDING_FALLS) | FAIL: she stays in 11-40, 700 frames in a transition |
+| `goal-finale-statue-mars-demo` | both heroes in 11-01: UP opens our dialogue, Save makes a save | `nodialogue` (ARIA_MUT_SWAP_NO_DIALOGUE) | FAIL: the statue's own prompt |
+| unit `test_castle_goal` (7) | the writer: book text and its split, every name fits, the message's limits, the soul bytes and their refusals, no seed, a scene that is not Aria's refused, the defines | (negative cases inside) | |
+
+`goal-julius` has no breakage of the image's code: nothing was repaired there. `SM_MUT_FLASH_HOLDS` (`samus-graham`'s)
+was tried and still passes (Julius's flash byte counts down, Graham's does not). Changed: `ship-landing` judges the
+landing's room from its record (05-07); `test_save` and `test_patch` for the block's version 3 and the GA table.
+
+## 7. Resources taken
+
+- **Aria patch sites** (`"define": "AOF_GOAL"`): 0x08041462 (10 B, guard 14), 0x080D4CEC (8 B, guard 36).
+  `m3-heroes.md` 6. No other unit names a site near them (VERIFIED: the build refuses overlaps; `samus-pickups-text`
+  at 0x08041434-0x0804143B is next to it and apart).
+- **Seed region**: table `castle_goal`, all of GA's range 0x097EA000-0x097EBFFF (used up to +0x300 + the scene).
+- **Save chip**: the world row's byte 0 bit 0 (R2-ram.md's grant), through the kernel calls.
+- **RAM, OBJ tiles, palette rows**: none. The seal writes Aria's own block bitmap and +0xA074 in two rooms.
+- **Shared code touched**: `src/kernel/save.c`, `kernel.h` (the world calls, as specified), `src/aria/doppel.s` (the
+  HUD hook calls `aria_goal_frame` under `.if AOF_GOAL`), `src/aria/swap.c` (the landing's hold, one line),
+  `src/samus/samus.c` (the ending's hold), `tools/build_combined.py` (`--goal`, one flag), `layout.json` (the block's
+  version 3 and the table's note), `crossings/aria.json` (the landing's record: the generator's data version, and so
+  every seed, changes with it, `m14-integration.md` 4.4).
+
+## 8. Not done
+
+- **Soma against Graham** in a check: his scripted swing did not land on the first form (its teleports); the
+  comparison reads the same bytes for him. Samus equipping the souls through her soul menu was not driven.
+- **Arikado's message** is judged by eye only.
+- **The seal is invisible** (question 2).
+- **Graham without the souls** still gives Aria's bad ending (question 1).
+- **A death after GRAHAM is set** in his second form (the flag dropped) was not run.
+- The world flags DESTRUCT and FLOWN are not read by the castle: nothing of the finale needs them (the seal is always
+  on). The castle's side never sees the station's escape.
+- The full suite's counts and the images' SHA-1s are in the lane's report to the coordinating session.
+
+## 9. Questions for the lead
+
+1. **Graham beaten without the three souls** gives Aria's bad ending (the credits, then the title, then Continue from
+   the last save). Keep it, as Aria and Fuse's randomizer do? *Recommendation: keep it; the books say what to equip.*
+2. **The seal is invisible**: a floor over 05-05's hole and a ceiling in 05-07 that cannot be seen. Show Aria's own
+   barrier (the dark smoke that stands at Julius's door until Graham falls) over the hole? *Recommendation: yes, as a
+   small follow-up, so the player sees why the hole holds.*
+3. **Arikado's words** (Reading): "But the way there is sealed. Another evil remains, and you must defeat it first.
+   Only then will the Chaotic Realm open to you. Go quickly!", in place of his last box of the scene. Keep, change, or
+   name the station? *Recommendation: keep it without a hint, as the books are the only hints.*
+4. **The room before Julius** is read as 05-07 (Julius's room is 05-06; 05-07 is where the barrier stands in Aria, and
+   in vanilla it is reached through the hole in 05-05). Confirm. *Recommendation: yes.*
