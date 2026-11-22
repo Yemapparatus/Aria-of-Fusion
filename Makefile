@@ -60,7 +60,7 @@ PICKUPS ?=
 # the Soma playtest mode's pickups (a seeds/ file; empty: none, and the image is what it was)
 SOMA_PICKUPS ?=
 
-.PHONY: all check-env verify-roms aria-reloc combined demo demo-mars samus-mode sox-playtest rando-bundle rando rando-build mars-pydeps fusion-bases crossings guards test test-unit \
+.PHONY: all check-env verify-roms aria-reloc combined demo demo-mars samus-mode sox-playtest sox-playtest-mode rando-bundle rando rando-build mars-pydeps fusion-bases crossings guards test test-unit \
 	test-emu clean
 
 all: combined
@@ -136,6 +136,16 @@ sox-playtest: demo-mars
 	cd build/sox-playtest && rm -f aria-of-fusion-sox.zip && zip -q aria-of-fusion-sox.zip aria-of-fusion-sox.gba aria-of-fusion-sox.sav
 	@$(PYTHON) -c "import hashlib; [print(p, 'SHA-1', hashlib.sha1(open(p, 'rb').read()).hexdigest()) for p in ('build/sox-playtest/aria-of-fusion-sox.gba', 'build/sox-playtest/aria-of-fusion-sox.sav')]"
 	@echo "how to play it: docs/design/m14-sox.md, section 11"
+
+# The same save on the Soma playtest mode's image (`make samus-mode`, unchanged; m14-sox.md 11.1), whose ship plays
+# the flight after the Omega (the station falling) and lands in the castle's 05-07.
+sox-playtest-mode: samus-mode
+	mkdir -p build/sox-playtest-mode
+	$(PYTHON) tools/gomode_save.py --souls $(SOX_SOULS) --out build/sox-playtest-mode/aria-of-fusion-sox-mode.sav
+	cp build/samus-mode/aria-of-fusion-samus-mode.gba build/sox-playtest-mode/aria-of-fusion-sox-mode.gba
+	cd build/sox-playtest-mode && rm -f aria-of-fusion-sox-mode.zip && zip -q aria-of-fusion-sox-mode.zip aria-of-fusion-sox-mode.gba aria-of-fusion-sox-mode.sav
+	@$(PYTHON) -c "import hashlib; [print(p, 'SHA-1', hashlib.sha1(open(p, 'rb').read()).hexdigest()) for p in ('build/sox-playtest-mode/aria-of-fusion-sox-mode.gba', 'build/sox-playtest-mode/aria-of-fusion-sox-mode.sav')]"
+	@echo "how to play it: docs/design/m14-sox.md, section 11.1"
 
 # A randomized Samus mode (tools/samus_random.py, docs/design/m7-samus-mode.md 10): SEED=n writes
 # seeds/samus-random-n.json, logically beatable by Fuse's item logic with Samus's equivalents, and builds its image.
