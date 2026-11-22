@@ -78,7 +78,7 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 314 unit tests (1 an expected failure), rebuild, then 375 emulator checks (~3 min with JOBS=10;
+make test           # 334 unit tests (1 an expected failure), rebuild, then 391 emulator checks (~3 min with JOBS=10;
                     # EMU_SLOTS must be >= JOBS)
 make test-unit      # unit tests only, no ROMs needed
 make demo           # build/demo/aria-of-fusion-demo.gba: the title, the new/continue screen, then the chosen hero's start
