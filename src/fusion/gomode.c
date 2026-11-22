@@ -1,18 +1,115 @@
-/* Lane S, round 6's playtest batch (docs/design/m12-sax-soma.md 15; the lead, 2026-11-21: "since it was a MARS build
- * with no Metroids or Metroid requirement, the final boss wouldn't spawn").
+/* gomode.c - the goal on the station side (round R2, lane GF; docs/design/m14-goal-station.md). Images with
+ * AOF_GOAL_FUSION only (build_combined.py: every image made from a seed, and the Samus playtest mode's, on a MARS
+ * base). All addresses are VANILLA Fusion addresses unless marked "MARS address".
  *
- * The playtest image (make samus-mode) is built on the bare MARS base, whose RequiredMetroidCount is the base patch's
- * default, 4 of a TotalMetroidCount of 5 (VERIFIED: read in the ROM through MARS's MetroidCountPointer, 0x087FF010).
- * MARS's go mode asks for that many infant Metroids twice: CheckEvent's case 0x63 (the Operations Deck's room state and
- * the event's spritesets, mars-fusion-asm nonlinear/room-states.s) and @CheckSaxShouldSpawn (bosses.s, the SA-X boss's
- * wake). Soma's pickups (seeds/soma-pickups.json) put his things at every station spot, so no Metroid is ever given
- * there and go mode never came. In the playtest images (the samus-mode patch group) MARS's five reads of
- * RequiredMetroidCount (those two, the Metroid pickup's message, messages.s and item-select.s's counts) are pointed at
- * the byte below instead, as a seed whose required count is 0 has it (MARS's patcher writes 0 there for such a seed:
- * the MARS demo base's seed, VERIFIED 0 in its ROM). The pointers are literal-pool words (patches.json
- * fusion-mars-req-metroids-*), the same bytes on the bare and the seeded MARS base. */
+ * The lead (2026-11-21): "Either Graham or the Metroid hunt can come first or be intermixed, and the Mimic fight
+ * go-mode will not trigger until both and all are finished"; "The player will not be able to return to the rest of the
+ * Garden, castle, or station, once they've initiated the destruct sequence on the station".
+ *
+ * 1. Go mode (m14-goal-station.md 2). MARS's go mode is its Metroid count alone: CheckEvent's case 0x63 (the Operations
+ *    Deck's go-mode room state S0-0D => S0-55, the event's spritesets, the go-mode music) and @CheckSaxShouldSpawn (the
+ *    SA-X boss's wake, called at MARS address 0x0801A916) compare MARS's PermanentUpgrades_InfantMetroids with the byte
+ *    at RequiredMetroidCount (mars-fusion-asm nonlinear/room-states.s, bosses.s). Their literal-pool words are pointed
+ *    at FUSION_GOAL_REQUIRED (patches fusion-mars-req-metroids-event and -sax): the seed's required count when Graham
+ *    has been defeated or the seed does not ask for him, else 0xFF, which no count reaches (the count is a byte of at
+ *    most 20; both compare it unsigned-wise as a register value). The three reads that only show the count (the
+ *    Metroid pickup's message in common.s and messages.s, the pause screen's in item-select.s) are pointed at
+ *    FUSION_GOAL_SHOWN, the seed's required count itself, so the station never names 255. Both bytes are set at every
+ *    Fusion start-up with an entry (fusion_arrive calls fusion_goal_arrive first): Graham can be defeated only in the
+ *    castle, so the condition cannot change while the hero is on the station. The table is the seed region's
+ *    station_goal (tools/rando/patch/goal_fusion.py); a table of another version closes go mode (0xFF).
+ * 2. The destruct sequence (m14-goal-station.md 3). OperationsRoomPadStartEscape (mf operations_room_pad.c, 0x08039C1C;
+ *    MARS keeps it, only its EventCheckAdvance becomes MARS's SetEvent at 0x08039C42) sets event 0x67
+ *    (EVENT_ORBIT_CHANGE_IMPLEMENTED) and spawns message banner 0xB in the same frame. The banner's text hook (lane S2's
+ *    TextDrawMessageBanner entry, swap.c fusion_prompt_text) calls fusion_goal_banner at the banner's first stage: with
+ *    the event at 0x67 or later it sets world flag bit 1 (KERNEL_WORLD_DESTRUCT) in the live block, once.
+ * 3. The point of no return. From event 0x67 on, every area connection the hero touches on the station (a crossing end
+ *    or Fusion's own elevator, tube or passage) leads back to where it was: crossing.c fusion_try_exit sends it to the
+ *    arrival of that same end (fusion_goal_closed_target), so the hero stays in the Main Deck, where the way to the
+ *    Omega is (the Operations Deck and the docking bay are Main Deck rooms, reached without an area connection).
+ *    No save and no swap until the Omega is defeated: Fusion's own rule at the save pads, and the ship's (swap.c
+ *    escape_window), as built in R1.
+ * 4. The flight after the Omega (crossing.c fusion_mode_depart_frame): world flag bits 1 and 2 at its first frame.
+ *
+ * RAM: FUSION_GOAL_REQUIRED and FUSION_GOAL_SHOWN, EWRAM 0x020334F9 and 0x020334FA (the Fusion unit's own slice
+ * 0x020334F0-0x020334FF, symbols.txt; granted to lane GF in R2-ram.md); Fusion's start-up zero-fills them.
+ *
+ * Breakages for the checks (tools/emu_checks/goal_station.py): FUSION_MUT_GOAL_NO_GRAHAM (go mode on the Metroids alone,
+ * MARS's rule), FUSION_MUT_GOAL_NO_METROIDS (on Graham alone), FUSION_MUT_PONR_OPEN (the area connections stay open
+ * after the destruct sequence), FUSION_MUT_NO_DESTRUCT_FLAG (bit 1 never set), FUSION_MUT_DESTRUCT_ANY_BANNER (bit 1 at
+ * any banner, the event not asked). */
+#include "kernel.h"
+#include "crossings.h"
 
-#if AOF_SAMUS_MODE   /* (lane I, at the merge: only in the playtest images, the only ones that take the patches, so
-                      * that every other image, the vanilla-based demo among them, stays byte for byte as before) */
-const unsigned char fusion_required_metroids_none = 0;
+#if AOF_GOAL_FUSION
+
+extern volatile u8 fusion_goal_required, fusion_goal_shown;   /* symbols.txt: the unit's EWRAM slice */
+extern volatile u8 gEventCounter;
+
+#define GOAL_CLOSED 0xFF                       /* no Metroid count reaches it */
+#define EVENT_ORBIT_CHANGE 0x67                /* EVENT_ORBIT_CHANGE_IMPLEMENTED (MARS's Event_EscapeSequence) */
+#define MSG_DESTRUCT 0x0B                      /* OperationsRoomPadStartEscape's TrySpawnMessageBanner(11) */
+
+/* The seed region's table (layout.json seed.tables station_goal; tools/rando/patch/goal_fusion.py FIELDS). */
+#define T_VERSION  (*(const volatile u8 *)AOF_SEED_STATION_GOAL_VERSION)
+#define T_FLAGS    (*(const volatile u8 *)AOF_SEED_STATION_GOAL_FLAGS)
+#define T_REQUIRED (*(const volatile u8 *)AOF_SEED_STATION_GOAL_REQUIRED)
+
+/* At every Fusion start-up with an entry (crossing.c fusion_arrive, before anything else): the two counts MARS's go
+ * mode and its displays read. */
+void fusion_goal_arrive(void)
+{
+    u32 req = GOAL_CLOSED, shown = GOAL_CLOSED;
+
+    if (T_VERSION == AOF_SEED_GOAL_TABLE_VERSION) {
+        shown = req = T_REQUIRED;
+#ifdef FUSION_MUT_GOAL_NO_METROIDS
+        req = 0;
+#endif
+#ifndef FUSION_MUT_GOAL_NO_GRAHAM
+        if ((T_FLAGS & AOF_SEED_GOAL_GRAHAM) && !(kernel_world_flags() & KERNEL_WORLD_GRAHAM))
+            req = GOAL_CLOSED;
+#endif
+    }
+    fusion_goal_required = (u8)req;
+    fusion_goal_shown = (u8)shown;
+}
+
+/* swap.c fusion_prompt_text, at a message banner's first stage (7): the destruct sequence's banner sets bit 1. */
+void fusion_goal_banner(u32 id)
+{
+#ifndef FUSION_MUT_NO_DESTRUCT_FLAG
+#ifdef FUSION_MUT_DESTRUCT_ANY_BANNER
+    (void)id;
+#else
+    if ((id & 0xFF) != MSG_DESTRUCT || gEventCounter < EVENT_ORBIT_CHANGE)
+        return;
+#endif
+    if (!(kernel_world_flags() & KERNEL_WORLD_DESTRUCT))
+        kernel_world_set(KERNEL_ENGINE_FUSION, KERNEL_WORLD_DESTRUCT);
+#else
+    (void)id;
+#endif
+}
+
+/* crossing.c fusion_try_exit, for the area connection door `door` of (area, room) the hero touches: from the destruct
+ * sequence on, the arrival of that same end (the hero goes back to where it was); CROSSING_NO_ARRIVAL before it, or if
+ * no arrival names that door (then the door does what it did). */
+u32 fusion_goal_closed_target(u32 area, u32 room, u32 door)
+{
+    u32 n;
+
+#ifdef FUSION_MUT_PONR_OPEN
+    return CROSSING_NO_ARRIVAL;
+#endif
+    if (gEventCounter < EVENT_ORBIT_CHANGE)
+        return CROSSING_NO_ARRIVAL;
+    for (n = 0; n < fusion_arrival_count; n++) {
+        const struct FusionArrival *a = &fusion_arrivals[n];
+        if (a->area == area && a->room == room && a->door == door)
+            return a->id;
+    }
+    return CROSSING_NO_ARRIVAL;
+}
+
 #endif

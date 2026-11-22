@@ -29,9 +29,11 @@ def small_layout():
                         {"name": "seed", "start": "0x080F0000", "end": "0x08100000"}],
             "seed": {"region": "seed",
                      "ranges": [{"start": "0x080F0000", "end": "0x080F8000", "owner": "P"},
-                                {"start": "0x080F8000", "end": "0x080FA000", "owner": "D"}],
+                                {"start": "0x080F8000", "end": "0x080FA000", "owner": "D"},
+                                {"start": "0x080FC000", "end": "0x080FC100", "owner": "GF"}],
                      "tables": [{"name": "header", "start": "0x080F0000", "end": "0x080F0100", "owner": "P"},
-                                {"name": "drops", "start": "0x080F8000", "end": "0x080FA000", "owner": "D"}]}}
+                                {"name": "drops", "start": "0x080F8000", "end": "0x080FA000", "owner": "D"},
+                                {"name": "station_goal", "start": "0x080FC000", "end": "0x080FC100", "owner": "GF"}]}}
 
 
 def seedspec(**kw):

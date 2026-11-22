@@ -86,11 +86,14 @@ What the image does at power-on (combined.json "boot"): "front-end" (no cold-boo
 --boot-selector: the kernel's new/continue screen, docs/design/m1-front-end.md), "arrival" (a cold-boot arrival) or
 "selector" (the v0 selector). Every unit gets AOF_FRONT_END = 1 only in a front-end image, and AOF_START_ARRIVAL.
 Every unit also gets AOF_START_ARRIVAL_SAMUS, AOF_START_ARRIVAL_SOMA, AOF_DEFAULT_HERO (0 Samus, 1 Soma),
-AOF_COLD_BOOT_HERO, AOF_HERO_SCREEN and AOF_HERO_UNITS; and AOF_SAMUS_MODE with the arrival id
-AOF_MODE_RETURN_ARRIVAL (--samus-mode, the Samus playtest mode: layout.json samus_mode, docs/design/m7-samus-mode.md;
-only such images get the patches of group "samus-mode"); and AOF_SHIP_DEPART with the arrival ids
-AOF_MODE_DEPART_ARRIVAL and AOF_SHIP_LANDING_ARRIVAL (the ship's departure and the flight after the Omega: layout.json
-ship, docs/design/m14-swap.md 10; --samus-mode implies it, --ship-depart gives it to any image with the hero units).
+AOF_COLD_BOOT_HERO, AOF_HERO_SCREEN and AOF_HERO_UNITS; and AOF_SAMUS_MODE
+(--samus-mode, the Samus playtest mode: layout.json samus_mode, docs/design/m7-samus-mode.md; only such images get the
+patches of group "samus-mode"); and AOF_SHIP_DEPART with the arrival ids AOF_MODE_DEPART_ARRIVAL and
+AOF_SHIP_LANDING_ARRIVAL (the ship's departure and the flight after the Omega: layout.json ship, docs/design/m14-swap.md
+10; --samus-mode implies it, --ship-depart gives it to any image with the hero units), with AOF_WAY_BACK and
+AOF_MODE_RETURN_ARRIVAL (Mina's and Arikado's way back to the station, layout.json ship.return_arrival; R2, lane GF);
+and AOF_GOAL_FUSION (the station's goal, docs/design/m14-goal-station.md: in every image with --seedspec or
+--samus-mode on a MARS base).
 
 The seed region (layout.json region "seed" and "seed"; docs/design/m14-patcher.md): every unit gets AOF_SEED_<TABLE>
 and AOF_SEED_<TABLE>_SIZE for each table, and AOF_SEED_<TABLE>_<FIELD> for the fields its writer lists; after the
@@ -225,7 +228,12 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
 
     ship_depart: the ship's departure and the flight after the Omega (layout.json ship; docs/design/m14-swap.md 10):
     defines AOF_SHIP_DEPART with AOF_MODE_DEPART_ARRIVAL and AOF_SHIP_LANDING_ARRIVAL and applies the patches that name
-    it. samus_mode implies it. Needs the hero units and the save layer (the ship's prompt is theirs).
+    it. samus_mode implies it. Needs the hero units and the save layer (the ship's prompt is theirs). Since R2 (lane
+    GF) it also gives Mina's and Arikado's way back to the station and the ship's release there: AOF_WAY_BACK with
+    AOF_MODE_RETURN_ARRIVAL (layout.json ship.return_arrival), and the patches that name AOF_WAY_BACK.
+
+    The station's goal (R2, lane GF; docs/design/m14-goal-station.md): every image with a seedspec or samus_mode, on a
+    MARS base, defines AOF_GOAL_FUSION and applies the patches that name it.
 
     swap_rule: the seed's swap rule (docs/design/m14-swap.md 4), one of SWAP_RULES: "save-rooms" (the default: a save
     room's dialogue offers the swap, in images with the hero units) or "never"; None: the SeedSpec's, else
@@ -289,17 +297,14 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 hero_start.append(start)
             else:
                 hero_start.append(crossings.parse_arrival(fe["start_arrival_" + HERO_NAMES[h]], model))
-        # m7: the Samus playtest mode (layout.json samus_mode; docs/design/m7-samus-mode.md): the ship's departure
-        # and Mina's way back name their arrivals; its patches (group "samus-mode") are applied only in its images.
-        mode_ids = (0, 0)
-        if samus_mode:
-            sm = L.raw["samus_mode"]
-            mode_ids = (0, crossings.parse_arrival(L.raw["ship"]["return_arrival"], model))
-        # m14 (R1, lane S2): the ship's departure and the flight after the Omega (layout.json ship).
+        # m14 (R1, lane S2): the ship's departure and the flight after the Omega (layout.json ship); since R2 (lane GF,
+        # docs/design/m14-goal-station.md 5) also Mina's and Arikado's way back to the station and the ship's release
+        # there (AOF_WAY_BACK, the return arrival), until then the Samus playtest mode's (group "samus-mode") only.
         ship_depart = bool(ship_depart or samus_mode)
-        ship_ids = (0, 0)
+        ship_ids, mode_ids = (0, 0), (0, 0)
         if ship_depart:
             sh = L.raw["ship"]
+            mode_ids = (0, crossings.parse_arrival(sh["return_arrival"], model))
             ship_ids = (crossings.parse_arrival(sh["depart_arrival"], model),
                         crossings.parse_arrival(sh["landing_arrival"], model))
             for aid, want in zip(ship_ids, (0, 1)):
@@ -338,6 +343,11 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             raise BuildError("--swap-rule %s differs from the SeedSpec's %s" % (swap_rule, SWAP_RULES[rule]))
         swap_rule = SWAP_RULES[rule]
     swap_rule = swap_rule or "save-rooms"
+    # R2 (lane GF, docs/design/m14-goal-station.md): the station's side of the goal, go mode on Graham and every Metroid
+    # (the table station_goal), the destruct sequence's point of no return and the world flags; in every image made
+    # from a seed and in the Samus playtest mode's (whose table, without a seed, asks nothing: go mode with no Metroid),
+    # on a MARS base (go mode is MARS's).
+    goal_fusion = (seedspec is not None or bool(samus_mode)) and fbase.family(base, L) == "mars"
     if swap_rule not in SWAP_RULES:
         raise BuildError("--swap-rule must be one of %s" % ", ".join(SWAP_RULES))
     can_front = bool(save_layer) and cold == NO_ARRIVAL
@@ -362,7 +372,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 "AOF_HERO_SCREEN": 1 if hero_screen else 0, "AOF_HERO_UNITS": 1 if hero_units else 0,
                 "AOF_SAMUS_MODE": 1 if samus_mode else 0, "AOF_MODE_DEPART_ARRIVAL": ship_ids[0],
                 "AOF_MODE_RETURN_ARRIVAL": mode_ids[1], "AOF_SWAP_RULE": SWAP_RULES.index(swap_rule),
-                "AOF_SHIP_DEPART": 1 if ship_depart else 0, "AOF_SHIP_LANDING_ARRIVAL": ship_ids[1]}
+                "AOF_SHIP_DEPART": 1 if ship_depart else 0, "AOF_SHIP_LANDING_ARRIVAL": ship_ids[1],
+                "AOF_WAY_BACK": 1 if ship_depart else 0, "AOF_GOAL_FUSION": 1 if goal_fusion else 0}
     # m6: the title art, in front-end images (region front_art; the kernel's screen draws it from AOF_FRONT_ART)
     art_region = next((r for r in L.regions if r["name"] == "front_art"), None)
     if art_region is None:

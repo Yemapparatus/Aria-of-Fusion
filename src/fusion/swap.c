@@ -67,6 +67,9 @@ extern volatile u8 gEventCounter, gPauseScreenFlag;
 extern volatile u16 gChangedInput;
 extern volatile u8 gCurrentSprite[];
 extern volatile u8 gSpriteData[];
+#if AOF_GOAL_FUSION
+extern void fusion_goal_banner(u32 id);                  /* gomode.c: the destruct sequence's banner (R2, lane GF) */
+#endif
 #if AOF_SHIP_DEPART
 extern u32 fusion_ship_depart(void);                     /* crossing.c: 1 = the departure has begun */
 extern u32 fusion_ship_departing(void);                  /* crossing.c: 1 while it runs */
@@ -280,6 +283,10 @@ u32 fusion_prompt_text(u32 id, u32 slot, u32 stage)
     (void)slot;
     id &= 0xFF;
     stage &= 0xFF;
+#if AOF_GOAL_FUSION
+    if (stage == 7)
+        fusion_goal_banner(id);                        /* R2: world flag bit 1 at the destruct sequence's banner */
+#endif
     if (id != MSG_SAVE)
         return 0;
     if (stage == 7)

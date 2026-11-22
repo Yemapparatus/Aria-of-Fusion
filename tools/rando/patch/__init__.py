@@ -31,7 +31,7 @@ TABLES = (
     "header",           # lane P: magic, versions, the seed and its code, the settings bytes the code reads
     # lane D: "drops"
     # lane GA: "castle_goal"
-    # lane GF: "station_goal"
+    "goal_fusion",      # lane GF: go mode's condition on the station (table station_goal; m14-goal-station.md 2)
 )
 
 IMAGE_KEYS = ("swap_rule", "samus_pickups", "soma_pickups", "one_pool", "hero_units")

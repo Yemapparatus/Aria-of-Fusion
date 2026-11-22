@@ -15,6 +15,10 @@
 #include "crossings.h"
 
 static void native_apply(void);       /* Samus's record at an arrival (below, with native_store) */
+#if AOF_GOAL_FUSION
+extern void fusion_goal_arrive(void);  /* gomode.c: go mode's two counts, at every start-up with an entry */
+extern u32 fusion_goal_closed_target(u32 area, u32 room, u32 door);   /* gomode.c: the point of no return */
+#endif
 static void fusion_foreign_drain(void);  /* m14: the foreign record at an arrival (below, after native_apply) */
 
 /* ---- Engine symbols (src/fusion/symbols.txt) ---- */
@@ -244,8 +248,9 @@ static void fusion_resume_swap(void)
 }
 #endif
 
-#if AOF_SAMUS_MODE
+#if AOF_WAY_BACK
 /* m7: 1 = the next GunshipInit gives the new game's release (set by a resumed return arrival, cleared by the hook).
+ * R2 (lane GF): in every image with the way back (AOF_WAY_BACK), until then the Samus playtest mode's only.
  * Fusion IWRAM, next to MODE_STATE (0x03006370); Fusion's start-up clears it. */
 #define FUSION_MODE_RELEASE (*(volatile u8 *)0x03006371)
 #endif
@@ -263,6 +268,9 @@ void fusion_arrive(void)
     u32 file, resumed = 0;
     u32 local = kernel_take_arrival(KERNEL_ENGINE_FUSION);
 
+#if AOF_GOAL_FUSION
+    fusion_goal_arrive();           /* R2: go mode's two counts (gomode.c), for every entry kind below */
+#endif
     if (local == KERNEL_LOCAL_CONTINUE) {
         fusion_continue();
         return;
@@ -352,7 +360,7 @@ void fusion_arrive(void)
 #ifdef AOF_FUSION_MARS
         fusion_xing_place = FUSION_PLACE_RESUMED;   /* MARS base: the door tail's exit position (hooks.s) */
 #endif
-#if AOF_SAMUS_MODE
+#if AOF_WAY_BACK
         /* m7, the way back (docs/design/m7-samus-mode.md 8.4): the return arrival under the ship resumes this live
          * copy, so GunshipInit would see a loaded file and wait idle over her, then take her aboard again after 36
          * frames. Ask it for the release it gives a new game instead (hooks.s fusion_hook_gunship_init).
@@ -740,11 +748,25 @@ static void fusion_store_live(void)
  * castle asks "Swap characters?" there and the save is made with the hero chosen (src/aria/swap.c). Only the arrival
  * differs from the departure's, so R2 changes only where the landing is (its record, or layout.json). Between the
  * destruct sequence and the Omega's defeat the ship offers nothing (swap.c escape_window).
+ *
+ * The flight after the Omega shows the station falling (R2, lane GF; the lead, 2026-11-22: "the flight after the Omega
+ * also shows the station falling"; docs/design/m14-goal-station.md 4). Only the departure ends the station's sprites;
+ * the flight lets the ending's first scene run whole as Fusion's own ending runs it (mf ending_cutscene.c
+ * EndingBslCrashingProcess): the station falls and strikes SR388 (sub-stage 2), the flash, the ship's front view
+ * flying from the explosion (sub-stages 6-8), then the scene's own fade to black (sub-stage 9, BLDY 16, held 1.5 s).
+ * When that scene has ended (EndingHandler's gSubGameMode1 leaves 1 for 2, before the next scene, EndingInShip, has run
+ * a frame) the picture is black already: the music is stopped and the kernel hands over to the landing. At the flight's
+ * first frame the world flags get bits 1 and 2 (the destruct sequence begun, the ship flown to the castle; images with
+ * AOF_GOAL_FUSION), before the landing's commit takes them into the checkpoint.
  * IWRAM 0x03006370 (free on the station: above the Soma unit's 0x0300636F; Fusion's start-up clears it):
  * MODE_STATE bits 0-1: 0 nothing, 1 the ship is leaving, 3 the scene's ships seen, 2 handed over; bit 2 (MODE_OMEGA): the
- * flight after the Omega. FUSION_MUT_NO_DEPART (a check's breakage): "Return to castle" lets her go as vanilla's No
- * does. FUSION_MUT_OMEGA_NO_FLIGHT: the ending after the Omega is Fusion's own. */
+ * flight after the Omega; bit 3 (MODE_SCENE, R2): the flight's scene (gSubGameMode1 1) has been seen.
+ * FUSION_MUT_NO_DEPART (a check's breakage): "Return to castle" lets her go as vanilla's No does.
+ * FUSION_MUT_OMEGA_NO_FLIGHT: the ending after the Omega is Fusion's own. FUSION_MUT_FLIGHT_NO_STATION (R2): the flight
+ * cut as the departure (the station's sprites ended, the hand-over when the ships have flown out).
+ * FUSION_MUT_NO_FLOWN_FLAG (R2): the world flags not written at the flight. */
 #define MODE_OMEGA 4
+#define MODE_SCENE 8
 #define EVENT_OMEGA_DEFEATED 0x6C      /* EVENT_OMEGA_METROID_DEFEATED */
 #define GAME_MODE_ENDING 9
 #define MODE_STATE        (*(volatile u8 *)0x03006370)
@@ -800,7 +822,22 @@ void fusion_mode_depart_frame(void)
 #ifndef FUSION_MUT_OMEGA_NO_FLIGHT
     if (MODE_STATE == 0 && gEventCounter >= EVENT_OMEGA_DEFEATED && gMainGameMode == GAME_MODE_ENDING) {
         fusion_store_live();                           /* the flight after the Omega: as a departure's boarding */
+#if AOF_GOAL_FUSION && !defined(FUSION_MUT_NO_FLOWN_FLAG)
+        kernel_world_set(KERNEL_ENGINE_FUSION, KERNEL_WORLD_DESTRUCT | KERNEL_WORLD_FLOWN);   /* R2: bits 1, 2 */
+#endif
         MODE_STATE = 1 | MODE_OMEGA;
+    }
+#endif
+#ifndef FUSION_MUT_FLIGHT_NO_STATION
+    if ((MODE_STATE & (3 | MODE_OMEGA)) == (1 | MODE_OMEGA)) {
+        /* R2: the flight's scene runs whole, the station falling; the hand-over once it has ended (see above) */
+        if (gSubGameMode1 == ENDING_BSL_CRASHING)
+            MODE_STATE |= MODE_SCENE;
+        if (!(MODE_STATE & MODE_SCENE) || gSubGameMode1 == ENDING_BSL_CRASHING)
+            return;
+        StopAllMusicAndSounds();
+        MODE_STATE = 2 | MODE_OMEGA | MODE_SCENE;
+        kernel_handover(AOF_SHIP_LANDING_ARRIVAL);
     }
 #endif
     if (((MODE_STATE & 3) != 1 && (MODE_STATE & 3) != 3) || gSubGameMode1 != ENDING_BSL_CRASHING
@@ -943,6 +980,21 @@ u32 fusion_try_exit(u32 y, u32 x)
     if (d[0] == DOOR_TYPE_NONE)
         return 0;                   /* not on an area connection: vanilla returns FALSE too */
 
+#if AOF_GOAL_FUSION
+    {
+        /* R2 (lane GF, gomode.c 3): from the destruct sequence on every area connection leads back to its own end. */
+        u32 back = fusion_goal_closed_target(area, room, i);
+        if (back != CROSSING_NO_ARRIVAL) {
+            fusion_xing_exit = 0x10000u | back;     /* as a crossing exit below, to that end's own arrival */
+            gLastDoorUsed = (u8)i;
+            gSubGameMode1 = SUB_GAME_MODE_LOADING_ROOM;
+            ColorFadingStart(COLOR_FADING_BLACK);
+            ColorEffectCopyPalramToEwramPal2And1();
+            FadeAllSounds(EXIT_SOUND_FADE);
+            return 1;
+        }
+    }
+#endif
     for (n = 0; n < fusion_exit_count; n++) {
         const struct FusionExit *e = &fusion_exits[n];
         u32 target = AOF_FUSION_TEST_EXIT_TARGET != CROSSING_NO_ARRIVAL ? AOF_FUSION_TEST_EXIT_TARGET : e->target;
