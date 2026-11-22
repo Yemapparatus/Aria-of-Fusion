@@ -3459,3 +3459,34 @@ What this fixes:
 - **From the destruct sequence every elevator, tube and passage leads back where the hero came from,** so only the Main
   Deck (the way to the Omega) stays open.
 - **The flight after the Omega shows Fusion's whole first ending scene,** the station falling (about 10 s).
+
+## 2026-11-22: drops by kind (souls in the soul slot, Samus items in the item slots); Samus breaks station canisters
+
+Lane D's questions (`m14-drops.md` 9): 1 a non-soul item at a drop using the soul's chance, 2 items at the four
+bosses' certain soul drops, 3 a station soul canister taken by Samus's touch with no break, 4 "Soma: " on every Aria
+pickup box while Samus is the hero, 5 the keycard box "Security Level 2". The lead:
+
+> 1: Souls should only ever use the soul chance. Enemies in Aria have 1 to 2 item drop slots for regular food and
+> weapon/armor type drops, those should swap with Samus items like tanks and the soul drop should only ever be Aria
+> souls
+> 2: Refer to 1
+> 3: A breaking animation would be better, as she does with canisters in the castle
+> 4: I don't think that's necessary. Every item and pickup is pretty explicitly Samus or Soma's. The only exception I
+> can think of is the Samus charge beam vs Soma charged attack. The charged attack box should probably mention about
+> how it only works on the station
+> 5: That's good
+
+What this fixes (it refines "Enemies can hold any item, use Aria's drop rates always", 2026-11-21):
+
+- **An enemy's soul drop holds only an Aria soul,** at the soul's own chance.
+- **An enemy's item drop slots (one or two per enemy: food, weapons, armour) may hold Samus items,** such as tanks, at
+  Aria's own item-drop chances. **Reading:** those slots are locations in the generator's pool beside the soul drops;
+  Aria's own items may stay in them or move as the fill places them; a Samus item there is taken once (as built).
+  Every item the logic needs stays in a canister, never only at a drop (the lead, 2026-11-21).
+- **The four bosses' certain drops (Headhunter, Death, Legion, Balore) are soul drops, so they hold only souls.**
+- **Samus breaks a soul canister at a station spot with the breaking animation she has for the castle's canisters,**
+  not by touch.
+- **No "Soma: " prefix on Aria's pickup boxes while Samus is the hero:** every item is plainly one hero's. The one
+  exception: **the charged attack's pickup box says that it works only on the station,** so it is not mistaken for
+  Samus's Charge Beam.
+- **The keycard box "Security Level 2", with no hero's name, is kept.**
