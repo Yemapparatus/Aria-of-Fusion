@@ -44,6 +44,11 @@ AREA_RENAMES = {"Glass Tube to Sector 5 (ARC)": "Sector 3 (PYR) Westbound Glass 
                 "Ridley Arena": "Neo-Ridley Arena", "Zoro Zig-Zag": "Zig-Zag-Zone"}
 
 
+def _json(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
 def node_id(region, area, node):
     return "fusion:%s/%s/%s" % (region, area, node)
 
@@ -53,11 +58,10 @@ class Converter:
         self.rdv = rdv
         self.game = os.path.join(rdv, "randovania", "games", "fusion")
         db = os.path.join(self.game, "logic_database")
-        self.header = json.load(open(os.path.join(db, "header.json"), encoding="utf-8"))
-        self.regions = [json.load(open(os.path.join(db, f), encoding="utf-8")) for f in self.header["regions"]]
-        self.pickups = json.load(open(os.path.join(self.game, "pickup_database", "pickup-database.json"),
-                                      encoding="utf-8"))
-        self.preset = json.load(open(os.path.join(self.game, "presets", DEFAULT_PRESET), encoding="utf-8"))
+        self.header = _json(os.path.join(db, "header.json"))
+        self.regions = [_json(os.path.join(db, f)) for f in self.header["regions"]]
+        self.pickups = _json(os.path.join(self.game, "pickup_database", "pickup-database.json"))
+        self.preset = _json(os.path.join(self.game, "presets", DEFAULT_PRESET))
         rd = self.header["resource_database"]
         self.kind_of = {}
         for kind in ("items", "events", "tricks", "misc", "damage"):
@@ -262,7 +266,7 @@ class Converter:
         out = {}
         for path in sorted(glob.glob(os.path.join(self.rdv, "test", "test_files", "log_files", "fusion", "*.rdvgame"))):
             name = os.path.basename(path)[:-len(".rdvgame")]
-            d = json.load(open(path, encoding="utf-8"))
+            d = _json(path)
             gm = d["game_modifications"][0]
             cfg = d["info"]["presets"][0]["configuration"]
             loc_by_label = {}

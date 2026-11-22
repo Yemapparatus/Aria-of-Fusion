@@ -93,6 +93,11 @@ SAVE_ROOMS = [(0, 14), (0, 31), (0, 36), (1, 14), (2, 12), (3, 21), (3, 22), (4,
               (6, 31), (7, 39), (7, 41), (7, 48), (8, 21), (9, 22), (11, 1), (11, 18), (11, 30)]
 
 
+def _json(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
 def tok(t):
     return X.res("aria." + TOKENS[t])
 
@@ -199,7 +204,7 @@ def convert():
                 n["door_key"] = key
                 n["record"] = "0x%08X" % DOORS[key][0]
                 n["partner_record"] = "0x%08X" % DOORS[key][1]
-    items = json.load(open(os.path.join(FUSE, "items.json"), encoding="utf-8"))["items"]
+    items = _json(os.path.join(FUSE, "items.json"))["items"]
     locations = {}
     for key, it in sorted(items.items()):
         n = nid(it["graph_area"], it["graph_node"])
