@@ -83,7 +83,8 @@ Estimates are ASSUMED (judgement): R1 about 6-10 aw across the lanes, R2 about 6
             ──► destruct sequence  [point of no return: castle, Garden, station closed]
             ──► the Omega ──► the ship (recharge; save / swap / return to castle)
             ──► the sealed room before Julius ──► Julius ──► the Chaotic Realm ──► Chaos (end)
- save rooms usable throughout (escape and finale included); death returns to the most recent save
+ no save or swap from the destruct sequence until the Omega is defeated; boarding the ship after the Omega offers a
+ swap and is a save; the castle's save rooms usable through the finale; death returns to the most recent save
 ```
 
 New work it adds to section 3:
@@ -94,7 +95,8 @@ New work it adds to section 3:
   before Julius after the destruct sequence; that room sealed until then (a room edit, data only if possible).
 - **The point of no return:** the castle and station closed after the destruct sequence; the generator's fill treats
   it as a one-way gate.
-- **Save rooms during the escape** (Fusion forbids saving then) and in the finale.
+- **The ship after the Omega:** a swap offered and a save committed at boarding (the lead, 2026-11-21); no saving on
+  the station from the destruct sequence until then (Fusion's own rule, kept).
 - **Both heroes able to fight Julius and Chaos** (Samus's castle bosses: to check).
 
 ## 7. Round R1 as started (2026-11-21)

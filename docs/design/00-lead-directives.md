@@ -3292,3 +3292,24 @@ What this fixes:
 - **Open (asked 2026-11-21):** whether "the ship" here is the gunship alone, or every save station on the station
   during that window. Lane S's reading of the code (INFERRED, being measured) says the countdown starts at the
   Operations Room, not the Omega room; a save made during the countdown would then come back with no timer.
+
+## 2026-11-21: option B; the ship after the Omega is a save with a swap
+
+> MARS has changed it so the countdown starts in the Omega room now, we're keeping that.
+>
+> We're going to do B, but give the player an option to swap characters when they get in the ship after beating the
+> Omega, and treat that moment as a save, so if the player dies to Julius, they don't have to do the whole escape
+> sequence again
+
+B was the coordinating session's option: every save station on the station, and the gunship's, off from the destruct
+sequence until the Omega.
+
+What this fixes (and closes the previous entry's open question):
+
+- **No save and no swap from the Operations Deck's destruct sequence until the Omega is defeated**, at every save
+  station and at the gunship: Fusion's own rule from event 103, kept unpatched.
+- **MARS's countdown, which starts in the Omega room, is kept.**
+- **Boarding the gunship after the Omega offers a swap and commits a save** (the kernel's commit, as a save station's).
+  A death in the castle's finale, Julius's fight included, returns there, or to a later save room, so the escape is
+  never replayed.
+- **The castle's save rooms stay on throughout the finale**, the Chaotic Realm's three included.
