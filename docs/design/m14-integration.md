@@ -476,3 +476,130 @@ X2's work.
   `AOF_WAY_BACK` and `AOF_GOAL_FUSION` (the integration, documents only).
 - Not run: a seed's image played (none of its items, crossings or swaps; `m14-patcher.md` 8), and a swap on a
   `--one-pool` image beyond D's `foreign-swap`.
+
+## 6. Batch 2 (2026-11-22): lanes GA, SX, P's two follow-ups and D's rework
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | Lane GA, the goal on the castle side (`worktree-agent-a7c9bc6ae8fab750b` a971bf1; `m14-goal-castle.md`): the books' text, Graham's rolled souls, Arikado's message (table `castle_goal`), the seal of 05-05 / 05-07, the landing moved to 05-07, Samus against Julius and Chaos, `--goal` (`AOF_GOAL`) | 123b638 | eleven files, 6.1 |
+| - | The integration's fix: an Aria id with no Fuse code (6.3) | dd2a49f | - |
+| 2 | Lane SX, the SO-X ending (`worktree-agent-a20eddbba3644e23f` b4195a8; `m14-sox.md`), with `make sox-playtest` | ba69404 | the Makefile's `.PHONY` (P's `rando*` and SX's `sox-playtest`, both); rows in `docs/README.md`, `m3-heroes.md` and `tools/README.md`, both sides kept |
+| - | The integration: the castle's side of the goal in `RANDO_OPTIONS` (6.3) | 10022b0 | - |
+| 3 | Lane P's follow-up (`worktree-agent-ac8c69628d8c7bf1a` dd2cdf2, on this branch's ba69404; work 853b589): every location held (the MARS security rooms' spots and the castle keycard rows, the candles take only the filler by a placement rule in `tools/rando/gen/unheld.py` and `data/patcher.json`, the patcher refuses any seed that would lose an item) | 9fda06c | none |
+| 4 | Lane D's rework (`worktree-agent-ab4125d36f52451be` c282f4d, code 7a79666; `m14-drops.md`), on the lead's answers of 2026-11-22: drops by kind (soul drops only souls, the item drop slots `aria.drop.0xNN.item1` / `.item2` as locations, the `drops` table at version 2, the generator's fill by kind), souls only at the bosses' certain drops, Samus breaks station soul canisters, the "Soma: " castle prefix dropped (sites 0x0800EF98, 0x0800E708 and EWRAM 0x0203F2B8-0x0203F2E7 given back), the Charged Swing at a castle pickup through `struct Dg` +0xF, its box "Works only on the station" | 9448e97 | eight files, 6.1 |
+| 5 | Lane P's castle Charged Swing row (c227dea, a fast-forward of dd2cdf2: `compose.py` writes the swing as D's castle table row, `special_not_at` emptied) | 990866e | none |
+| - | The integration: a unit test of the swing at a castle pickup (6.3) | f9542a9 | - |
+
+### 6.1 Where the lanes meet (VERIFIED by reading the merged source unless marked)
+
+- **GA's world calls against GF's.** GA built its own `kernel_world_flags` / `kernel_world_set` in `save.c` and
+  `kernel.h`; GF's (batch 1) are kept as the one implementation (the `sb_update` world argument where the row is,
+  inline answers of 0 in images without the row) and GA's copy dropped. GA's callers (`goal.c`'s `kernel_world_set`,
+  the reads in `swap.c` and `mode.c`) compile against it unchanged; the files are byte for byte batch 1's.
+  `savelayout.py`, `test_save.py` and `layout.json`'s `one_pool` stay batch 1's single copy.
+- **The landing.** GA's new `ship-landing` record (05-07, the room before Julius's 05-06) replaces S2's, and X2's 32
+  ends follow it: `ship-landing` stays arrival 37 (0x8025, `layout.json` `ship.landing_arrival`), X2's 38-69. **05-07
+  has no statue** (4.1's condition): it is not among Aria's save rooms (`tools/rando/logic/data/aria-saves.json`, lane
+  L's list, VERIFIED by reading it). `ship-landing` passed in the suite.
+- **Two meanings of `goal`.** GA's `build(goal=...)` / `--goal` is the castle's side (`AOF_GOAL`); the integration's
+  batch 1 option that forces the station's side was also called `goal`. GA's keeps the name; the integration's is now
+  `station_goal`. GA's goal checks give their SeedSpec with `--seed-tables` (their own pickups and links beside it).
+  On the coordinating session's word `RANDO_OPTIONS` sets both, so every randomizer image (the bundle too) has both
+  sides of the goal (VERIFIED: the bundle's and the seed build's `combined.json` name `AOF_GOAL`, `AOF_GOAL_FUSION`
+  and `AOF_GOAL_SEED`).
+- **`TABLES`:** `asmtables`, `header`, `drops`, `castle_goal`, `goal_fusion`.
+- **GA and SX in Aria's HUD.** GA calls `aria_goal_frame` from the HP display's hook (`doppel.s`, `.if AOF_GOAL`);
+  SX added one block to `doppel.c` `aria_dg_hud` (the castle's lock). Different files, merged by themselves.
+- **D's fill against P's rule** (`tools/rando/gen/fill.py` `_rest`): both kept, as lane P's own trial merge also
+  resolved it. A location the patcher cannot hold (`rules.unheld`) gets the filler first and is no empty location;
+  each placement asks D's `takes()` (a soul drop a soul, an item slot an item) and P's `rules.allowed()`; an empty drop
+  then holds its own item (`OWN_DROP`) or no soul (`NO_SOUL`), an empty canister the filler. P's rule in the
+  progression placement (`cands`) merged by itself.
+- **D's checks and `--seed-tables`.** D's rework sends every build of its checks through one function,
+  `drops.py` `seed_build`, which now passes `seed_tables`. D's `test_drops` had made the integration's 1366a0a fix
+  itself; D's version is kept.
+- **P's swing row and D's.** `compose.castle_doc` gives the castle's table `"gets": "Charged Swing"` and
+  `castle_writes` no entity write for it; D's `samus_pickups.SPECIALS` (id 29) makes the table accept it. Without
+  SPECIALS the seed is refused (6.3).
+
+### 6.2 RAM, patch sites, rows (VERIFIED: the branches' diffs read against `R2-ram.md`, `m3-heroes.md` 6, `layout.json`)
+
+| Lane | Taken | Granted | Recorded |
+|---|---|---|---|
+| GA | Aria sites 0x08041462 (`goal-text`, 10 B, guard 14, r0) and 0x080D4CEC (`goal-graham-souls`, 8 B, guard 36, r0), `define AOF_GOAL` | recorded in `R2-ram.md` after the fact (the coordinating session, 2026-11-22) | `m3-heroes.md` 6 |
+| GA | the seed table `castle_goal`; world bit 0; no RAM (the seal writes Aria's own block bitmap) | yes | `layout.json`, `m14-goal-castle.md` 7 |
+| SX | Fusion words 0x0879A5A4 (`sox-core-x`) and 0x0879A5C0 (`sox-omega-sax`), every base; EWRAM 0x02019E00-0x02019FBF (`struct Sox`), the canary moved to 0x02019FC0-0x02019FFF; Soma's record status +8 bit 1; OBJ tiles and rows in rooms 13 and 63 then and there | yes | `m3-heroes.md` 6, `m14-sox.md` 6 |
+| SX | `combat.c` `sc_resolve` (one block, granted) and `src/aria/doppel.c` `aria_dg_hud` (one block; no row in `R2-ram.md`, named in the coordinating session's brief) | - | `m14-sox.md` 6 |
+| D | gives back 0x0800EF98, 0x0800E708 and EWRAM 0x0203F2B8-0x0203F2E7; no new site, RAM, tile or row (the castle swing writes `struct Dg` +0xF, lane C's byte for the bit) | - | `m3-heroes.md` 6, `m14-drops.md` 7 |
+| P | none (Python and data) | - | - |
+
+None of GA's or SX's sites overlaps a patch site in the `patches.json` files of m1, the merged tree, or the other R2
+heads (VERIFIED: every unit's `patches.json` read at each head; GA's spans with their guards, 0x08041462+14 and
+0x080D4CEC+36). `make guards` 399 of 399 at ba69404; D's rework removes two (VERIFIED at the suite's tree, 6.4).
+
+### 6.3 The integration's fixes
+
+- **dd2a49f, `compose.castle_writes`.** GA's landing record changed the generator's data version, and seed 1 then
+  put the Charged Swing ("aria.charged_swing") at the castle pickup `aria.loc.item_3c`. `castle_writes` read every
+  "aria." id as a hex Fuse code and raised, so `rando-equal` raised and the check runner stopped before `rando-boot`
+  without a FAIL line (counted against `--list`, as the coordinating session asked). Such an id took the unsupported
+  path then; lane P's follow-up then made every location held (9fda06c) and wrote the swing as D's row (990866e).
+- **10022b0, `RANDO_OPTIONS` `goal`** (6.1). After it `rando-equal` gave seed 1 cb3e3b1e both ways and `rando-boot`
+  passed (VERIFIED).
+- **f9542a9, `test_patch.CastleSwingTest`.** None of seeds 1-40 puts the swing at a castle pickup, so the test swaps
+  it with a castle room pickup's thing of Soma's in seed 1: `compose.sources` (the ROMs and the bare MARS base)
+  composes it, nothing is unsupported or refused, the castle's table holds one `"gets": "Charged Swing"` row, and no
+  entity write is made there. Skipped without the ROMs. With `samus_pickups.SPECIALS` emptied it fails ("unknown item
+  'Charged Swing'", VERIFIED run). The runtime is D's `foreign-swing`.
+
+### 6.4 The suite (`make test JOBS=10` at f9542a9)
+
+- **398 unit tests OK (one expected failure, 2.6); 436 of 436 emulator checks PASS** in one run (VERIFIED; 22 min 45
+  s). Judged against `--list` at the same tree: 436 names, each named once by a PASS line (compared name by name), none
+  failed, skipped or missing. 398 = batch 1's 385 + GA's and the others' new unit tests (392 after GA and SX, 395 after
+  P's follow-up, 397 after D's rework) + the integration's `CastleSwingTest`. 436 = 423 + 6 of GA
+  (`goal-books-mars-demo`, `goal-graham-mars-demo`, `goal-seal-mars-demo`, `goal-julius-mars-demo`,
+  `goal-ending-mars-demo`, `goal-finale-statue-mars-demo`) + 5 of SX (`m14-sox.md` 7) + 2 of D (`foreign-canister-break`,
+  `foreign-swing`).
+- Before the suite (VERIFIED, run at 990866e and f9542a9): `make test-unit` 397 and 398 OK; lane P's
+  `tools/spikes/patcher/seeds_held.py 1 40` with the ROMs: **0 of 40 seeds refused** (1 min 36 s); `rando-equal`,
+  `rando-boot`, D's drops and foreign checks: 12 of 12 PASS.
+- **Frame time** (the suite's run): `samus-speed-mars-demo` her update 84.0 lines (budget 84) and the hit pass 6.5
+  (budget 6.5): **no margin** (the check rounds the means to 0.1 before it compares; lane GA measured 83.985 on its
+  branch); the same after GA alone and after SX (VERIFIED, run at 123b638 and ba69404). `soma-cost-mars-demo` 8.98
+  standing, 10.17 walking (budget 9.5, 10.5); `soma-cost` 8.95 and 10.25; 60 of 60 game frames each.
+- `make guards` at f9542a9: 397 of 397 sites ok on vanilla, mars and mars-demo (399 at ba69404, D's two given back).
+- About 18 GB of images (`build/test/images-j*`) deleted after the run.
+- Count lines (`CLAUDE.md`, `tools/README.md`) at 398 and 436.
+
+### 6.5 The images (VERIFIED, built at f9542a9 after the suite)
+
+| Target | SHA-1 | Against batch 1 (5.5) |
+|---|---|---|
+| `make samus-mode` | **54a9d8425dead1ebe8b204980135df3de555a2c7** | changed (2d11cdce) |
+| `make demo` | 6fff0bdbe3d70d3ee434df3ea524d19d675f41ec | changed (da7ff46f) |
+| `make demo-mars` | 3299228c030767c62bbdf855f5076bd435d01ad9 | changed (ce11ee8d) |
+
+INFERRED causes, not separated: GA's landing record (every image's Aria crossing table) and its `castle_goal` table
+bytes in the seed region, SX's SO-X code in every image with the hero units, D's station canisters broken by Samus
+(the Soma unit), and P's follow-up's table changes. `make sox-playtest` (SX) was not built here.
+
+### 6.6 Seed 1
+
+`python3 -m tools.rando patch --seed 1` at f9542a9, after `make rando-bundle` (VERIFIED, run): code
+**`AOF1-Q3qLNtSprtVRMjewNFKKBQA`**, data version 70920092312c29bc, both heroes beatable; **image
+00b57066af27702ebdd73d33720ff19f41b6219e** (`build/rando/1/Metroidvania - Aria of Fusion Randomizer
+AOF1-Q3qLNtSprtVRMjewNFKKBQA.gba`), the same as `rando-equal`'s image the build's way and the patcher's way, and as lane
+P's trial merge of c227dea with D's c282f4d; `seedspec.json` 9db9aec753160ddb314ca8bfbe385f2d16c015f2 (a second
+`generate --seed 1` gives the same bytes), `spoiler.txt` fb8d7a795083b5cb40426a83cf879380cbdce6c9. `patch-report.json`:
+**unsupported 0**; 88 links, 78 station spots, 72 castle pickups written, the three candles (item_73-75) keep Aria's own
+thing by the placement rule. It replaces batch 1's seed 1 (5.6): GA's landing record and D's and P's generator changes
+moved the data version. The seed given to the lead between the two (AOF1-wleLNtSprtVRMktOSVOKBQA, 038e63d1, at 9fda06c)
+lacked D's rework.
+
+### 6.7 Left for later
+
+- Not run: a seed played (any of its items, crossings, swaps or the finale); `rando-boot` shows only both heroes'
+  New. The swing at a castle pickup is run by D's `foreign-swing` on a test image, not in a seed's image (no seed of
+  1-40 puts it there).
+- `samus-speed-mars-demo` has no margin left (6.4).
