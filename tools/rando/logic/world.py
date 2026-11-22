@@ -20,6 +20,7 @@ FILES = {"fusion": os.path.join(ROOT, "third_party", "randovania-fusion", "fusio
          "aria": os.path.join(ROOT, "third_party", "fuse-logic", "aria-graph.json"),
          "caps": os.path.join(HERE, "data", "capabilities.json"),
          "saves": os.path.join(HERE, "data", "aria-saves.json"),
+         "drops": os.path.join(HERE, "data", "aria-drops.json"),
          "crossings_fusion": os.path.join(ROOT, "crossings", "fusion.json"),
          "crossings_aria": os.path.join(ROOT, "crossings", "aria.json")}
 HEROES = ("samus", "soma")
@@ -38,6 +39,7 @@ DEFAULTS = {
     "fusion_damage": {},         # overrides of Randovania's damage block (strictness, energy_per_tank, reductions)
     "ammo": {},                  # overrides of the ammo a pickup gives ({"fusion.MissileTank": 5})
     "aria_pairs": None,          # Fuse's area rando pairs ([[key, key], ...]); None: the castle's own doors
+    "drops": False,              # the castle's enemy soul drops as locations (aria.drop.0xNN), until the lead decides
     "energy": "per_edge",        # Samus's damage on the station: "per_edge" (each edge against her full energy) or
                                  # "path" (energy carried along the way, refilled at recharge nodes: Randovania's way)
 }
@@ -115,6 +117,8 @@ class World:
         if self.settings.get("aria_pairs") is not None:
             self._aria_pairs(self.settings["aria_pairs"])
         self._aria_saves(docs["saves"])
+        if self.settings["drops"]:
+            self._aria_drops(docs["drops"])
         self.templates["aria.tpl.graham_souls"] = X.all_of(*[X.res(i) for i in self.settings["graham_souls"]])
         self.nodes[CHAOS_END]["event"] = "aria.event.chaos"
         self.events["aria.event.chaos"] = [CHAOS_END]
@@ -149,6 +153,25 @@ class World:
             self.saves.add(nid)
             for a, b in ((s["node"], nid), (nid, s["node"])):
                 self.edges.append({"from": a, "to": b, "req": True, "game": "aria", "kind": "save"})
+
+    def _aria_drops(self, doc):
+        """The castle's enemy soul drops (aria-drops.json) as locations: one per enemy kind with a soul, its node
+        reached from the Fuse node of every room that places the enemy (one way: a drop is no way through). Defeating
+        an ordinary enemy asks nothing more (ASSUMED: Fuse's maps hold no enemy); a boss's room is its trigger node,
+        whose edges carry the fight's skill."""
+        for eid, d in doc["drops"].items():
+            if not d["places"]:
+                continue
+            nid, lid = "aria:drop/%s" % eid, "aria.drop.%s" % eid
+            srcs = sorted({p["node"] for p in d["places"]})
+            self.nodes[nid] = {"kind": "drop", "game": "aria", "area": self.nodes[srcs[0]]["area"], "name": eid}
+            for s in srcs:
+                self.edges.append({"from": s, "to": nid, "req": True, "game": "aria", "kind": "drop"})
+            self.locations[lid] = {"node": nid, "label": "enemy %s's soul (%s)" % (eid, ", ".join(d["areas"])),
+                                   "kind": "drop", "enemy": eid, "areas": d["areas"], "rooms": [p["room"] for p in
+                                   d["places"]], "vanilla": d["soul"], "rarity": d["rarity"],
+                                   "ref": {"engine": "aria", "enemy": eid, "soul": d["soul"]}}
+            self.items.setdefault(d["soul"], {"name": d["soul"], "owner": "soma", "max": 1})
 
     def _cut(self, pred):
         self.edges = [e for e in self.edges if not pred(e)]
@@ -264,6 +287,8 @@ class World:
         """Each location's kind and its ref for the patcher: Fusion's MARS spot (from the converter), the castle's
         room entity record and Fuse's key."""
         for lid, L in self.locations.items():
+            if lid.startswith("aria.drop."):
+                continue
             if lid.startswith("aria."):
                 L["kind"] = "item"
                 L["ref"] = {"engine": "aria", "entity": L["entity"], "fuse": L["key"]}
@@ -297,6 +322,12 @@ class World:
         d = self.derived.get(rid)
         if d is not None:
             return self.items[next(iter(d["sum"]))]["owner"]
+        if rid.startswith("aria."):                  # any other Aria item code (weapons, armour, souls...): his
+            try:
+                int(rid[5:], 16)
+                return "soma"
+            except ValueError:
+                pass
         return None
 
     def count(self, rid, inv, events):

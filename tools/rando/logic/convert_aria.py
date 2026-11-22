@@ -13,6 +13,8 @@ vanilla door pairs, 7.1 the door records), each with its section. Writes:
     tools/rando/logic/data/aria-saves.json    ours: Aria's save rooms, each attached to the Fuse node of the nearest
                                               room that holds one (by doors; read from the user's Aria ROM, numbers
                                               only). Skipped without the ROM (the committed copy stays).
+    tools/rando/logic/data/aria-drops.json    ours: the enemies that drop a soul, their rooms, the Fuse node of each
+                                              (as the save rooms), from the same ROM reading.
 """
 import json
 import os
@@ -239,64 +241,106 @@ def convert():
             "nodes": nodes, "edges": edges, "locations": locations, "events": events}
 
 
-# ------------------------------------------------------------------ the save rooms' places (needs the Aria ROM)
+# ------------------------------------------------------------------ the castle's own tables (need the Aria ROM)
 
-def save_rooms(graph):
-    try:
-        import aria_doors
-        A = aria_doors.Aria()
-    except SystemExit as e:
-        print("no Aria ROM (%s): aria-saves.json not rebuilt" % e)
-        return None
-    rooms = A.rooms()
-    by_header = {h: k for k, h in rooms.items()}
-    room_of_record, room_of_entity, adj = {}, {}, {}
-    for k, h in rooms.items():
-        for d in A.doors(h):
-            room_of_record[d["record"]] = k
-            if d["dest"] in by_header:
-                adj.setdefault(k, set()).add(by_header[d["dest"]])
-        p, n = A.w(h + 0x14), 0
-        while p and struct.unpack_from("<h", A.b, p - 0x08000000)[0] != 0x7FFF and n < 300:
-            room_of_entity[p] = k
-            p += 12
-            n += 1
-    known = {}                                       # room -> Fuse nodes in it
-    for n, v in graph["nodes"].items():
-        r = None
-        if "record" in v:
-            r = room_of_record.get(int(v["record"], 16))
-        if (v["area"], v["name"]) in NODE_ROOMS:
-            r = NODE_ROOMS[(v["area"], v["name"])]
-        if r is not None:
-            known.setdefault(r, set()).add(n)
-    for lid, L in graph["locations"].items():
-        r = room_of_entity.get(int(L["entity"], 16))
-        if r is not None:
-            known.setdefault(r, set()).add(L["node"])
-    out = {}
-    for s in SAVE_ROOMS:
-        seen, q, found = {s: 0}, deque([s]), None
+ENEMY_TABLE = 0x080E9644          # Aria's enemy records, 36 bytes, 113 of them (research report 03; DSVEdit's
+ENEMY_COUNT = 113                 # ENEMY_DNA_FORMAT: +0x12 soul rarity, +0x17 soul type, +0x18 soul, 0 = none)
+SOUL_BASE = (0x500, 0x600, 0x700, 0x800)      # soul type 0 red, 1 blue, 2 yellow, 3 ability: Fuse's code = base + soul
+SECTORS = ["Castle Corridor", "Chapel", "Study", "Dance Hall", "Inner Quarters", "Floating Garden", "Clock Tower",
+           "Underground Reservoir", "The Arena", "Top Floor", "Forbidden Area", "Chaotic Realm"]
+
+
+class Castle:
+    """The castle's rooms, doors and entities, read from the user's Aria ROM (numbers only are kept), and the rooms
+    of the Fuse nodes whose room is known."""
+
+    def __init__(self, A, graph):
+        self.A = A
+        rooms = A.rooms()
+        by_header = {h: k for k, h in rooms.items()}
+        self.room_of_record, self.room_of_entity, self.adj, self.enemies = {}, {}, {}, {}
+        for k, h in rooms.items():
+            for d in A.doors(h):
+                self.room_of_record[d["record"]] = k
+                if d["dest"] in by_header:
+                    self.adj.setdefault(k, set()).add(by_header[d["dest"]])
+            p, n = A.w(h + 0x14), 0
+            while p and struct.unpack_from("<h", A.b, p - 0x08000000)[0] != 0x7FFF and n < 300:
+                self.room_of_entity[p] = k
+                if A.b[p - 0x08000000 + 5] == 1:                     # an enemy: its id at +6
+                    self.enemies.setdefault(A.b[p - 0x08000000 + 6], set()).add(k)
+                p += 12
+                n += 1
+        self.known = {}                                              # room -> Fuse nodes in it
+        for n, v in graph["nodes"].items():
+            r = None
+            if "record" in v:
+                r = self.room_of_record.get(int(v["record"], 16))
+            if (v["area"], v["name"]) in NODE_ROOMS:
+                r = NODE_ROOMS[(v["area"], v["name"])]
+            if r is not None:
+                self.known.setdefault(r, set()).add(n)
+        for lid, L in graph["locations"].items():
+            r = self.room_of_entity.get(int(L["entity"], 16))
+            if r is not None:
+                self.known.setdefault(r, set()).add(L["node"])
+
+    def nearest(self, room):
+        """(room with a known node, doors away) nearest to `room` by doors, or (None, None)."""
+        seen, q = {room: 0}, deque([room])
         while q:
             r = q.popleft()
-            if r in known:
-                found = r
-                break
-            for o in sorted(adj.get(r, ())):
+            if r in self.known:
+                return r, seen[r]
+            for o in sorted(self.adj.get(r, ())):
                 if o not in seen:
                     seen[o] = seen[r] + 1
                     q.append(o)
+        return None, None
+
+
+def save_rooms(C):
+    out = {}
+    for s in SAVE_ROOMS:
+        found, away = C.nearest(s)
         if found is None:
             out["%02d-%02d" % s] = None
             continue
-        out["%02d-%02d" % s] = {"node": sorted(known[found])[0], "via_room": "%02d-%02d" % found,
-                                "doors_away": seen[found], "nodes_in_that_room": sorted(known[found])}
+        out["%02d-%02d" % s] = {"node": sorted(C.known[found])[0], "via_room": "%02d-%02d" % found,
+                                "doors_away": away, "nodes_in_that_room": sorted(C.known[found])}
     return {"comment": "Aria's save rooms (the lead's diamondsoul rom-facts.json saveRooms), each attached to the Fuse "
                        "graph node of the nearest room (by door records, read from the user's Aria ROM) that holds a "
                        "node: an item location, a door of Fuse's door table, a boss trigger or the start. INFERRED: "
                        "the save room is reached from that node, and back, with nothing more. Made by "
                        "tools/rando/logic/convert_aria.py; edit 'node' by hand where play shows better (keep the "
                        "reason in 'note').", "saves": out}
+
+
+def drops(C):
+    """One drop per enemy kind whose record names a soul: the soul (Fuse's code), its rarity byte, the rooms the
+    enemy is placed in (room entity lists) and, per room, the Fuse node of the nearest room that has one."""
+    out = {}
+    b = C.A.b
+    for eid in range(ENEMY_COUNT):
+        o = ENEMY_TABLE - 0x08000000 + 36 * eid
+        kind, soul, rarity = b[o + 0x17], b[o + 0x18], b[o + 0x12]
+        if soul == 0 or kind > 3:
+            continue
+        places = []
+        for room in sorted(C.enemies.get(eid, ())):
+            found, away = C.nearest(room)
+            if found is not None:
+                places.append({"room": "%02d-%02d" % room, "node": sorted(C.known[found])[0], "doors_away": away})
+        out["0x%02X" % eid] = {"soul": "aria.%03x" % (SOUL_BASE[kind] + soul), "rarity": rarity,
+                               "areas": sorted({SECTORS[int(p["room"][:2])] for p in places
+                                                if int(p["room"][:2]) < len(SECTORS)}),
+                               "places": places}
+    return {"comment": "Aria's enemies that drop a soul (the enemy table at 0x080E9644, DSVEdit's field names: the soul "
+                       "type and soul at +0x17/+0x18, its rarity at +0x12), keyed by enemy id, with the rooms that place "
+                       "them (room entity lists, type 1) and the Fuse node each room is attached to as the save rooms "
+                       "are (INFERRED). Read from the user's Aria ROM by tools/rando/logic/convert_aria.py; numbers "
+                       "only. An enemy with no places is spawned some other way (a boss's, a swarm's): no drop "
+                       "location.", "drops": out}
 
 
 def write(path, doc, indent=None):
@@ -313,10 +357,20 @@ def main(argv):
     write(os.path.join(FUSE, "aria-graph.json"), g)
     print("aria: %d nodes, %d edges, %d locations, %d skills" % (len(g["nodes"]), len(g["edges"]),
                                                                 len(g["locations"]), len(g["templates"])))
-    s = save_rooms(g)
-    if s is not None:
-        write(os.path.join(DATA, "aria-saves.json"), s, indent=1)
-        print("aria saves: %d, unplaced %s" % (len(s["saves"]), [k for k, v in s["saves"].items() if v is None]))
+    try:
+        import aria_doors
+        A = aria_doors.Aria()
+    except SystemExit as e:
+        print("no Aria ROM (%s): aria-saves.json and aria-drops.json not rebuilt" % e)
+        return 0
+    C = Castle(A, g)
+    s = save_rooms(C)
+    write(os.path.join(DATA, "aria-saves.json"), s, indent=1)
+    print("aria saves: %d, unplaced %s" % (len(s["saves"]), [k for k, v in s["saves"].items() if v is None]))
+    d = drops(C)
+    write(os.path.join(DATA, "aria-drops.json"), d, indent=1)
+    print("aria drops: %d enemies with a soul, %d placed" % (len(d["drops"]),
+                                                             sum(1 for v in d["drops"].values() if v["places"])))
     return 0
 
 

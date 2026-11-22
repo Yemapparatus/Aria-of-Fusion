@@ -13,7 +13,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from rando.logic import expr as X  # noqa: E402
-from rando.logic import load_world, reachable_locations, sweep  # noqa: E402
+from rando.logic import load_world, reachable_locations, spheres, sweep  # noqa: E402
 from rando.logic.convert_aria import TOKENS  # noqa: E402
 from rando.logic.world import CASTLE_START, FILES, ROOT  # noqa: E402
 
@@ -268,6 +268,64 @@ class TestCombinedWorld(unittest.TestCase):
         self.assertIn("fusion:Main Deck/Docking Bay Hangar/Ship", self.W.saves)
         self.assertEqual(sum(1 for s in self.W.saves if s.startswith("aria:save/")), 20)
         self.assertEqual(sum(1 for s in self.W.saves if s.endswith("/Save Station")), 33)
+
+
+class TestForTheGenerator(unittest.TestCase):
+    """What lane G's fill asked for (lane-L-R1.md): owners of every Aria code, the drops, the spheres."""
+
+    def test_owner_of_any_aria_code(self):
+        W = load_world()
+        self.assertEqual([W.owner(i) for i in ("aria.31f", "aria.40c", "aria.51e", "aria.803", "aria.21a",
+                                                "fusion.MorphBall", "fusion.L1Locks", "fusion.Missiles")],
+                         ["soma", "soma", "soma", "soma", "world", "samus", "world", "samus"])
+        self.assertIsNone(W.owner("aria.not-a-code"))
+        self.assertIsNone(W.owner("fusion.event.SA-X"))
+
+    def test_drops_behind_their_setting(self):
+        self.assertFalse([l for l in load_world().locations if l.startswith("aria.drop.")])
+        W = load_world(settings={"drops": True})
+        drops = {l: L for l, L in W.locations.items() if L["kind"] == "drop"}
+        self.assertEqual(len(drops), 110)
+        self.assertEqual(len({L["vanilla"] for L in drops.values()}), 110)       # one soul each, none twice
+        for L in drops.values():
+            self.assertTrue(L["areas"] and L["rooms"] and L["ref"]["enemy"] == L["enemy"])
+        r = sweep(W, {}, start_hero="soma", starting=everything(W))
+        self.assertTrue(r.beatable)
+        self.assertEqual(sorted(l for l in drops if l not in r.locations_reached), [])
+        r0 = sweep(W, {}, start_hero="soma")                      # with nothing: some of them (32, VERIFIED)
+        self.assertTrue(0 < sum(1 for l in drops if l in r0.locations_reached) < 55)
+        # mutation: the first enemy placed only at Graham's node is not reached without his souls
+        no_soul = [i for i in everything(W) if i != "aria.707"]
+        self.assertIn("aria.drop.0x00", sweep(W, {}, start_hero="soma", starting=no_soul).locations_reached)
+        d = mutated()
+        d["drops"]["drops"]["0x00"]["places"] = [dict(p, node="aria:TopFloor/24")
+                                                for p in d["drops"]["drops"]["0x00"]["places"]]
+        W2 = load_world(settings={"drops": True}, docs=d)
+        self.assertNotIn("aria.drop.0x00", sweep(W2, {}, start_hero="soma", starting=no_soul).locations_reached)
+
+    def test_drop_needs_its_place(self):
+        """A drop placed only in the Chaotic Realm is behind the point of no return."""
+        W = load_world(settings={"drops": True})
+        chaotic = [l for l, L in W.locations.items() if L["kind"] == "drop" and L["areas"] == ["Chaotic Realm"]]
+        self.assertTrue(chaotic)
+        self.assertTrue(all(W.locations[l]["node"] in W.after_ponr for l in chaotic))
+
+    def test_spheres(self):
+        L = TestRandovaniaLayouts.LAYOUTS["starter_preset"]
+        W = load_world(settings={"goal": "fusion", "resources": L["settings"], "ammo": L["ammo"],
+                                 "fusion_damage": L["damage"]})
+        sp, ok = spheres(W, L["placement"], start_hero="samus", starting=L["starting"], start_node=L["start"],
+                         heroes=["samus"])
+        self.assertTrue(ok)
+        flat = [l for s in sp for l in s]
+        self.assertEqual(len(flat), len(set(flat)))
+        self.assertGreater(len(sp), 3)
+        r = sweep(W, L["placement"], start_hero="samus", starting=L["starting"], start_node=L["start"],
+                  heroes=["samus"])
+        self.assertEqual(set(flat), set(r.collected))
+        first = set(sp[0])                    # sphere 0: reachable with nothing found
+        r0 = sweep(W, {}, start_hero="samus", starting=L["starting"], start_node=L["start"], heroes=["samus"])
+        self.assertEqual(first, {l for l in r0.locations_reached if l in L["placement"]})
 
 
 class TestVendoredData(unittest.TestCase):
