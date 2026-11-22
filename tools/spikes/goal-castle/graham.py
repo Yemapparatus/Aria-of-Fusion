@@ -50,7 +50,12 @@ def line(f):
     w = words()
     ch = " ".join("%s=%08X" % (k, v) for k, v in w.items() if last.get(k) != v)
     last = w
-    g = [(e, t.read(SL.P0 + e * SL.SLOT + 0x0A, 8), SL.hp(t, SL.P0 + e * SL.SLOT))
+    L = C.layout.load()
+    va = lambda a: "%08X" % (L.from_combined(a & ~1)[1] if 0x08000000 <= a < 0x0A000000 else a)  # noqa: E731
+    g = [(e, t.read(SL.P0 + e * SL.SLOT + 0x0A, 8), SL.hp(t, SL.P0 + e * SL.SLOT),
+          "h" + va(t.read(SL.P0 + e * SL.SLOT + 0x80, 32)) if E("HANDLERS") else "",
+          "@%d,%d" % (AP.AC.sx(t.read(SL.P0 + e * SL.SLOT + 0x42, 16)), AP.AC.sx(t.read(SL.P0 + e * SL.SLOT + 0x46, 16)))
+          if E("HANDLERS") else "")
          for e in SL.slots(t, lambda a: t.read(a + 0x36, 8) == SL.GRAHAM)]
     sc = SL.slots(t, lambda a: (t.read(a, 32) & ~1) == C.layout.load().to_combined("aria", 0x0805B510))
     print(f, "mode", t.read(0x02000064, 8), "hold", t.read(0x0200001B, 8), "room", W.a_room(t), "at", W.a_x(t),
@@ -79,7 +84,8 @@ try:
     him = SL.slots(t, lambda a: t.read(a + 0x36, 8) == SL.GRAHAM and t.read(a + 0x80, 32))
     print("graham slots", him, flush=True)
     fire = int(E("FIRE", "100000"))
-    target = False
+    target = form1 = False
+    form2_at = 0
     for i in range(int(E("FRAMES", "2400"))):
         t.write(0x0201327A, 16, 300 if hero == 1 else 99)    # the hero's HP word kept up
         if i < fire and i % 8 == 0:
@@ -91,8 +97,32 @@ try:
                 if SL.hp(t, SL.P0 + e * SL.SLOT) > 1:
                     t.write(SL.P0 + e * SL.SLOT + 0x34, 16, int(E("HPTO", "1")))
             target = bool(live)
-        k = "B" if target else "A"
-        t.keys(k if i % 8 < 2 else "none")
+            if E("FORM2KILL"):                         # the second form's body (hit handler sub_080D5E6C) put in its
+                for e in live:                         # handler's lethal branch, state 0xF0, once it fights (state 2)
+                    a = SL.P0 + e * SL.SLOT
+                    if (t.read(a + 0x80, 32) & ~1) == C.layout.load().to_combined("aria", 0x080D5E6C) and \
+                            t.read(a + 0x0A, 8) == 2:
+                        t.write(a + 0x34, 16, 0)
+                        t.write(a + 0x0A, 8, 0xF0)
+                        t.write(a + 0x0B, 8, 0)
+                        t.write(a + 0x0C, 8, 0)
+                        print("form 2 put in state 0xF0 at", f, flush=True)
+                    if (t.read(a + 0x80, 32) & ~1) == C.layout.load().to_combined("aria", 0x080D5E44) and \
+                            f > form2_at + 200 and form2_at:   # its core (sub_080D5E44): state 0xE0, +0x3E bit 1
+                        t.write(a + 0x34, 16, 0)
+                        t.write(a + 0x0A, 8, 0xE0)
+                        t.write(a + 0x0B, 8, 0)
+                        t.write(a + 0x0C, 8, 0)
+                        t.write(a + 0x3E, 8, t.read(a + 0x3E, 8) | 2)
+                        print("form 2's core put in state 0xE0 at", f, flush=True)
+                    if (t.read(a + 0x80, 32) & ~1) == C.layout.load().to_combined("aria", 0x080D5E6C) and not form2_at:
+                        form2_at = f
+            form1 = bool(live) and all(t.read(SL.P0 + e * SL.SLOT + 0x80, 32) & ~1 ==
+                                       C.layout.load().to_combined("aria", 0x080D4C98) for e in live)
+        aims = ["B"] if form1 else E("AIM", "B").split(",")   # AIM=B,UP+B,R+B: the second form's fire keys, in turn
+        k = aims[(i // 64) % len(aims)] if target else "A"
+        tapn = int(E("TAPEVERY", "8")) if k == "A" else 8
+        t.keys(k if i % tapn < 2 else "none")
         p.run(1)
         f += 1
         if f % every == 0:

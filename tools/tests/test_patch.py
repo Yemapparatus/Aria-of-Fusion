@@ -29,9 +29,12 @@ def small_layout():
                         {"name": "seed", "start": "0x080F0000", "end": "0x08100000"}],
             "seed": {"region": "seed",
                      "ranges": [{"start": "0x080F0000", "end": "0x080F8000", "owner": "P"},
-                                {"start": "0x080F8000", "end": "0x080FA000", "owner": "D"}],
+                                {"start": "0x080F8000", "end": "0x080FA000", "owner": "D"},
+                                {"start": "0x080FA000", "end": "0x080FC000", "owner": "GA"}],
                      "tables": [{"name": "header", "start": "0x080F0000", "end": "0x080F0100", "owner": "P"},
-                                {"name": "drops", "start": "0x080F8000", "end": "0x080FA000", "owner": "D"}]}}
+                                {"name": "drops", "start": "0x080F8000", "end": "0x080FA000", "owner": "D"},
+                                {"name": "castle_goal", "start": "0x080FA000", "end": "0x080FC000", "owner": "GA"}]},
+            "ARIA_DELTA": "0x00800000"}
 
 
 def seedspec(**kw):

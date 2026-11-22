@@ -96,6 +96,9 @@ class SaveLayout:
         op = sb.get("one_pool")
         self.sb_one_pool = None if op is None else (int(op["version"]), _int(op["used"]),
                                                     (_int(op["foreign"][0]), _int(op["foreign"][1])))
+        # R2 (R2-ram.md, block version 3): lane D's row of drops taken and the world flags (lanes GA and GF)
+        self.sb_one_pool_rows = {} if op is None else {k: (_int(op[k][0]), _int(op[k][1]))
+                                                       for k in ("drops_taken", "world") if k in op}
         self.one_pool = bool(one_pool)
         self.sb_foreign = None
         if one_pool:
@@ -406,6 +409,9 @@ class SaveLayout:
             v, u, (fo, fn) = self.sb_one_pool
             defs += [("AOF_SAVE_SHARED_VERSION_ONE_POOL", v), ("AOF_SAVE_SHARED_USED_ONE_POOL", u),
                      ("AOF_SAVE_SHARED_FOREIGN_OFF", fo), ("AOF_SAVE_SHARED_FOREIGN_SIZE", fn)]
+            for k, (ro, rn) in sorted(self.sb_one_pool_rows.items()):
+                name = {"drops_taken": "DROPS", "world": "WORLD"}[k]
+                defs += [("AOF_SAVE_SHARED_%s_OFF" % name, ro), ("AOF_SAVE_SHARED_%s_SIZE" % name, rn)]
         fus = self.ranges("fusion")
         defs.append(("AOF_SAVE_FUSION_RANGES", len(fus)))
         defs.append(("AOF_SAVE_ARIA_RANGES", len(self.aria_mapped)))

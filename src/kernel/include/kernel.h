@@ -180,6 +180,20 @@ unsigned kernel_hero_write(unsigned engine, unsigned hero, const void *buf) __at
  * copy are written, before the hand-over that re-enters the engine with KERNEL_LOCAL_RESUME. */
 unsigned kernel_hero_set_active(unsigned engine, unsigned hero) __attribute__((long_call));
 
+/* R2, the world flags (the shared notes' R2-ram.md; docs/design/m14-goal-castle.md), images built with --one-pool
+ * only (block version 3, its world row at block offset 0x2A0): byte 0's bits. Lane GA sets GRAHAM (Graham beaten
+ * with the seed's three souls equipped); lane GF sets DESTRUCT (the destruct sequence begun) and FLOWN (the ship has
+ * flown to the castle after the Omega). kernel_world_flags returns byte 0 from the copy the hero calls read (live if
+ * valid, else committed), or 0 with no block or no row. kernel_world_set ORs `bits` into the live block as
+ * kernel_hero_write writes it: they join the checkpoint at the next commit, and a death drops them. It returns 1, or
+ * 0 for an unknown engine or an image without the row. Both read or write the chip: call them at an event, not every
+ * frame. */
+#define KERNEL_WORLD_GRAHAM 0x01u
+#define KERNEL_WORLD_DESTRUCT 0x02u
+#define KERNEL_WORLD_FLOWN 0x04u
+unsigned kernel_world_flags(void) __attribute__((long_call));
+unsigned kernel_world_set(unsigned engine, unsigned bits) __attribute__((long_call));
+
 /* The seed's swap rule (src/kernel/swap.c; docs/design/m14-swap.md 4): KERNEL_SWAP_NEVER, or KERNEL_SWAP_SAVE_ROOMS
  * (a save room's dialogue offers the swap; the default). Ask it, never the byte: the patcher may move the byte. */
 #define KERNEL_SWAP_NEVER 0u

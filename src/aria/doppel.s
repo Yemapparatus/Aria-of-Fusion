@@ -71,6 +71,10 @@ aria_dg_hud_hook:
     bl      .Ldg_call_r3
 1:
 .endif
+.if AOF_GOAL
+    ldr     r3, =aria_goal_frame        @ R2 lane GA (goal.c): the finale's two ends closed (05-05's hole, 05-07's
+    bl      .Ldg_call_r3                @ ceiling); returns at once in every other room
+.endif
     ldr     r3, =aria_hud_draw_resume
     bx      r3
     .size aria_dg_hud_hook, . - aria_dg_hud_hook

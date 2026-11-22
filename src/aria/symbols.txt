@@ -132,3 +132,8 @@ aria_swap_state             0x0203F2E8  data    # Lane S, round R1: u8[8], the s
 # --- IWRAM ------------------------------------------------------------------------------------------------------------
 aria_disp_bldcnt            0x03002CA8  data    # u16 gDisplayRegisters.bldCnt (shadow copied to REG_BLDCNT each frame)
 aria_disp_bldy              0x03002CAC  data    # u16 gDisplayRegisters.bldY
+
+# Round R2, lane GA: the goal on the castle side (goal.c, goal.s; docs/design/m14-goal-castle.md). Read in ref/cvaos's asm
+# (code_08040A38.s sub_08041434; code_080D0998.s sub_080D4C98) and confirmed by disassembling the vanilla ROM.
+aria_string_table           0x08506B38  data    # the string table: one pointer per entry (sub_08041434's literal); 28 the scene after Graham with the souls, 374-376 the Ancient Books' descriptions
+aria_graham_check_resume    0x080D4D0E  thumb   # sub_080D4C98 (Graham's first form's hit handler) after its soul comparison: `movs r0, #0xed` (the sound, then the return)

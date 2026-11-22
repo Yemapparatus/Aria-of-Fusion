@@ -30,7 +30,7 @@ import importlib
 TABLES = (
     "header",           # lane P: magic, versions, the seed and its code, the settings bytes the code reads
     # lane D: "drops"
-    # lane GA: "castle_goal"
+    "castle_goal",      # lane GA: Graham's three souls, the books' text, Arikado's message (m14-goal-castle.md)
     # lane GF: "station_goal"
 )
 

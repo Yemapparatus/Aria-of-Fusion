@@ -238,9 +238,11 @@
       "records": {"samus": ["0x40", "0x30"], "soma": ["0x70", "0x1B0"]},
       "one_pool": {
         "comment": "Images built with --one-pool only (AOF_ONE_POOL; docs/design/m14-foreign-items.md): the block is version 2 and its used part grows by the foreign record, the other hero's items picked up where that hero's own state is out of reach (an opaque record of 0x40 bytes to the kernel, kernel_hero_read/write id 2, its valid bit hero-state flags bit 2). Every other image keeps version 1 and the used size above, so no chip written by them changes meaning.",
-        "version": 2,
-        "used": "0x260",
-        "foreign": ["0x220", "0x40"]
+        "version": 3,
+        "used": "0x2C0",
+        "foreign": ["0x220", "0x40"],
+        "drops_taken": ["0x260", "0x40"],
+        "world": ["0x2A0", "0x08"]
       }
     },
     "aria_window": {
@@ -292,7 +294,7 @@
 
       {"name": "drops", "start": "0x097E8000", "end": "0x097EA000", "owner": "D", "note": "reserved for lane D's drops table (no writer yet: fill)"},
 
-      {"name": "castle_goal", "start": "0x097EA000", "end": "0x097EC000", "owner": "GA", "note": "reserved for lane GA's tables (no writer yet: fill)"},
+      {"name": "castle_goal", "start": "0x097EA000", "end": "0x097EC000", "owner": "GA", "note": "Graham's three souls, the Ancient Books' text and the scene after Graham with Arikado's message (tools/rando/patch/castle_goal.py; docs/design/m14-goal-castle.md)"},
 
       {"name": "station_goal", "start": "0x097EC000", "end": "0x097EC100", "owner": "GF", "note": "reserved for lane GF's go-mode condition (no writer yet: fill)"}
     ]

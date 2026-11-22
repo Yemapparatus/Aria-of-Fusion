@@ -972,7 +972,7 @@ unsigned kernel_hero_read(unsigned hero, void *buf)
  * make active (HERO_NONE: unchanged). The live copy is made whole first (from the committed one, or fresh), its bit
  * is cleared while it is written and set after it is sealed: a power cut in between leaves the bit clear, and the
  * hero calls then read the committed block (the checkpoint's heroes). */
-static unsigned sb_update(unsigned engine, u32 rec_hero, const void *buf, u32 active)
+static unsigned sb_update(unsigned engine, u32 rec_hero, const void *buf, u32 active, u32 world)
 {
     struct dir d;
     struct sb_hdr h;
@@ -1007,6 +1007,16 @@ static unsigned sb_update(unsigned engine, u32 rec_hero, const void *buf, u32 ac
     }
     if (active <= KERNEL_HERO_SOMA)
         state[HS_ACTIVE] = (u8)active;
+#if AOF_ONE_POOL
+    if (world) {                            /* R2: the world flags, OR-ed into byte 0 of the live block's world row */
+        u8 w;
+        chip_read(live + AOF_SAVE_SHARED_WORLD_OFF, &w, 1);
+        w |= (u8)world;
+        ksram_kernel_copy(&w, (volatile u8 *)(AOF_SAVE_CHIP + live + AOF_SAVE_SHARED_WORLD_OFF), 1);
+    }
+#else
+    (void)world;
+#endif
     state[HS_WRITER] = (u8)engine;
     ksram_kernel_copy(state, (volatile u8 *)(AOF_SAVE_CHIP + live + AOF_SAVE_SHARED_STATE), 0x20);
     ksave_sb_seal(live, seq);
@@ -1019,12 +1029,44 @@ unsigned kernel_hero_write(unsigned engine, unsigned hero, const void *buf)
 {
     if (hero >= SB_RECORDS)
         return 0;
-    return sb_update(engine, hero, buf, HERO_NONE);
+    return sb_update(engine, hero, buf, HERO_NONE, 0);
 }
 
 unsigned kernel_hero_set_active(unsigned engine, unsigned hero)
 {
     if (hero > KERNEL_HERO_SOMA)
         return 0;
-    return sb_update(engine, HERO_NONE, 0, hero);
+    return sb_update(engine, HERO_NONE, 0, hero, 0);
+}
+
+/* R2 (the shared notes' R2-ram.md, the save rows; docs/design/m14-goal-castle.md): the world flags, byte 0 of the
+ * world row of the --one-pool block (version 3). Read from the copy the hero calls read (live if valid, else
+ * committed); set into the live block as kernel_hero_write writes it, so they join the checkpoint at the next commit
+ * and a death or Continue drops them with the rest of the live state. */
+unsigned kernel_world_flags(void)
+{
+#if AOF_ONE_POOL
+    struct dir d;
+    struct sb_hdr h;
+    u8 state[0x20], w;
+    u32 row;
+    dir_get(&d);
+    if (!sb_source(&d, d.active, &row, &h, state))
+        return 0;
+    chip_read(row + AOF_SAVE_SHARED_WORLD_OFF, &w, 1);
+    return w;
+#else
+    return 0;
+#endif
+}
+
+unsigned kernel_world_set(unsigned engine, unsigned bits)
+{
+#if AOF_ONE_POOL
+    return sb_update(engine, HERO_NONE, 0, HERO_NONE, bits & 0xFFu);
+#else
+    (void)engine;
+    (void)bits;
+    return 0;
+#endif
 }

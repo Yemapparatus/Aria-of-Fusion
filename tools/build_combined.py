@@ -220,8 +220,12 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
           save_layer=True, fusion_base=None, front_end=None, start_arrival=None, links=None,
           start_arrival_samus=None, start_arrival_soma=None, cold_boot_hero=None, hero_screen=True, soma_start=None,
           hero_units=False, samus_mode=False, samus_pickups=None, soma_pickups=None, one_pool=False,
-          swap_rule=None, ship_depart=False, seedspec=None):
+          swap_rule=None, ship_depart=False, seedspec=None, goal=False):
     """Build one image variant. Returns the info dict also written to <out_dir>/combined.json.
+
+    goal: the combined randomizer's goal on the castle side (docs/design/m14-goal-castle.md): defines AOF_GOAL and
+    applies the patches that name it (Graham's rolled souls, the books' text and Arikado's message from the seed table
+    castle_goal, the sealed room before Julius and the castle's point of no return). Needs the hero units.
 
     ship_depart: the ship's departure and the flight after the Omega (layout.json ship; docs/design/m14-swap.md 10):
     defines AOF_SHIP_DEPART with AOF_MODE_DEPART_ARRIVAL and AOF_SHIP_LANDING_ARRIVAL and applies the patches that name
@@ -311,6 +315,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         raise BuildError("crossings: %s" % e)
     if ship_depart and not (hero_units and save_layer):
         raise BuildError("the ship's departure (--samus-mode, --ship-depart) needs the hero units and the save layer")
+    if goal and not hero_units:
+        raise BuildError("the goal (--goal) needs the hero units")
     local_continue = int(fe["local_continue"], 0)
     local_resume = int(fe.get("local_resume", "0x7FFD"), 0)
     local_resume_left = int(fe.get("local_resume_left", "0x7FFC"), 0)
@@ -362,7 +368,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 "AOF_HERO_SCREEN": 1 if hero_screen else 0, "AOF_HERO_UNITS": 1 if hero_units else 0,
                 "AOF_SAMUS_MODE": 1 if samus_mode else 0, "AOF_MODE_DEPART_ARRIVAL": ship_ids[0],
                 "AOF_MODE_RETURN_ARRIVAL": mode_ids[1], "AOF_SWAP_RULE": SWAP_RULES.index(swap_rule),
-                "AOF_SHIP_DEPART": 1 if ship_depart else 0, "AOF_SHIP_LANDING_ARRIVAL": ship_ids[1]}
+                "AOF_SHIP_DEPART": 1 if ship_depart else 0, "AOF_SHIP_LANDING_ARRIVAL": ship_ids[1],
+                "AOF_GOAL": 1 if goal else 0}
     # m6: the title art, in front-end images (region front_art; the kernel's screen draws it from AOF_FRONT_ART)
     art_region = next((r for r in L.regions if r["name"] == "front_art"), None)
     if art_region is None:
@@ -619,6 +626,8 @@ def main():
                     help="the seed's swap rule (docs/design/m14-swap.md 4); default the SeedSpec's, else save-rooms")
     ap.add_argument("--seedspec", default=None,
                     help="a SeedSpec file: the seed the image is made from (docs/design/m14-patcher.md)")
+    ap.add_argument("--goal", action="store_true",
+                    help="the randomizer's goal on the castle side (docs/design/m14-goal-castle.md; needs --hero-units)")
     ap.add_argument("--ship-depart", action="store_true",
                     help="the ship's departure and the flight after the Omega (layout.json ship; needs --hero-units;"
                          " --samus-mode implies it)")
@@ -637,7 +646,7 @@ def main():
               cold_boot_hero=a.cold_boot_hero, hero_screen=not a.no_hero_screen, hero_units=a.hero_units,
               soma_start=a.soma_start, samus_mode=a.samus_mode, samus_pickups=a.samus_pickups,
               soma_pickups=a.soma_pickups, one_pool=a.one_pool, swap_rule=a.swap_rule, ship_depart=a.ship_depart,
-              seedspec=a.seedspec)
+              seedspec=a.seedspec, goal=a.goal)
     except BuildError as e:
         raise SystemExit("build_combined: %s" % e)
 
