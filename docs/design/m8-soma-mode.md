@@ -1037,7 +1037,7 @@ because his jump is much shorter than hers. Lane E's second piece of the Opus 5.
     on screen), the floor at his own feet row: 13 px wide and 16 px high, so **it passes a gap one block high,
     exactly** (INFERRED from the faces: no such gap was flown through in the castle). While a face stops it the
     velocity reads 0 and 2 by turns;
-  - A and B do nothing while he is the bat;
+  - A and B do nothing while he is the bat (with the souls of Aria's easter eggs, B throws: `m8-soma-souls.md` 52);
   - R again (or 0 MP): the press frame flies on (slowing), the next moves once more by the velocity stored, then he is
     still for 5 frames in all (Aria's 30, state byte 8 with +0x0B 2), then himself and falling. Where his own body
     does not fit, Aria puts it lower on that next frame, his top at the ceiling (16 px under one ceiling, 6.25 px
