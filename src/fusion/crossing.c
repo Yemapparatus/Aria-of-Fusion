@@ -212,6 +212,37 @@ void fusion_continue(void)
     gMainGameMode = GAME_MODE_IN_GAME;
 }
 
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+/* Round R1, lane S (docs/design/m14-swap.md 5.1): the kernel's "resume" entry (KERNEL_LOCAL_RESUME), which a swap at
+ * a save station hands over to (swap.c, fusion_leave below). Fusion has no suspend of its own, so in Fusion this entry
+ * means exactly that: the active file's LIVE copy, which the swap has just written, loaded the way fusion_continue
+ * loads the committed one (fusion_load_live: Fusion's own reader and test, then Sram_CheckLoadSaveFile, so
+ * gIsLoadingFile = 1). The first room load then keeps the saved room and position (RoomReset's loaded-file branch):
+ * the incoming hero stands on the save pad where the outgoing one stood, in Fusion's "loading a save" pose. Samus's
+ * kit is then taken from her record when she is the incoming hero (native_apply, as at an arrival: SamusInit leaves a
+ * loaded file's equipment alone, mf samus.c, so the record's figures stand); Soma resolves himself at the start-up as
+ * at every start of Fusion (src/soma/hero.c). A live copy that is not valid or does not load sends the player to the
+ * kernel's screen, as fusion_continue does with a bad committed copy. FUSION_MUT_SWAP_NO_APPLY (a check's breakage)
+ * leaves the record out. */
+static void fusion_resume_swap(void)
+{
+    u32 file = kernel_save_active_file();
+
+    SetLanguage(0);
+    if (!kernel_save_live_valid(KERNEL_ENGINE_FUSION) || !fusion_load_live(file))
+        kernel_reset_entry();
+    gMostRecentSaveFile = (u8)file;
+#ifndef FUSION_MUT_SWAP_NO_APPLY
+    native_apply();
+#endif
+    gCurrentCutscene = 0;
+    latch_held_keys();
+    gSubGameMode1 = 0;
+    gSubGameMode2 = 0;
+    gMainGameMode = GAME_MODE_IN_GAME;
+}
+#endif
+
 #if AOF_SAMUS_MODE
 /* m7: 1 = the next GunshipInit gives the new game's release (set by a resumed return arrival, cleared by the hook).
  * Fusion IWRAM, next to MODE_STATE (0x03006370); Fusion's start-up clears it. */
@@ -235,6 +266,12 @@ void fusion_arrive(void)
         fusion_continue();
         return;
     }
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+    if (local == KERNEL_LOCAL_RESUME) {
+        fusion_resume_swap();
+        return;
+    }
+#endif
 #if AOF_FRONT_END
     /* A front-end image never shows Fusion's title: Fusion started with nothing pending (a native reboot such as
      * gRebootGame, or an unknown entry) goes to the kernel's screen. Local 0 (a test probe's "normal boot") still runs
@@ -501,6 +538,14 @@ static void fusion_store_live(void);
 void fusion_leave(u32 arrival)
 {
     fusion_store_live();
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER && !defined(FUSION_MUT_SWAP_SAME_HERO)
+    /* Round R1, lane S: a swap at a save station (swap.c) leaves through here with the resume entry as its target,
+     * which no crossing ever has. The outgoing hero's record and the live copy are written above, as at an exit; then
+     * the other hero becomes the active one and Fusion is entered again (fusion_resume_swap). Nothing is committed. */
+    if (arrival == KERNEL_ARRIVAL(KERNEL_ENGINE_FUSION, KERNEL_LOCAL_RESUME))
+        kernel_hero_set_active(KERNEL_ENGINE_FUSION,
+                               kernel_hero_active() == KERNEL_HERO_SOMA ? KERNEL_HERO_SAMUS : KERNEL_HERO_SOMA);
+#endif
     kernel_handover(arrival);
 }
 

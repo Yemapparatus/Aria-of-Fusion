@@ -60,8 +60,12 @@ VISITOR_MAGIC = 0x56495331
 POS_TOL = 4                            # px between the outgoing hero's x and the incoming hero's
 HP_MARK, E_MAX, E_MARK = 55, 150, 120
 
+SAMUS_DIR = 0x02035800 + 0x1244 + 0x12  # her gSamusData.direction in the Samus unit's swap buffer (Fusion 0x03001256)
+
 MUTATIONS = {"no-dialogue": {"ARIA_MUT_SWAP_NO_DIALOGUE": 1}, "same-hero": {"ARIA_MUT_SWAP_SAME_HERO": 1},
-             "commits": {"ARIA_MUT_SWAP_COMMITS": 1}, "no-apply": {"ARIA_MUT_SWAP_NO_APPLY": 1}}
+             "commits": {"ARIA_MUT_SWAP_COMMITS": 1}, "no-apply": {"ARIA_MUT_SWAP_NO_APPLY": 1},
+             "retire": {"ARIA_MUT_SWAP_RETIRE": 1}, "no-heal": {"ARIA_MUT_SWAP_NO_HEAL": 1},
+             "no-facing": {"ARIA_MUT_SWAP_NO_FACING": 1}}
 
 
 def _mutation():
@@ -111,10 +115,23 @@ def facts(chip):
     return out
 
 
+def facing_left(t):
+    """Soma: slot 0's +0x58 bit 6. Samus: her gSamusData.direction in the Samus unit's swap buffer (KEY_LEFT 0x20)."""
+    if t.read(HOOK, 32) == VISITOR_MAGIC:
+        return t.read(SAMUS_DIR, 16) == 0x20
+    return bool(t.read(A_ENT + 0x58, 8) & 0x40)
+
+
+def turn(p, key):
+    """A tap of LEFT or RIGHT: the hero turns (and moves a pixel or two)."""
+    p.press(key, 1, 20)
+
+
 def at(t):
     """Who stands where in the castle."""
     return {"room": list(W.a_room(t)), "x": W.a_x(t), "samus": t.read(HOOK, 32) == VISITOR_MAGIC,
-            "hp_word": t.read(A_HP_WORD, 16), "energy": [t.read(EQ_SWAP, 16), t.read(EQ_SWAP + 2, 16)]}
+            "hp_word": t.read(A_HP_WORD, 16), "energy": [t.read(EQ_SWAP, 16), t.read(EQ_SWAP + 2, 16)],
+            "left": facing_left(t)}
 
 
 def statue(t):
@@ -161,9 +178,9 @@ def swap(p, what, P):
     rows += more
     f = judge_window(rows, "aria", "aria", what, P)
     f["cursor_on"] = cur
-    f["entry_is_resume"] = f.get("entry") == "0xFFFD"
+    f["entry_is_resume"] = f.get("entry") in ("0xFFFD", "0xFFFC")     # KERNEL_LOCAL_RESUME, _RESUME_LEFT
     if not f["entry_is_resume"]:
-        P.append("%s: the re-entry is not Aria's resume entry (%r)" % (what, f.get("entry")))
+        P.append("%s: the re-entry is not one of Aria's resume entries (%r)" % (what, f.get("entry")))
     p.aria_ctl(300)
     p.run(20)
     return f
@@ -235,20 +252,18 @@ def swap_statue(rule="save-rooms", base=None):
         shot(t, "A-2-saved")
         want(f["saves"] == 1 and f["committed"] and f["committed"]["active"] == "soma"
              and f["committed"]["soma_hp"] == a0["hp_word"], "A: Save did not make save 1 naming Soma: %r", f)
-        # Aria's statue retires after a save (its state 99, vanilla); out of the room and back for it.
-        res["A_out_in"] = [W.castle_walk(p, "LEFT", 300), W.castle_walk(p, "RIGHT", 200), W.castle_walk(p, "RIGHT", 70)]
-        want(list(W.a_room(t)) == [0, 36], "A: Soma is not back in 00-36 (%r)", list(W.a_room(t)))
-        # ---------------- C: Soma -> Samus, nothing saved
+        # ---------------- C: the statue still there after the save; Soma (facing left) -> Samus, nothing saved
+        turn(p, "LEFT")
         res["C_open"] = d = open_dialogue(p)
-        want(d["ours"], "C: no dialogue: %r", d)
-        x_soma = W.a_x(t)
+        want(d["ours"], "C: after the save the statue offers no dialogue (it retired): %r", d)
+        x_soma, left0 = W.a_x(t), facing_left(t)
         t.write(A_HP_WORD, 16, HP_MARK)
         res["C_swap"] = swap(p, "C Soma -> Samus", P)
         res["C_at"] = c = at(t)
         res["C"] = f = facts(t.sram())
         shot(t, "C-samus")
-        want(c["samus"] and c["room"] == [0, 36] and abs(c["x"] - x_soma) <= POS_TOL,
-             "C: Samus does not stand where Soma stood (x %d): %r", x_soma, c)
+        want(left0 and c["samus"] and c["room"] == [0, 36] and abs(c["x"] - x_soma) <= POS_TOL and c["left"],
+             "C: Samus does not stand where Soma stood (x %d), facing left as he did (%r): %r", x_soma, left0, c)
         want(f["live"] and f["live"]["active"] == "samus" and f["live"]["soma_hp"] == HP_MARK,
              "C: the live block does not name Samus with Soma's record at %d: %r", HP_MARK, f)
         want(f["saves"] == 1 and f["committed"] and f["committed"]["active"] == "soma",
@@ -280,15 +295,10 @@ def swap_statue(rule="save-rooms", base=None):
         want(f["saves"] == 2 and cm.get("active") == "samus" and cm.get("samus_energy") == [E_MAX, E_MAX]
              and cm.get("soma_hp") == HP_MARK,
              "E: save 2 does not record both heroes (Samus %r, Soma %d): %r", [E_MAX, E_MAX], HP_MARK, f)
-        # Her death, to have the statue back (it retired after the save): save 2 again, Samus at the statue.
-        res["E_death"] = samus_dies_in_castle(p, P, out, t.read(0x020004E4, 32), "E her death")
-        p.aria_ctl(300)
-        p.run(20)
-        res["E_back"] = e = at(t)
-        want(e["samus"] and e["energy"][0] == E_MAX, "E: save 2 does not bring back Samus with %d: %r", E_MAX, e)
-        # ---------------- F: Samus -> Soma, his record wins over the slot's block
+        # ---------------- F: Samus -> Soma at the statue she just saved at; his record wins over the slot's block,
+        # and the statue heals him: his HP is his maximum (his record holds 55, the castle's copy of his block 1)
         res["F_open"] = d = open_dialogue(p)
-        want(d["ours"], "F: no dialogue: %r", d)
+        want(d["ours"], "F: after her save the statue offers no dialogue (it retired): %r", d)
         x_samus = W.a_x(t)
         t.write(HOST_HP, 16, 1)
         res["F_swap"] = swap(p, "F Samus -> Soma", P)
@@ -296,8 +306,9 @@ def swap_statue(rule="save-rooms", base=None):
         res["F"] = f = facts(t.sram())
         shot(t, "F-soma")
         want(not ff["samus"] and ff["room"] == [0, 36] and abs(ff["x"] - x_samus) <= POS_TOL
-             and ff["hp_word"] == HP_MARK,
-             "F: Soma does not stand where she stood (x %d) with HP %d from his record: %r", x_samus, HP_MARK, ff)
+             and ff["hp_word"] == a0["hp_word"],
+             "F: Soma does not stand where she stood (x %d), healed from his record (HP %d): %r", x_samus,
+             a0["hp_word"], ff)
         want(f["live"] and f["live"]["active"] == "soma" and f["saves"] == 2 and f["committed"]
              and f["committed"]["active"] == "samus", "F: the live block or the checkpoint is wrong: %r", f)
         # ---------------- G: his death -> save 2, the last save before the swap
@@ -310,9 +321,14 @@ def swap_statue(rule="save-rooms", base=None):
         want(g["samus"] and g["room"] == [0, 36] and g["energy"][0] == E_MAX and f["live"]
              and f["live"]["active"] == "samus" and f["saves"] == 2,
              "G: his death did not return to save 2 (Samus at the statue with %d): %r %r", E_MAX, g, f)
-        # ---------------- H: Samus -> Soma, his save: both heroes in save 3
+        # ---------------- H: Samus (facing left) -> Soma, his save: both heroes in save 3
+        turn(p, "LEFT")
         open_dialogue(p)
+        left0 = facing_left(t)
         res["H_swap"] = swap(p, "H Samus -> Soma", P)
+        res["H_turned"] = at(t)
+        want(left0 and res["H_turned"]["left"] and not res["H_turned"]["samus"],
+             "H: Soma does not face left as she did (%r): %r", left0, res["H_turned"])
         res["H_open"] = d = open_dialogue(p)
         want(d["ours"], "H: no dialogue for Soma after the swap: %r", d)
         save_here(p)
@@ -323,6 +339,7 @@ def swap_statue(rule="save-rooms", base=None):
         want(not h["samus"] and f["saves"] == 3 and cm.get("active") == "soma" and cm.get("soma_hp") == h["hp_word"]
              and h["hp_word"] > HP_MARK and cm.get("samus_energy") == [E_MAX, E_MAX],
              "H: save 3 does not record both heroes (Soma filled, Samus %r): %r %r", [E_MAX, E_MAX], h, f)
+
     try:
         body()
     finally:
