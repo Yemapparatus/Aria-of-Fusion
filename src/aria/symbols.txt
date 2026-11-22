@@ -79,12 +79,16 @@ aria_statue_save_path       0x08054A0E  thumb   # Object1CUpdate, state 2's yes 
 aria_statue_no_path         0x08054AD8  thumb   # Object1CUpdate, state 2's no path: PlaySong(0xF0), then 0x08054BE8
 aria_statue_next_state      0x08054BE8  thumb   # Object1CUpdate: state + 1, then the common tail 0x08054DB0
 aria_statue_exit            0x08054DB0  thumb   # Object1CUpdate: the common tail of every state (SetPlayerInput(1, 0x40) while the state is not 0; the draw)
+aria_statue_case99          0x08054D68  thumb   # Object1CUpdate, state 99 (after the "saved" sequence): the statue retires (+0x59 bit 3)
+aria_obj_palette_load       0x0803C7B4  thumb   # sub_0803C7B4(set, first, count, row): OBJ palette rows from a palette set; case 99 puts back (0x082099FC, 5, 1, 14)
+aria_text_clear             0x08040FE0  thumb   # sub_08040FE0(): the text engine's area cleared (the statue's cases 3 and 99 call it)
 
 # --- ROM data ---------------------------------------------------------------------------------------------------------
 aria_ewram_base_word        0x084F0B14  data    # the ROM word holding gEwramData's base (0x02000000); SaveData_SaveSlotToSram's literal at 0x08013684
 aria_scene_scripts          0x085266D8  data    # the story scenes' script updates (Object20Update's table, indexed by the entity's +0x30; 3 the opening in 00-00, 27 Arikado there later)
 aria_font_widths            0x080E2B4C  data    # sUnk_080E2B4C: 4 bytes per glyph from 0x20, +1 its width in pixels (sub_08040AB8)
 aria_statue_palette         0x0820C428  data    # the statue prompt's palette set (sub_08054280 loads its rows 0-1 into BG rows 13-14)
+aria_statue_box_palette     0x082099FC  data    # the statue boxes' OBJ palette set (states 2, 3 and 99 load its row 5 into OBJ row 14)
 
 aria_font_large             0x0850A136  data    # Aria's large 1bpp font, 14 bytes a glyph from 0x20 (12 rows used); its widths are aria_font_widths
 aria_font_small             0x08509876  data    # round 5: Aria's small 1bpp font, 10 bytes a glyph from 0x20 (8 rows), the menu's names (m9-soma-menu.md 3)

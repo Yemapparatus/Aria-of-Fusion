@@ -250,9 +250,19 @@ static void aria_continue(void)
  * carries ARRIVAL_MARK with local 0 (no arrival record, so no facing is applied), and aria_player_init applies Soma's
  * record (soma_native_apply) when he is the hero. After SLEEP that changes nothing (SLEEP wrote his record from the
  * same block); after a swap it gives him what his record holds, as an arrival would. ARIA_MUT_SWAP_NO_APPLY (the
- * check's breakage) leaves the mark out. */
-static void aria_resume_suspend(void)
+ * check's breakage) leaves the mark out.
+ * `left` (the entry KERNEL_LOCAL_RESUME_LEFT, which only a swap uses): the incoming hero faces left, as the outgoing
+ * one did (the lead, 2026-11-21: "keep the facing"). It is parked in aria_swap_state +4 (zero at every boot) for
+ * aria_player_init, which sets slot 0's facing bit at the create. ARIA_MUT_SWAP_NO_FACING leaves it out. */
+extern volatile u8 aria_swap_state[];
+#define SWAP_FACE_LEFT aria_swap_state[4]
+static void aria_resume_suspend(unsigned left)
 {
+#if AOF_HERO_UNITS && !defined(ARIA_MUT_SWAP_NO_FACING)
+    SWAP_FACE_LEFT = (u8)(left != 0);
+#else
+    (void)left;
+#endif
     unsigned file = kernel_save_active_file();
 
     if (!aria_resume(file))                            /* the live copy, as a crossing arrival resumes it */
@@ -317,9 +327,9 @@ s32 aria_mode_reset(void)
             aria_continue();
             return GAME_MODE_SAME_MODE;
         }
-        if (AOF_SAVE_LAYER && local == KERNEL_LOCAL_RESUME) {   /* m5 39: the one-shot suspend */
-            aria_adventure_word = ARIA_ADVENTURE_MAGIC;
-            aria_resume_suspend();
+        if (AOF_SAVE_LAYER && (local == KERNEL_LOCAL_RESUME || local == KERNEL_LOCAL_RESUME_LEFT)) {
+            aria_adventure_word = ARIA_ADVENTURE_MAGIC;      /* m5 39: the one-shot suspend; R1: a swap's re-entry */
+            aria_resume_suspend(local == KERNEL_LOCAL_RESUME_LEFT);
             return GAME_MODE_SAME_MODE;
         }
         /* Started with nothing pending in an image that powers on to the kernel's screen: never Aria's own title. */
@@ -655,6 +665,11 @@ void aria_player_init(void *entity)
         unsigned local = st & ~ARRIVAL_MARK;
         if (local >= 1 && local <= aria_arrival_count && aria_arrivals[local - 1].facing)
             aria_player_flags58 |= FLIP_LEFT;
+#if AOF_HERO_UNITS
+        if (local == 0 && SWAP_FACE_LEFT)           /* lane S, R1: a swap's re-entry facing left */
+            aria_player_flags58 |= FLIP_LEFT;
+        SWAP_FACE_LEFT = 0;
+#endif
         aria_game_mode_stage = 0;
     }
 }
@@ -707,9 +722,54 @@ void aria_leave(unsigned target)
  * Breakages for the check: ARIA_MUT_SWAP_SAME_HERO (the active hero is not changed) and ARIA_MUT_SWAP_COMMITS (the
  * swap also saves: a statue save and its kernel commit first). */
 void aria_swap_leave(void) __attribute__((noreturn));
+/* The lead, 2026-11-21 (answer 6): "heal whoever stands there": at a statue the incoming hero is healed too. Done in
+ * the incoming hero's record before the re-entry, which applies it (Soma: soma_native_apply; Samus: her create): Soma's
+ * HP and MP to their maxima (block +0x1E/+0x20 := +0x22/+0x24), Samus as the statue fills her (sm_life_statue: energy,
+ * missiles and power bombs to their maxima, the low-health flag off; her record's gEquipment +0/+2, +4/+6, +8/+9,
+ * +0x0F). A record that is not valid (that hero has not been in play in this adventure) is left alone: the hero then
+ * comes fresh, which is full. ARIA_MUT_SWAP_NO_HEAL leaves the incoming hero as his or her record has them. */
+#if !defined(AOF_NO_NATIVE_RECORD)
+static void swap_heal(unsigned hero)
+{
+    u32 r[KERNEL_HERO_SOMA_SIZE / 4];
+    u8 *b = (u8 *)r, *p = b + SR_HDR;
+    u32 n = hero == KERNEL_HERO_SOMA ? SR_PAYLOAD : 0x20, c, i;
+
+    if (!kernel_hero_read(hero, r) || b[0] != hero + 1 || b[1] != 1 || (b[2] | (u32)b[3] << 8) != n
+        || (b[4] | (u32)b[5] << 8) != sr_crc16(p, n))
+        return;
+    if (hero == KERNEL_HERO_SOMA) {
+        for (i = 0; i < 4; i++)
+            p[0x1E + i] = p[0x22 + i];
+    } else {
+        p[0] = p[2]; p[1] = p[3];
+        p[4] = p[6]; p[5] = p[7];
+        p[8] = p[9];
+        p[0x0F] = 0;
+    }
+    c = sr_crc16(p, n);
+    b[4] = (u8)c;
+    b[5] = (u8)(c >> 8);
+    b[6] = 0xA0;
+    kernel_hero_write(KERNEL_ENGINE_ARIA, hero, b);
+}
+#else
+static void swap_heal(unsigned hero) { (void)hero; }
+#endif
+
+/* The outgoing hero faces left? Soma: slot 0's +0x58 bit 6. Samus: her own gSamusData.direction (KEY_LEFT 0x20), in
+ * the Samus unit's swap buffer while Aria runs (Fusion IWRAM 0x03001256 at 0x02035800 + 0x1256; m3-heroes.md 6). */
+static unsigned swap_facing_left(unsigned out)
+{
+    if (out == KERNEL_HERO_SAMUS)
+        return *(volatile u16 *)(0x02035800u + 0x1256u) == 0x20;
+    return (aria_player_flags58 & FLIP_LEFT) != 0;
+}
+
 void aria_swap_leave(void)
 {
-    unsigned out = kernel_hero_active(), file = aria_current_save_slot >> 1, ok;
+    unsigned out = kernel_hero_active(), file = aria_current_save_slot >> 1, ok, left = swap_facing_left(out);
+    unsigned in = out == KERNEL_HERO_SOMA ? KERNEL_HERO_SAMUS : KERNEL_HERO_SOMA;
 
     if (file < KERNEL_SAVE_FILES)
         kernel_save_set_active_file(file);
@@ -730,10 +790,13 @@ void aria_swap_leave(void)
     }
     if (!ok)
         kernel_restore_entry();
-#ifndef ARIA_MUT_SWAP_SAME_HERO
-    kernel_hero_set_active(KERNEL_ENGINE_ARIA, out == KERNEL_HERO_SOMA ? KERNEL_HERO_SAMUS : KERNEL_HERO_SOMA);
+#ifndef ARIA_MUT_SWAP_NO_HEAL
+    swap_heal(in);
 #endif
-    kernel_handover(KERNEL_ARRIVAL(KERNEL_ENGINE_ARIA, KERNEL_LOCAL_RESUME));
+#ifndef ARIA_MUT_SWAP_SAME_HERO
+    kernel_hero_set_active(KERNEL_ENGINE_ARIA, in);
+#endif
+    kernel_handover(KERNEL_ARRIVAL(KERNEL_ENGINE_ARIA, left ? KERNEL_LOCAL_RESUME_LEFT : KERNEL_LOCAL_RESUME));
 }
 #endif
 

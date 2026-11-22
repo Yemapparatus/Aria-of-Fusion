@@ -168,6 +168,8 @@
     "heroes_comment": "New asks which hero (docs/design/m3-hero-kernel.md); each hero begins at its own start arrival (build_combined.py --start-arrival-samus / --start-arrival-soma). A start arrival given with --start-arrival (or taken from a cold-boot arrival) replaces the default of the hero whose world it is in, and that hero is the default (the screen's cursor, and the hero of a cold boot unless --cold-boot-hero says otherwise).",
     "local_continue": "0x7FFE",
     "local_resume": "0x7FFD",
+    "local_resume_left": "0x7FFC",
+    "local_resume_left_comment": "Round R1, lane S (docs/design/m14-swap.md): the local index of a swap's re-entry with the hero facing left (KERNEL_LOCAL_RESUME_LEFT): engine << 15 | 0x7FFC. As local_resume (the engine's LIVE copy at the position it holds), and the incoming hero faces left; a swap with the hero facing right uses local_resume. Never an arrival-table index.",
     "local_resume_comment": "The local index of an entry that resumes a one-shot suspend (KERNEL_LOCAL_RESUME): engine << 15 | 0x7FFD. The engine loads its LIVE copy, which SLEEP wrote, at the position that save holds. Never an arrival-table index (m5 39).",
     "local_continue_comment": "The local index of an entry that continues from the checkpoint (KERNEL_LOCAL_CONTINUE): engine << 15 | 0x7FFE. Never an arrival-table index."
   },

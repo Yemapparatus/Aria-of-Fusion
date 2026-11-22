@@ -32,7 +32,8 @@
  *
  * RAM: aria_swap_state, EWRAM 0x0203F2E8-0x0203F2EF (granted in R1, R1-ram.md; zero at every boot): +0 phase (0
  * closed, 1 up, 2 darkening for a swap), +1 cursor (0 Save, 1 Swap, 2 Cancel), +2 frames of the darkening, +3 swaps
- * begun in this boot (diagnostic), +4..+7 spare. VRAM while it is
+ * begun in this boot (diagnostic), +4 1 = the incoming hero faces left (crossing.c: set by the re-entry
+ * KERNEL_LOCAL_RESUME_LEFT, read and cleared at the player's create), +5..+7 spare. VRAM while it is
  * up: the statue's glyph tiles 0x06005000-0x060067FF and the map cells of the four boxes, zeroed when it closes. No
  * OBJ tile and no OBJ palette row.
  *
@@ -217,6 +218,37 @@ u32 aria_swap_prompt(void)
         aria_text_state[i] = keep[i];
     cells(Q_ROW, 1, Q_COL, Q_COLS, PAL_ON);
     highlight();
+    return 1;
+}
+
+/* State 99 (swap_hooks.s aria_swap_case99), after a save's "saved" sequence. Vanilla's case 99 retires the statue:
+ * the boxes' palette row put back (sub_0803C7B4(0x082099FC, 5, 1, 14)), the box child hidden, the text area cleared
+ * (sub_08040FE0), entity +0x59 bit 3 (the statue then goes: measured, tools/spikes/swap/statue_retire.py) and
+ * gEwramData+0xA074 bit 1. The lead (2026-11-21, answer 2): "Keep swap available": with the swap rule on, the same
+ * steps without +0x59 bit 3, and the statue back to state 0, so UP opens the dialogue again (and Save saves again:
+ * allowed, "saving again may stay as vanilla"). Returns 1 when it kept the statue, 0 for vanilla's case 99.
+ * ARIA_MUT_SWAP_RETIRE is the check's breakage (vanilla's case always). */
+void aria_obj_palette_load(const void *set, s32 first, s32 count, s32 row);
+void aria_text_clear(void);
+extern const u8 aria_statue_box_palette[];
+#define ENTITY_BASE 0x020004E4u
+#define ENTITY_SIZE 0x84u
+#define EWRAM_A074 (*(volatile u8 *)0x0200A074)
+
+u32 aria_swap_keep(volatile u8 *statue)
+{
+#ifdef ARIA_MUT_SWAP_RETIRE
+    return 0;
+#endif
+    if (aria_adventure_word != ARIA_ADVENTURE_MAGIC || kernel_swap_rule() != KERNEL_SWAP_SAVE_ROOMS)
+        return 0;
+    aria_obj_palette_load(aria_statue_box_palette, 5, 1, 14);
+    *(volatile u8 *)(ENTITY_BASE + ENTITY_SIZE * statue[0x35] + 0x58) |= 0x20;
+    aria_text_clear();
+    EWRAM_A074 |= 2;
+    statue[0xA] = 0;
+    statue[0xB] = 0;
+    statue[0xD] = 0;
     return 1;
 }
 

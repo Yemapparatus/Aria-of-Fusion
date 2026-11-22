@@ -88,6 +88,24 @@ aria_swap_case2:
     bx      r0
     .size aria_swap_case2, . - aria_swap_case2
 
+@ aria_swap_case99: entry 99 of the same table (vanilla 0x08054D68, after a save's "saved" sequence: the statue retires).
+@ aria_swap_keep(entity) (C) answers 1 when it kept the statue (state 0 again): then the common tail 0x08054DB0;
+@ 0: vanilla's case 99 (r6 and r7 are as the table left them: the C call keeps them).
+    .global aria_swap_case99
+    .type aria_swap_case99, %function
+    .thumb_func
+aria_swap_case99:
+    adds    r0, r6, #0
+    ldr     r3, =aria_swap_keep
+    bl      .Lcall_r3
+    cmp     r0, #0
+    bne     1f
+    ldr     r0, =aria_statue_case99
+    bx      r0
+1:  ldr     r0, =aria_statue_exit
+    bx      r0
+    .size aria_swap_case99, . - aria_swap_case99
+
 .Lcall_r3:
     bx      r3
 

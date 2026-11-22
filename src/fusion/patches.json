@@ -250,6 +250,20 @@
       "group": "samus-mode",
       "guards": {"mars": {"len": 4, "sha1": "d44735dcd0e4fef4fd2232195456340d8d06a331"}},
       "why": "Lane S, round 6's playtest batch (docs/design/m12-sax-soma.md 15; src/fusion/gomode.c). The playtest images only (group samus-mode), MARS bases. A literal-pool word holding the address of MARS's RequiredMetroidCount (the bare base's 4), read by item-select.s (the pause screen's count); pointed at fusion_required_metroids_none (0), as a seed with no Metroid requirement has it, so that go mode comes with no infant Metroid: Soma's pickups place none. The same four bytes on mars and mars-demo (one guard; mars-demo's own count is 0 already)."
+    },
+    {
+      "name": "swap-station-answer",
+      "at": "0x0801F68C",
+      "kind": "longjump",
+      "reg": "r1",
+      "to": "fusion_station_answer_hook",
+      "define": "AOF_HERO_UNITS",
+      "group": "save",
+      "guard": {
+        "len": 12,
+        "sha1": "ecd2af7a8bb8986f02eef311861bae1b8eea89c2"
+      },
+      "why": "Round R1, lane S (the lead, 2026-11-21: every save room's dialogue offers save or swap characters; docs/design/m14-swap.md 5.2; granted in R1-ram.md). SavePlatformSpawnSavePrompt (0x0801F628), its read of the closed \"Save?\" banner's answer: adds r0, #47; ldrb r0, [r0]; cmp r0, #1; bne 0x0801F6C0. swap.c fusion_station_answer decides Save (the yes path 0x0801F694 with r0 = 1), Cancel (the no path 0x0801F6C0) or Swap (the swap's fade begins, then the no path). r1 is reloaded by both paths before it is read. The same bytes on vanilla, mars and mars-demo (the whole function's 184 bytes compared); the guard also covers the yes path's first two instructions."
     }
   ]
 }

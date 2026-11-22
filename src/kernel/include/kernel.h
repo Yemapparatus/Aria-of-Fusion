@@ -31,7 +31,10 @@
 #define KERNEL_LOCAL_CONTINUE ((unsigned)AOF_LOCAL_CONTINUE)   /* 0x7FFE (layout.json front_end.local_continue) */
 #define KERNEL_LOCAL_RESUME ((unsigned)AOF_LOCAL_RESUME)       /* 0x7FFD: resume a one-shot suspend (m5 39): load
                                                                 * your LIVE copy, which your own suspend wrote, at
-                                                                * the position that save holds */
+                                                                * the position that save holds; also a swap's
+                                                                * re-entry, docs/design/m14-swap.md) */
+#define KERNEL_LOCAL_RESUME_LEFT ((unsigned)AOF_LOCAL_RESUME_LEFT) /* 0x7FFC (R1, lane S): as KERNEL_LOCAL_RESUME, the
+                                                                * hero facing left (a swap's re-entry) */
 
 /* Hand the machine to the engine that owns `arrival` and never return.
  * Callable from ARM or Thumb, from System or IRQ mode (not User mode). Masks interrupts, blanks the display to
