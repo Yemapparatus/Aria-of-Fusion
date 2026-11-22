@@ -95,14 +95,16 @@ class TestHeroes(unittest.TestCase):
         self.assertGreater(n[("fusion", "soma")], 0)
 
     def test_swap_only_in_save_rooms(self):
-        """The fill and the self-test sweep with the seed's own swap rule: with rule 0 (never), seeds from Soma's
-        start are beatable by him alone, with no swap. SeedSpec writes lane S's byte. (The lead, 2026-11-21: either
-        hero may win Graham's event, so rule 0 works from either start once lane L's world lets Samus win it.)"""
+        """The fill and the self-test sweep with the seed's own swap rule: with rule 0 (never), seeds are beatable
+        with no swap, from Soma's start and, since either hero may win Graham's event (the lead, 2026-11-21), from
+        Samus's too. SeedSpec writes lane S's byte."""
         for seed in (0, 1, 2):
             r = gen(SOMA_ALONE, seed)
             self.assertEqual(r.spec["swap_rule"], 0)
             self.assertTrue(r.report["soma"]["beatable"])
-        self.assertTrue(sweep(r.world, {}, start_hero="soma", starting=list(r.world.items), swap="never").beatable)
+        both = gen({"swap": "never"}, 1)
+        self.assertEqual(sorted(both.report), ["samus", "soma"])
+        self.assertTrue(all(x["beatable"] for x in both.report.values()))
         self.assertEqual(gen({}, 1).spec["swap_rule"], 1)
         self.assertEqual(S.SWAP_RULE, {"never": 0, "save_rooms": 1})
 

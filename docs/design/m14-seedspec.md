@@ -15,7 +15,7 @@ python3 -m tools.rando code --seed N [--settings FILE]                 # print t
 ```
 
 `DIR` defaults to `build/rando/<seed>/` (git-ignored). VERIFIED (run): on lane L's world (merged from its branch at
-52a8d02) a seed with the default settings takes about 5 s and is beatable from both starts; one from Soma's start
+e532561) a seed with the default settings takes about 5 s and is beatable from both starts; one from Soma's start
 alone with swaps off about 1.3 s.
 
 ## 1. The top level
@@ -72,23 +72,32 @@ a Mana Prism when drawn; and **Graham's three rolled souls a second time** (sect
 (Samus 128, Soma 203, the three second copies) for 354 locations: nothing is left out (`left_out` lists what the counts
 force out, restoratives first; empty with the defaults, VERIFIED), and 20 locations get the filler (a Potion).
 
-- **Canisters and drops.** Every item the logic needs (one some requirement of lane L's world names, the books and
-  Graham's souls included) is placed in a **canister**: a fixed spot, not an enemy's drop, since a drop is by chance
-  (the lead, for souls; the directive's Reading, for every needed item of either game). The other items go anywhere,
-  drops included. INFERRED (run): every one of Samus's items counts as needed, the tanks too, because Randovania's
-  requirements count missiles, power bombs and energy; so the drops hold Soma's things only (question for the lead,
-  section 10, note A).
+- **Canisters and drops.** Every copy the logic can need (of an item some requirement of lane L's world names, the
+  books and Graham's souls included) is placed in a **canister**: a fixed spot, not an enemy's drop, since a drop is
+  by chance (the lead, for souls; the directive's Reading, for every needed item of either game). Lane L's sweep never
+  counts what a drop holds (its `chance` locations), so a seed that needed one would be found unbeatable. The other
+  items go anywhere, drops included.
+- **Only the copies the logic can need are needed** (**Reading**, the coordinating session's, of the lead's "if a soul
+  is required for logic, guarantee it gets placed in a canister"): for an item counted by a requirement, the copies
+  above the largest count any requirement asks for are surplus and go anywhere, drops included
+  (`tools/rando/gen/counts.py`). The largest count is taken over every edge of lane L's world, for each hero (its
+  own requirements, its capability table followed in the other game): `{"r": item, "n": N}` asks N; a derived count
+  (Missiles = 10 per launcher + 5 per tank once the launcher is held; Power Bombs = 10 + 2 per tank) asks the tanks
+  that N needs with the launcher held; damage where Samus's energy counts asks the Energy Tanks that lift her energy
+  (99 + 100 per tank) over the edge's largest cost with any of her suits missing (per-edge energy, lane L's default;
+  with its "path" energy every tank counts); a branch that needs a trick the settings never meet is skipped. VERIFIED
+  (run, default settings, no tricks): **Missile Tank 3 of 49, Energy Tank 8 of 20, Power Bomb Tank 0 of 32** for
+  Samus; Soma's tables ask no tank count. With tricks the counts grow (Combat 5: Missile Tank 48, for the missiles-only
+  boss fights). With seed 1, 30 of Samus's tanks are at drops.
 
 ## 3. Swaps and starts
 
 - A swap happens only where `swap_rule` allows: with 1, in a save room of either game, the ship and the finale's
   save rooms included (the lead, 2026-11-21). The generator's fill and self-test sweep with the seed's own rule.
 - **Every seed is beatable from each start the character select offers** (both, by default): the fill checks both.
-- **Swap rule 0 (never) from either start:** the lead answered that either hero may win Graham's event (Samus has
-  Soma's soul menu), so rule 0 works from either start. Lane L's world still lets only Soma win it (VERIFIED: a sweep
-  as Samus alone with every item, rule never, is not beatable), so until lane L builds the lead's answer the
-  generator refuses rule 0 with a Samus start ("cannot be beaten from samus's start even with every item"). Soma alone
-  wins (VERIFIED: seeds 0-4).
+- **Swap rule 0 (never) from either start:** either hero may win Graham's event (the lead, 2026-11-21: Samus has
+  Soma's soul menu), as lane L's world has it since b283e27 (merged at e532561). VERIFIED (`test_swap_only_in_save_rooms`):
+  seed 1 with rule 0 is beatable from both starts without a swap.
 - Soma's start items: Grave Keeper only (the lead: Kicker Skeleton goes back into the pool).
 
 ## 4. The goal
@@ -102,9 +111,8 @@ Metroid"), `point_of_no_return` (`"destruct"`), `end` (`"chaos"`).
 - **Each is in the pool twice** (the lead, 2026-11-21): the copy the logic counts in a canister, unhinted
   (`location`), and a second copy as the drop of an enemy (`drop`), at that enemy's rate.
 - **The books are the only hints:** each names its soul and the enemy that holds it as its drop, "Gladiator
-  (Biphron)" (`holder`: the enemy's name, INFERRED as its vanilla soul's name, since Aria names each soul after its
-  enemy; lane L gives the enemy's id and vanilla soul). No other location is named anywhere. The text's length limit
-  is the patcher's to check.
+  (Biphron)" (`holder`: lane L's `enemy_name` of that drop, from DSVEdit's Aria enemy list). No other location is
+  named anywhere. The text's length limit is the patcher's to check.
 - **The order:** Graham defeated with the books and souls, and every Metroid, in either order; then go mode (the
   mimic), the destruct sequence, the Omega, the ship, the sealed room before Julius, Julius, the Chaotic Realm, Chaos
   (lane L's goal).
@@ -137,21 +145,21 @@ and `W.owner`, `W.deps`,
 own setting `logic` passes lane L's options through (`resources`, `energy`, `fusion_damage`, `ammo`, `aria_pairs`,
 `ship_to_castle`, `castle_to_ship`). What it would like from L (`lane-G-R1.md`):
 
-- Graham's event for Samus (the lead's answer 4).
-- The enemies' names for the books (the generator takes each drop's vanilla soul's name).
+- Nothing open (Graham by either hero and the enemies' names are in, lane L e532561).
 
 ## 8. The generator as built (VERIFIED by `tools/tests/test_rando.py` unless marked)
 
 ### 8.1 The fill
 
 An **assumed fill** on lane L's sweep: the needed items are the pool items some requirement of the world names
-(`W.deps` over every edge, both heroes) with Graham's souls and the books. One item at a time (all copies of a tank
-at once), in a random order, they go to random empty **canisters** that the sweep reaches from **every offered
+(`W.deps` over every edge, both heroes) with Graham's souls and the books, as many copies of each as the logic can
+need (section 2). One item at a time (all its needed copies at once), in a random order, they go to random empty
+**canisters** that the sweep reaches from **every offered
 start** while holding the start items and every needed item not yet placed; never behind the point of no return,
 never at a drop. Then Graham's souls' second copies go to random drops before the point of no return, and the rest
 of the pool to the other locations. Then the **sweep self-test**: from each start, lane L's sweep with the seed's swap
-rule must reach Chaos and collect every needed item, and none may lie behind the point of no return or at a drop;
-otherwise the generator stops with an error.
+rule must reach Chaos and collect every needed copy, none may lie behind the point of no return or at a drop, and
+the goal must still be reached with every drop ignored; otherwise the generator stops with an error.
 
 ### 8.2 Starting items
 
@@ -176,7 +184,7 @@ Grave Keeper (a setting).
   with its data files): every random stream is seeded from a hash of the three, and nothing depends on Python's hash
   order (the test runs the generator under two `PYTHONHASHSEED`s).
 - **The seed code** (`AOF1-...`): base64url of a raw deflate of `[seed, the settings that differ from the defaults,
-  the data tag]` with a 16-bit check. With default settings it is 27 characters (seed 1: `AOF1-opyLNtSprtVRMjY1TlaKBQA`);
+  the data tag]` with a 16-bit check. With default settings it is 27 characters (seed 1: `AOF1-rKeLNtSprtVRMjRMM1eKBQA`);
   a whole link table in the settings makes it long (about 600 characters for `links-world.json`), which lane X's
   options will shorten. A code made with other data warns that the seed may differ.
 - **For the web page** (the lead, 2026-11-21, relayed): the core (`tools/rando/gen/core.py` `generate(settings,
@@ -184,17 +192,18 @@ Grave Keeper (a setting).
   no subprocess, no file; `tools/rando/gen/data.py` is the one loader (files by logical name; `load_texts` for a page
   that passes the texts).
 
-### 8.5 Tests and their mutations (`make test-unit`, about 27 s of it; `AOF_RANDO_MUTATE=NAME` breaks one thing)
+### 8.5 Tests and their mutations (`make test-unit`, about 18 s of it; `AOF_RANDO_MUTATE=NAME` breaks one thing)
 
 | Test | Proves | Mutation that fails it (VERIFIED, run) |
 |---|---|---|
 | `test_beatable_from_both_starts` | seeds beatable from both starts: by default, and where the starts differ (no way back from the castle's start to the ship, the worlds joined by `links-world.json`) | `one_start` (the fill checks only Samus's start): seed 0 fails its sweep from Soma's start |
 | `test_point_of_no_return` | no needed item in the finale's locations (its pickups and its enemies' drops, L's `after_ponr`) | `ponr_ignored` (the fill may use them): seed 0 has needed items after the point of no return |
-| `test_no_logic_item_at_a_drop` | the 110 drops are locations and hold items (not only souls), never a needed one (the books' second copies aside) | `drops_for_logic` (the fill may use drops): seed 0 has 54 needed items at drops |
+| `test_no_logic_item_at_a_drop` | the 110 drops are locations and hold items (not only souls), never a needed one (the books' second copies aside) | `drops_for_logic` (the fill may use drops): seed 0 has 35 needed items at drops and is unbeatable |
 | `test_book_souls_at_their_enemy_and_in_a_canister` | each book's soul is at the drop of the enemy it names, the text is "Soul (Enemy)", and a second copy is in a canister that the sweep collects | `book_soul_once` (no second copy): the books name no drop |
+| `test_surplus_tanks_at_drops` | the needed copies are fewer than the pool's tanks; some of Samus's tanks sit at drops; the seed is beatable from each start with every drop ignored | `tanks_to_drops` (the needed tanks put at drops): seed 1 has 11 needed items at drops |
 | `test_kicker_skeleton_in_the_pool` | Kicker Skeleton placed once; Grave Keeper Soma's from New | `kicker_start` (the old playtest start) |
 | `test_foreign_items_go_to_their_owner` | every item written for its owner (L's), wherever it lies; `foreign` exactly for a hero's item in the other world | `route_to_collector` (written for the finding world's hero) |
-| `test_swap_only_in_save_rooms` | with rule 0, seeds from Soma's start beatable by him alone; the byte | `swap_anywhere` (the fill's sweeps swap anywhere): seed 0 fails its sweep without swaps |
+| `test_swap_only_in_save_rooms` | with rule 0, seeds beatable without a swap: from Soma's start (seeds 0-2), and from both starts (seed 1); the byte | `swap_anywhere` (the fill's sweeps swap anywhere): seed 0 fails its sweep without swaps |
 | `test_deterministic` | same inputs, same SeedSpec and spoiler (two hash seeds); another seed differs; the seed code's round trip and check | `nondeterministic` (the fill's stream unseeded) |
 | `test_seedspec_schema` | SeedSpec matches section 11's schema (this document's block, compared); header, MARS's 23 + 103, books' text | (a removed field fails the checker) |
 | `test_pool_and_placement` | the pool's 331 and the three second copies placed once each, nothing left out, 354 locations; Graham's souls one of each colour | |
@@ -213,8 +222,8 @@ Grave Keeper (a setting).
    The drop rate is the patcher's (the enemy's own, `ref`).
 3. **Samus's kills in the castle give drops, souls to Soma's inventory.** The logic's part is lane L's (who reaches a
    drop); the game's is lane F's. The generator writes the owner (`test_foreign_items_go_to_their_owner`).
-4. **The souls equipped by whichever hero is active; either hero may win Graham.** Lane L's world still lets only
-   Soma win (section 3): to be built there. Then rule 0 works from either start.
+4. **The souls equipped by whichever hero is active; either hero may win Graham.** Built in lane L's world (b283e27);
+   rule 0 works from either start (section 3).
 5. **The books are the only hints; each Graham soul also in a canister.** Built (`test_book_souls_at_their_enemy_and_in_a_canister`).
 6. **The Ice Beam stays.** As built.
 7. **Five Metroids by default.** As built.
@@ -222,9 +231,8 @@ Grave Keeper (a setting).
 
 Notes for the lead (not questions until asked):
 
-- A. Every one of Samus's items counts as needed under Randovania's requirements (missile, power bomb and energy
-  counts), so none of them is ever at a drop; the drops hold Soma's things. Placing only the tanks the logic's
-  largest count needs as "needed" would free the rest for drops (a later refinement, if wanted).
+- A. Only the copies the logic can need go to canisters (the coordinating session's Reading, section 2): with the
+  defaults 3 Missile Tanks, 8 Energy Tanks and no Power Bomb Tank; the rest may be at drops.
 - B. The header's code `AOFE` still has to be checked unused (R2).
 
 ## 11. The schema

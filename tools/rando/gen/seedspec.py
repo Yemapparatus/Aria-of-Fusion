@@ -118,11 +118,11 @@ def owner_of(W, it, lid):
 
 
 def enemy_of(W, cat, lid):
-    """The enemy whose drop a location is, by name: its vanilla soul's name (INFERRED: Aria names each soul after its
-    enemy; lane L gives the enemy's id and its vanilla soul)."""
+    """The enemy whose drop a location is, by name: lane L's `enemy_name` (DSVEdit's Aria enemy list)."""
     L = W.locations.get(lid) or {}
-    it = cat.by_id.get(L.get("vanilla"))
-    return it.name if it else L.get("enemy", "")
+    if L.get("enemy_name"):
+        return L["enemy_name"]
+    raise ValueError("drop %s has no enemy name in lane L's world" % lid)
 
 
 def build(W, cat, placement, settings, seed, code, data_version, facts, goal_souls):
