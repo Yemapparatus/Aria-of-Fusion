@@ -16,6 +16,7 @@ import os
 from ..logic import sweep
 
 from . import items as I
+from . import unheld as UH
 
 MUTATION = os.environ.get("AOF_RANDO_MUTATE", "")     # unit tests' mutations (tools/tests/test_rando.py)
 ATTEMPTS = 20
@@ -41,8 +42,9 @@ def _starts(starts):
 
 
 class Filler:
-    def __init__(self, W, cat, settings):
+    def __init__(self, W, cat, settings, rules=None):
         self.W, self.cat, self.settings = W, cat, settings
+        self.rules = rules or UH.Rules()    # R2 lane P: what the patcher cannot hold takes no item (unheld.py)
         self.start = [it.id for it in cat.start_items(settings)]
         self.finale = {lid for lid, L in W.locations.items() if L["node"] in W.after_ponr}
         self.drops = {lid for lid, L in W.locations.items() if L.get("kind") == "drop"}
@@ -97,6 +99,7 @@ class Filler:
                 res = self.run(sh, placement, assumed)
                 reach = {l for l in res.locations_reached if l not in placement and l not in banned}
                 cands = reach if cands is None else cands & reach
+            cands = {l for l in cands if self.rules.allowed(l, copies[0])}
             if MUTATION == "ponr_ignored":        # the mutation: the fill forgets the point of no return
                 cands |= {l for l in self.finale if l not in placement}
             if MUTATION == "tanks_to_drops" and len(copies) > 1:   # the mutation: needed tanks at enemies' drops
@@ -110,7 +113,10 @@ class Filler:
         return placement
 
     def _rest(self, placement, junk, rng):
-        empty = [lid for lid in self.W.locations if lid not in placement]
+        empty = [lid for lid in self.W.locations if lid not in placement and lid not in self.rules.unheld]
+        for lid in self.W.locations:
+            if lid in self.rules.unheld and lid not in placement:
+                placement[lid] = self.cat.filler     # R2 lane P: the patcher holds nothing there (unheld.py)
         rng.shuffle(empty)
         junk = junk[:]
         rng.shuffle(junk)
@@ -120,7 +126,8 @@ class Filler:
                 raise FillError("the pool has %d items more than the world has locations" % (len(junk) - len(empty)))
             self.left_out.append(junk.pop(k))
         for lid in empty:
-            placement[lid] = junk.pop() if junk else self.cat.filler
+            k = next((k for k in range(len(junk) - 1, -1, -1) if self.rules.allowed(lid, junk[k])), None)
+            placement[lid] = junk.pop(k) if k is not None else self.cat.filler
 
     def verify(self, placement, starts):
         """The sweep self-test: from each start, L's sweep with the seed's own swap rule (whatever the fill used):

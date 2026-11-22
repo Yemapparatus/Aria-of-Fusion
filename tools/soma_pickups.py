@@ -804,11 +804,19 @@ def minor_table(from_, seed, rom=None):
     return entries, gets
 
 
+# R2 lane P (docs/design/m14-patcher.md 12): the security rooms' spots, MAJOR_IDS's None entries, by MARS's major
+# number: a randomizer seed may put one of Soma's things there (MARS then gives NONE; soma_pk_major_obtain gives his
+# thing as at any major spot). The playtest seed names none of them, so its table is what it was. MARS's own list
+# (mf/data/locations.json, read 2026-11-22) gives the rooms.
+SECURITY_SPOTS = {3: (2, 26, "Level 1 security room"), 7: (3, 4, "Level 2 security room"),
+                  10: (5, 10, "Level 3 security room"), 17: (4, 26, "Level 4 security room")}
+
+
 def major_table(seed):
-    """The seed row of each of MARS's major locations (MAJOR_IDS), by area, room and spot name; None for a security
-    level or a spot the seed does not name."""
+    """The seed row of each of MARS's major locations (MAJOR_IDS, and SECURITY_SPOTS for the security levels), by
+    area, room and spot name; None for a spot the seed does not name."""
     rows = {(r["area"], r["room"], r.get("spot")): k for k, r in enumerate(seed["spots"]) if "spot" in r}
-    return [None if m is None else rows.get(m) for m in MAJOR_IDS]
+    return [rows.get(m if m is not None else SECURITY_SPOTS.get(i)) for i, m in enumerate(MAJOR_IDS)]
 
 
 # P3 (m8-soma-pickups.md 12): a seed tank spot whose block holds no tank in the base's own room data. MARS's per-seed

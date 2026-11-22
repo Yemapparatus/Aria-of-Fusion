@@ -30,6 +30,10 @@ MUTATIONS = {
                          "tools/tests/test_patch.py"),
     "mars-soma-as-tank": (PATCH + "mars.py", "item = loc[\"item\"].get(\"mars\") or \"NONE\"",
                           "item = loc[\"item\"].get(\"mars\") or \"MISSILE_TANK\"", "tools/tests/test_patch.py"),
+    "unheld-rule-off": ("tools/rando/gen/unheld.py", "        if lid in self.unheld:\n            return False\n", "",
+                        "tools/tests/test_patch.py"),
+    "unheld-not-refused": (PATCH + "compose.py", "    unsupported = unheld(spec)\n    if unsupported:\n",
+                           "    unsupported = unheld(spec)\n    if False:\n", "tools/tests/test_patch.py"),
     "mars-count-unchecked": (PATCH + "mars.py", "    if len(majors) != MAJORS or len({m[\"source\"] for m in majors}) != MAJORS:",
                              "    if len(majors) > MAJORS:", "tools/tests/test_patch.py"),
 }

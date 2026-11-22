@@ -38,6 +38,39 @@ MARS_SOURCES = ("MAIN_DECK_DATA", "ARACHNUS", "CHARGE_CORE_X", "LEVEL_1", "TRO_D
                 "PYR_DATA", "MEGA_X", "LEVEL_3", "ARC_DATA_1", "WIDE_CORE_X", "ARC_DATA_2", "YAKUZA", "NETTORI",
                 "NIGHTMARE", "LEVEL_4", "AQA_DATA", "WAVE_CORE_X", "RIDLEY", "BOILER", "ANIMALS", "AUXILIARY_POWER")
 SOMA_KINDS = {"item", "weapon", "armor", "red soul", "blue soul", "yellow soul", "ability soul", "special"}
+# What the patcher cannot hold yet (docs/design/m14-patcher.md 12): the same list as the generator's placement rule
+# (tools/rando/gen/data/patcher.json; tests/test_patch.py checks they agree). An unheld location may hold only the
+# generator's filler (FILLER, pool.json "filler"), which the patcher leaves out (the place keeps Aria's own thing); a
+# "special" thing (the charged swing) cannot be at a castle pickup. Any other location the image cannot hold makes the
+# patcher refuse the seed: a seed never loses an item.
+UNHELD = frozenset({"aria.loc.item_73", "aria.loc.item_74", "aria.loc.item_75"})
+SPECIAL_NOT_AT = ("aria.loc.",)
+FILLER = {"hero": "soma", "kind": "item", "name": "Potion"}
+
+
+def is_filler(item):
+    return all(item.get(k) == v for k, v in FILLER.items())
+
+
+def unheld(spec):
+    """The locations of a seed the image cannot hold, from the SeedSpec alone (no ROM): [{location, item, why}].
+    Empty for every seed the generator makes (tests/test_patch.py, seeds 1-40)."""
+    out = []
+    for loc in spec["locations"]:
+        ref, it = loc["ref"], loc["item"]
+        why = None
+        if loc["id"] in UNHELD and not is_filler(it):
+            why = "an unheld location (a candle, not a room pickup) holds a pool item"
+        elif it["kind"] == "special" and loc["id"].startswith(SPECIAL_NOT_AT):
+            why = "a special thing at a castle pickup"
+        elif ref.get("engine") == "fusion" and ref.get("mars") == "major" and not it.get("mars") and \
+                ref["source"] == "ARC_DATA_2":
+            why = "one of Soma's things at MARS's ARCData2, which MARS never gives"
+        elif ref.get("engine") == "fusion" and not it.get("mars") and it["kind"] not in SOMA_KINDS:
+            why = "kind %s at a station spot" % it["kind"]
+        if why:
+            out.append({"location": loc["id"], "item": it["name"], "why": why})
+    return out
 
 
 def arrival_name(ref):
@@ -86,8 +119,13 @@ def castle_writes(spec, aria, unsupported):
         if ref.get("engine") != "aria" or "entity" not in ref:
             continue
         if it["hero"] == "samus" or it.get("mars"):
-            continue                                   # the castle's table (castle_doc), or a keycard (below)
-        code = int(it["id"].split(".", 1)[1], 16) if it["id"].startswith("aria.") else None
+            continue                                   # the castle's table (castle_doc): Samus's, a keycard, a Metroid
+        if loc["id"] in UNHELD and is_filler(it):
+            continue                                   # the candle keeps Aria's own thing (the generator's rule)
+        try:
+            code = int(it["id"].split(".", 1)[1], 16) if it["id"].startswith("aria.") else None
+        except ValueError:
+            code = None                                # the charged swing ("aria.charged_swing"): no Aria item
         ent = int(ref["entity"], 16)
         if code is None or code >> 8 not in ENTITY_KINDS or A.b[ent - 0x08000000 + 5] != 4:
             unsupported.append({"location": loc["id"], "item": it["name"], "why": "no room pickup of Aria's holds it "
@@ -112,14 +150,13 @@ def castle_doc(spec, aria, unsupported):
         ent = int(ref["entity"], 16)
         flag, kind = A.h(ent + 8), A.b[ent - 0x08000000 + 5]
         it = loc["item"]
-        ours = it["hero"] == "samus" or (it["hero"] == "world" and it["kind"] == "metroid")
+        # Samus's items, the infant Metroids and (lane D, m14-drops.md 4) the keycards "Level 0" to "Level 4"
+        ours = it["hero"] == "samus" or (it["hero"] == "world" and it["kind"] in ("metroid", "keycard"))
         if ours and kind == 4 and flag in by_flag:
-            gets[flag] = it["name"] if it["hero"] == "samus" else "Infant Metroid"
+            gets[flag] = "Infant Metroid" if it["kind"] == "metroid" else it["name"]
         elif ours:
             unsupported.append({"location": loc["id"], "item": it["name"], "why": "not a room pickup the castle's "
                                 "table holds (entity type %d)" % kind})
-        elif it.get("mars"):
-            unsupported.append({"location": loc["id"], "item": it["name"], "why": "a keycard in the castle (lane D)"})
     return {"name": "the SeedSpec's castle pickups", "pickups": [
         {"room": r["room"], "x": r["x"], "y": r["y"], "gets": gets.get(r["flag"])} for r in rows]}
 
@@ -140,7 +177,8 @@ def station_doc(spec, unsupported):
             spots.append({"area": ref["area"], "room": ref["room"], "x": ref["block_x"], "y": ref["block_y"],
                           "fusion": "NONE", "gets": [[it["kind"], it["name"]]]})
             continue
-        m = soma_pickups.MAJOR_IDS[MARS_SOURCES.index(ref["source"])]
+        n = MARS_SOURCES.index(ref["source"])
+        m = soma_pickups.MAJOR_IDS[n] or soma_pickups.SECURITY_SPOTS.get(n)   # the security rooms too (lane P, R2)
         if m is None or m[2] == soma_pickups.NEVER_GIVEN:
             unsupported.append({"location": loc["id"], "item": it["name"], "why": "the station's table has no row "
                                 "for MARS's %s" % ref["source"]})
@@ -153,7 +191,11 @@ def station_doc(spec, unsupported):
 def sources(spec, layout, crossings_raw, fusion_base, aria):
     """The seed tables' texts for a SeedSpec, and the report. fusion_base: the seed's Fusion base (MARS's writes
     done); aria: vanilla Aria."""
-    unsupported = []
+    unsupported = unheld(spec)
+    if unsupported:
+        raise PatchError("the seed puts %d item(s) where the image cannot hold them (first: %s, %s: %s); a seed must "
+                         "never lose an item" % (len(unsupported), unsupported[0]["location"], unsupported[0]["item"],
+                                                 unsupported[0]["why"]))
     model = links_model(spec, layout, crossings_raw)
     texts = {"crossings_fusion": crossings.emit_asm(model, "fusion"), "crossings_aria": crossings.emit_asm(model, "aria")}
     sdoc = station_doc(spec, unsupported)
@@ -165,8 +207,14 @@ def sources(spec, layout, crossings_raw, fusion_base, aria):
     except (samus_pickups.PickupsError, soma_pickups.PickupsError, KeyError, ValueError) as e:
         raise PatchError("the seed's pickups: %s" % e)
     writes = castle_writes(spec, aria, unsupported)
+    if unsupported:            # what the ROM-free rule above did not foresee: refused all the same
+        raise PatchError("the seed puts %d item(s) where the image cannot hold them (first: %s, %s: %s)"
+                         % (len(unsupported), unsupported[0]["location"], unsupported[0]["item"],
+                            unsupported[0]["why"]))
     report = {"links": len(model["links"]), "station_spots": len(sdoc["spots"]), "soma_start": sdoc["start"],
-              "castle_pickups_written": len(writes) // 2, "unsupported": unsupported}
+              "castle_pickups_written": len(writes) // 2,
+              "kept_aria_own": sorted(loc["id"] for loc in spec["locations"] if loc["id"] in UNHELD),
+              "unsupported": unsupported}
     return texts, report, model, writes
 
 
