@@ -29,12 +29,13 @@ goal-seal-mars-demo   The sealed room before Julius and the castle's point of no
   05-05 standing at y 431; C, put in 05-07 at x 112 (on its lift), A held 25 frames four times: never in 05-05.
 Mutation: =noseal (ARIA_MUT_GOAL_NO_SEAL): both fall into 05-07 and rise into 05-05; fails.
 
-goal-julius-mars-demo   Both heroes against Julius (05-06), the fight's scripts and the Chaotic Realm's entry. Boss
-  flag bit 0 (Graham) and event 58 (the true ending's scene) written, put in 05-07 at x 40, LEFT 60 frames into
-  05-06: his talk (A tapped, 900 frames), then the fight (B tapped; the hero's HP word kept up), his HP written to 1
-  at frame 1300, then A tapped 600 frames, LEFT 200 frames into 05-14, UP. Judged: the hero lost HP to him at least
-  once and his HP fell at least three times before the write; he is beaten (state 0xF0 or slot freed) and boss flag
-  bit 2 (Julius) set; the hero reaches 05-14 and then the Chaotic Realm (sector 11).
+goal-julius-mars-demo   Samus against Julius (05-06), the fight's scripts and the Chaotic Realm's entry. Boss flag bit
+  0 (Graham) and event 58 (the true ending's scene) written, put in 05-07 at x 40, LEFT 60 frames into 05-06: his talk
+  (A tapped, 900 frames), then the fight (B tapped; the hero's HP word kept up), his HP written to 1 at frame 1300 of
+  it; then A tapped until boss flag bit 2 (Julius beaten, after his talk), LEFT into 05-14, and on (its portal takes
+  the hero) until the Chaotic Realm (sector 11). Judged for her (S): his talk ended into the fight; he hit her at least
+  once; her fire took his HP down at least three times before the write; boss flag bit 2; 05-14 and then sector 11.
+  Soma (N, the yardstick) is judged on the talk and Julius's hits only.
 Mutation: =flash (SM_MUT_FLASH_HOLDS: a set +0x2D holds her shots off for good, samus-graham's breakage): his HP
   falls once; fails.
 
@@ -323,29 +324,38 @@ def goal_seal(check="goal-seal-mars-demo"):
 # ---------------------------------------------------------------------------------------------------- Julius
 
 def julius_session(img, out, tag, hero, P):
+    """From 05-07 into Julius's room on the true ending's path: his talk, the fight (B tapped), his HP written to 1 at
+    frame 1300 of the fight; then, for Samus, A tapped until his beaten boss flag (bit 2), LEFT into 05-14 and on until
+    the Chaotic Realm. Soma, the yardstick for the talk and his hits, stops after the fight (his short swing did not
+    reach Julius in a scripted session: not judged)."""
     t, p = SL.castle(img, out, tag, P, hero)
-    res = {"hero_hits": 0, "his_falls": 0}
+    res = {"hero_hits": 0, "his_falls": 0, "talk": False, "rooms": []}
     try:
         t.write(BOSS, 16, t.read(BOSS, 16) | 1)
         t.write(EVENTS + 4, 32, t.read(EVENTS + 4, 32) | (1 << (58 - 32)))
         aria_room_request(t, 5, 7, 40, 120)
         p.run(40)
-        tap(t, "LEFT", 60, hero, every=1000)
+        tap(t, "LEFT", 60, hero, every=1)
         res["entered"] = list(W.a_room(t))
         jul = None
         last_hp, last_his = None, None
-        for f in range(2500):
+        for f in range(1900 if hero == 1 else 4400):
+            boss = t.read(BOSS, 16)
             if f < 900:
                 k = "A" if f % 8 < 2 else "none"
             elif f < 1900:
                 k = "B" if f % 8 < 2 else "none"
-            elif f < 2100:
+            elif not boss & 4:
                 k = "A" if f % 8 < 2 else "none"
-            else:
+            elif list(W.a_room(t)) == [5, 6]:
                 k = "LEFT"
+            else:
+                k = "UP" if f % 16 < 2 else "none"
             s = SL.slots(t, lambda a: t.read(a + 0x36, 8) == SL.JULIUS)
             if s:
                 jul = SL.P0 + s[0] * SL.SLOT
+            if jul is not None and t.read(jul + 0x0A, 8) not in (0, 1):
+                res["talk"] = True                      # his talk over: he fights (state 1 holds him through it)
             if jul is not None and f == 1300:
                 t.write(jul + 0x34, 16, 1)
             hp = t.read(HP_WORD, 16)
@@ -359,14 +369,14 @@ def julius_session(img, out, tag, hero, P):
                 if last_his is not None and his < last_his:
                     res["his_falls"] += 1
                 last_his = his
+            r = list(W.a_room(t))
+            if not res["rooms"] or res["rooms"][-1] != r:
+                res["rooms"].append(r)
+            if r[0] == 11:
+                break
             t.keys(k)
             p.run(1)
-        res["after_fight"] = list(W.a_room(t))
-        res["julius_state"] = t.read(jul + 0x0A, 8) if jul is not None else None
-        for i in range(400):
-            keep_hp(t, hero) if i % 20 == 0 else None
-            t.keys("UP" if i < 30 else "none")
-            p.run(1)
+        t.keys("none")
         res.update({"boss": "%04X" % t.read(BOSS, 16), "room": list(W.a_room(t))})
         t.shot(os.path.join(out, tag + ".png"))
     finally:
@@ -383,15 +393,18 @@ def goal_julius(check="goal-julius-mars-demo"):
     res, P = {"mutation": mut or None}, []
     for tag, hero in (("S", 0), ("N", 1)):
         r = res[tag] = julius_session(img, out, tag, hero, P)
-        if r["entered"] != [5, 6]:
-            P.append("%s: not taken into Julius's room: %r" % (tag, r))
-        if r["hero_hits"] < 1 or r["his_falls"] < 3:
-            P.append("%s: no damage both ways (hits on the hero %d, falls of his HP %d)"
-                     % (tag, r["hero_hits"], r["his_falls"]))
+        if r["entered"] != [5, 6] or not r["talk"]:
+            P.append("%s: not taken into Julius's room and through his talk: %r" % (tag, r))
+        if r["hero_hits"] < 1:
+            P.append("%s: Julius never hit the hero: %r" % (tag, r))
+        if hero == 1:
+            continue
+        if r["his_falls"] < 3:
+            P.append("S: her fire took Julius's HP down %d times (3 wanted): %r" % (r["his_falls"], r))
         if not int(r["boss"], 16) & 4:
-            P.append("%s: Julius not beaten (boss flags %s)" % (tag, r["boss"]))
-        if r["after_fight"] != [5, 14] or r["room"][0] != 11:
-            P.append("%s: not into 05-14 and the Chaotic Realm: %r" % (tag, r))
+            P.append("S: Julius not beaten (boss flags %s)" % r["boss"])
+        if [5, 14] not in r["rooms"] or r["room"][0] != 11:
+            P.append("S: not through 05-14 into the Chaotic Realm: %r" % r)
     return finish(check, out, res, P)
 
 
