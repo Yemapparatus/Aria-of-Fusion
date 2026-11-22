@@ -502,7 +502,7 @@ right, his body's cell outlined) and `aria-*`, `fusion-*` (the screens). Address
 | Claimh Solais, the Hammer and Death's Sickle facing right (the check faced left only) | equal on every frame (`right`). VERIFIED |
 | Palette 2 (also the hammers', Excalibur's, Battle Axe's) | right: no colour differed. VERIFIED |
 | The weapons that are not heavy (the 31 not placed on the station included: the 100% save holds all 59) | no piece left out on any frame by `weapons.c`'s plain rule (`pieces.py --plain`, the allocation simulated: at most 5 pieces, the Positron Rifle). INFERRED (not swung in the emulator beyond the 28 placed ones) |
-| Valmanway (class 5) | not drawn on the station at all, as before (section 3: its whip rule was never built). Not repaired here |
+| Valmanway (class 5) | not drawn on the station at all, as before (section 3: its whip rule was never built). Not repaired here; built in section 20 |
 
 ### 19.3 The repair (`src/soma/weapons.c`, `weapons_iw.s`, `mirror.c`)
 
@@ -556,3 +556,69 @@ this section) fails it: Death's Sickle's three runs differ on all 25 frames draw
 VERIFIED, this session: `soma-weapon-gfx` PASS (19 s), `soma-weapon-gfx-mars-demo` PASS; mutations `sickle`, `rom`,
 `unturned` FAIL; `soma-swing`, `soma-swing-mars-demo`, `soma-combat`, `soma-bdcancel`, `soma-sax`, `soma-sax-monster`
 PASS; `make test-unit` 271 OK. Not run: the whole suite (lane I's), hardware, the mirror facing right.
+
+# Valmanway (2026-11-21)
+
+## 20. "Valmanway should be in the pool as well and playable" (the lead)
+
+The lead's answer of 2026-11-21 (`00-lead-directives.md` on m1, "Valmanway in the pool and playable"). It is in the pool
+already (lane P: a Boss Rush prize; the playtest seed places it in Sector 5 room 47). Before this section the station
+did not draw it and swung it as the Knife (section 3; `m8-soma-mode.md` 5). Spike: `tools/spikes/valmanway/castle.py`
+(the check's image; in the castle and on the station: tap, crouched, in the air, B held, B pressed every 4 frames, walking,
+facing right, turning round under it, standing up under it; every frame's state, animation, the weapon entity, box and
+picture). Pictures: `build/valmanway/<base><tag>/` (`pic-<run>-<frame>.png`, the castle left, the station right).
+
+### 20.1 Aria's whip (read in cvaos, measured in the castle)
+
+| | Aria (VERIFIED: read, and `castle.py`, vanilla, `m1`, `m2`) |
+|---|---|
+| The press | B makes the class-5 weapon entity (cvaos `sub_08022DEC`) and **no attack state**: the attack code skips his animation for class 5 (0x08019812). His state stays 0, his animation and movement go on (idle, walk, crouch, jump, landing) |
+| Its drawing | the rule of classes 0, 2 and 3 (section 3): its animation (8 frames of 2 rows, one 32 x 32 part each, the last four upside down) at his place each frame; gone at row 15 (total - 1). Its place follows him (x with its fraction, y's whole pixels) |
+| Crouched | 13 px lower if he was crouched when it began, to its end (standing up under it changes nothing) |
+| Facing | his facing when it began, to its end (turning round and walking away under it changes nothing) |
+| Its box | the frames' boxes ({12, -40, 24, 16} and the like: columns 12 to 35 in front of him), from row 2, Aria's inclusive whole-pixel test (`sub_08041688`) |
+| Presses | a press while it is out does nothing; the next press after it starts another (B pressed every 4 frames: one every 16); B held starts one only |
+| Hits | the record's re-hit wait (+0x17 7): **two hits a swing** on an enemy that stays in it, rows 2 and 10 (lane R's `multihit.py` run again: 2 at frames 2 and 10, attack state never on; the castle check below the same). Not one: the brief's "one per swing" is not what Aria does |
+| Sound | its record's +0x18 song (194) at the press, his attack voice now and then: the other weapons' rule (`sub_08022DEC` as `sub_080221CC`) |
+
+### 20.2 Built
+
+- **`weapons.c`** (the section at its end): `struct Wv` (IWRAM 0x030065B8-0x030065BF, lane W's reserve): the whip's clock,
+  its crouch and facing at its start; `sw_whip_begin` (refused while one is out), `sw_whip_tick` (its clock a frame,
+  gone at its animation's total; ended if the weapon in his hands is no longer a whip), `sw_whip_pose`, `sw_whip_end`.
+  `sw_draw` draws it by the plain rule (kind 0; 32 x 32 parts as two 32 x 16 pieces, 16 of lane W's tiles) with its own
+  crouch and facing, with no attack state needed.
+- **`soma.c`**: `swing_start` with a class-5 weapon begins the whip in place of the attack state (its worth from
+  `combat.c` `sc_whip_worth`, a marked lane-W hook; its sound as every swing's, `soma_snd`; the charged swing's
+  `soma_chg_take` as every swing's) and returns; `swing_step` runs its clock as W.t when no attack state runs, with its
+  own facing and crouch for `sw_box`, so its box, hits (lane R's re-hit wait), blocks and hatches (`swing_clip`) are a
+  swing's. Samus's code taking his body ends it (`carried_begin`). His animation, movement and state are left alone.
+- **`mirror.c`**: the mirror's whip is drawn (it was left out). Its attack is still lane S's: an attack state with the
+  Knife's swing (the brief asked for its picture; see 20.4).
+
+### 20.3 Measured
+
+| Run (VERIFIED, this session) | Result |
+|---|---|
+| `castle.py`, vanilla, `after`: tap, crouched, in the air, held, pressed every 4 frames, walking, facing right, turning, standing up | the station's picture equal to the castle's on every frame of all nine runs (the whip drawn 15 frames, 45 when pressed again); its box equal on every frame; the station's attack state never on; his animation equal but on two frames (the air run's landing, the walk's first frame: the jumps and walk starts differ, `m4-soma-combat.md` 2.3) |
+| `mirror.py --plain` (the SA-X fight, the mirror with Valmanway) | 174 of 175 frames equal to Aria's drawing at the mirror's step (the other: its clock had reset, the step unknown) |
+| Frame margin, MARS demo base, Sector 1's tube room (`SOMA_PROF_BURN`: N more lines in his update every frame) | the whip: no lag at +70 lines, a lag at +80 (tap, frame 13); the Short Sword: no lag at +80, a lag at +90. So its heaviest frame leaves about 70 lines, some 10 less than a sword's |
+| The lag probe in Main Deck room 8 (`notes_1119c.py lag`, `WEAPON=58`, MARS demo base) | no lag standing or crouched |
+
+### 20.4 Checks, and what is left
+
+- `soma-weapon-gfx` (and `-mars-demo`): Valmanway standing, crouched and facing right (15 runs). Mutation `whip` (SW_MUT=8:
+  not drawn, as before) fails its three runs (15 frames each). VERIFIED.
+- `soma-swing-reach` (and `-mars-demo`), new step: the whip at an enemy whose first column is its box's last (35 px, read
+  from Aria's data) and one pixel beyond. The castle's Zombie steps toward him within a frame whatever its pinned place,
+  so the castle's hits are held to Aria's rule over the Zombie's own places after each frame ([2, 10] and [2, 11] here);
+  the station's Hornoad stays where it is held: [2, 10] at 35 px, none beyond, the rule's. Neither world's attack state
+  runs. Mutation `whip` (`SOMA_MUT_WHIP_SWING`: swung as the Knife, as before) fails it (the attack state ran). VERIFIED.
+- `soma-sax-weapons` `whip`: the mirror's whip in OAM on 10 frames or more of its attack (15); its box row by row as his
+  (13 of 13). Mutation `whiphidden` fails it. VERIFIED.
+- Run, this session: those checks and `soma-swing`, `soma-swing-mars-demo`, `soma-sax`, `soma-combat`, `soma-swingscale`,
+  `soma-charge` PASS; `make test-unit` OK. Not run: the whole suite (lane I's), hardware.
+- **Left, for the lead:** the mirror swings Valmanway in an attack state with the Knife's pose (it stands still under
+  it); Aria's Soma, and now his, keep moving. On a ladder (the station's own) his attack turns him from the wall, and
+  with no attack state he turns back the next frame; the whip keeps the first facing to its end (Aria's rule; INFERRED
+  from the code, not tried). Not tried: a weapon change in the menu under the whip (it ends: `sw_whip_tick`).

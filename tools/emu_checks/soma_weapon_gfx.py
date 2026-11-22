@@ -25,6 +25,10 @@ weapon with three 32 x 32 parts a frame (Aria: three turned entries); the statio
 is swung standing, crouched and facing right (the one run facing right: a tap RIGHT in place of LEFT in both worlds),
 compared as above, and Aria's frames must hold three turned entries (so the reference is the three-part one).
 
+Valmanway (2026-11-21, the lead's "Valmanway should be in the pool as well and playable"; m8-soma-weapons.md 20): Aria's
+whip (class 5), no swing but an entity of its own drawn by the plain rule (16 rows, the last four frames upside down),
+swung standing, crouched and facing right, compared as above.
+
 soma-weapon-gfx             vanilla Fusion base
 soma-weapon-gfx-mars-demo   the MARS demo base (skipped without it)
 
@@ -39,6 +43,7 @@ Mutations (SOMA_WEAPON_GFX_MUTATE, a build define of the unit; the check must fa
   lag       SW_MUT=5: a heavy swing's press frame runs past its V-blank (the lag of m8-soma-mode.md 58.2).
   rom       SW_MUT=6: the turns never run from IWRAM (the cartridge's loops).
   sickle    SW_MUT=7: a heavy frame of more than two parts drawn the two-part way (Death's Sickle without its blade).
+  whip      SW_MUT=8: the whip (Valmanway) not drawn, as before 2026-11-21.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -62,12 +67,13 @@ VRAM_OBJ, OAM, PAL_OBJ = 0x06010000, 0x07000000, 0x05000200
 CASTLE, TUBE = 0x8001, 0x0001     # aria:dance-hall-03-23, fusion:s1-west-tube
 PAYLOAD = 0x1A0
 FRAMES = 44
-SHORT_SWORD, LANCE, GUNGNER, CESTUS, HANDGUN, CLAIMH, HAMMER, SICKLE = 3, 45, 48, 50, 55, 25, 34, 39
+SHORT_SWORD, LANCE, GUNGNER, CESTUS, HANDGUN, CLAIMH, HAMMER, SICKLE, VALMANWAY = 3, 45, 48, 50, 55, 25, 34, 39, 58
 # (weapon, crouched, facing right)
 RUNS = [(SHORT_SWORD, False, False), (LANCE, False, False), (GUNGNER, False, False), (CESTUS, False, False),
         (HANDGUN, False, False), (CLAIMH, False, False), (HAMMER, False, False), (SHORT_SWORD, True, False),
-        (CLAIMH, True, False), (SICKLE, False, False), (SICKLE, True, False), (SICKLE, False, True)]
-MUTATIONS = {"knife": 1, "unturned": 2, "lag": 5, "rom": 6, "sickle": 7}
+        (CLAIMH, True, False), (SICKLE, False, False), (SICKLE, True, False), (SICKLE, False, True),
+        (VALMANWAY, False, False), (VALMANWAY, True, False), (VALMANWAY, False, True)]
+MUTATIONS = {"knife": 1, "unturned": 2, "lag": 5, "rom": 6, "sickle": 7, "whip": 8}
 DIMS = {(0, 0): (8, 8), (0, 1): (16, 16), (0, 2): (32, 32), (0, 3): (64, 64), (1, 0): (16, 8), (1, 1): (32, 8),
         (1, 2): (32, 16), (1, 3): (64, 32), (2, 0): (8, 16), (2, 1): (8, 32), (2, 2): (16, 32), (2, 3): (32, 64)}
 

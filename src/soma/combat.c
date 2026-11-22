@@ -409,6 +409,14 @@ u32 sc_swing_clock(void)
     return (C.kind >= 1 && C.kind <= 3 && C.t <= C.n) ? C.t : 0;     /* (a throw has no blade and no swing box) */
 }
 
+/* Lane W, 2026-11-21 (a marked lane-W hook; m8-soma-weapons.md 20): Valmanway's whip begins (soma.c swing_start). It is
+ * no swing (no attack state, his animation left alone, as Aria's), but its hits are worth what a swing's are. */
+void sc_whip_worth(void)
+{
+    u32 w = weapon_worth();
+    W_ATK = (u8)(w > 255 ? 255 : w);
+}
+
 /* A swing starts (soma.c swing_start): cls is the weapon's class as the unit knows it (0..2), stance 0 ground, 1 air,
  * 2 crouched. */
 void sc_swing_begin(u32 cls, u32 stance)
