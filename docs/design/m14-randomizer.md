@@ -136,3 +136,48 @@ Each item is planned from the lead's words in `00-lead-directives.md` (2026-11-2
   Lane S's round 5 work (`m12-sax-soma.md`, the Soma in the SA-X's place) is the base. Chaos's soul-steal is to be
   measured in Aria.
 - **Whatever R1 leaves of the swap's Fusion side** (`m14-swap.md` 5) and of the crossings (`m14-crossings.md`).
+
+## 9. Round R1 done (2026-11-22)
+
+Every lane reported, and lane I merged them in three batches on its branch (`worktree-agent-a299fb598703f784f`, head
+50a8910, the tested tree bad5984). Its record is `m14-integration.md`.
+
+- **Tests:** 338 unit tests OK, plus one expected failure (lane L's high-lava layout, `m14-logic.md` 9). 393 of 393
+  emulator checks pass.
+- **Images:** `make samus-mode` 7635fffb, sent to the lead.
+- **Seed 1:** seedspec b24ecb2d.
+- **Merging:** the batches go into m1 on the lead's word.
+
+What R1 built:
+
+- **L:** both games' logic in one graph (`tools/rando/logic/`, `m14-logic.md`): Randovania v12.0.0 for Fusion, Fuse's
+  graph for Aria, the capability tables, the goal and the enemy drops.
+- **G:** the generator (`tools/rando/gen/`, `m14-seedspec.md`):
+  - one pool, two heroes, an assumed fill from both starts, the point of no return;
+  - the lead's eight answers;
+  - the surplus tanks at drops;
+  - the crossings wired in;
+  - SeedSpec, the spoiler and the seed code. It runs browser-safe.
+- **X:** all 56 ends of the default set walked both ways by both heroes, SP-24 proven, and the link presets
+  (`m14-crossings.md`).
+- **F:** foreign items in both worlds behind `--one-pool` (`m14-foreign-items.md`).
+- **S and S2:** the swap (`m14-swap.md`):
+  - at Aria's statues, Fusion's save stations and the ship;
+  - the facing kept, the heal, the statue after a save;
+  - the MARS first arrival;
+  - the no-save window from the destruct sequence to the Omega;
+  - the flight after the Omega to a landing that asks and then commits.
+- **PT:** the lead's five playtest notes (`m8-soma-souls.md` 43).
+
+Carried to R2, besides section 8:
+
+- **Each hero's first record at New** (the lead's question).
+- **Samus's items in enemy drop slots,** the "Soma:" box for Aria's pickups taken by Samus, castle keycards, and Aria's
+  pictures at station spots for Samus (lane F's list).
+- **Mina's and Arikado's way back and the ship's release outside group samus-mode.** The landing's room in R2 must
+  hold no statue.
+- **A swap on a `--one-pool` image,** never run yet.
+- **The crossings' one-way castle neighbours** (16 a default seed), if the lead wants them two-way.
+- **Seed stability:** the generator's data version hashes every file it reads, so any edit to `crossings/*.json`
+  changes every seed. Releases are versioned (`m14-web.md` 2), so that is acceptable; hashing only what the logic
+  reads is an option.
