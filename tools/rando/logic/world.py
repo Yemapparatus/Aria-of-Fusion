@@ -21,6 +21,7 @@ FILES = {"fusion": os.path.join(ROOT, "third_party", "randovania-fusion", "fusio
          "caps": os.path.join(HERE, "data", "capabilities.json"),
          "saves": os.path.join(HERE, "data", "aria-saves.json"),
          "drops": os.path.join(HERE, "data", "aria-drops.json"),
+         "enemy_names": os.path.join(HERE, "data", "aria-enemy-names.json"),
          "crossings_fusion": os.path.join(ROOT, "crossings", "fusion.json"),
          "crossings_aria": os.path.join(ROOT, "crossings", "aria.json")}
 HEROES = ("samus", "soma")
@@ -39,7 +40,7 @@ DEFAULTS = {
     "fusion_damage": {},         # overrides of Randovania's damage block (strictness, energy_per_tank, reductions)
     "ammo": {},                  # overrides of the ammo a pickup gives ({"fusion.MissileTank": 5})
     "aria_pairs": None,          # Fuse's area rando pairs ([[key, key], ...]); None: the castle's own doors
-    "drops": False,              # the castle's enemy soul drops as locations (aria.drop.0xNN), until the lead decides
+    "drops": True,               # the castle's enemy soul drops as locations (aria.drop.0xNN; the lead, 2026-11-21)
     "energy": "per_edge",        # Samus's damage on the station: "per_edge" (each edge against her full energy) or
                                  # "path" (energy carried along the way, refilled at recharge nodes: Randovania's way)
 }
@@ -118,8 +119,12 @@ class World:
             self._aria_pairs(self.settings["aria_pairs"])
         self._aria_saves(docs["saves"])
         if self.settings["drops"]:
-            self._aria_drops(docs["drops"])
-        self.templates["aria.tpl.graham_souls"] = X.all_of(*[X.res(i) for i in self.settings["graham_souls"]])
+            self._aria_drops(docs["drops"], docs["enemy_names"]["names"])
+        self.enemy_names = dict(docs["enemy_names"]["names"])     # enemy id -> DSVEdit's name, all 113
+        # Graham: the three souls in Soma's inventory, equipped by whichever hero fights (Samus has his soul menu; the
+        # lead, 2026-11-21), so they count for either
+        self.templates["aria.tpl.graham_souls"] = X.all_of(*[dict(X.res(i), of="soma")
+                                                             for i in self.settings["graham_souls"]])
         self.nodes[CHAOS_END]["event"] = "aria.event.chaos"
         self.events["aria.event.chaos"] = [CHAOS_END]
         if self.settings["goal"] == "combined":
@@ -154,11 +159,13 @@ class World:
             for a, b in ((s["node"], nid), (nid, s["node"])):
                 self.edges.append({"from": a, "to": b, "req": True, "game": "aria", "kind": "save"})
 
-    def _aria_drops(self, doc):
-        """The castle's enemy soul drops (aria-drops.json) as locations: one per enemy kind with a soul, its node
-        reached from the Fuse node of every room that places the enemy (one way: a drop is no way through). Defeating
-        an ordinary enemy asks nothing more (ASSUMED: Fuse's maps hold no enemy); a boss's room is its trigger node,
-        whose edges carry the fight's skill."""
+    def _aria_drops(self, doc, names):
+        """The castle's enemy soul drops (aria-drops.json) as locations (the lead, 2026-11-21: every enemy's drop is a
+        location, holding any item of either game at Aria's own drop rate for that enemy; either hero's kill gives
+        it): one per enemy kind with a soul, its node reached from the Fuse node of every room that places the enemy
+        (one way: a drop is no way through). Defeating an ordinary enemy asks nothing more (ASSUMED: Fuse's maps hold
+        no enemy); a boss's room is its trigger node, whose edges carry the fight's skill. A drop is `chance`: what it
+        holds never counts for the logic (the sweep does not take it), so nothing needed may be put there."""
         for eid, d in doc["drops"].items():
             if not d["places"]:
                 continue
@@ -167,9 +174,12 @@ class World:
             self.nodes[nid] = {"kind": "drop", "game": "aria", "area": self.nodes[srcs[0]]["area"], "name": eid}
             for s in srcs:
                 self.edges.append({"from": s, "to": nid, "req": True, "game": "aria", "kind": "drop"})
-            self.locations[lid] = {"node": nid, "label": "enemy %s's soul (%s)" % (eid, ", ".join(d["areas"])),
+            name = names.get(eid, eid)              # DSVEdit's enemy name (aria-enemy-names.json)
+            self.locations[lid] = {"node": nid, "label": "%s's drop (%s)" % (name, ", ".join(d["areas"])),
+                                   "enemy_name": name,
                                    "kind": "drop", "enemy": eid, "areas": d["areas"], "rooms": [p["room"] for p in
                                    d["places"]], "vanilla": d["soul"], "rarity": d["rarity"],
+                                   "drop_rate": d["rarity"], "chance": True,
                                    "ref": {"engine": "aria", "enemy": eid, "soul": d["soul"]}}
             self.items.setdefault(d["soul"], {"name": d["soul"], "owner": "soma", "max": 1})
 
@@ -367,6 +377,7 @@ class World:
         def walk(e):
             for kind, i in X.terms(e):
                 if kind == "r":
+                    out.add(i)                       # itself too: an "of" term counts it whoever is in play
                     sub = cap.get(i) if self.owner(i) not in (None, "world", hero) else None
                     if sub is not None and sub is not True and sub is not False:
                         walk(sub)
