@@ -55,6 +55,14 @@
  *   +0x22 u8 frames the asked-for jingle has not been heard (it is given up after 8: refused or lost)
  *   +0x23 u8 SM_PK_OWN_ROW only: the palette that row holds this frame (0 or 1)
  *   +0x24 u8 canister souls let out with their item (the seed's "soul", 2026-11-16)
+ *   +0x25-+0x27 unused
+ *   m14, the one item pool (--one-pool only; R1 lane F, granted 0x0203DCE8-0x0203DCFF; m14-foreign-items.md):
+ *   +0x28 u8 1 once her part of the foreign record was looked at in this boot (sm_pk_drain)
+ *   +0x29 u8 items of hers Soma took here (into the foreign record)   +0x2A u8 Metroids taken here (either hero)
+ *   +0x2B u8 the last upgrade id taken for the foreign record   +0x2C u8 her drains that gave her something
+ *   +0x2D u8 foreign-record writes; bit 7 the kernel's result of the last   +0x2E u16 the last box's text id
+ *   +0x30 u8 frames with an item of ours drawn for Soma in her rows (rows 2 and 3 filled; to 255)
+ *   +0x31-+0x3F unused
  * Zero at every boot of Aria (its start-up clears EWRAM).
  * Entity fields of ours: +0x0A state (bit 0 set up, bit 7 it came out of a canister), +0x0C the frame its tiles show
  * (SM_PK_OWN_ROW: bit 7, drawn for a row holding palette 1);
@@ -110,7 +118,19 @@ typedef void (*entity_fn)(u8 *e);
 #define U_MISSILE_TANK 24u
 #define U_ENERGY_TANK  25u
 #define U_PB_TANK      26u
+#if AOF_ONE_POOL
+/* m14 (docs/design/m14-foreign-items.md): an infant Metroid may lie in the castle too. It is the station's (go mode
+ * counts it, whoever takes it): it goes into the foreign record, never into her kit. MARS draws it with its item
+ * graphic 30 (UpgradeSprite_InfantMetroid, enums.inc), not its upgrade id. */
+#include "kernel.h"
+#include "foreign.h"
+#define U_METROID      28u
+#define U_LAST         28u
+#define PK_GFX(up)     ((up) == U_METROID ? 30u : (up))
+#else
 #define U_LAST         26u
+#define PK_GFX(up)     (up)
+#endif
 
 extern const u8 sm_pk_table[];        /* generated: by flag index, MARS's upgrade id (0 = Aria's own) */
 extern const u32 sm_pk_mars[];        /* generated: [0] item graphics, [1] palette 0, [2] palette 1, [3] the tank
@@ -163,11 +183,36 @@ const char *const sm_pk_texts[32] = {
     NAME("Ice Beam"), NAME("Missile Tank"), NAME("Energy Tank"), NAME("Power Bomb Tank"), n_none, n_none, n_none,
     n_none, n_none,
 };
+#if AOF_ONE_POOL
+/* m14: the same names as Soma's box shows them when he takes one of hers (text id TEXT_FIRST + 32 + id; the gate
+ * answers 64 ids in a --one-pool image, pickups_hook.s), and the Metroid's. The table above stays as it was. */
+#define SNAME(s)       ("\x01\x00" "Samus: " s "\x06\x0a")
+static const char n_metroid[] = NAME("Infant Metroid");
+const char *const sm_pk_texts_more[32] = {
+    n_none, n_none, SNAME("Missiles"), SNAME("Morph Ball"), SNAME("Charge Beam"), n_none, SNAME("Bombs"),
+    SNAME("Hi-Jump"), SNAME("Speed Booster"), n_none, SNAME("Super Missiles"), SNAME("Varia Suit"), n_none,
+    SNAME("Ice Missiles"), SNAME("Wide Beam"), SNAME("Power Bombs"), SNAME("Space Jump"), SNAME("Plasma Beam"),
+    SNAME("Gravity Suit"), n_none, SNAME("Diffusion Missiles"), SNAME("Wave Beam"), SNAME("Screw Attack"),
+    SNAME("Ice Beam"), SNAME("Missile Tank"), SNAME("Energy Tank"), SNAME("Power Bomb Tank"), n_none, n_metroid,
+    n_none, n_none, n_none,
+};
+#endif
 
 /* She is the hero: the player slot runs her update. */
 static int pk_her(void)
 {
     return *(entity_fn *)PLAYER == (entity_fn)sm_update;
+}
+
+/* A table spot is a Fusion item of ours: while she is the hero, or (m14, --one-pool) whoever is: the spot holds her
+ * item for both heroes, and Soma's touch puts it in the foreign record (sm_pk_touch). */
+static int pk_may(void)
+{
+#if AOF_ONE_POOL && !defined(SM_PK_MUT_FR_ARIA)    /* the foreign-items check's breakage: Soma gets Aria's own */
+    return 1;
+#else
+    return pk_her();
+#endif
 }
 
 /* The lead (2026-11-16): the 08-00 canister (Giant Bat's) gives her both the Screw Attack and the Giant Bat soul, and,
@@ -235,6 +280,20 @@ static void pk_frame(void)
         copy32(sm_pk_mars[1 + rp], 0x05000200u + SM_PK_OWN_ROW * 32, 32);
     }
 #endif
+#if AOF_ONE_POOL
+    /* m14: while Soma is the hero nothing of hers fills her rows 2 and 3, which Aria leaves unused (the survey of
+     * m3-heroes.md 6: rows 2, 3, 5, 14 and 15 free in the castle): an item of hers on his screen fills them as
+     * weapons.c sw_palettes does for her, with Fusion's common OBJ rows 3 and 4, so it is drawn in her colours */
+    if (!pk_her()) {
+        extern const u16 sm_common_pal[];
+        copy32((u32)sm_common_pal + 32, ARIA_PALBUF + 2 * 32, 32);
+        copy32((u32)sm_common_pal + 32, 0x05000200u + 2 * 32, 32);
+        copy32((u32)sm_common_pal + 64, ARIA_PALBUF + 3 * 32, 32);
+        copy32((u32)sm_common_pal + 64, 0x05000200u + 3 * 32, 32);
+        if (PK8(0x30) != 0xFF)
+            PK8(0x30)++;
+    }
+#endif
     PK8(3) = (u8)((f / 5) & 3);
 }
 
@@ -254,7 +313,7 @@ static u32 pk_want(void)
  * vertical blank, so a later write this frame is in it). */
 static void pk_tiles(u8 *e, u32 up)
 {
-    u32 cell = e[0x10] & 7, ph = PK8(3), src = sm_pk_mars[0] + up * 512 + ph * 128, i;
+    u32 cell = e[0x10] & 7, ph = PK8(3), src = sm_pk_mars[0] + PK_GFX(up) * 512 + ph * 128, i;
     u32 top = ICON_BUF + cell * 0x40, bot = ICON_BUF + 0x200 + cell * 0x40;
 #ifdef SM_PK_OWN_ROW
     const u8 *lut = sm_pk_pal1[up] != PK8(0x23) ? sm_pk_lut + 16 * PK8(0x23) : (const u8 *)0;
@@ -314,7 +373,7 @@ u32 sm_pk_create(s32 x, s32 y, u32 kind, s32 value)
 #ifdef SM_PK_MUT_ARIA                    /* the check's deliberate breakage: every room pickup stays Aria's */
     return 1;
 #endif
-    if ((PK8(0) & 1) || PK8(1) || !pk_her())
+    if ((PK8(0) & 1) || PK8(1) || !pk_may())
         return 1;
     e = sm_aria_entity_new(POOL_FIRST, POOL_LAST, (void *)sm_pk_update);
     if (!e)
@@ -401,7 +460,7 @@ void sm_pk_update(u8 *e)
     u8 buf[16];
     if (e[0x59] & 8)
         return;                          /* taken or handed back this frame: nothing more of ours runs for it */
-    if (!up || !pk_her() || (PK8(0) & 1)) {
+    if (!up || !pk_may() || (PK8(0) & 1)) {
         pk_hand_back(e);
         return;
     }
@@ -417,6 +476,106 @@ void sm_pk_update(u8 *e)
         pk_tiles(e, up);
 }
 
+#if AOF_ONE_POOL
+#define SND_ARIA_ITEM  0xB6u                             /* Aria's sound for a consumable taken (cvaos sub_080441F8:
+                                                          * PlaySong(0xB6) after its box; ASSUMED the right one of its
+                                                          * five, not compared by ear) */
+/* m14 (docs/design/m14-foreign-items.md 4): one of hers taken by Soma, or a Metroid taken by either hero. Into the
+ * foreign record (fr_add_samus: her part, or the station's Metroid count), written to the kernel at once; her kit is
+ * not touched (she is not in play, or the Metroid is not hers). The box names it as hers ("Samus: Missile Tank") or
+ * as the Metroid; Aria's own item sound for him, her jingle for her Metroid; Aria's flag set as for every take, and a
+ * canister's own soul let out too (it flies to whoever plays, as Aria's souls do). Her part reaches her when she is
+ * next built in play: Fusion's arrival (src/fusion/crossing.c fusion_foreign_drain) or the castle's (sm_pk_drain). */
+static void pk_foreign_take(u8 *e, u32 up, u32 f)
+{
+    u32 r32[FR_SIZE / 4];
+    u8 *r = (u8 *)r32;
+    u32 id = TEXT_FIRST + 32 + up;
+    e[0x59] |= 8;
+    kernel_hero_read(KERNEL_HERO_FOREIGN, r);
+    r[FR_FORMAT_OFF] = FR_FORMAT;
+#ifndef SM_PK_MUT_FR_LOST                /* the foreign-items check's breakage: his take of her item is lost */
+    fr_add_samus(r, up);
+#endif
+    PK8(0x2D) = (u8)(((PK8(0x2D) + 1) & 0x7F)
+                     | (kernel_hero_write(KERNEL_ENGINE_ARIA, KERNEL_HERO_FOREIGN, r) ? 0x80 : 0));
+    PK8(0x2B) = (u8)up;
+    if (up == U_METROID)
+        PK8(0x2A)++;
+    else
+        PK8(0x29)++;
+    if (!(PK8(0) & 4)) {
+        if (pk_her()) {                      /* her Metroid: the jingle, as an upgrade of hers */
+            sm_aria_play_song(SONG_PAUSE_BGM);
+            PK8(2) = 1;
+            PK8(0x22) = 0;
+            sm_snd_request(SND_JINGLE);
+            PK16(0x1E)++;
+        } else
+            sm_aria_play_song(SND_ARIA_ITEM);
+    }
+    if (!(PK8(0) & 2)) {
+        sm_aria_item_box(id);
+        PK16(0x2E) = (u16)id;
+    }
+    if (f && !(e[0x0B] & 2))
+        FLAGS[f >> 5] |= 1u << (f & 31);
+    if ((e[0x0A] & 0x80) && f < 256 && (sm_pk_table[f] & PK_SOUL_TOO)) {
+        u8 *soul;
+        PK8(1) = 1;
+        soul = sm_aria_drop_soul(*(volatile s16 *)(e + 0x42), *(volatile s16 *)(e + 0x46) + 8, e[0x36],
+                                 *(volatile s16 *)(e + 0x32), 0);
+        PK8(1) = 0;
+        if (soul) {
+            *(volatile u16 *)(soul + 0x30) = 0;
+            PK8(0x24)++;
+        }
+    }
+    pk_free_cell(e);
+    PK16(8)++;
+    PK16(0x0A) = (u16)f;
+    PK8(0x0C) = (u8)up;
+}
+
+/* m14: once per boot in play, from her update (samus.c, the frame after she is built from her record or new): her
+ * part of the foreign record, what Soma took of hers, into her kit by MARS's figures (sm_life_pickup, as her own take
+ * of each would give it), then cleared in the kernel's live copy. Her record follows at her next exit or save
+ * (VEV_RECORD), as for anything she takes. */
+void sm_pk_drain(void)
+{
+    u32 r32[FR_SIZE / 4];
+    u8 *r = (u8 *)r32;
+    const volatile s16 *ti;
+    u32 i, majors;
+
+    if (PK8(0x28) || !VIS8(4))
+        return;
+    PK8(0x28) = 1;
+#ifdef SM_PK_MUT_FR_NO_DRAIN             /* the foreign-items check's breakage: she never gets them in the castle */
+    return;
+#endif
+    if (!kernel_hero_read(KERNEL_HERO_FOREIGN, r) || !fr_samus_pending(r))
+        return;
+    ti = (const volatile s16 *)*(const volatile u32 *)sm_pk_mars[3];
+    for (i = 0; i < r[FR_MISSILE_TANKS]; i++)
+        sm_life_pickup(2, 0, 0, ti[0]);
+    for (i = 0; i < r[FR_ENERGY_TANKS]; i++)
+        sm_life_pickup(1, 0, 0, ti[1]);
+    for (i = 0; i < r[FR_PB_TANKS]; i++)
+        sm_life_pickup(3, 0, 0, ti[2]);
+    majors = fr_get32(r, FR_MAJORS);
+    for (i = 0; i <= U_PB_TANK; i++)
+        if ((majors >> i & 1) && up_mask[i])
+            sm_life_pickup(0, up_word[i], up_mask[i], i == U_MISSILES ? ti[3] : i == U_POWER_BOMBS ? ti[4] : 0);
+    r[FR_MISSILE_TANKS] = r[FR_ENERGY_TANKS] = r[FR_PB_TANKS] = 0;
+    fr_put32(r, FR_MAJORS, 0);
+    fr_inc8(r, FR_N_DRAIN_SAMUS_A);
+    PK8(0x2D) = (u8)(((PK8(0x2D) + 1) & 0x7F)
+                     | (kernel_hero_write(KERNEL_ENGINE_ARIA, KERNEL_HERO_FOREIGN, r) ? 0x80 : 0));
+    PK8(0x2C)++;
+}
+#endif
+
 /* Aria's contact rule calls this when the player touches the item (as it calls sub_080441F8 for its own). */
 void sm_pk_touch(u8 *e)
 {
@@ -424,6 +583,12 @@ void sm_pk_touch(u8 *e)
     const volatile s16 *ti;
     if (e[0x59] & 8)
         return;
+#if AOF_ONE_POOL
+    if (up && (!pk_her() || up == U_METROID)) {
+        pk_foreign_take(e, up, f);
+        return;
+    }
+#endif
     if (!up || !pk_her() || !VIS8(4)) {
         pk_hand_back(e);
         return;

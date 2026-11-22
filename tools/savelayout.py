@@ -43,6 +43,7 @@ LIVE_FUSION, LIVE_ARIA = 1, 2         # bit (1 << engine) of a file's live and c
 SHARED = 4                            # bit 2 of the same bytes: the shared block's copy (docs/design/m3-hero-kernel.md)
 HEROES = ("samus", "soma")            # hero 0, 1 (each the native hero of engine 0, 1)
 HERO_FLAG_VALID = (1, 2)              # hero-state byte 2: bit 0 Samus's record valid, bit 1 Soma's
+FOREIGN_FLAG_VALID = 4                # --one-pool images: bit 2 the foreign record valid (m14-foreign-items.md)
 SB_HDR_FMT = "<IIHHI"                 # crc32 of 0x04..used, magic, version, used, seq (then 16 reserved bytes, 0)
 WRITER_KERNEL = 0xFF                  # hero-state byte 1 (engine that wrote the block): 0 Fusion, 1 Aria, 0xFF kernel
 FILE_ADVENTURE, FILE_CHECKPOINT, FILE_CK_ARIA = 1, 2, 4   # a file's flags byte
@@ -64,7 +65,7 @@ def _int(v):
 
 
 class SaveLayout:
-    def __init__(self, data):
+    def __init__(self, data, one_pool=False):
         self.raw = data
         self.chip_base = _int(data["chip_base"])
         self.chip_size = _int(data["chip_size"])
@@ -89,6 +90,18 @@ class SaveLayout:
         self.sb_magic, self.sb_version = _int(sb["magic"]), int(sb["version"])
         self.sb_state = _int(sb["hero_state"])
         self.sb_records = {h: (_int(sb["records"][h][0]), _int(sb["records"][h][1])) for h in HEROES}
+        # m14 (docs/design/m14-foreign-items.md): an image built with --one-pool has a version 2 block whose used part
+        # also holds the foreign record (id 2 to the kernel, valid bit FOREIGN_FLAG_VALID). The model of such an
+        # image is load(one_pool=True); every other image's is the default.
+        op = sb.get("one_pool")
+        self.sb_one_pool = None if op is None else (int(op["version"]), _int(op["used"]),
+                                                    (_int(op["foreign"][0]), _int(op["foreign"][1])))
+        self.one_pool = bool(one_pool)
+        self.sb_foreign = None
+        if one_pool:
+            if op is None:
+                raise ValueError("shared_block has no one_pool part")
+            self.sb_version, self.sb_used, self.sb_foreign = self.sb_one_pool
         self.check()
 
     def check(self):
@@ -131,6 +144,10 @@ class SaveLayout:
         if len(self.sb_committed) != self.files or len(self.sb_live) != self.files:
             raise ValueError("shared_block: one committed and one live row per file")
         ends = [self.sb_state + 0x20] + [o + n for o, n in self.sb_records.values()]
+        if self.sb_foreign:
+            ends.append(sum(self.sb_foreign))
+            if any(o < sum(self.sb_foreign) and self.sb_foreign[0] < o + n for o, n in self.sb_records.values()):
+                raise ValueError("shared_block: the foreign record overlaps a hero record")
         if self.sb_state < 0x20 or max(ends) > self.sb_used or self.sb_used > self.sb_row or self.sb_used % 4:
             raise ValueError("shared_block: parts do not fit the used size, or the used size the row")
         if self.aria_lock != self.committed_slots["aria"][0]:
@@ -318,7 +335,7 @@ class SaveLayout:
         body[self.sb_state + 1] = writer
         body[self.sb_state + 2] = flags
         for h, data in (records or {}).items():
-            o, n = self.sb_records[h]
+            o, n = self.sb_foreign if h == "foreign" else self.sb_records[h]
             body[o:o + n] = bytes(data)[:n].ljust(n, b"\0")
         body[0:16] = struct.pack(SB_HDR_FMT, 0, self.sb_magic, self.sb_version, self.sb_used, seq & 0xFFFFFFFF)
         body[0:4] = struct.pack("<I", zlib.crc32(bytes(body[4:])) & 0xFFFFFFFF)
@@ -335,9 +352,14 @@ class SaveLayout:
                 or crc != zlib.crc32(block[4:]) & 0xFFFFFFFF or block[self.sb_state] > 1):
             return None
         st = block[self.sb_state:self.sb_state + 0x20]
-        return {"seq": seq, "active": st[0], "writer": st[1], "flags": st[2],
-                "valid": {h: bool(st[2] & HERO_FLAG_VALID[i]) for i, h in enumerate(HEROES)},
-                "records": {h: block[o:o + n] for h, (o, n) in self.sb_records.items()}}
+        out = {"seq": seq, "active": st[0], "writer": st[1], "flags": st[2],
+               "valid": {h: bool(st[2] & HERO_FLAG_VALID[i]) for i, h in enumerate(HEROES)},
+               "records": {h: block[o:o + n] for h, (o, n) in self.sb_records.items()}}
+        if self.sb_foreign:
+            o, n = self.sb_foreign
+            out["valid"]["foreign"] = bool(st[2] & FOREIGN_FLAG_VALID)
+            out["records"]["foreign"] = block[o:o + n]
+        return out
 
     def hero_view(self, chip, f, default_hero=0):
         """What the kernel's hero calls read for file f (src/kernel/save.c sb_source): the live block if directory
@@ -380,6 +402,10 @@ class SaveLayout:
         for h in HEROES:
             defs.append(("AOF_SAVE_SHARED_%s_OFF" % h.upper(), self.sb_records[h][0]))
             defs.append(("AOF_SAVE_SHARED_%s_SIZE" % h.upper(), self.sb_records[h][1]))
+        if self.sb_one_pool:                # m14: the --one-pool block (save.c picks it under AOF_ONE_POOL)
+            v, u, (fo, fn) = self.sb_one_pool
+            defs += [("AOF_SAVE_SHARED_VERSION_ONE_POOL", v), ("AOF_SAVE_SHARED_USED_ONE_POOL", u),
+                     ("AOF_SAVE_SHARED_FOREIGN_OFF", fo), ("AOF_SAVE_SHARED_FOREIGN_SIZE", fn)]
         fus = self.ranges("fusion")
         defs.append(("AOF_SAVE_FUSION_RANGES", len(fus)))
         defs.append(("AOF_SAVE_ARIA_RANGES", len(self.aria_mapped)))
@@ -409,9 +435,9 @@ def checksum(rec):
     return (sum(struct.unpack_from("<7I", rec)) ^ SUM_SALT) & 0xFFFFFFFF
 
 
-def load(path=layout.MANIFEST):
+def load(path=layout.MANIFEST, one_pool=False):
     with open(path, encoding="utf-8") as f:
-        return SaveLayout(json.load(f)["save"])
+        return SaveLayout(json.load(f)["save"], one_pool=one_pool)
 
 
 def main(argv):

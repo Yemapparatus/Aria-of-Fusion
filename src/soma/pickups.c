@@ -47,9 +47,30 @@ struct Pk {                 /* at 0x03006400 */
     u8 page;                /* +0E round 4: bit 7 his box is up (its colour); bits 0-6 0 one page, 1 a second page
                              * waits for A on the first, 2-6 the turn's steps, 7 the second page up, 8 A let go on it */
     u8 first;               /* +0F round 4: the box's things: their first entry in soma_pk_things (by twos) */
-    u16 text[56];           /* +10 unused since round 4 (his pickups' and the recharge pads' text are in TX) */
+    u8 fg[16];              /* +10 m14 (R1 lane F, granted 0x03006410-0x0300641F): struct Fg below */
+    u16 text[48];           /* +20 unused since round 4 (his pickups' and the recharge pads' text are in TX) */
 };
 #define PK (*(volatile struct Pk *)0x03006400)
+
+/* m14, the one item pool (docs/design/m14-foreign-items.md; --one-pool only): struct Pk +0x10, IWRAM
+ * 0x03006410-0x0300641F (granted to R1's lane F). Zero at every start of Fusion (its start-up clears IWRAM). */
+struct Fg {                 /* at 0x03006410 */
+    u8 whose;               /* +0 the box being made or shown: 1 his things taken by Samus (the "Soma: " prefix),
+                             * 2 a Samus item taken by him (the "Samus: " box), 0 neither */
+    u8 k0, i0;              /* +1 +2 the first thing of a "Soma: " box (its name takes the prefix) */
+    u8 spots;               /* +3 station spots of his that Samus took (into the foreign record) */
+    u8 samusItems;          /* +4 Samus items he took here (MARS's own, with the "Samus: " box) */
+    u8 drains;              /* +5 arrivals that gave him what the foreign record held */
+    u8 lastUp;              /* +6 the upgrade id of the last "Samus: " box */
+    u8 renders;             /* +7 "Samus: " lines rendered */
+    u8 writes;              /* +8 foreign-record writes; bit 7 the kernel's result of the last */
+    u8 lastSpot;            /* +9 the last spot Samus took for him: minor index, or 0x80 + major number */
+    u8 drained;             /* +A spots the last drain gave him */
+    u8 pad[3];
+    u8 fusionDrains;        /* +E written by src/fusion/crossing.c fusion_foreign_drain: drains called (diagnostic) */
+    u8 fusionRead;          /* +F and the last foreign-record read's result there */
+};
+#define FG (*(volatile struct Fg *)0x03006410)
 #define TX ((volatile u16 *)0x0201AE80)          /* round 4: every box's text, 128 halfwords to 0x0201AF7F (lane P's
                                                    * EWRAM after struct Cb); 0x0201AF80-0x0201AFFF a canary */
 #define LINE_MAX 26                                  /* characters a line (the box holds about 28 of Fusion's) */
@@ -252,11 +273,22 @@ static u32 thing_text(u8 *d, u32 kind, u32 i, u32 desc)
          * (tools/soma_pickups.py SPECIAL). 0 the charged swing. */
         static const char NM[] = "Charged Swing", DS[] = "Hold B to charge; let go to strike as a charged beam";
         (void)i;
+#if AOF_ONE_POOL
+        if (!desc && FG.whose == 1 && kind == FG.k0)
+            return append(d, append(d, 0, (const u8 *)"Soma: ", 6), (const u8 *)NM, sizeof NM - 1);
+#endif
         return desc ? append(d, 0, (const u8 *)DS, sizeof DS - 1) : append(d, 0, (const u8 *)NM, sizeof NM - 1);
     }
     if (!desc) {
+        u32 at = 0;
+#if AOF_ONE_POOL
+        /* m14: a thing of his that Samus took: its name says whose it is (the box's first thing, "Soma: Short
+         * Sword"); every width and line of the box is measured on this same text */
+        if (FG.whose == 1 && kind == FG.k0 && i == FG.i0)
+            at = append(d, 0, (const u8 *)"Soma: ", 6);
+#endif
         n = aria_name(NAME[kind] + i, &p);
-        return append(d, 0, p, n);
+        return append(d, at, p, n);
     }
     id = DESC[kind] + i;
     if (!(p = soma_text_override(id))) {
@@ -666,6 +698,132 @@ static void give_all(const u8 *t, u32 n)
 static void cb_start(u32 idx, const u8 *t, u32 n);   /* P7 (section 16), below */
 static void cb_room(void);
 
+#if AOF_ONE_POOL
+/* m14, the one item pool (docs/design/m14-foreign-items.md 4): a station spot holds one item for both heroes, and it
+ * goes to its owner.
+ *  - A spot of the table (his things) taken while he cannot take them himself (Samus is the hero, or his record was
+ *    not valid at the arrival): MARS's own call for the jingle and the message box, her kit put back as for him
+ *    (nothing of it is hers), the spot's bit set in the foreign record's Soma part (fg_spot), and the box naming his
+ *    things, the first as "Soma: <name>". He gets them when he is next built in play (soma_pk_foreign_drain here,
+ *    the Aria unit's in the castle). MARS's collected bit is MARS's own, as for him: the spot is gone for both.
+ *  - A spot the table does not name (MARS's own item, Samus's) taken by him: MARS's own call, which puts it in her
+ *    kit (src/soma/life.c writes her record at his exit or save, as before), and the box "Samus: <name>"
+ *    (fg_samus_box). Security levels, the story's consoles and the Metroids are the station's: MARS's box. */
+#include "kernel.h"
+#include "foreign.h"
+#define MAJORS_PTR (*(const u8 *const *)0x087FF008)   /* MARS MajorLocationsPointer: 4 bytes each, +0 the upgrade */
+
+static void fg_spot(u32 off, u32 bit)
+{
+    u32 r32[FR_SIZE / 4];
+    u8 *r = (u8 *)r32;
+    kernel_hero_read(KERNEL_HERO_FOREIGN, r);       /* zero-filled while it is not valid: the empty record */
+    r[FR_FORMAT_OFF] = FR_FORMAT;
+#ifndef SOMA_MUT_FR_NO_SPOT             /* the foreign-items check's breakage: Samus's take of his spot is lost */
+    r[off + bit / 8] |= (u8)(1u << (bit & 7));
+#endif
+    fr_inc8(r, FR_N_SET_SOMA);
+    FG.writes = (u8)(((FG.writes + 1) & 0x7F)
+                     | (kernel_hero_write(KERNEL_ENGINE_FUSION, KERNEL_HERO_FOREIGN, r) ? 0x80 : 0));
+    FG.spots++;
+}
+
+static void fg_message(const u8 *t, u32 n)
+{
+    FG.whose = 1;
+    FG.k0 = t[0];
+    FG.i0 = t[1];
+    message(t, n);
+    PK.pending = 1;
+}
+
+/* The upgrades MARS can give at a spot, by its id (enums.inc), in our words. 0: no "Samus: " box (none, the security
+ * levels, the ice trap, the Metroids: the station's own). */
+static const char *const FG_NAMES[29] = {
+    0, 0, "Missiles", "Morph Ball", "Charge Beam", 0, "Bombs", "Hi-Jump", "Speed Booster", 0, "Super Missiles",
+    "Varia Suit", 0, "Ice Missiles", "Wide Beam", "Power Bombs", "Space Jump", "Plasma Beam", "Gravity Suit", 0,
+    "Diffusion Missiles", "Wave Beam", "Screw Attack", "Ice Beam", "Missile Tank", "Energy Tank", "Power Bomb Tank",
+    0, 0,
+};
+
+static void fg_samus_box(u32 up)
+{
+    const char *s = up < 29 ? FG_NAMES[up] : 0;
+    u8 d[TXT_MAX];
+    u32 m, k;
+    if (!s)
+        return;
+    k = append(d, 0, (const u8 *)"Samus: ", 7);
+    while (*s && k < TXT_MAX)
+        d[k++] = (u8)*s++;
+    if ((PK.page & 0x80) && TX[126] < 16)          /* a box of ours still up: its colour back first (as message) */
+        ((volatile u16 *)0x05000200)[16 * TX[126] + 15] = TX[127];
+    TX[126] = 0xFFFF;
+    PK.page = 0;                                     /* not one of his things' boxes: no colour, no pages */
+    HT.small = 0;
+    m = emit(0, d, k);
+    TX[m++] = 0xFE00;
+    TX[m++] = 0x8008;                                /* a second line of spaces, as the recharge box's */
+    for (k = 0; k < LINE_MAX; k++)
+        m = put(m, ' ');
+    TX[m] = 0xFF00;
+    FG.whose = 2;
+    FG.lastUp = (u8)up;
+    FG.samusItems++;
+    PK.pending = 1;
+}
+#endif
+
+#if AOF_ONE_POOL
+/* m14: from hero.c soma_resolve, once he is the hero with a valid record (an arrival, Continue, the restore after a
+ * death, and the swap's re-entry, which is an arrival): every station spot the foreign record says Samus took for him
+ * (or he took before his record was valid) gives him its things now, into his record as a take of his own does
+ * (give), with no box; his record is committed to the kernel, his abilities worked out again, and the spots' bits
+ * cleared in the foreign record. The castle's drain (src/aria/crossing.c) gives the same bits in the castle. */
+void soma_pk_foreign_drain(void)
+{
+    u32 r32[FR_SIZE / 4];
+    u8 *r = (u8 *)r32;
+    u32 j, k, n, abil = 0, given = 0;
+    const u8 *t;
+
+#ifdef SOMA_MUT_FR_NO_DRAIN             /* the foreign-items check's breakage: he never gets them on the station */
+    return;
+#endif
+    if (!SOMA_ON || !SH_RECVALID || !kernel_hero_read(KERNEL_HERO_FOREIGN, r) || !fr_soma_pending(r))
+        return;
+    for (j = 0; j < FR_SOMA_MINOR_BITS + FR_SOMA_MAJOR_BITS; j++) {
+        u32 off = j < FR_SOMA_MINOR_BITS ? FR_SOMA_MINORS : FR_SOMA_MAJORS, b = j < FR_SOMA_MINOR_BITS ? j
+                                                                              : j - FR_SOMA_MINOR_BITS;
+        if (!(r[off + b / 8] >> (b & 7) & 1))
+            continue;
+        if (off == FR_SOMA_MINORS) {
+            n = b < soma_pk_count ? soma_pk_minor[2 * b + 1] : 0;
+            t = soma_pk_things + 2 * soma_pk_minor[2 * b];
+        } else {
+            n = b < MAJOR_COUNT ? soma_pk_major[2 * b + 1] : 0;
+            t = soma_pk_things + 2 * soma_pk_major[2 * b];
+        }
+        for (k = 0; k < n; k++) {
+            give(t[2 * k], t[2 * k + 1]);
+            abil |= t[2 * k] == 7;
+        }
+        r[off + b / 8] &= (u8)~(1u << (b & 7));
+        given++;
+    }
+    soma_hero_rec_commit();
+    if (abil) {
+        soma_hero_abilities();
+        sc_galamoth();
+    }
+    fr_inc8(r, FR_N_DRAIN_SOMA_F);
+    FG.writes = (u8)(((FG.writes + 1) & 0x7F)
+                     | (kernel_hero_write(KERNEL_ENGINE_FUSION, KERNEL_HERO_FOREIGN, r) ? 0x80 : 0));
+    FG.drains++;
+    FG.drained = (u8)given;
+}
+#endif
+
 /* From soma_pk_tank_entry, in place of MARS's ObtainMinorLocation(idx), for either hero. */
 void soma_pk_obtain(u32 idx)
 {
@@ -680,6 +838,30 @@ void soma_pk_obtain(u32 idx)
     n = idx < soma_pk_count ? soma_pk_minor[2 * idx + 1] : 0;
 #ifdef SOMA_MUT_PK_SAMUS                /* the soma-pickups check's breakage: his spot gives MARS's item, as before */
     n = 0;
+#endif
+#if AOF_ONE_POOL
+    FG.whose = 0;
+    if (n && (!SOMA_ON || !SH_RECVALID) && idx < FR_SOMA_MINOR_BITS) {
+        for (i = 0; i < 16; i++)
+            e[i] = EQUIP[i];
+        for (i = 0; i < 4; i++)
+            p[i] = PERM[i];
+        soma_mars_obtain_minor(idx);                 /* the jingle and the message box's message */
+        for (i = 0; i < 16; i++)
+            EQUIP[i] = e[i];
+        for (i = 0; i < 4; i++)
+            PERM[i] = p[i];
+        fg_spot(FR_SOMA_MINORS, idx);
+        FG.lastSpot = (u8)idx;
+        fg_message(soma_pk_things + 2 * soma_pk_minor[2 * idx], n);
+        return;
+    }
+    if (!n && SOMA_ON) {
+        soma_mars_obtain_minor(idx);                 /* hers, into her kit as MARS gives it */
+        PK.fallbacks++;
+        fg_samus_box(MINORS[16 * idx + 5]);
+        return;
+    }
 #endif
     if (!SOMA_ON || !SH_RECVALID || !n) {
         if (SOMA_ON)
@@ -721,6 +903,32 @@ u32 soma_pk_major_obtain(u32 idx)
     n = idx < MAJOR_COUNT ? soma_pk_major[2 * idx + 1] : 0;
 #ifdef SOMA_MUT_PK_MAJOR                /* the soma-pickups-major check's breakage: MARS's item, as before P2 */
     n = 0;
+#endif
+#if AOF_ONE_POOL                        /* m14: as at a tank (soma_pk_obtain) */
+    FG.whose = 0;
+    if (n && (!SOMA_ON || !SH_RECVALID) && idx < FR_SOMA_MAJOR_BITS) {
+        for (i = 0; i < 16; i++)
+            e[i] = EQUIP[i];
+        for (i = 0; i < 4; i++)
+            p[i] = PERM[i];
+        w = RELOAD_WGFX;
+        msg = soma_pk_major_orig(idx);
+        for (i = 0; i < 16; i++)
+            EQUIP[i] = e[i];
+        for (i = 0; i < 4; i++)
+            PERM[i] = p[i];
+        RELOAD_WGFX = w;
+        fg_spot(FR_SOMA_MAJORS, idx);
+        FG.lastSpot = (u8)(0x80 | idx);
+        fg_message(soma_pk_things + 2 * soma_pk_major[2 * idx], n);
+        return msg;
+    }
+    if (!n && SOMA_ON) {
+        msg = soma_pk_major_orig(idx);
+        if (idx < MAJOR_COUNT)
+            fg_samus_box(MAJORS_PTR[4 * idx]);
+        return msg;
+    }
 #endif
     if (!SOMA_ON || !SH_RECVALID || !n) {
         if (SOMA_ON && n)
@@ -2468,6 +2676,10 @@ void soma_pk_render(u32 line, const u16 **pp)
     }
     *pp = (const u16 *)TX;
     PK.renders++;
+#if AOF_ONE_POOL
+    if (FG.whose == 2)
+        FG.renders++;
+#endif
     if (HT.small && (line == 2 || HT.small == 2)) {  /* round 5: his small rows, MARS's line empty */
         small_line(line);
         *pp = NO_LINE;

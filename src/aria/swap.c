@@ -1,0 +1,307 @@
+/* swap.c - lane S of round R1: the save statue's dialogue, "Save, or swap characters?" (docs/design/m14-swap.md).
+ *
+ * The lead (2026-11-21): a swap is possible only in a save room, in either game; every save room gets a dialogue:
+ * save, or swap characters; whether a swap is allowed is seed data. Built into images with the hero units only
+ * (AOF_HERO_UNITS: both heroes exist), and only in a boot of the kernel's adventure. All addresses are VANILLA Aria
+ * addresses; every engine symbol is named in symbols.txt.
+ *
+ * Where. Aria's save statue (special object 0x1C, Object1CUpdate 0x0805474C) opens its prompt in state 0 once the hero
+ * has touched it (UP inside its box): it heals him, takes the hold (gEwramData+0x42C bit 0) and calls sub_08054280,
+ * which draws "Save the game?", "Yes" and "No" with the text engine and loads the prompt's BG palette rows 13 and 14.
+ * State 1 shows the statue's box child (OBJ sprites in OBJ row 14), state 2 answers: A on Yes is the save (the
+ * summary, SaveData_SaveSlotToSram, which hook A5 makes a kernel commit, then the "saved" sequence from state 0x14),
+ * B or No ends it (sound 0xF0, state 3 closes, state 0 lifts the hold). cvaos asm code_08050A3C.s, VERIFIED by reading
+ * and by disassembling the vanilla ROM.
+ *
+ * What changes (swap_hooks.s, three sites). When the seed's swap rule allows a swap in a save room
+ * (kernel_swap_rule() == KERNEL_SWAP_SAVE_ROOMS) the prompt is ours: the question "Save, or swap characters?" over
+ * three boxes, "Save", "Swap" and "Cancel", drawn like the Samus playtest mode's question (mode.c): Aria's own text
+ * engine into the statue's glyph area (0x06005000), BG0 map cells in the statue's palette rows (13 dark, 14 red: an
+ * option is highlighted by moving its cells to row 14), the statue's box child left hidden. LEFT and RIGHT move (sound
+ * 0xF1), A answers, B is Cancel. The cursor starts on Save, where the statue's own starts (on Yes), so a player who
+ * presses A as before saves as before.
+ *  - Save: the boxes are cleared and the statue's own yes path runs, exactly vanilla's save (and the kernel's commit).
+ *  - Cancel: the boxes are cleared and the statue's own no path runs.
+ *  - Swap: the boxes are cleared, the picture darkens over 16 frames (as mode.c's Yes), and on the frame after the
+ *    black one was shown crossing.c aria_swap_leave() hands the place to the other hero: the hero's spot is recorded
+ *    as the statue's own save records it, the outgoing hero's record and Aria's live copy are written (as an exit
+ *    writes them; nothing is committed), the kernel's active hero becomes the other one, and Aria is entered again
+ *    with KERNEL_LOCAL_RESUME, which loads that live copy at that spot. The incoming hero is then built from his or
+ *    her record by the same code as at an arrival (the Samus unit's create; Soma's record applied, crossing.c).
+ * When the rule says never, or outside the adventure, the statue is vanilla's.
+ *
+ * RAM: aria_swap_state, EWRAM 0x0203F2E8-0x0203F2EF (granted in R1, R1-ram.md; zero at every boot): +0 phase (0
+ * closed, 1 up, 2 darkening for a swap), +1 cursor (0 Save, 1 Swap, 2 Cancel), +2 frames of the darkening, +3 swaps
+ * begun in this boot (diagnostic), +4 1 = the incoming hero faces left (crossing.c: set by the re-entry
+ * KERNEL_LOCAL_RESUME_LEFT, read and cleared at the player's create), +5..+7 spare. VRAM while it is
+ * up: the statue's glyph tiles 0x06005000-0x060067FF and the map cells of the four boxes, zeroed when it closes. No
+ * OBJ tile and no OBJ palette row.
+ *
+ * Breakages for the check (tools/emu_checks/swap_statue.py): ARIA_MUT_SWAP_NO_DIALOGUE (the vanilla prompt always),
+ * ARIA_MUT_SWAP_SAME_HERO and ARIA_MUT_SWAP_COMMITS (crossing.c), ARIA_MUT_SWAP_NO_APPLY (crossing.c). */
+#include "kernel.h"
+
+#if AOF_HERO_UNITS
+
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef unsigned u32;
+typedef int s32;
+
+/* Engine code (symbols.txt). */
+void aria_text_base(void *vram);
+void aria_text_fg(s32 colour);
+void aria_text_bg(s32 colour);
+void aria_text_window(u32 x, u32 y, u32 w, u32 h);
+void aria_text_pen_px(u32 px, u32 row);
+s32 aria_text_draw(const void *text, s32 start);
+void aria_play_song(u32 song);
+void aria_bg_palette_load(const void *set, s32 first, s32 count, s32 row);
+void aria_swap_leave(void) __attribute__((noreturn));   /* crossing.c */
+
+/* Engine data (symbols.txt). */
+extern const u8 aria_font_widths[];
+extern const u8 aria_statue_palette[];
+extern volatile u16 aria_input_new;
+extern volatile u16 aria_disp_bldcnt, aria_disp_bldy;
+extern u32 aria_text_state[];
+extern volatile u8 aria_swap_state[];
+extern volatile u32 aria_adventure_word;
+
+#define PHASE  aria_swap_state[0]
+#define CURSOR aria_swap_state[1]
+#define FADE   aria_swap_state[2]
+#define SWAPS  aria_swap_state[3]
+
+#define ARIA_ADVENTURE_MAGIC 0x41466F41u   /* crossing.c, hooks.s */
+#define KEY_A 0x01
+#define KEY_B 0x02
+#define KEY_RIGHT 0x10
+#define KEY_LEFT 0x20
+#define SONG_MOVE 0xF1
+#define SONG_SWAP 0xF3
+#define OPT_SAVE 0
+#define OPT_SWAP 1
+#define OPT_CANCEL 2
+#define N_OPT 3
+
+enum { R_VANILLA = 0, R_STAY = 1, R_SAVE = 2, R_CANCEL = 3 };   /* swap_hooks.s aria_swap_case2 */
+
+/* Where it is drawn (mode.c's layout): the statue's glyph area, 256 pixels wide, 32 tiles to a tile row; text row r
+ * covers pixels 12r..12r+11; the map shows tile rows 1-2 (the question, text row 1) and 4-5 (the options, text row 3).
+ * BG0 in a room: char base 0x06000000, map 0x0600E000. */
+#define GLYPHS 0x06005000u
+#define GLYPH_TILE0 0x280u
+#define GLYPH_BYTES (6u * 0x400u)
+#define BG0_MAP ((volatile u16 *)0x0600E000)
+#define PAL_ON 14u
+#define PAL_OFF 13u
+#define FG 15
+#define BG_BOX 2
+#define BG_OPTION 1
+#define Q_COL 5
+#define Q_COLS 20
+#define Q_ROW 5
+#define O_ROW 8
+#define O_COLS 6
+static const u8 OPT_COL[N_OPT] = { 4, 12, 20 };
+
+static const char QUESTION[] = "\x01\x00" "Save, or swap characters?" "\x0A";
+static const char *const OPTS[N_OPT] = { "\x01\x00" "Save" "\x0A", "\x01\x00" "Swap" "\x0A", "\x01\x00" "Cancel" "\x0A" };
+
+static unsigned text_width(const char *s)
+{
+    unsigned w = 0;
+    const u8 *p = (const u8 *)s + 2;
+
+    for (; *p >= 0x20; p++)
+        w += aria_font_widths[(*p - 0x20) * 4 + 1];
+    return w;
+}
+
+static void fill(unsigned x0, unsigned x1, unsigned row)
+{
+    char buf[2 + 64 + 1];
+    unsigned n = 0, w = aria_font_widths[1];
+
+    buf[0] = 1;
+    buf[1] = 0;
+    while (x0 + n * w < x1 && n < 64)
+        buf[2 + n++] = ' ';
+    buf[2 + n] = 0x0A;
+    aria_text_pen_px(x0, row);
+    aria_text_draw(buf, 0);
+}
+
+static void box(unsigned col, unsigned cols, unsigned row, const char *text, s32 bg)
+{
+    unsigned x0 = col * 8, x1 = (col + cols) * 8;
+
+    aria_text_bg(bg);
+    fill(x0, x1, row - 1);
+    fill(x0, x1, row);
+    aria_text_pen_px(x0 + (x1 - x0 - text_width(text)) / 2, row);
+    aria_text_draw(text, 0);
+}
+
+static void cells(unsigned mrow, unsigned trow, unsigned col, unsigned cols, unsigned pal)
+{
+    unsigned r, c;
+
+    for (r = 0; r < 2; r++)
+        for (c = col; c < col + cols; c++)
+            BG0_MAP[(mrow + r) * 32 + c] = (u16)(pal << 12 | (GLYPH_TILE0 + (trow + r) * 32 + c));
+}
+
+static void uncells(unsigned mrow, unsigned col, unsigned cols)
+{
+    unsigned r, c;
+
+    for (r = 0; r < 2; r++)
+        for (c = col; c < col + cols; c++)
+            BG0_MAP[(mrow + r) * 32 + c] = 0;
+}
+
+static void glyphs_clear(void)
+{
+    volatile u32 *p = (volatile u32 *)GLYPHS;
+    unsigned i;
+
+    for (i = 0; i < GLYPH_BYTES / 4; i++)
+        p[i] = 0;
+}
+
+static void highlight(void)
+{
+    unsigned i;
+
+    for (i = 0; i < N_OPT; i++)
+        cells(O_ROW, 4, OPT_COL[i], O_COLS, CURSOR == i ? PAL_ON : PAL_OFF);
+}
+
+static void dialogue_close(void)
+{
+    unsigned i;
+
+    uncells(Q_ROW, Q_COL, Q_COLS);
+    for (i = 0; i < N_OPT; i++)
+        uncells(O_ROW, OPT_COL[i], O_COLS);
+    glyphs_clear();
+}
+
+/* sub_08054280's replacement (swap_hooks.s aria_swap_prompt_hook): 1 = the dialogue is drawn; 0 = draw the vanilla
+ * prompt. The statue's own prompt loads its palette rows first; so does this. The text engine's state is put back. */
+u32 aria_swap_prompt(void)
+{
+    u32 keep[0x30 / 4];
+    unsigned i;
+
+#ifdef ARIA_MUT_SWAP_NO_DIALOGUE
+    return 0;
+#endif
+    if (aria_adventure_word != ARIA_ADVENTURE_MAGIC || kernel_swap_rule() != KERNEL_SWAP_SAVE_ROOMS)
+        return 0;
+    PHASE = 1;
+    CURSOR = OPT_SAVE;
+    FADE = 0;
+    aria_bg_palette_load(aria_statue_palette, 0, 2, 13);
+    for (i = 0; i < 0x30 / 4; i++)
+        keep[i] = aria_text_state[i];
+    glyphs_clear();
+    aria_text_base((void *)GLYPHS);
+    aria_text_window(0, 0, 0x29, 5);
+    aria_text_fg(FG);
+    box(Q_COL, Q_COLS, 1, QUESTION, BG_BOX);
+    for (i = 0; i < N_OPT; i++)
+        box(OPT_COL[i], O_COLS, 3, OPTS[i], BG_OPTION);
+    for (i = 0; i < 0x30 / 4; i++)
+        aria_text_state[i] = keep[i];
+    cells(Q_ROW, 1, Q_COL, Q_COLS, PAL_ON);
+    highlight();
+    return 1;
+}
+
+/* State 99 (swap_hooks.s aria_swap_case99), after a save's "saved" sequence. Vanilla's case 99 retires the statue:
+ * the boxes' palette row put back (sub_0803C7B4(0x082099FC, 5, 1, 14)), the box child hidden, the text area cleared
+ * (sub_08040FE0), entity +0x59 bit 3 (the statue then goes: measured, tools/spikes/swap/statue_retire.py) and
+ * gEwramData+0xA074 bit 1. The lead (2026-11-21, answer 2): "Keep swap available": with the swap rule on, the same
+ * steps without +0x59 bit 3, and the statue back to state 0, so UP opens the dialogue again (and Save saves again:
+ * allowed, "saving again may stay as vanilla"). Returns 1 when it kept the statue, 0 for vanilla's case 99.
+ * ARIA_MUT_SWAP_RETIRE is the check's breakage (vanilla's case always). */
+void aria_obj_palette_load(const void *set, s32 first, s32 count, s32 row);
+void aria_text_clear(void);
+extern const u8 aria_statue_box_palette[];
+#define ENTITY_BASE 0x020004E4u
+#define ENTITY_SIZE 0x84u
+#define EWRAM_A074 (*(volatile u8 *)0x0200A074)
+
+u32 aria_swap_keep(volatile u8 *statue)
+{
+#ifdef ARIA_MUT_SWAP_RETIRE
+    return 0;
+#endif
+    if (aria_adventure_word != ARIA_ADVENTURE_MAGIC || kernel_swap_rule() != KERNEL_SWAP_SAVE_ROOMS)
+        return 0;
+    aria_obj_palette_load(aria_statue_box_palette, 5, 1, 14);
+    *(volatile u8 *)(ENTITY_BASE + ENTITY_SIZE * statue[0x35] + 0x58) |= 0x20;
+    aria_text_clear();
+    EWRAM_A074 |= 2;
+    statue[0xA] = 0;
+    statue[0xB] = 0;
+    statue[0xD] = 0;
+    return 1;
+}
+
+/* State 1 (swap_hooks.s aria_swap_case1): is ours up? Then the statue's boxes are not shown. */
+u32 aria_swap_open(void)
+{
+    return PHASE != 0;
+}
+
+/* State 2 (swap_hooks.s aria_swap_case2): one frame of the dialogue or of the darkening before a swap. */
+u32 aria_swap_frame(void *statue)
+{
+    u32 pressed = aria_input_new;
+
+    (void)statue;
+    if (PHASE == 0)
+        return R_VANILLA;
+    if (PHASE == 2) {
+        /* BLDY 1..16, a step a frame; the shadow registers reach the hardware at the frame's end, so the swap waits
+         * for the frame after the black one was shown (mode.c's measurement). */
+        if (FADE > 16)
+            aria_swap_leave();
+        aria_disp_bldcnt = 0x00FF;
+        aria_disp_bldy = FADE++;
+        return R_STAY;
+    }
+    if (pressed & KEY_RIGHT) {
+        CURSOR = (u8)(CURSOR + 1 < N_OPT ? CURSOR + 1 : 0);
+        aria_play_song(SONG_MOVE);
+        highlight();
+    } else if (pressed & KEY_LEFT) {
+        CURSOR = (u8)(CURSOR ? CURSOR - 1 : N_OPT - 1);
+        aria_play_song(SONG_MOVE);
+        highlight();
+    }
+    if (pressed & KEY_B || (pressed & KEY_A && CURSOR == OPT_CANCEL)) {
+        dialogue_close();
+        PHASE = 0;
+        return R_CANCEL;
+    }
+    if (pressed & KEY_A && CURSOR == OPT_SAVE) {
+        dialogue_close();
+        PHASE = 0;
+        return R_SAVE;
+    }
+    if (pressed & KEY_A && CURSOR == OPT_SWAP) {
+        dialogue_close();
+        aria_play_song(SONG_SWAP);
+        SWAPS++;
+        PHASE = 2;
+        FADE = 1;
+    }
+    return R_STAY;
+}
+
+#endif

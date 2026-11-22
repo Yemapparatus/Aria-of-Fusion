@@ -240,6 +240,12 @@ void soma_resolve(void)
     soma_hero_abilities();
     SH.store = (u32)soma_hero_store;
     SOMA_ON = 1;
+#if AOF_ONE_POOL
+    {
+        extern void soma_pk_foreign_drain(void);   /* m14 (pickups.c): what Samus took for him, his now */
+        soma_pk_foreign_drain();
+    }
+#endif
 }
 
 /* m8 (menu.c, his page): what he has equipped changed in REC; his HP and MP now, the record's check, and the kernel's

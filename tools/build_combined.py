@@ -57,6 +57,11 @@ Options:
                        spot one of Aria's things while he is the hero (tools/soma_pickups.py; docs/design/m8-soma-pickups.md).
                        Needs the hero units and a MARS base (MARS's item code is hooked). Its `start` (souls owned
                        from New: Grave Keeper) is written on his record when New starts as Soma, before --soma-start's.
+  --one-pool           the combined randomizer's one item pool (docs/design/m14-foreign-items.md): a pickup always
+                       goes to its owner. The castle table (--samus-pickups) and the station table (--soma-pickups)
+                       name each spot's one item for both heroes, and an item of the hero not in play goes into the
+                       foreign record of the kernel's shared block (version 2 there) until its owner is built in play.
+                       Needs --hero-units, a MARS base and both tables (AOF_ONE_POOL).
   --define             extra build define for every unit (as --defsym / -D), e.g. AOF_TEST_HANDOVER_FRAME=200.
   --fusion-base        the Fusion ROM to build on (layout.json "fusion_bases", tools/fusion_base.py): vanilla (the
                        default) or mars (MARS's 0.14.1 base patch applied to the verified ROM at build time; needs the
@@ -107,6 +112,7 @@ import verify_roms  # noqa: E402
 KEY_BITS = {"A": 0, "B": 1, "SELECT": 2, "START": 3, "RIGHT": 4, "LEFT": 5, "UP": 6, "DOWN": 7, "R": 8, "L": 9}
 HOOK_UNITS = ("fusion", "aria")
 HERO_NAMES = ("samus", "soma")       # hero 0, 1: the native heroes of engine 0 (Fusion) and 1 (Aria)
+SWAP_RULES = ("never", "save-rooms")  # the seed's swap rule, by value (kernel.h KERNEL_SWAP_*; docs/design/m14-swap.md 4)
 LIMITATIONS = ("Each engine is confined to its rows of the save chip. Leaving through a crossing writes the hero's live "
                "copy and an arrival resumes from it (docs/design/m1-shared-save.md section 16). The kernel has "
                "checkpoints (commit, restore, the new/continue screen; docs/design/m1-front-end.md): a castle statue "
@@ -201,8 +207,13 @@ def parse_units(spec):
 def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defines=None, quiet=True,
           save_layer=True, fusion_base=None, front_end=None, start_arrival=None, links=None,
           start_arrival_samus=None, start_arrival_soma=None, cold_boot_hero=None, hero_screen=True, soma_start=None,
-          hero_units=False, samus_mode=False, samus_pickups=None, soma_pickups=None):
+          hero_units=False, samus_mode=False, samus_pickups=None, soma_pickups=None, one_pool=False,
+          swap_rule="save-rooms"):
     """Build one image variant. Returns the info dict also written to <out_dir>/combined.json.
+
+    swap_rule: the seed's swap rule (docs/design/m14-swap.md 4), one of SWAP_RULES: "save-rooms" (the default: a save
+    room's dialogue offers the swap, in images with the hero units) or "never". The kernel's byte
+    kernel_swap_rule_byte holds it (define AOF_SWAP_RULE); combined.json "swap_rule" names its value and address.
 
     samus_pickups: a seeds/ file (seeds/samus-pickups.json): the Samus playtest mode's pickups (tools/samus_pickups.py,
     docs/design/m7-samus-pickups.md). Needs the hero units and a MARS base; defines SM_PICKUPS, adds the generated table
@@ -210,6 +221,9 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     soma_pickups: a seeds/ file (seeds/soma-pickups.json): the Soma playtest mode's pickups (tools/soma_pickups.py,
     docs/design/m8-soma-pickups.md), the mirror of samus_pickups. Needs the hero units and a MARS base; defines
     SOMA_PICKUPS, adds the generated table to the Soma unit and applies the patches that name SOMA_PICKUPS.
+    one_pool: the one item pool (docs/design/m14-foreign-items.md): needs both tables; defines AOF_ONE_POOL (the one
+    flag the units read), makes the kernel's shared block version 2 with the foreign record, and adds the station
+    table to the Aria unit as well (it gives Soma's things to his block in the castle).
 
     front_end: None = the screen whenever possible (save layer on and no cold-boot arrival); False = never (the v0
     selector, or the cold-boot arrival); True = required (an error if the image cannot have it)."""
@@ -266,6 +280,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         raise BuildError("crossings: %s" % e)
     local_continue = int(fe["local_continue"], 0)
     local_resume = int(fe.get("local_resume", "0x7FFD"), 0)
+    local_resume_left = int(fe.get("local_resume_left", "0x7FFC"), 0)
     if start & 0x7FFF == 0 or any(a & 0x7FFF == 0 for a in hero_start):
         raise BuildError("a start arrival must be an arrival point, not a normal boot (local 0)")
     if cold_boot_hero in (None, ""):
@@ -274,6 +289,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         cold_hero = HERO_NAMES.index(str(cold_boot_hero).lower())
     else:
         raise BuildError("--cold-boot-hero must be samus or soma")
+    if swap_rule not in SWAP_RULES:
+        raise BuildError("--swap-rule must be one of %s" % ", ".join(SWAP_RULES))
     can_front = bool(save_layer) and cold == NO_ARRIVAL
     if front_end and not can_front:
         raise BuildError("the front end needs the save layer and no cold-boot arrival")
@@ -281,7 +298,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     boot = "front-end" if front else ("arrival" if cold != NO_ARRIVAL else "selector")
     counts = crossings.counts(model)
     for eng in ("fusion", "aria"):
-        if counts[eng] >= min(local_continue, local_resume):
+        if counts[eng] >= min(local_continue, local_resume, local_resume_left):
             raise BuildError("%s has %d arrivals: local indexes reach front_end.local_continue" % (eng, counts[eng]))
     ho = L.raw["handover"]
     all_defs = {"AOF_TOKEN": int(ho["token"], 0), "AOF_TOKEN_SALT": int(ho["token_salt"], 0),
@@ -290,12 +307,12 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 "AOF_COLD_BOOT_ARRIVAL": cold, "AOF_BOOT_KEY_MASK": 1 << KEY_BITS[L.boot_selector["key"]],
                 "AOF_SAVE_LAYER": 1 if save_layer else 0, "AOF_FRONT_END": 1 if front else 0,
                 "AOF_START_ARRIVAL": start, "AOF_LOCAL_CONTINUE": local_continue,
-                "AOF_LOCAL_RESUME": local_resume,
+                "AOF_LOCAL_RESUME": local_resume, "AOF_LOCAL_RESUME_LEFT": local_resume_left,
                 "AOF_START_ARRIVAL_SAMUS": hero_start[0], "AOF_START_ARRIVAL_SOMA": hero_start[1],
                 "AOF_DEFAULT_HERO": default_hero, "AOF_COLD_BOOT_HERO": cold_hero,
                 "AOF_HERO_SCREEN": 1 if hero_screen else 0, "AOF_HERO_UNITS": 1 if hero_units else 0,
                 "AOF_SAMUS_MODE": 1 if samus_mode else 0, "AOF_MODE_DEPART_ARRIVAL": mode_ids[0],
-                "AOF_MODE_RETURN_ARRIVAL": mode_ids[1]}
+                "AOF_MODE_RETURN_ARRIVAL": mode_ids[1], "AOF_SWAP_RULE": SWAP_RULES.index(swap_rule)}
     # m6: the title art, in front-end images (region front_art; the kernel's screen draws it from AOF_FRONT_ART)
     art_region = next((r for r in L.regions if r["name"] == "front_art"), None)
     if art_region is None:
@@ -318,7 +335,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         if fbase.family(base, L) != "mars":
             raise BuildError("--samus-pickups needs a MARS base (its item graphics and figures are MARS's)")
         try:
-            pickups_asm, pickups_info = samus_pickups_lib.asm(samus_pickups, roms["fusion"])
+            pickups_asm, pickups_info = samus_pickups_lib.asm(samus_pickups, roms["fusion"], one_pool=one_pool)
         except (samus_pickups_lib.PickupsError, OSError, ValueError, KeyError) as e:
             raise BuildError("samus pickups: %s" % e)
         all_defs["SM_PICKUPS"] = 1
@@ -334,6 +351,10 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         except (soma_pickups_lib.PickupsError, OSError, ValueError, KeyError) as e:
             raise BuildError("soma pickups: %s" % e)
         all_defs["SOMA_PICKUPS"] = 1
+    if one_pool:
+        if not (pickups_asm and soma_pk_asm):
+            raise BuildError("--one-pool needs both tables (--samus-pickups and --soma-pickups)")
+        all_defs["AOF_ONE_POOL"] = 1
     for k, v in (defines or {}).items():
         if k in all_defs:
             raise BuildError("--define %s would override a build setting" % k)
@@ -380,7 +401,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 extra_src.append(os.path.join(gen, "soma_start_aria.s"))
         if name == "samus" and pickups_asm:
             extra_src.append(os.path.join(gen, "samus_pickups.s"))
-        if name == "soma" and soma_pk_asm:
+        if (name == "soma" or (name == "aria" and one_pool)) and soma_pk_asm:
             extra_src.append(os.path.join(gen, "soma_pickups.s"))
         try:
             b = unitlib.build(u, ubase, limit, cfg, L, all_defs, incs, extra_src,
@@ -470,11 +491,15 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             "front_art": dict(art[1], base="0x%08X" % art_region["start"]) if art else None,
             "limitations": (LIMITATIONS + (LIMITATIONS_ARRIVAL if boot == "arrival" else "")) if save_layer
             else LIMITATIONS_NO_SAVE}
+    info["swap_rule"] = {"rule": swap_rule, "value": SWAP_RULES.index(swap_rule),
+                         "address": "0x%08X" % unitlib.sym_value(kernel_exports["kernel_swap_rule_byte"])}
     if pickups_asm:
         info["samus_pickups"] = dict(pickups_info, seed=rel_(samus_pickups_lib.seed_path(samus_pickups)))
     if soma_pk_asm:
         info["soma_pickups"] = dict(soma_pk_info, seed=rel_(soma_pickups_lib.seed_path(soma_pickups)),
                                     start_writes=["+0x%X = 0x%02X" % w for w in soma_pk_start])
+    if one_pool:
+        info["one_pool"] = True
     if base != fbase.VANILLA:
         info["fusion_base"] = {"name": base, "family": fbase.family(base, L), "like": data_base,
                                "rom_sha1": hashlib.sha1(roms["fusion"]).hexdigest()}
@@ -511,6 +536,10 @@ def main():
                     help="a seeds/ file: the Samus playtest mode's pickups (needs --hero-units and a MARS base)")
     ap.add_argument("--soma-pickups", default=None,
                     help="a seeds/ file: the Soma playtest mode's pickups (needs --hero-units and a MARS base)")
+    ap.add_argument("--one-pool", action="store_true",
+                    help="the randomizer's one item pool, foreign items to their owner (needs both tables)")
+    ap.add_argument("--swap-rule", default="save-rooms", choices=SWAP_RULES,
+                    help="the seed's swap rule (docs/design/m14-swap.md 4); default save-rooms")
     a = ap.parse_args()
     defs = {}
     for d in a.define:
@@ -525,7 +554,7 @@ def main():
               start_arrival_samus=a.start_arrival_samus, start_arrival_soma=a.start_arrival_soma,
               cold_boot_hero=a.cold_boot_hero, hero_screen=not a.no_hero_screen, hero_units=a.hero_units,
               soma_start=a.soma_start, samus_mode=a.samus_mode, samus_pickups=a.samus_pickups,
-              soma_pickups=a.soma_pickups)
+              soma_pickups=a.soma_pickups, one_pool=a.one_pool, swap_rule=a.swap_rule)
     except BuildError as e:
         raise SystemExit("build_combined: %s" % e)
 

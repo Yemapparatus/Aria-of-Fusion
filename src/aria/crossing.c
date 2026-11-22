@@ -57,6 +57,8 @@ s32 aria_slot_header(s32 slot, s32 index);
 void aria_new_game_player(void);
 void aria_set_event_flag(s32 flag);
 void aria_soma_init(void *entity);
+void aria_statue_position(void *unk60);     /* lane S, R1: the statue save's spot and summary (swap) */
+void aria_statue_summary(void *unk60);
 void aria_dg_boot(void);                    /* doppel.c (Lane D) */
 void aria_dg_status(u8 *st);
 
@@ -242,9 +244,25 @@ static void aria_continue(void)
 /* m5 39, the kernel's "resume the suspend" (local KERNEL_LOCAL_RESUME): the same as the continue above, but the
  * copy loaded is the **live** one, which SLEEP wrote where vanilla writes its own suspend (the odd slot 2f + 1).
  * The kernel has already consumed the record, so this runs once; the file's checkpoint is untouched and a death
- * after it goes there. A live copy that does not load sends the player back to the kernel's screen. */
-static void aria_resume_suspend(void)
+ * after it goes there. A live copy that does not load sends the player back to the kernel's screen.
+ * Round R1, lane S (docs/design/m14-swap.md 3): a swap at a statue re-enters Aria here as well (aria_swap_leave
+ * below), with the other hero active. So the player's create treats this entry as an arrival does: the stage byte
+ * carries ARRIVAL_MARK with local 0 (no arrival record, so no facing is applied), and aria_player_init applies Soma's
+ * record (soma_native_apply) when he is the hero. After SLEEP that changes nothing (SLEEP wrote his record from the
+ * same block); after a swap it gives him what his record holds, as an arrival would. ARIA_MUT_SWAP_NO_APPLY (the
+ * check's breakage) leaves the mark out.
+ * `left` (the entry KERNEL_LOCAL_RESUME_LEFT, which only a swap uses): the incoming hero faces left, as the outgoing
+ * one did (the lead, 2026-11-21: "keep the facing"). It is parked in aria_swap_state +4 (zero at every boot) for
+ * aria_player_init, which sets slot 0's facing bit at the create. ARIA_MUT_SWAP_NO_FACING leaves it out. */
+extern volatile u8 aria_swap_state[];
+#define SWAP_FACE_LEFT aria_swap_state[4]
+static void aria_resume_suspend(unsigned left)
 {
+#if AOF_HERO_UNITS && !defined(ARIA_MUT_SWAP_NO_FACING)
+    SWAP_FACE_LEFT = (u8)(left != 0);
+#else
+    (void)left;
+#endif
     unsigned file = kernel_save_active_file();
 
     if (!aria_resume(file))                            /* the live copy, as a crossing arrival resumes it */
@@ -258,7 +276,11 @@ static void aria_resume_suspend(void)
     aria_disp_bldcnt = BLDCNT_ALL_DARKEN;
     aria_disp_bldy = BLDY_MAX;
     aria_game_mode = GAME_MODE_IN_GAME;
+#if AOF_HERO_UNITS && !defined(ARIA_MUT_SWAP_NO_APPLY)
+    aria_game_mode_stage = ARRIVAL_MARK;                /* local 0: the record applied, no facing (lane S, R1) */
+#else
     aria_game_mode_stage = 0;
+#endif
     aria_game_mode_sub = 0;
 }
 
@@ -305,9 +327,9 @@ s32 aria_mode_reset(void)
             aria_continue();
             return GAME_MODE_SAME_MODE;
         }
-        if (AOF_SAVE_LAYER && local == KERNEL_LOCAL_RESUME) {   /* m5 39: the one-shot suspend */
-            aria_adventure_word = ARIA_ADVENTURE_MAGIC;
-            aria_resume_suspend();
+        if (AOF_SAVE_LAYER && (local == KERNEL_LOCAL_RESUME || local == KERNEL_LOCAL_RESUME_LEFT)) {
+            aria_adventure_word = ARIA_ADVENTURE_MAGIC;      /* m5 39: the one-shot suspend; R1: a swap's re-entry */
+            aria_resume_suspend(local == KERNEL_LOCAL_RESUME_LEFT);
             return GAME_MODE_SAME_MODE;
         }
         /* Started with nothing pending in an image that powers on to the kernel's screen: never Aria's own title. */
@@ -395,6 +417,24 @@ static u32 sr_crc16(const u8 *p, u32 n)
     return c;
 }
 
+#if AOF_ONE_POOL
+static __attribute__((unused)) u32 sr_valid(const u8 *b)
+{
+    return b[0] == 2 && b[1] == 1 && (b[2] | (u32)b[3] << 8) == SR_PAYLOAD
+        && (b[4] | (u32)b[5] << 8) == sr_crc16(b + SR_HDR, SR_PAYLOAD);
+}
+#endif
+
+/* m14, the one item pool (docs/design/m14-foreign-items.md 5; --one-pool only): Aria's player block is Soma's state
+ * in the castle whoever plays, and his record is his state everywhere, so the two are kept as one.
+ *  - At every store (an exit, a statue, SLEEP), whoever is the hero, his record is written from the block (after
+ *    VISITOR_HOST has put back what Samus's port used of it, H2), so that what Samus took for him in the castle
+ *    (Aria's own pickups, souls, gold) is in his record when he next plays on the station. While she is the hero the
+ *    record's status bytes (lane D's sets, lane C's charged swing) are kept as they were: doppel.c knows them only
+ *    while he plays.
+ *  - At every arrival, whoever is the hero, the whole block (but +0x0A, the character) comes from his valid record
+ *    (soma_native_apply, before doppel.c's boot reads it), so that what the station gave him (its pickups, its
+ *    experience, his menu) is his in the castle too: the open question of m10-doppelganger.md 9. */
 static void soma_native_store(void)
 {
     u32 r[KERNEL_HERO_SOMA_SIZE / 4];
@@ -402,11 +442,26 @@ static void soma_native_store(void)
     const u8 *blk = (const u8 *)aria_player_block;
     u32 i, c;
 
+#if AOF_ONE_POOL && !defined(ARIA_MUT_FR_NO_SYNC)   /* the foreign-items check's breakage: as before m14 */
+    if (aria_visitor_hook[0] == 0x56495331u || kernel_hero_active() != KERNEL_HERO_SOMA) {
+        u32 had = kernel_hero_read(KERNEL_HERO_SOMA, r) && sr_valid(b);
+        u8 st[16];
+        for (i = 0; i < 16; i++)
+            st[i] = had ? p[0x190 + i] : 0;
+        for (i = 0; i < 0x190; i++)
+            p[i] = blk[i];
+        for (i = 0; i < 16; i++)
+            p[0x190 + i] = st[i];
+    } else
+#else
     if (aria_visitor_hook[0] == 0x56495331u || kernel_hero_active() != KERNEL_HERO_SOMA)
         return;
-    for (i = 0; i < 0x190; i++)
-        p[i] = blk[i];
-    aria_dg_status(p + 0x190);                      /* Lane D: the other set (doppel.c), the rest zeros */
+#endif
+    {
+        for (i = 0; i < 0x190; i++)
+            p[i] = blk[i];
+        aria_dg_status(p + 0x190);                  /* Lane D: the other set (doppel.c), the rest zeros */
+    }
     c = sr_crc16(p, SR_PAYLOAD);
     b[0] = 2; b[1] = 1; b[2] = (u8)SR_PAYLOAD; b[3] = (u8)(SR_PAYLOAD >> 8); b[4] = (u8)c; b[5] = (u8)(c >> 8);
     b[6] = 0xA0;
@@ -422,6 +477,19 @@ static void soma_native_apply(void)
     volatile u16 *blk = (volatile u16 *)aria_player_block;
     u32 hp, mp;
 
+#if AOF_ONE_POOL && !defined(ARIA_MUT_FR_NO_SYNC)
+    {
+        volatile u8 *pb = (volatile u8 *)aria_player_block;
+        u32 i;
+        if (!kernel_hero_read(KERNEL_HERO_SOMA, r) || !sr_valid(b))
+            return;
+        for (i = 0; i < 0x190; i++)
+            if (i != 0x0A)                      /* currentCharacter: the castle's (0 while the hero units are in) */
+                pb[i] = p[i];
+        (void)blk; (void)hp; (void)mp;
+        return;
+    }
+#endif
     if (kernel_hero_active() != KERNEL_HERO_SOMA || !kernel_hero_read(KERNEL_HERO_SOMA, r))
         return;
     if (b[0] != 2 || b[1] != 1 || (b[2] | (u32)b[3] << 8) != SR_PAYLOAD
@@ -439,6 +507,85 @@ static void soma_native_apply(void)
 #else
 static void soma_native_store(void) {}
 static void soma_native_apply(void) {}
+#endif
+
+/* m14 (docs/design/m14-foreign-items.md 4; --one-pool only): at every boot of the castle in play, whoever is the
+ * hero, the station spots the foreign record says Samus took for him give him their things now, into the player
+ * block (his castle state), as Aria's own room pickup adds them (cvaos sub_080441F8, read; the same rule as the Soma
+ * unit's on the station, src/soma/pickups.c give): an item, weapon or armour count under 9 up by one; a soul's owned
+ * nibble likewise while its two groups together are under 9; an ability soul also switched on. The station table is
+ * the Soma unit's, built into this unit too (build_combined.py --one-pool). A spot with a thing the castle has no
+ * place for (the station's own "special" things: the charged swing) is left for his next station arrival. The block
+ * goes into his record at the next store (soma_native_store), and the bits are cleared in the kernel's live copy at
+ * once (a death before that brings back the checkpoint's bits and block together). */
+#if AOF_ONE_POOL
+#include "foreign.h"
+extern const u32 soma_pk_count;
+extern const u8 soma_pk_minor[], soma_pk_major[], soma_pk_things[];
+#define FR_MAJOR_COUNT 24u                          /* MARS's MajorLocation enum, as pickups.c MAJOR_COUNT */
+static const u16 FR_OWN[8] = {0, 0x38, 0x58, 0x93, 0xC0, 0xF8, 0x112, 0x136};
+static const u16 FR_OWN2[8] = {0, 0, 0, 0, 0xDC, 0x105, 0x124, 0};
+
+static u32 fr_nib(volatile const u8 *pb, u32 off, u32 i)
+{
+    return (pb[off + i / 2] >> (i & 1 ? 4 : 0)) & 0x0F;
+}
+
+static void fr_give(volatile u8 *pb, u32 kind, u32 i)
+{
+    if (kind < 4) {
+        if (pb[FR_OWN[kind] + i] < 9)
+            pb[FR_OWN[kind] + i]++;
+        return;
+    }
+    if (kind == 5 && i)
+        i--;                                        /* a blue soul's nibble is its byte - 1 (m9-soma-menu.md 4) */
+    if (fr_nib(pb, FR_OWN[kind], i) + (FR_OWN2[kind] ? fr_nib(pb, FR_OWN2[kind], i) : 0) < 9)
+        pb[FR_OWN[kind] + i / 2] = (u8)(pb[FR_OWN[kind] + i / 2] + (i & 1 ? 0x10 : 0x01));
+    if (kind == 7)
+        pb[0x13A + (i >> 3)] |= (u8)(1u << (i & 7));
+}
+
+static void aria_foreign_drain(void)
+{
+    u32 r32[FR_SIZE / 4];
+    u8 *r = (u8 *)r32;
+    volatile u8 *pb = (volatile u8 *)aria_player_block;
+    u32 j, k, n, ok, given = 0;
+    const u8 *t;
+
+#ifdef ARIA_MUT_FR_NO_DRAIN             /* the foreign-items check's breakage: he never gets them in the castle */
+    return;
+#endif
+    if (!kernel_hero_read(KERNEL_HERO_FOREIGN, r) || !fr_soma_pending(r))
+        return;
+    for (j = 0; j < FR_SOMA_MINOR_BITS + FR_SOMA_MAJOR_BITS; j++) {
+        u32 off = j < FR_SOMA_MINOR_BITS ? FR_SOMA_MINORS : FR_SOMA_MAJORS;
+        u32 b = j < FR_SOMA_MINOR_BITS ? j : j - FR_SOMA_MINOR_BITS;
+        if (!(r[off + b / 8] >> (b & 7) & 1))
+            continue;
+        if (off == FR_SOMA_MINORS) {
+            n = b < soma_pk_count ? soma_pk_minor[2 * b + 1] : 0;
+            t = soma_pk_things + 2 * soma_pk_minor[2 * b];
+        } else {
+            n = b < FR_MAJOR_COUNT ? soma_pk_major[2 * b + 1] : 0;
+            t = soma_pk_things + 2 * soma_pk_major[2 * b];
+        }
+        for (k = 0, ok = 1; k < n; k++)
+            if (t[2 * k] < 1 || t[2 * k] > 7)
+                ok = 0;
+        if (!ok)
+            continue;
+        for (k = 0; k < n; k++)
+            fr_give(pb, t[2 * k], t[2 * k + 1]);
+        r[off + b / 8] &= (u8)~(1u << (b & 7));
+        given++;
+    }
+    if (!given)
+        return;
+    fr_inc8(r, FR_N_DRAIN_SOMA_A);
+    kernel_hero_write(KERNEL_ENGINE_ARIA, KERNEL_HERO_FOREIGN, r);
+}
 #endif
 
 /* SaveData_SaveSlotToSram (0x08013620) as every native caller now reaches it (patches.json "save-slot-commit", the
@@ -500,14 +647,29 @@ void aria_player_init(void *entity)
 {
     unsigned st = aria_game_mode_stage;
 
+#if AOF_ONE_POOL
+    /* m14: his whole block from his record at an arrival (whoever is the hero), before doppel.c reads it; then what
+     * Samus took for him on the station, at every boot in play */
+    if (aria_game_mode == GAME_MODE_IN_GAME && (st & ARRIVAL_MARK))
+        soma_native_apply();
+    if (aria_game_mode == GAME_MODE_IN_GAME)
+        aria_foreign_drain();
+    aria_dg_boot();
+#else
     aria_dg_boot();                                 /* Lane D: his two sets from his record, once a boot (doppel.c) */
     if (aria_game_mode == GAME_MODE_IN_GAME && (st & ARRIVAL_MARK))
         soma_native_apply();                        /* his HP and MP from his record, before his entity reads them */
+#endif
     aria_soma_init(entity);
     if (aria_game_mode == GAME_MODE_IN_GAME && (st & ARRIVAL_MARK)) {
         unsigned local = st & ~ARRIVAL_MARK;
         if (local >= 1 && local <= aria_arrival_count && aria_arrivals[local - 1].facing)
             aria_player_flags58 |= FLIP_LEFT;
+#if AOF_HERO_UNITS
+        if (local == 0 && SWAP_FACE_LEFT)           /* lane S, R1: a swap's re-entry facing left */
+            aria_player_flags58 |= FLIP_LEFT;
+        SWAP_FACE_LEFT = 0;
+#endif
         aria_game_mode_stage = 0;
     }
 }
@@ -540,6 +702,103 @@ void aria_leave(unsigned target)
     }
     kernel_handover(target);
 }
+
+#if AOF_HERO_UNITS
+/* Round R1, lane S: the swap at a save statue (swap.c, after "Swap" and the darkening; docs/design/m14-swap.md 3). One
+ * body: the hero standing at the statue becomes the other one, in place. It is an exit into the same room, through
+ * the kernel, with the other hero active:
+ *  1. the hero's spot as the statue's own save records it (sub_08012688: area, room, the player's room-entry screen
+ *     position and the camera; sub_080135C0: the summary), so that the resume below puts the incoming hero where the
+ *     outgoing one stood, as a Continue puts the hero where the save was made;
+ *  2. a visitor is healed as the statue heals whoever uses it (VISITOR_STATUE; Soma was healed by the statue's touch);
+ *  3. aria_leave's order: Soma's block as she found it (VISITOR_HOST), the live flag cleared, Aria's live copy written
+ *     (past the A5 hook: nothing is committed, the checkpoint stays the last save), the outgoing hero's record
+ *     (VISITOR_RECORD, or soma_native_store while he is the hero), the live flag set;
+ *  4. kernel_hero_set_active(the other hero), then the hand-over into Aria with KERNEL_LOCAL_RESUME: aria_mode_reset
+ *     loads that live copy at that spot (aria_resume_suspend), mode 4 creates the incoming hero, who takes his or her
+ *     record as at an arrival.
+ * A live copy that cannot be written leaves the swap undone and the player at the last save (kernel_restore_entry, as
+ * a death): the live copy is no longer valid then, and play cannot go on from it.
+ * Breakages for the check: ARIA_MUT_SWAP_SAME_HERO (the active hero is not changed) and ARIA_MUT_SWAP_COMMITS (the
+ * swap also saves: a statue save and its kernel commit first). */
+void aria_swap_leave(void) __attribute__((noreturn));
+/* The lead, 2026-11-21 (answer 6): "heal whoever stands there": at a statue the incoming hero is healed too. Done in
+ * the incoming hero's record before the re-entry, which applies it (Soma: soma_native_apply; Samus: her create): Soma's
+ * HP and MP to their maxima (block +0x1E/+0x20 := +0x22/+0x24), Samus as the statue fills her (sm_life_statue: energy,
+ * missiles and power bombs to their maxima, the low-health flag off; her record's gEquipment +0/+2, +4/+6, +8/+9,
+ * +0x0F). A record that is not valid (that hero has not been in play in this adventure) is left alone: the hero then
+ * comes fresh, which is full. ARIA_MUT_SWAP_NO_HEAL leaves the incoming hero as his or her record has them. */
+#if !defined(AOF_NO_NATIVE_RECORD)
+static void swap_heal(unsigned hero)
+{
+    u32 r[KERNEL_HERO_SOMA_SIZE / 4];
+    u8 *b = (u8 *)r, *p = b + SR_HDR;
+    u32 n = hero == KERNEL_HERO_SOMA ? SR_PAYLOAD : 0x20, c, i;
+
+    if (!kernel_hero_read(hero, r) || b[0] != hero + 1 || b[1] != 1 || (b[2] | (u32)b[3] << 8) != n
+        || (b[4] | (u32)b[5] << 8) != sr_crc16(p, n))
+        return;
+    if (hero == KERNEL_HERO_SOMA) {
+        for (i = 0; i < 4; i++)
+            p[0x1E + i] = p[0x22 + i];
+    } else {
+        p[0] = p[2]; p[1] = p[3];
+        p[4] = p[6]; p[5] = p[7];
+        p[8] = p[9];
+        p[0x0F] = 0;
+    }
+    c = sr_crc16(p, n);
+    b[4] = (u8)c;
+    b[5] = (u8)(c >> 8);
+    b[6] = 0xA0;
+    kernel_hero_write(KERNEL_ENGINE_ARIA, hero, b);
+}
+#else
+static void swap_heal(unsigned hero) { (void)hero; }
+#endif
+
+/* The outgoing hero faces left? Soma: slot 0's +0x58 bit 6. Samus: her own gSamusData.direction (KEY_LEFT 0x20), in
+ * the Samus unit's swap buffer while Aria runs (Fusion IWRAM 0x03001256 at 0x02035800 + 0x1256; m3-heroes.md 6). */
+static unsigned swap_facing_left(unsigned out)
+{
+    if (out == KERNEL_HERO_SAMUS)
+        return *(volatile u16 *)(0x02035800u + 0x1256u) == 0x20;
+    return (aria_player_flags58 & FLIP_LEFT) != 0;
+}
+
+void aria_swap_leave(void)
+{
+    unsigned out = kernel_hero_active(), file = aria_current_save_slot >> 1, ok, left = swap_facing_left(out);
+    unsigned in = out == KERNEL_HERO_SOMA ? KERNEL_HERO_SAMUS : KERNEL_HERO_SOMA;
+
+    if (file < KERNEL_SAVE_FILES)
+        kernel_save_set_active_file(file);
+    file = kernel_save_active_file();
+    aria_statue_position((void *)0x02000060);       /* gEwramData->unk_60 */
+    aria_statue_summary((void *)0x02000060);
+#ifdef ARIA_MUT_SWAP_COMMITS
+    aria_native_save(COMMITTED_SLOT(file));         /* the breakage: the swap also saves (a commit) */
+#endif
+    aria_visitor(VISITOR_STATUE);
+    aria_visitor(VISITOR_HOST);
+    kernel_save_clear_live(KERNEL_ENGINE_ARIA);
+    ok = aria_save_slot_raw(LIVE_SLOT(file)) == 0;
+    if (ok) {
+        aria_visitor(VISITOR_RECORD);
+        soma_native_store();
+        kernel_save_mark_live(KERNEL_ENGINE_ARIA);
+    }
+    if (!ok)
+        kernel_restore_entry();
+#ifndef ARIA_MUT_SWAP_NO_HEAL
+    swap_heal(in);
+#endif
+#ifndef ARIA_MUT_SWAP_SAME_HERO
+    kernel_hero_set_active(KERNEL_ENGINE_ARIA, in);
+#endif
+    kernel_handover(KERNEL_ARRIVAL(KERNEL_ENGINE_ARIA, left ? KERNEL_LOCAL_RESUME_LEFT : KERNEL_LOCAL_RESUME));
+}
+#endif
 
 /* The crossing target of a door record (an image address), or CROSSING_NO_ARRIVAL for a door that is not an exit
  * or not linked. Called by aria_door_exit_hook (hooks.s) with r4 of the door loader. */

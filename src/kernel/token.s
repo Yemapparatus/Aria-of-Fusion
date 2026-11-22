@@ -7,7 +7,8 @@
 @ Byte accesses only (the id is not halfword-aligned). All-zero and all-0xFF bytes are invalid by construction, and a
 @ local index above the engine's arrival count (AOF_ARRIVALS_FUSION / AOF_ARRIVALS_ARIA) is rejected, except
 @ AOF_LOCAL_CONTINUE (layout.json front_end.local_continue, KERNEL_LOCAL_CONTINUE): "continue from the checkpoint",
-@ and AOF_LOCAL_RESUME (front_end.local_resume, KERNEL_LOCAL_RESUME): "resume the one-shot suspend" (m5 39).
+@ AOF_LOCAL_RESUME (front_end.local_resume, KERNEL_LOCAL_RESUME): "resume the one-shot suspend" (m5 39), and
+@ AOF_LOCAL_RESUME_LEFT (front_end.local_resume_left, KERNEL_LOCAL_RESUME_LEFT): a swap's re-entry, facing left (R1).
 @ Why this place survives both engines' start-up, and the emulator proof: docs/design/m1-crossing-prototype.md.
 @
 @ Build symbols (--defsym from tools/build_combined.py): AOF_TOKEN, AOF_TOKEN_SALT, AOF_ARRIVALS_FUSION,
@@ -41,6 +42,9 @@
     ldr     r1, =AOF_LOCAL_RESUME
     cmp     r2, r1
     beq     99f                         @ resume a one-shot suspend (m5 39): valid
+    ldr     r1, =AOF_LOCAL_RESUME_LEFT
+    cmp     r2, r1
+    beq     99f                         @ (R1, lane S) a swap's re-entry, the hero facing left: valid
 98:
     ldr     r0, =0xFFFF
 99:
