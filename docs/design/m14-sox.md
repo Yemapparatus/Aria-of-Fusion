@@ -449,7 +449,8 @@ The lead asked for the whole sequence with the ship after the Omega, on lane I's
 fast-forwarded into this branch).
 
 - **Build line: `make sox-playtest-mode`.** It runs `make samus-mode` unchanged (SHA-1
-  5987797c0811681af0870dc356a18154ecb81115 at 9fda06c) and copies the image to
+  5987797c0811681af0870dc356a18154ecb81115 at 9fda06c; with section 12's changes on lane I's aaa808d, at 26a0001,
+  19bcde52c24b317037aa78774fedf3294dc65274, the same .sav and its Continue check passing on it) and copies the image to
   `build/sox-playtest-mode/aria-of-fusion-sox-mode.gba`. Beside it, `aria-of-fusion-sox-mode.sav` is
   `tools/gomode_save.py --souls 46,3,7`'s save: the tool's own way (Mina's question to the station), the same full save,
   level, gear and souls as in 11, and room 44's station before the mimic fight, with nothing stolen. A zip holds both.
