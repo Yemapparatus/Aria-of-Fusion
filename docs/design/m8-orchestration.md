@@ -793,3 +793,10 @@ did. The lead's questions are 15.1.
   - Left as is: when he flies to the ceiling and drops, the camera follows him down faster than it falls and leaves it
     up to 76 px above the screen's top for about 43 frames (it cannot attack until seen for 16 frames). Acceptable, or
     should it not follow him up with its Hippogryph at all?
+- **Death's Sickle** (lane W, bda029d, `m8-soma-weapons.md` 19, measured): it is the only heavy weapon with three
+  32 x 32 parts on every frame (skull and ribs, shaft, blade); the station drew two and left the blade out on every
+  frame. Now every part is drawn (a packed-tile path for frames of more than two parts); equal to the castle's on every
+  frame standing, crouched and facing right, on both bases; the mirror's Death's Sickle too (259 of 259 frames). The
+  other heavy weapons were compared and were already equal. For the lead:
+  - **Valmanway** (class 5, the whip) is still not drawn on the station at all (a known gap); the 100% save holds it.
+    Should it be built?
