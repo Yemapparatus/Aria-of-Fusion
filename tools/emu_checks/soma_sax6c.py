@@ -25,6 +25,8 @@ soma-sax-weapons  (16.3) "The Mimic's weapon didn't work when I used the handgun
   <class>   his own swing (the mirror frozen by its freeze timer) gives his attack box row by row (weapons.c struct Ws,
             against his place, facing normalized); the mirror's swing gives its box row by row (struct Mir +0x68 against
             its place); every row both have is the same box, at least 2 rows, and the mirror's attack hurts him.
+            (lane W, 2026-11-21, m8-soma-weapons.md 20) The whip (Valmanway): the mirror's weapon entries (its sheet's
+            tiles 0x280-0x2EF, row 10) are in OAM on at least 10 frames of its attack (it was not drawn before).
 soma-sax-time     (16.4, 16.5)
   cockatrice  His red soul Cockatrice (22; the mirror's follows): held 28 px before it, its beam (a slot of lane O's kind
             0x13) hurts him by Aria's figure for the soul's multiplier and petrifies him (struct Stone: on, count 15;
@@ -53,7 +55,7 @@ Mutations (SOMA_SAX_MUTATE): knock (SOMA_MUT_MIRROR_KNOCK_OLD) fails big; fixed 
 gun (SOMA_MUT_MIRROR_GUN_OLD) fails gun and whip; cock (SOMA_MUT_MIRROR_COCK_OLD) fails cockatrice; chrono
 (SOMA_MUT_MIRROR_CHRONO_OLD) fails chrono; cocknear (SOMA_MUT_MIRROR_COCK_NEAR) fails cockatrice_far; noneg
 (SOMA_MUT_MIRROR_CHRONO_NO_NEG) fails chrono_neg; morph (SOMA_MUT_MIRROR_MORPH_OLD) fails morph; omega
-(SOMA_MUT_SAX_OMEGA_OLD) fails omega.
+(SOMA_MUT_SAX_OMEGA_OLD) fails omega; whiphidden (SOMA_MUT_MIRROR_WHIP_HIDDEN: the whip not drawn) fails whip.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -70,7 +72,8 @@ import sram_trace as T  # noqa: E402
 MUT = {"cocknear": "SOMA_MUT_MIRROR_COCK_NEAR", "noneg": "SOMA_MUT_MIRROR_CHRONO_NO_NEG",
        "knock": "SOMA_MUT_MIRROR_KNOCK_OLD", "fixed": "SOMA_MUT_MIRROR_SET_FIXED", "gun": "SOMA_MUT_MIRROR_GUN_OLD",
        "cock": "SOMA_MUT_MIRROR_COCK_OLD", "chrono": "SOMA_MUT_MIRROR_CHRONO_OLD",
-       "morph": "SOMA_MUT_MIRROR_MORPH_OLD", "omega": "SOMA_MUT_SAX_OMEGA_OLD"}
+       "morph": "SOMA_MUT_MIRROR_MORPH_OLD", "omega": "SOMA_MUT_SAX_OMEGA_OLD",
+       "whiphidden": "SOMA_MUT_MIRROR_WHIP_HIDDEN"}
 S = 0x03006000                          # soma.c struct SomaState: +2 grounded, +3 knock, +0xC vx, +0x10 vy, +0x3E kk
 ANIM = 0x03006070                       # soma_gfx.c struct Anim: +0 anim, +1 entry, +2 timer, +3 frame
 SH_MAXHP = 0x03006128                   # hero.c: his most HP
@@ -83,6 +86,7 @@ SAX_DATA, SAX_PAL = 0x03001458, 0x03004D90   # mf gSaXData, gSaXPalette
 VRAM_OBJ, PAL_OBJ = 0x06010000, 0x05000200
 SAX_OMEGA = 0xC9
 DURANDAL, BROADSWORD, SPEAR, FIST, HANDGUN, VALMANWAY = 12, 18, 40, 50, 55, 58
+DRAWN = 0                               # mirror_rows: frames of its attack its weapon's entries were in OAM (lane W)
 CLASSES = [("sword", DURANDAL, 0), ("heavy", BROADSWORD, 1), ("spear", SPEAR, 2), ("fist", FIST, 3),
            ("gun", HANDGUN, 4), ("whip", VALMANWAY, 5)]
 SKELETON, PANTHER, COCKATRICE, CHRONOMAGE = 3, 3, 22, 55
@@ -365,6 +369,8 @@ def mirror_rows(t, cls, frames=900):
     m0 = X.mir(t)
     dist = 90 if cls == 4 else 26
     rows, hit, t0 = {}, None, None
+    global DRAWN
+    DRAWN = 0
     for i in range(frames):
         freeze(t, False)
         if i % 40 == 0 and X.mir(t)["state"] != 2:
@@ -373,6 +379,8 @@ def mirror_rows(t, cls, frames=900):
         t.write(X.SOMA_HP, 16, 9999)
         t.run(1)
         m = X.mir(t)
+        if m["state"] == 2 and m["kind"] == 1 and any(0x280 <= e["tile"] < 0x2F0 and e["pal"] == 10 for e in X.oam(t)):
+            DRAWN += 1                  # (lane W: its weapon's entries in OAM, frames of its attack)
         if m["swingHits"] > m0["swingHits"] and hit is None:
             hit = i
             t0 = m["t"] - 2
@@ -407,6 +415,9 @@ def weapons(t, want, r):
         want(len(common) >= 2 and len(same) == len(common) and set(mr) <= set(hr),
              "%s: the mirror's attack box is not his, row by row: %r", name, r[name])
         want(hit is not None, "%s: the mirror's attack with weapon %d did not hurt him: %r", name, w, r[name])
+        r[name]["drawn_frames"] = DRAWN
+        if cls == 5:                    # lane W, 2026-11-21 (m8-soma-weapons.md 20): its whip is drawn
+            want(DRAWN >= 10, "%s: the mirror's whip was drawn on %d frames of its attack, not 10 or more", name, DRAWN)
 
 
 # ---- soma-sax-time (16.4, 16.5) ----

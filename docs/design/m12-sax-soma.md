@@ -903,6 +903,10 @@ same bytes, the same `sc_resolve`).
 8 px before it and 28 above its feet, moving 8 px a frame from row 3, stopped by a wall at its place or by him, gone at
 row total - 1; the whip by the frames' boxes as classes 0, 2 and 3 (and his). The AI's reach for the gun is its shot's
 (its last box less a frame's flight). The gun is drawn as his (its parts from the sheet), the whip not drawn (as his).
+Since 2026-11-21 (lane W, `m8-soma-weapons.md` 20) the whip is drawn too, as his and Aria's (VERIFIED equal to Aria's
+drawing at the mirror's step, `tools/spikes/death-sickle/mirror.py --plain`; `soma-sax-weapons`'s `whip` wants it drawn,
+mutation `whiphidden`). The mirror still holds its attack state and plays the Knife's swing for it; his own whip no
+longer does (Aria's leaves him free).
 
 VERIFIED (`soma-sax-weapons`): for Durandal (0), the Broadsword (1), a spear (40, class 2), a fist (50, class 3), the
 Handgun (55, class 4) and Valmanway (58, class 5), each taken by the Doppelganger's swap: his own swing (the mirror held

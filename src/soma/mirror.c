@@ -3112,7 +3112,12 @@ static u32 draw_weapon(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
 {
     const u8 *rec = rec_of(M.weapon), *sp = sa_aria_weapon_sprites[rec[0x13]], *an, *fr, *parts;
     u32 cnt, tot, r, f, i, acc, np, cls = rec[8];
-    if (M.kind == 4 || !M.t || M.t > M.n || cls == 5 || !MH.sheet)
+    /* (lane W, 2026-11-21, m8-soma-weapons.md 20: the whip, class 5, drawn as his, by the rule of classes 0, 2, 3) */
+#ifdef SOMA_MUT_MIRROR_WHIP_HIDDEN      /* the soma-sax-weapons check's breakage: the whip not drawn, as before */
+    if (cls == 5)
+        return slot;
+#endif
+    if (M.kind == 4 || !M.t || M.t > M.n || !MH.sheet)
         return slot;
     r = M.t - 1u;
     an = w_anim(&cnt, &tot);

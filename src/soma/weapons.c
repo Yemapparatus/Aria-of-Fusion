@@ -15,7 +15,8 @@
  *    forward; gone at t = Aria's table 0x080E13B8 [+0x16]. Aria draws it with an OAM matrix; the station has no room
  *    for a 32 x 32 cell in its two rows of OBJ tiles, so the turned picture is computed here with the GBA's own affine
  *    sampling (the same pixels the hardware shows for Aria's matrix and place) and shown as plain 32 x 16 halves.
- *  - Class 5, the whip (Valmanway, not placed on the station), has its own rule; it is not drawn (lane W's next piece).
+ *  - Class 5, the whip (Valmanway): drawn by the rule of classes 0, 2 and 3, but it is no swing: its own clock, no
+ *    attack state (2026-11-21, m8-soma-weapons.md 20; the section at the end of this file).
  *
  * Resources (lane W, m8-orchestration.md 8): OBJ tiles 0x10-0x1F and 0x30-0x3F (16 columns by 2 rows), OBJ palette row
  * 1 (through soma_gfx.c's palette buffer), IWRAM 0x03006540-0x03006587 (struct Wd), EWRAM 0x02018000-0x02019BFF (the
@@ -53,7 +54,7 @@ typedef unsigned u32;
  * 2 heavy weapons drawn unturned; 5 a heavy swing's first frame runs past its V-blank (an empty loop of a frame's
  * length: the lag that put the station a frame behind Aria); 6 the IWRAM copies never used (the cartridge's loops);
  * 7 a heavy frame of more than two parts drawn the two-part way, its third part left out (Death's Sickle without its
- * blade: the fault of the lead's note of 2026-11-21). */
+ * blade: the fault of the lead's note of 2026-11-21); 8 the whip (Valmanway) not drawn, as before 2026-11-21. */
 #ifndef SW_MUT
 #define SW_MUT 0
 #endif
@@ -159,6 +160,17 @@ struct Wt {                 /* at 0x03006E90 (m8-soma-weapons.md 19; lane E's un
                              * weapons need none left out) */
 };
 #define WT (*(volatile struct Wt *)0x03006E90)
+
+struct Wv {                 /* at 0x030065B8 (lane W's reserve, unused before; m8-soma-weapons.md 20): Valmanway's whip */
+    u8 t;                   /* +0 its clock: 1 on the press frame .. its animation's total - 1, 0 none */
+    u8 crouch;              /* +1 he was crouched when it began (its place 13 px lower to its end, as Aria's) */
+    u8 left;                /* +2 he faced left when it began (its facing to its end, as Aria's) */
+    u8 fresh;               /* +3 begun this frame: the clock moves on from the next */
+    u8 starts;              /* +4 whips begun (wraps) */
+    u8 refused;             /* +5 presses while one was out, which Aria ignores (wraps) */
+    u16 frames;             /* +6 frames one was out (wraps) */
+};
+#define WV (*(volatile struct Wv *)0x030065B8)
 
 static const u8 *rec_of(u32 w) { return sa_aria_weapons + (w < 59 ? w : 0) * 28; }
 
@@ -480,12 +492,17 @@ u32 sw_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
 {
     const u8 *rec, *sp, *fr, *parts, *an, *sheet;
     u32 s = S_ATTACK, r, cls, f, tot, acc, cnt, i, np, n = 0;
+    u32 whip = WV.t && rec_of(W_WEAPON)[8] == 5, crouched = C_KIND == 3;
     u8 freecol[2] = { 0, 0 };
     WD.on = 0;
     WD.entries = 0;
     WD.ready = 0;
     WD.firstSlot = (u8)slot;
-    if (!s || C_KIND < 1 || C_KIND > 3) {
+    if (whip) {                 /* Valmanway (section below): no attack state; the whip's own facing and crouch */
+        left = WV.left;
+        crouched = WV.crouch;
+    }
+    if (!s || (!whip && (C_KIND < 1 || C_KIND > 3))) {
         WD.want = 0;
 #ifndef SW_ROM
         if (!s)
@@ -498,7 +515,7 @@ u32 sw_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
     cls = rec[8];
     WD.weapon = W_WEAPON < 59 ? W_WEAPON : 0;
     WD.pal = rec[0x15];
-    WD.kind = cls == 1 ? 1 : cls == 5 ? 2 : 0;
+    WD.kind = cls == 1 ? 1 : cls == 5 && SW_MUT == 8 ? 2 : 0;     /* (SW_MUT 8: the whip not drawn, as before) */
     if (WD.kind == 2) {
         WD.want = 0;
         return slot;
@@ -525,7 +542,7 @@ u32 sw_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
     WD.frame = (u8)f;
     WD.row = (u8)r;
     if (WD.kind == 0) {
-        s32 ey = by + 47 + (C_KIND == 3 ? 13 : 0), ex = bx + 32;
+        s32 ey = by + 47 + (crouched ? 13 : 0), ex = bx + 32;
         if (r + 1 >= tot) {
             WD.want = 0;
             return slot;
@@ -871,8 +888,9 @@ struct Ws {                 /* at 0x03006588 (lane W's IWRAM, after struct Wd) *
 };
 #define WS (*(volatile struct Ws *)0x03006588)
 
-/* The animation of his swing: stance 0 ground, 1 air, 2 crouched (soma.c's order). Valmanway (class 5, not placed on
- * the station; Aria's table has 0xFF for it) swings as the Knife. */
+/* The animation of his swing: stance 0 ground, 1 air, 2 crouched (soma.c's order). Valmanway (class 5; Aria's table has
+ * 0xFF for it) is no swing of his since 2026-11-21 (the whip, at the end of this file); the mirror (mirror.c) still
+ * swings it as the Knife. */
 u32 sw_anim(u32 stance)
 {
     const u8 *rec = rec_of(W_WEAPON);
@@ -1017,4 +1035,71 @@ void sw_gun_hit(void)
 {
     if (rec_of(W_WEAPON)[8] == 4)
         WS.gun = 2;
+}
+
+/* ---- Valmanway, the whip (class 5; the lead, 2026-11-21: "Valmanway should be in the pool as well and playable";
+ * docs/design/m8-soma-weapons.md 20) ----
+ *
+ * Read in cvaos and measured in the castle (tools/spikes/valmanway/castle.py): B with a class-5 weapon makes its
+ * weapon entity (sub_08022DEC) and nothing else. His state, animation and movement go on (the attack state's code
+ * skips its animation for class 5, 0x08019812): he stands, walks, jumps and lands under it. The entity is drawn and
+ * boxed by the rule of classes 0, 2 and 3 (sw_draw, sw_box): its animation (8 frames of 2, one 32 x 32 part, the last
+ * four upside down) at his place each frame, 13 px lower if he was crouched when it began (to its end, standing up or
+ * not), facing as he faced when it began (to its end, turning or not); it is gone at row total - 1 (15). A press while
+ * it is out does nothing; the next press after it starts another (B held starts one only). Its hits: the frames' boxes,
+ * the record's re-hit wait (+0x17 7: two hits, rows 2 and 10, on a sprite that stays in it; lane R's multihit.py).
+ * soma.c swing_start begins it in place of the attack state (sw_whip_begin), swing_step runs its clock (sw_whip_tick)
+ * as the swing's W.t when no attack state runs. */
+u32 sw_whip_begin(u32 crouched, u32 left)
+{
+    if (WV.t) {
+        WV.refused++;
+        return 0;
+    }
+    WV.t = 1;
+    WV.fresh = 1;
+    WV.crouch = (u8)crouched;
+    WV.left = (u8)left;
+    WV.starts++;
+    return 1;
+}
+
+/* The whip's clock this frame (1 on its press frame), 0 none; it ends at its animation's total, or when the weapon in
+ * his hands is no longer a whip. */
+u32 sw_whip_tick(void)
+{
+    const u8 *rec = rec_of(W_WEAPON), *an;
+    u32 cnt, i, tot;
+    if (!WV.t)
+        return 0;
+    if (rec[8] != 5) {
+        WV.t = 0;
+        return 0;
+    }
+    if (WV.fresh)
+        WV.fresh = 0;
+    else
+        WV.t++;
+    an = rdp(rdp(sa_aria_weapon_sprites[rec[0x13]] + 12) + 4 * rec[0x14]);
+    cnt = rd16(an);
+    for (i = 0, tot = 0; i < cnt; i++)
+        tot += an[4 + 4 * i + 1];
+    if (WV.t >= tot) {
+        WV.t = 0;
+        return 0;
+    }
+    WV.frames++;
+    return WV.t;
+}
+
+/* The whip out this frame: bit 0 its facing (1 left), bit 1 its crouch, for soma.c's box; 0xFF none. */
+u32 sw_whip_pose(void)
+{
+    return WV.t ? (u32)(WV.left | WV.crouch << 1) : 0xFFu;
+}
+
+/* Samus's code takes his body, or anything else that ends his attacks: the whip goes too. */
+void sw_whip_end(void)
+{
+    WV.t = 0;
 }

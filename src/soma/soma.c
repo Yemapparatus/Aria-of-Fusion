@@ -962,6 +962,7 @@ static void carried_begin(void)
 #ifndef SOMA_MUT_RIDE_DRAW      /* the soma-carried check's deliberate breakage */
     W.t = 0;
     S.attack = 0;
+    { extern void sw_whip_end(void); sw_whip_end(); }  /* lane W, 2026-11-21: and Valmanway's whip */
     sc_cancel();
     sc_souls_clear();
 #endif
@@ -974,6 +975,24 @@ static void swing_start(u32 stance)
     const u8 *rec = sa_aria_weapons + (u32)(W.weapon < 59 ? W.weapon : 0) * 28;
     W.cls = rec[8];             /* lane W, W2: every class swings as its own (weapons.c); W.cls picks the weakness */
     W.atk = rec[10];
+#ifndef SOMA_MUT_WHIP_SWING     /* the soma-swing-reach check's breakage: Valmanway swung as the Knife, as before */
+    if (W.cls == 5) {
+        /* Lane W, 2026-11-21 (m8-soma-weapons.md 20; the lead: "Valmanway should be in the pool as well and
+         * playable"): the whip is no swing. Aria makes its entity and leaves his state, animation and movement alone
+         * (weapons.c, the whip's section); a press while it is out does nothing. Its clock runs in swing_step. */
+        extern u32 sw_whip_begin(u32 crouched, u32 left);
+        extern void sc_whip_worth(void);
+        extern void soma_snd(u32 ev);
+        extern u32 soma_chg_take(u32 stance);
+        if (!sw_whip_begin(stance == 2, !(sa_gSamusData.direction & KEY_RIGHT)))
+            return;
+        W.hitMask = 0;
+        WMET = 0;
+        sc_whip_worth();            /* combat.c: the swing's worth (Aria's), as sc_swing_begin sets it */
+        soma_snd(soma_chg_take(stance) ? 21u : 0u);    /* the weapon's sound (Aria plays its record +0x18 too) */
+        return;
+    }
+#endif
     W.t = 1;
     W.hitMask = 0;
     WMET = 0;                   /* Lane R, round 6's batch (swing_step) */
@@ -1068,7 +1087,15 @@ static u32 bd_cancel(u32 in, u32 nw)
  * weapon entity's at row t - 1 (weapons.c sw_box); the gun's shot stops at the first sprite it touches. */
 static void swing_step(void)
 {
+    extern u32 sw_whip_tick(void);
+    extern u32 sw_whip_pose(void);
+    u32 pose = 0xFF;
     W.t = (u8)sc_swing_clock();
+    if (!W.t) {                 /* lane W, 2026-11-21: Valmanway's whip, its own clock (no attack state) */
+        W.t = (u8)sw_whip_tick();
+        if (W.t)
+            pose = sw_whip_pose();
+    }
     if (!W.t) {
         extern void soma_chg_swing_over(void);
         *(volatile u8 *)0x03006588 = 0;     /* weapons.c struct Ws +0: no live box */
@@ -1089,8 +1116,8 @@ static void swing_step(void)
         }
     }
 #endif
-    if (sw_box(W.t - 1u, S.x >> 8, S.y >> 8, !(sa_gSamusData.direction & KEY_RIGHT),
-               *(volatile u8 *)0x03006200 == 3, solid)
+    if (sw_box(W.t - 1u, S.x >> 8, S.y >> 8, pose != 0xFF ? pose & 1 : !(sa_gSamusData.direction & KEY_RIGHT),
+               pose != 0xFF ? pose >> 1 : *(volatile u8 *)0x03006200 == 3, solid)
         && swing_hit(WS_L, WS_R, WS_T, WS_B)) {
         extern void souls_attack_met(void);
         sw_gun_hit();
