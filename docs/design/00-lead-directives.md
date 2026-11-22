@@ -2999,3 +2999,19 @@ What this fixes:
   playtest seed).
 - **Valmanway is playable on the station:** drawn as Aria draws it, and its attack (its reach, its hits, its multi-hits
   as lane R measured: one) as Aria's, for him and for the mirror. Built into the final notes' batch before it is merged.
+
+## 2026-11-21: the final notes' batch accepted as built; next, the combo randomizer
+
+Told the final notes' batch's results and questions (`m8-orchestration.md` 15.5: the Omega's opening and its Readings,
+the mirror's height line, tell and camera case, Valmanway and the mirror's whip), the lead answered:
+
+> That all sounds good as is, complete the final merge and then we'll discuss the next phase of completing the combo
+> randomizer
+
+What this fixes:
+
+- **Every open question and Reading of 15.5 is accepted as built:** the Omega's opening 20 px, for his souls too,
+  crouched swings still missing it; the mirror's whole body on screen, its 16-frame tell, the camera case left as is;
+  Valmanway as Aria's, and the mirror's whip in its attack state.
+- **The final merge:** the final notes' batch with Valmanway goes into `m1/crossing-prototype` once its suite is green.
+- **Next:** the lead and the coordinating session discuss the next phase, completing the combined randomizer.
