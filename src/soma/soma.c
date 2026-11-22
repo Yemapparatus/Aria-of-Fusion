@@ -1592,7 +1592,8 @@ static void ladder_frame(s32 *px, s32 *py, u32 in, u32 nw)
  * collision read from Aria's own 8 x 8 cells): R (combat.c guard_step) changes him into the bat, which hovers where he
  * was, no gravity; UP or DOWN held flies 2 px a frame up or down, LEFT or RIGHT 2 px a frame across, each axis on its own
  * (a diagonal is 2 and 2 a frame, not shortened); an axis no longer driven slows by 0.25 px a frame to rest; each
- * frame moves by the velocity of the frame before (Aria's order, as the walk). A and B do nothing. Its body is 13 px wide and 16 high: a wall stopped it with its middle 6 px from the
+ * frame moves by the velocity of the frame before (Aria's order, as the walk). A does nothing; B does nothing but with
+ * Aria's easter-egg sets (the final playtest notes, combat.c sc_bat_throw). Its body is 13 px wide and 16 high: a wall stopped it with its middle 6 px from the
  * wall's face on both sides, a ceiling with its top 15 px above its feet row (two runs: 55 and 55.65 under a ceiling
  * at 40 on screen), the floor at the feet row, as his: so it passes a gap one block high, exactly. While a wall
  * stops it the velocity reads 0 and 2 by turns. 1 MP every 2 frames (combat.c). R again or 0 MP: the frame of the
@@ -2853,6 +2854,22 @@ u32 soma_update(void)
         if (bat) {
             { extern void soma_chg_drop(void); soma_chg_drop(); }  /* lane C (charge.c): a bat swings nothing */
             bat_frame(&x, &y, in, bat);
+#ifndef SOMA_MUT_EGG_LAG            /* the soma-bat-egg check's breakage: the souls see his place of the frame before */
+            /* The final playtest notes (m8-soma-souls.md 52): while he is the bat his souls step from his place of
+             * this frame, as Aria's soul entities update after him (measured, tools/spikes/soma-souls/bat_egg.py: a
+             * Bat thrown from the flight stands at his whole pixel after the frame's move, the Blue Crow circles his
+             * place of the same frame). The bat is all that moves him here, so his place is final. */
+            S.x = x;
+            S.y = y;
+#endif
+            /* The final playtest notes (the lead, 2026-11-21: "Implement the Giant Bat form easter egg abilities"):
+             * B newly pressed while he flies (Aria's state 8 with +0x0B 1: from the change's first frame to the R that
+             * ends it; not while he changes back) throws the red soul as UP+B would, with no pose, when Aria's set is
+             * equipped (combat.c sc_bat_throw); otherwise B does nothing, as before. */
+            if ((nw & KEY_B) && bat == 1) {
+                extern u32 sc_bat_throw(void);
+                sc_bat_throw();
+            }
             swing_step();
             sc_souls_step();
             S.attack = W.t;

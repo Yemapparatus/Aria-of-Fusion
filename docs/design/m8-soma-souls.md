@@ -3844,3 +3844,76 @@ The lead (`00-lead-directives.md`, "the playtest batch's questions answered"): "
   two or more bolts fly at once (the room's pirate adds its own beams), the room's sprite hit by two; step S now follows
   the bolt its own shot made. Mutation `onebolt` (`BLUES_MUT_WI_ONEBOLT`) recorded failing; `back` and `norepel` still
   fail.
+
+## 52. Built (the final playtest notes, lane Bat): the Giant Bat's easter eggs (2026-11-21)
+
+The lead (`00-lead-directives.md`, "2026-11-21: final playtest notes"): "Implement the Giant Bat form easter egg
+abilities": attack in the bat's form throws the Bat with Bat and Giant Bat equipped, Blue Crow's throw with Blue Crow,
+Giant Bat and Red Crow, Flame Demon's throw with Flame Demon, Giant Bat and Succubus. Measured in Aria first. Spike
+`tools/spikes/soma-souls/bat_egg.py`; code `src/soma/combat.c` (`sc_bat_throw`, `sc_soul_throw`'s case 3) and
+`src/soma/soma.c` (the bat's branch of `soma_update`); check `soma-bat-egg` and `soma-bat-egg-mars-demo`.
+
+- **Aria, read** (`ref/cvaos` `code_08014548.s`, VERIFIED read): the player's state 8 (the state table's case 8 calls
+  `sub_08019EF8`) is the bat's flight. With +0x0B 0 it shows animation 29 and sets +0x0B 1 on the same frame; with
+  +0x0B 1, each frame before the flight's move (`sub_08019D20`), a new press (EwramData +0x1E) of the attack binding
+  (EwramData +0x13398; UP+B's own test, held UP and the same binding, calls the same routine with 0: INFERRED to be B,
+  the attack button) calls `sub_08019478(player, 1)` when the red byte (EwramData +0x13269) is 2, or the word at
+  +0x13268 masked with 0xFF00FF00 (the red and yellow bytes) is 0x1E000800 or 0x07002C00. The Giant Bat (blue) is not
+  tested: state 8 is its flight. `sub_08019478` is UP+B's use of the red soul: its tests (the soul's routine, two flags
+  not decoded, the count of soul entities out against the record's "most at once", the soul out against the soul worn,
+  the cost against MP, a free entity slot), the entity (`EntityCreateInRange(2, 0x10, routine)`) and the cost; with its
+  second argument not 0 it returns there, before UP+B's state 2 and throw animation. With +0x0B 2 (the change back,
+  animation 30) no button is tested. The bytes are Aria's equipped bytes (VERIFIED: Aria's soul names from the user's
+  ROM, `tools/soma_pickups.py` `names`, index + 1): red 2 the Bat, 8 Blue Crow, 0x2C Flame Demon; yellow 0x1E Red Crow,
+  7 Succubus.
+- **Aria, measured** (`bat_egg.py`: the soma-combat lab's image, New as Soma, the Giant Bat, the red soul and the yellow
+  given and equipped, the castle room of 0x8001 after a step left, MP 200, R, then B; nine runs, VERIFIED):
+
+  | Set | Thrown, from where, which way | MP | How often | Song |
+  |---|---|---|---|---|
+  | Bat, Giant Bat | one Bat (`SkillBatUse`) at his whole pixel, 26 px up ((-0.25, -26) from his 172.25), standing, its boxes by its age and its 17 frames as UP+B's (section 5) | 5 | one a press, three at once (presses 2 frames apart: three thrown, the fourth and fifth nothing) | 0xE2 |
+  | Blue Crow, Giant Bat, Red Crow | one crow (`sub_SkillBlueCrowUse`) about his place 18 px up, UP+B's arithmetic (7.6) on every frame, 51 frames | 10 | one a press, three at once | 0xEE |
+  | Flame Demon, Giant Bat, Succubus | three fireballs (`sub_080292B4`) from 8 px in front and 16 up, UP+B's first places (40.21: (-10.264, -16.264), (-10.281, -16), (-10.264, -15.736) from his exact place) and flight; they do not follow him | 44 | one at once: B 2 frames later, and again 15 frames later while flying, threw nothing while they flew | 0xD8 |
+
+  The bat itself does not change: state 8 with +0x0B 1 and animation 27 (hovering) or 28 (flying) on the press frame
+  and after, no throw pose, the flight's 2 px a frame unchanged through the press. Thrown while flying right, the Bat
+  stands at his whole pixel after that frame's move (192.0 from 192.25), and the crow circles his place of the same
+  frame (its offsets while he flew equal its offsets while he hovered); both face as he faces, as UP+B's. B on the
+  first frame of the change (animation 29) throws (MP 200 to 194); B in the change back throws nothing. No wait between
+  throws but the soul's limit at once and MP (none in `sub_08019478`, read). Each song's header is set on the press
+  frame, the same frame as UP+B's measured the same way (the Bat thrown with UP+B on the ground: 0xE2 on the press
+  frame). Without the set nothing is thrown and only the upkeep's MP goes: Blue Crow with no yellow, Flame Demon with
+  Red Crow, the Skeleton (red 3) with Red Crow.
+- **On the station:** `combat.c` `sc_bat_throw` tests Aria's three sets (the red soul he wears, struct Cmb +5, and the
+  yellow, struct Water +0, by Aria's bytes) and calls `sc_soul_throw(3)`: UP+B's tests, cost, limit at once, slot,
+  place and song (`souls_red_begin`, `reds_begin`), and it returns before the throw's pose and attack state (struct Cmb
+  kind, anim and t stay 0). `soma.c` calls it while he is the bat for B newly pressed with the Giant Bat on (struct
+  Guard +0 1: from the change's first frame to the R that ends it, as Aria's +0x0B 1; not in the change back). Without
+  a set B does nothing, as before. **Also changed:** while he is the bat his place of the frame is written before his
+  souls step (the bat's move is all that moves him there), so a soul thrown from the flight starts from his place after
+  that frame's move, and the crow, or any soul that follows him, follows his place of the same frame, as Aria's
+  measured. Before, the station's souls stepped from his place of the frame before (7.6's "INFERRED, not measured";
+  now measured, for the flight only); on foot the order is unchanged. Songs: as UP+B's on the station (sound.c's one
+  frame later, 14.9), so their relation to Aria's is UP+B's (INFERRED from the shared path).
+- **The check** (`tools/emu_checks/soma_bat_egg.py`; s1-west-tube, the Giant Bat and the Bat in his record; each part
+  sets the souls in RAM, MP 300, R, then B; VERIFIED on the vanilla and mars-demo bases, about 15 s each): B the Bat:
+  MP 5 (with the upkeep's 1 at most), out frames 0-16 at his whole pixel 26 px up, 0xE2 the frame after the press, the
+  bat hovering with no attack state; five presses three Bats for 15 MP; thrown flying right, at his whole pixel after
+  that frame's 2 px move, the bat flying on at 2 px a frame. C Blue Crow with Red Crow: MP 10, out frames 0-50, every
+  place within 1/512 px of Aria's arithmetic about his place of the same frame while he hovers and while he flies 38
+  px right; 0xEE; four presses three crows; without Red Crow nothing. F Flame Demon with Succubus: MP 44, three
+  fireballs at Aria's arithmetic's first places, 0xD8, B again while they fly nothing; with Red Crow nothing. N the
+  Skeleton with Red Crow nothing; B in the change back (phase 3) nothing. Mutations, each recorded failing in
+  `build/mut-bat-egg-<name>/` (VERIFIED): `nobat` (`SC_MUT_EGG_BAT`: 6 problems, B), `nocrow` (`SC_MUT_EGG_CROW`: 4,
+  C), `nofd` (`SC_MUT_EGG_FD`: 3, F), `any` (`SC_MUT_EGG_ANY`, any red soul from the bat: 6, C's, F's and N's sets
+  without the yellow), `pose` (`SC_MUT_EGG_POSE`, UP+B's pose and attack state: 5), `lag` (`SOMA_MUT_EGG_LAG`, his
+  place of the frame before: 2, the Bat thrown in flight and the crow's places while he flies). Also run and passing
+  after the change: `soma-bat` (both bases), `soma-souls-red`, `soma-reds` (both), `soma-reds5e`, `soma-fixes-1118`,
+  `soma-fixes-1119b`, `soma-souls-dk`, `soma-water`, `soma-sounds`.
+- **Taken:** no RAM, no patch site, no OBJ tiles or palette row beyond the thrown souls' own (as UP+B's; `m3-heroes.md`
+  6 unchanged). IWRAM 0x03006FF0-0x03006FFF, offered to this lane, is still unused.
+
+Not run by the check: the souls' hits on a sprite when thrown from the bat (the slots step as UP+B's: INFERRED the
+same), B and R on the same frame (the throw first, then R ends the flight, on the station; Aria's the same order:
+INFERRED from the player's entity updating before the soul's, not measured), a hit or a door while souls thrown from
+the bat are out.
