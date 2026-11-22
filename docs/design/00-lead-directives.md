@@ -3250,3 +3250,31 @@ What this fixes:
   takes all his souls with the animation Chaos's first phase uses, and leaves. He has no soul use from then until the
   Omega fight. There, in the SA-X's place, the SO-X runs in, attacks the Omega with Lightning Doll and is swiped; he
   bursts into all of Soma's souls, which fly back into Soma, and the Omega becomes vulnerable to finish the fight.
+
+## 2026-11-21: the swap lane's seven questions
+
+> 1: Fade is fine, keep the facing
+> 2: Keep swap available
+> 3: One prompt with 3 answers
+> 4: Yes
+> 5: Yes
+> 6: Yes
+> 7: Shouldn't matter, the timer doesn't start until the Omega room is reached
+
+The answers are to `m14-swap.md` 8's questions, with the coordinating session's recommendations: 1 the fade and
+facing, 2 the statue after a save, 3 the station's prompt, 4 the wording, 5 a swap before meeting, 6 healing, 7 the
+escape timer.
+
+What this fixes:
+
+- **The swap fades** (about 0.45 s), and the incoming hero keeps the outgoing hero's facing.
+- **Aria's statue keeps offering Swap after a save**; the player need not leave the room.
+- **Fusion's save stations ask one prompt with three answers:** Save / Swap / Cancel. The ship offers Save / Swap /
+  Return to castle the same way.
+- **The wording:** "Save, or swap characters?" with Save / Swap / Cancel.
+- **A swap is allowed before the other hero has been met.**
+- **A save room heals whoever stands there**, so at Aria's statue the incoming hero is healed too. Fusion's save
+  stations do not heal, as in vanilla.
+- **No escape-timer rule is needed for saves:** the timer does not start until the Omega room is reached. The save
+  stations work from the orbit change (event 103) on. Meltdown and the power outage stay no-save, as in vanilla
+  (**Reading**, lane S's).
