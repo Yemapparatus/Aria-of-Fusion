@@ -3392,3 +3392,31 @@ What this fixes (replacing the Reading of the previous entry):
   station-castle links first (the lead, 2026-11-22, "Station to Castle first"), and the middle option mixes all three
   kinds at random. "Everything" adds the passages, the Restricted Lab elevator and the side link, also mixed at
   random. Every seed still keeps the world connected.
+
+## 2026-11-22: the SO-X ending's seven answers; no swap from the mimic to the Omega
+
+Lane SX's questions (`m14-sox.md`): 1 ability souls usable during the lock, 2 the lock in the castle too, 3 the stun
+harmless, 4 the blue core X's resting place, 5 the SO-X whenever Soma is the hero at the Omega, 6 his souls back if
+Samus finishes the Omega, 7 how many souls fly. The lead:
+
+> 1: Yes
+> 2: Yes
+> 3: Correct
+> 4: Soma should be able to reach it just fine via the platforms in the middle of the room
+> 5: You shouldn't be able to swap characters between the SA-X/SO-X and Omega fights
+> 6: See answer to 5
+> 7: Mimic chaos intro behavior
+
+What this fixes:
+
+- **Only Soma's red, blue and yellow souls are locked** from the steal until the Omega; his ability souls stay usable.
+- **The lock holds in the castle too** (his MP held at 0 there, lane SX's design).
+- **The stun does no damage.**
+- **The blue core X is reached by the platforms in the middle of the room,** as in Fusion: its resting place is not
+  moved. Lane SX measured a resting place left over from an earlier room that a Soma could not reach; that is
+  re-measured against the room's own place, and if ours differs from Fusion's, ours is the defect to fix.
+- **No swap between the mimic fight and the Omega fight,** in either world (the station's save stations, the ship
+  before the Omega, Aria's statues). **Reading:** from the mimic's defeat until the Omega is beaten; saving keeps its
+  earlier rules (allowed until the destruct sequence, off from it until the Omega). The ship after the Omega still
+  offers the swap. So the hero who fights the mimic is the hero at the Omega: questions 5 and 6 need no rule.
+- **The souls leave and return as in Chaos's intro:** 13 souls, red, blue and yellow in turn.
