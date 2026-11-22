@@ -2986,3 +2986,16 @@ What this fixes (a fix batch, one suite, then merged into m1 as the previous bat
   air attacks are), so it can be avoided.
 - **The Omega Metroid's weak point** takes a straight weapon's swing more easily: its box opened a little for his
   swings (Rahab's Sword and the other thrusting and straight weapons), measured against Samus's beam's reach.
+
+## 2026-11-21: Valmanway in the pool and playable
+
+Told by lane W that Valmanway (Aria's class 5, the whip sword) is not drawn on the station, the lead answered:
+
+> Valmanway should be in the pool as well and playable
+
+What this fixes:
+
+- **Valmanway is in the randomizer's pool** (already so since lane P's third batch: a Boss Rush prize, row 120 of the
+  playtest seed).
+- **Valmanway is playable on the station:** drawn as Aria draws it, and its attack (its reach, its hits, its multi-hits
+  as lane R measured: one) as Aria's, for him and for the mirror. Built into the final notes' batch before it is merged.

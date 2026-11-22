@@ -766,3 +766,37 @@ did. The lead's questions are 15.1.
   checkout, the same SHA-1 as lane I's). The 100% go-mode save made here by `tools/gomode_save.py` on that image
   (its check, the menu's nine included, OK; level 30, Death's Sickle, Demon's Mail, Satan's Ring; room 44), `.sav`
   SHA-1 e3db6920f7171d82daee5a46198224b8ca8ee894; both sent to the lead zipped (`build/playtest/`).
+
+### 15.5 The final notes' batch: for the lead, as the lanes report
+
+- **The Giant Bat's easter eggs** (Bat lane, d394787, `m8-soma-souls.md` 52): built from Aria's own rule (measured and
+  read): in the bat's flight a new press of B throws the Bat (with Bat), the circling crow (Blue Crow with Red Crow) or
+  three fireballs (Flame Demon with Succubus), at UP+B's cost, limit, place and song, with no pose; the bat form goes on.
+  No questions.
+- **The Omega's weak point** (lane B, a0fa45c, `m8-soma-bosses.md` 14, measured): the torso's box sits 43-91 px up and
+  the head and claw hide it most of the time; standing straight swings top out at 28-33 px and landed 0 of 9. For his
+  attacks only, its bottom is now 20 px lower: standing hits 8/8 (Rahab's Sword), 8/8 (Short Sword), 7/8 (Rapier), 7/8
+  (Lance); Samus unchanged. For the lead:
+  - Is **20 px** right (16 px: the Rapier only grazes it and the Lance never reaches; 24 px: crouched swings reach too)?
+  - **Reading:** the opening holds for his souls' attacks as well (one rule for all his attacks). Or weapons only?
+  - **Reading:** crouched swings still miss it (their tops 15-20 px up). Intended?
+  - Seen in passing (INFERRED): a weapon written into his record in a check keeps the castle weapon's attack figure until
+    re-equipped; the Omega's Ice weakness doubled the hits seen. A check artefact, not a play fault, as far as known.
+- **The mirror's drop** (lane S, b0b6906, `m12-sax-soma.md` 17, measured): its Hippogryph after a double jump rose
+  about 216 px, 127-184 px over the screen's top for 55-76 frames, then it fell and swung on arrival; its kick started
+  at the screen's top edge with no tell and hit in 7-8 frames. Now: its feet never rise above 40 px under the screen's
+  top (its whole body seen; a Hippogryph stops at that line as at a ceiling); no attack until it has been wholly on screen
+  for 16 frames; a dive kick or an air swing from above holds still 16 frames in its first pose first (21-24 frames from
+  the first still frame to the hit, about twice his own kick's 12-13). For the lead:
+  - Keep its **whole body** on screen (as built; it shortens its double jump while he is on the floor), or half?
+  - Is the **16-frame tell** right (longer, shorter, or with a flash)?
+  - Left as is: when he flies to the ceiling and drops, the camera follows him down faster than it falls and leaves it
+    up to 76 px above the screen's top for about 43 frames (it cannot attack until seen for 16 frames). Acceptable, or
+    should it not follow him up with its Hippogryph at all?
+- **Death's Sickle** (lane W, bda029d, `m8-soma-weapons.md` 19, measured): it is the only heavy weapon with three
+  32 x 32 parts on every frame (skull and ribs, shaft, blade); the station drew two and left the blade out on every
+  frame. Now every part is drawn (a packed-tile path for frames of more than two parts); equal to the castle's on every
+  frame standing, crouched and facing right, on both bases; the mirror's Death's Sickle too (259 of 259 frames). The
+  other heavy weapons were compared and were already equal. For the lead:
+  - **Valmanway** (class 5, the whip) is still not drawn on the station at all (a known gap); the 100% save holds it.
+    Should it be built?
