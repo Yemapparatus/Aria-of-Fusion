@@ -196,7 +196,8 @@ def ship_prompt():
             p.run(1)
             c["landing"] = max(c["landing"], t.read(A_SWAP_STATE + 5, 8))
             if t.read(A_SWAP_STATE + 5, 8) == L_UP and "answered" not in c:
-                c["answered"] = i                     # (a mutation's question: Stay, to see whether it saves)
+                c["answered"] = i                     # (a mutation's question: Stay, to see whether it saves; A is
+                p.run(12)                             # taken after the question's first 10 frames)
                 p.press("A", 2, 30)
         c["saves"] = saves(t)
         t.shot(os.path.join(out, "C-castle.png"))
