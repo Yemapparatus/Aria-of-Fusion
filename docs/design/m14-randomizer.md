@@ -185,3 +185,22 @@ Carried to R2, besides section 8:
 - **Seed stability:** the generator's data version hashes every file it reads, so any edit to `crossings/*.json`
   changes every seed. Releases are versioned (`m14-web.md` 2), so that is acceptable; hashing only what the logic
   reads is an option.
+
+## 10. Round R2 as started (2026-11-22)
+
+The lead: "start R2 now". Lanes from m1 at 5830d00, each a background agent in its own worktree, as in R1:
+
+| Lane | Piece | Page |
+|---|---|---|
+| P | The patcher (`m14-web.md` W0): the seed region and its writers, seed data out of compiled code, one code bundle, the image in pure Python, MARS's per-seed writes, the header, the CLI | `m14-patcher.md` |
+| D | The enemy drops from the seed, a Samus item at a drop taken once, each hero's first record at New, the rest of lane F's list | `m14-drops.md` |
+| GA | The goal, castle side: the books' text, Graham's rolled souls, Arikado's message, the sealed room before Julius and the landing there, the castle's point of no return, Samus against Julius and Chaos | `m14-goal-castle.md` |
+| GF | The goal, station side: go mode on Graham plus every Metroid, the station's point of no return, the station falling in the flight, the way back and the ship's release outside group `samus-mode` | `m14-goal-station.md` |
+| X2 | Two-way castle crossings, the middle preset, "everything" with the passages, the lab elevator and the side link | `m14-crossings.md` |
+| SX | The SO-X ending, measured and designed first | `m14-sox.md` |
+| I | Integration, from the first heads | `m14-integration.md` |
+
+New shared resources: a 64 KiB **seed region** at 0x097E0000-0x097F0000 (taken from the end of `samus_in_aria`),
+where every per-seed table lives with a pure-Python writer; and the shared block's version 3 on `--one-pool` images
+(used 0x2C0: drops taken once, and world flags for Graham's defeat, the destruct sequence and the ship's flight). The
+ledger is the coordinating session's shared notes, `R2-ram.md`.
