@@ -74,6 +74,19 @@ ENTITY_KINDS = {2, 3, 4, 5, 6, 7, 8}   # a room pickup's subtype: 2 item, 3 weap
 #                                       ability soul canister; Fuse's item codes are subtype << 8 | index (SeedSpec "id")
 
 
+def _fuse_code(item_id):
+    """Fuse's item code of an "aria.<hex>" SeedSpec id, or None for any other id: a station item, or one of Soma's
+    things with no Fuse code, such as "aria.charged_swing" (tools/rando/gen/items.py SPECIAL_IDS), which no room
+    pickup of Aria's can hold (the integration, R2 batch 2: seed 1 put it at one once GA's landing changed the data
+    version; before this the build stopped on it)."""
+    if not item_id.startswith("aria."):
+        return None
+    try:
+        return int(item_id.split(".", 1)[1], 16)
+    except ValueError:
+        return None
+
+
 def castle_writes(spec, aria, unsupported):
     """Aria's own things at the castle's room pickups (lane P's "our Aria pickups", m14-randomizer.md 3): for each
     castle pickup where the seed puts one of Soma's things or a castle item (a book), its room entity's subtype and
@@ -87,7 +100,7 @@ def castle_writes(spec, aria, unsupported):
             continue
         if it["hero"] == "samus" or it.get("mars"):
             continue                                   # the castle's table (castle_doc), or a keycard (below)
-        code = int(it["id"].split(".", 1)[1], 16) if it["id"].startswith("aria.") else None
+        code = _fuse_code(it["id"])
         ent = int(ref["entity"], 16)
         if code is None or code >> 8 not in ENTITY_KINDS or A.b[ent - 0x08000000 + 5] != 4:
             unsupported.append({"location": loc["id"], "item": it["name"], "why": "no room pickup of Aria's holds it "
