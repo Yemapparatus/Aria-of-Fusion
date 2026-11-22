@@ -1987,11 +1987,17 @@ u32 sc_ghost_out(void)
  * (measured: tools/spikes/pt-notes/survey.py ghost). Now the touch is at the place Fusion's own test uses, and a sprite
  * it kills is passed by that test the same frame (ProjecileDealDamage's kill sets ignoreSamusCollisionTimer, read).
  * Then, once the ghost has grown (its 9th frame, as the Witch's shield: Aria's state 2), the shots meeting its box are
- * repelled (blues.c blues_ghost_repel): Fusion's touch, later in the frame, finds them gone. */
+ * repelled (blues.c blues_ghost_repel): Fusion's touch, later in the frame, finds them gone. soma.c calls it only
+ * while the ghost is out or a bolt of its flies (a frame without them costs no call: soma-cost's budget). */
 #define GHOST_GROWN 8                   /* PIC.gage: frames 1-8 it grows (ghost_draw), its box live from the 9th */
 void sc_ghost_late(void)
 {
     s32 x, y, h;
+    if (*(volatile u8 *)0x03006E48) {   /* blues.c struct Gr +0: its bolts fly (on after the ghost has gone, as Aria's
+                                         * bolt is its own entity) */
+        extern void blues_ghost_bolts(void);
+        blues_ghost_bolts();
+    }
     if (G.blue != SOUL_GIANT_GHOST || G.on != 1)
         return;
     x = S_X >> 8;
@@ -2108,10 +2114,6 @@ static void guard_step(void)
     u32 k, b, m;
     s32 cx, cy;
 
-    if (*(volatile u8 *)0x03006E48) {   /* Lane PT (blues.c struct Gr +0): the Giant Ghost's bolts fly */
-        extern void blues_ghost_bolts(void);
-        blues_ghost_bolts();
-    }
     if (PIC.gleave)
         PIC.gleave--;                   /* m8 35: the ghost's leaving, one frame of it a frame */
     if ((G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_FLYING_ARMOR) || !G.on)

@@ -914,7 +914,7 @@ void blues_ghost_repel(s32 x, s32 y)
 #endif
 }
 
-/* Lane PT: combat.c guard_step, every frame of his update while a bolt of the Giant Ghost's flies (on after the ghost
+/* Lane PT: combat.c sc_ghost_late, every frame of his update while a bolt of the Giant Ghost's flies (on after the ghost
  * has gone, as Aria's bolt is its own entity). */
 void blues_ghost_bolts(void)
 {
