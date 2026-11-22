@@ -3420,3 +3420,23 @@ What this fixes:
   earlier rules (allowed until the destruct sequence, off from it until the Omega). The ship after the Omega still
   offers the swap. So the hero who fights the mimic is the hero at the Omega: questions 5 and 6 need no rule.
 - **The souls leave and return as in Chaos's intro:** 13 souls, red, blue and yellow in turn.
+
+## 2026-11-22: the crossings lane's first three answers
+
+Lane X2's questions (`m14-crossings.md` 8.7): 1 Soma stuck inside a one-block passage without Skeleton Blaze or the
+Giant Bat, 2 the hero arriving through a closed wooden door that then opens and closes, 3 the Main Deck to Sector 2
+passage's two room versions. The lead:
+
+> 1: Yes, allow him to slide out if he gets stuck like that, but not otherwise
+> 2: That's fine
+> 3: Correct
+
+What this fixes:
+
+- **Soma may slide out of a one-block passage only when he is stuck in one** (he came out of a crossing inside it
+  without Skeleton Blaze or the Giant Bat). Everywhere else a passage still needs one of those souls, in play and in
+  the logic.
+- **Arriving through a closed wooden door that then opens and closes is kept.**
+- **"Everything" links only the version of the Main Deck to Sector 2 passage that MARS loads;** the other version's
+  two ends stay unlinked.
+- Still open: lane X2's question 4 (the middle option's 2 to 24 station-castle links, drawn evenly) and lane GF's three.
