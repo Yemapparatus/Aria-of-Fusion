@@ -3718,3 +3718,29 @@ checks; the integration merged them and ran one suite. Not in m1 until the lead 
   the Charge Core-X gives the charged swing, `soma_chg_worth` multiplies by 3, lane S's five go-mode words point at a
   0; the suite's `soma-mode` on it: abilities 0x09 at the station, no problem. The MARS swing margin was not
   re-measured for this batch (`soma-cost`, `soma-boss-charge`, `soma-lag` pass on both bases).
+
+### 69.13 Round 6's third batch (the lead's notes from the second batch's image)
+
+Both playtest batches were merged into m1 as acd5f3c (code = cae016d, `make samus-mode` cb304971); the lead played and
+asked to "fix and merge" a third batch (`00-lead-directives.md`, "2026-11-21: the notes from playing the second batch's
+image"; m1 5505069, to which this branch fast-forwarded). Three lanes built on 5505069; the integration merged them and
+ran one suite.
+
+| Lane, branch at | Merge | What |
+|---|---|---|
+| P 85ae27e | 110bb57 | Aria's Hard Mode items, Boss Rush prizes and the Chaos Ring in the full save (`tools/gomode_save.py`) and the pool (the ring 1 seed in 32); the playtest seed's rows 70, 76, 79, 88, 90, 112, 116, 120 (the logic's answer unchanged); the ring keeps his MP full (`combat.c` `sc_mp_regen`) (`m8-soma-pickups.md` 50) |
+| S e30c034 | 4b7f617 | the mirror: its sword knockback as Aria's, his set followed mid-fight, every weapon class, Cockatrice petrifies him, Chronomage halves his speed, the passage to the monster; the SA-X drawn in the Omega scene (`soma_gfx.c` `sa_hero_transfer` copies the SA-X's frames) (`m12-sax-soma.md` 16) |
+| B 3417783 | bc4727f | the final sequence: the Omega's 1-HP swipe throws him to the wall with Samus's speeds, 100 a slash after its X; Fusion's graphics slot 7 and row 15 kept for it during an escape (`boss.c` `boss_fusion_slots`, in `combat.c` `gs_set_free`; the companions choose again), so the escape timer and the gunship's beam show (`m8-soma-bosses.md` 13) |
+
+- **Conflicts:** `tools/README.md`'s rows only (by the base).
+- **RAM** (VERIFIED against `r6-ram.md`, the diffs read): S 0x03006FC0-0x03006FDB, B 0x03006FE0-0x03006FEF, P none.
+  Symbols: `sa_gSaXPalette` (S), `sa_EventCheckOn_Escape` (B).
+- **Where they meet, read in the merged code:** lane B's escape slots go into `gs_set_free`, so `lv_free_slot` (the
+  sign, the effects, the bonk, the companions, Shadow Knight), the axe's `sc_axe_slot`, lane E's banner test and lane
+  O2's fallback all leave slot 7 to Fusion during an escape. **Open (not run):** `pickups.c`'s canisters choose their
+  slots by their own `set_free_slots`, which knows neither the escape's slots nor the location banner (69.11): a
+  canister drawn in a room during an escape or under a banner could take slot 7.
+- Counts: **271 unit tests** (265 + lane P's 6: `tests/test_soma_pickups.py` 29); **367 emulator checks** (360 + lane
+  S's six in `soma_sax6c.py` + lane B's `soma-boss-escape`).
+- The suite (`make test JOBS=10`) at bc4727f, the three pieces in: **271 unit tests OK, 367 of 367 emulator checks
+  PASS** in one run (VERIFIED). The lead then answered the batch's questions, and three small pieces followed (below).
