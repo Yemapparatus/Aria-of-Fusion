@@ -3126,3 +3126,190 @@ What this fixes:
   starts him at the castle's start.
 - **The header:** title `AOF RANDO`, game code `AOFE` (checked unused by any released game before it is used).
 - **Round R1 starts** as parallel lanes (`m14-randomizer.md` 4), the usage limit set aside as in rounds 4 to 6.
+
+## 2026-11-21: the final product is a randomizer web page
+
+> The final product will be a randomizer webpage that's sharable with the community. Would it be best to require the
+> user to upload there own dumped ROMs of both games? Is that practical for you to design?
+
+What this fixes:
+
+- **The randomizer ships as a web page** the community can share; the command-line tools stay for development.
+- **Reading (the coordinating session's recommendation, awaiting the lead):**
+  - The player selects their own dumps of both games. The page checks them by SHA-1 and builds the image in the
+    browser. The ROMs are never uploaded to any server.
+  - The page is a static site, with no server.
+  - The page and its files carry none of Nintendo's or Konami's bytes. A build check proves that.
+  - Python runs in the browser (Pyodide), so the generator and patcher are not rewritten.
+  - Our GBA code is built once and shipped as our own patch. Each seed's data is written into fixed tables at patch
+    time, so the browser needs no compiler.
+  - Seeds are shared as a code (settings plus seed): the same code and the same ROMs give the same image byte for
+    byte.
+
+## 2026-11-21: the web page planned; fusecv on the page, Cloudflare Pages, Pyodide
+
+> Yes, plan it
+
+> 1: Yes, Fuse gives full permission, and he'll be credited on the public site
+> 2: We hosted the last project on Cloudflare Dev page, will that work again?
+> 3: Sounds good
+
+The three answers are to the coordinating session's questions: 1 fusecv's permission for the public page, 2 the
+hosting, 3 the Pyodide download.
+
+What this fixes:
+
+- **The web page is planned** as round R3 after the patcher (`m14-web.md`). The patcher is shaped for the page in R2
+  (W0).
+- **fusecv's relink list and randomizer logic may be published on the public page**, with fusecv credited on the page
+  itself.
+- **The page is hosted on Cloudflare Pages.** **Reading:** "Cloudflare Dev page" is Cloudflare Pages (`pages.dev`
+  addresses), as for the lead's last project.
+- **Pyodide's download is approved** for R3 (its release files, and Node's package of it for the page's checks),
+  pinned and recorded in `THIRD-PARTY.md`.
+- **The browser approach of the previous entry is confirmed:** no Reading is left there.
+
+## 2026-11-21: MARS used as needed; the page remembers ROMs and shows the title art
+
+> 1: Why do our rules forbid it if GPL allows it with credit? We should just use it as much as we need, with credit of
+> course
+> 2: Sure
+> 3: Sure
+
+The three answers are to `m14-web.md` 6's open questions: 1 MARS on the page, 2 remembering ROMs, 3 the title art.
+
+What this fixes:
+
+- **MARS's code and data may be used and copied as far as the project needs**, with credit: under `third_party/mars/`,
+  credited in `THIRD-PARTY.md` and on the web page, kept under its own licences (GPL-3.0; its art CC-BY-SA-4.0). This
+  replaces CLAUDE.md's "Copy nothing from the patcher or its data" (an earlier session's caution of 2026-11-11, never the
+  lead's rule). The no-ROM-bytes rule still holds: a MARS file is scanned against both ROMs before it is committed (the
+  base patch was, and carries none).
+- **The page may remember the player's ROMs** in the browser's own storage, when the player ticks the box (off by
+  default).
+- **The page shows the lead's title picture** (`art/`).
+
+## 2026-11-21: the generator's eight questions; playtest notes; the SO-X ending
+
+> 1: Yes
+> 2: Enemies can hold any item, use Aria's drop rates always, if a soul is required for logic, guarantee it gets placed
+> in a canister
+> 3: Yes
+> 4: Samus still has access to Soma's soul menu, so just ensure that whatever player is active, has the right souls
+> equipped
+> 5: No hints besides the book saying what soul it is and what enemy holds that soul. Every required book soul should
+> have that soul placed in a canister somewhere
+> 6: Yes
+> 7: Yes
+> 8: Yes
+>
+> More notes from playtesting:
+>
+> * Space Pirates still don't freeze during Chronomage, including their lasers
+> * Red Minotaur messed up Ridley's graphics during his fight when used
+> * I hippogryphed into two Space Pirates while using Giant Ghost, the first pirate died on contact as it should, but
+>   the second one traded a hit with Soma as it died.
+> * Giant Ghost doesn't seem to reflect projectiles like pirate lasers and Scizer balls, he took damage when he should
+>   be immune
+> * Power bombs are not supposed to activate wave gates
+>
+> Larger idea: When the SO-X turns into the blue core X at the end of the Mimic Fight, Soma needs to attempt to collect
+> it in order for it to make its escape. When Soma comes near it, have it stun him and steal all his souls and leave,
+> using the same animation that Chaos Phase 1 uses to steal all his souls. Disallow all soul use from then until Soma
+> reaches the Omega fight. Instead of the SA-X, have the SO-X run in, attack the Omega with Lightning Doll, and then
+> get swiped. When he gets swiped, make him explode into all the souls which fly out of him and back into Soma, which
+> gives him his souls back and makes the Omega vulnerable to finish the fight
+
+The eight answers are to the generator's questions (`m14-seedspec.md` 10): 1 Kicker Skeleton, 2 enemy drops, 3 Samus's
+kills, 4 Graham, 5 the books, 6 the Ice Beam, 7 the Metroid count, 8 shared keycards, Metroids and books.
+
+What this fixes:
+
+- **Kicker Skeleton goes back into the pool.** Grave Keeper stays his from New.
+- **An enemy's drop may hold any item of either game**, dropped at Aria's own drop rate for that enemy (never
+  certain). Every enemy's drop is a location.
+- **A soul the logic needs is placed in a canister**, never only at an enemy. **Reading:** a canister is any fixed
+  item spot that is not an enemy's drop: Aria's soul canisters and pickups in the castle, and the station's spots,
+  which Soma sees as canisters. **Reading:** the same holds for every item the logic needs, of either game: a drop
+  is by chance, so the fill puts only items the logic does not need at enemies.
+- **Samus's kills in the castle give drops**, souls included; a soul goes to Soma's inventory as a foreign item.
+- **Graham's condition is the souls equipped by whichever hero is active.** Samus has Soma's soul menu, so she can
+  equip them too. Either hero may win Graham's event, and swap rule 0 (never) works from either start.
+- **The books are the only hints:** each book names its soul and the enemy that holds it, e.g. "Gladiator (Biphron)".
+  Each of Graham's three souls is also placed in a canister somewhere, unhinted. **Reading:** the enemy the book names
+  holds the soul as its drop at Aria's rate, and the canister holds a second copy, so the goal never depends on a
+  drop's chance.
+- **The Ice Beam stays in Samus's pool.**
+- **Five Metroids by default.**
+- **Keycards, Metroids and books are shared:** whoever picks one up, both heroes have it.
+- **Playtest notes, to fix in a batch:** the Space Pirates and their lasers freeze under Chronomage; Red Minotaur leaves
+  Ridley's graphics alone; with Giant Ghost on, a Hippogryph into two pirates kills both without a hit traded; Giant
+  Ghost reflects projectiles (the pirates' lasers, the Scizers' balls) and Soma takes no damage from them; a Power Bomb
+  does not activate a wave gate.
+- **The SO-X ending (round R2):** at the end of the mimic fight, when Soma comes near the blue core X, it stuns him,
+  takes all his souls with the animation Chaos's first phase uses, and leaves. He has no soul use from then until the
+  Omega fight. There, in the SA-X's place, the SO-X runs in, attacks the Omega with Lightning Doll and is swiped; he
+  bursts into all of Soma's souls, which fly back into Soma, and the Omega becomes vulnerable to finish the fight.
+
+## 2026-11-21: the swap lane's seven questions
+
+> 1: Fade is fine, keep the facing
+> 2: Keep swap available
+> 3: One prompt with 3 answers
+> 4: Yes
+> 5: Yes
+> 6: Yes
+> 7: Shouldn't matter, the timer doesn't start until the Omega room is reached
+
+The answers are to `m14-swap.md` 8's questions, with the coordinating session's recommendations: 1 the fade and
+facing, 2 the statue after a save, 3 the station's prompt, 4 the wording, 5 a swap before meeting, 6 healing, 7 the
+escape timer.
+
+What this fixes:
+
+- **The swap fades** (about 0.45 s), and the incoming hero keeps the outgoing hero's facing.
+- **Aria's statue keeps offering Swap after a save**; the player need not leave the room.
+- **Fusion's save stations ask one prompt with three answers:** Save / Swap / Cancel. The ship offers Save / Swap /
+  Return to castle the same way.
+- **The wording:** "Save, or swap characters?" with Save / Swap / Cancel.
+- **A swap is allowed before the other hero has been met.**
+- **A save room heals whoever stands there**, so at Aria's statue the incoming hero is healed too. Fusion's save
+  stations do not heal, as in vanilla.
+- **No escape-timer rule is needed for saves:** the timer does not start until the Omega room is reached. The save
+  stations work from the orbit change (event 103) on. Meltdown and the power outage stay no-save, as in vanilla
+  (**Reading**, lane S's).
+
+## 2026-11-21: no saving between the destruct sequence and the Omega
+
+> We'll need to disable save stations on the ship between the Operations deck destruct sequence and the Omega, since
+> the cutscenes will be linked. We'll leave the save rooms in Chaotic Realm on
+
+What this fixes:
+
+- **No saving from the Operations Deck's destruct sequence until the Omega**, because that stretch's cutscenes are
+  linked. This replaces "save rooms usable during the escape" (2026-11-21, the goal) for that window.
+- **The castle's save rooms stay on throughout the finale**, the Chaotic Realm's three included.
+- **Open (asked 2026-11-21):** whether "the ship" here is the gunship alone, or every save station on the station
+  during that window. Lane S's reading of the code (INFERRED, being measured) says the countdown starts at the
+  Operations Room, not the Omega room; a save made during the countdown would then come back with no timer.
+
+## 2026-11-21: option B; the ship after the Omega is a save with a swap
+
+> MARS has changed it so the countdown starts in the Omega room now, we're keeping that.
+>
+> We're going to do B, but give the player an option to swap characters when they get in the ship after beating the
+> Omega, and treat that moment as a save, so if the player dies to Julius, they don't have to do the whole escape
+> sequence again
+
+B was the coordinating session's option: every save station on the station, and the gunship's, off from the destruct
+sequence until the Omega.
+
+What this fixes (and closes the previous entry's open question):
+
+- **No save and no swap from the Operations Deck's destruct sequence until the Omega is defeated**, at every save
+  station and at the gunship: Fusion's own rule from event 103, kept unpatched.
+- **MARS's countdown, which starts in the Omega room, is kept.**
+- **Boarding the gunship after the Omega offers a swap and commits a save** (the kernel's commit, as a save station's).
+  A death in the castle's finale, Julius's fight included, returns there, or to a later save room, so the escape is
+  never replayed.
+- **The castle's save rooms stay on throughout the finale**, the Chaotic Realm's three included.

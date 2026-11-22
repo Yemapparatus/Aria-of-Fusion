@@ -50,7 +50,8 @@ randomized world. Read `README.md` for what exists, `docs/README.md` for where t
   build at another copy.
 - **fusecv's randomizer logic** (Aria of Sorrow Randomizer 2) may be used for the combined randomizer's Aria logic,
   with fusecv's permission as relayed by the lead (2026-11-17, 2026-11-21): credited in `THIRD-PARTY.md`, kept under
-  `third_party/`, not relicensed.
+  `third_party/`, not relicensed. fusecv's work (the relink list and the logic) may also be published on the
+  randomizer's public web page, credited on the page itself ("full permission", the lead, 2026-11-21).
 - **Reference only, copy nothing:** Xanthus's Ghidra labels and `aos_patches`, the
   CopperSoul QoL templates, and `ref/mf-zm-info` (no licence). Do not use Xanthus-only labels as identifiers until Q11
   is answered; use DSVEdit names, diamondsoul's own symbols, or a neutral name plus an address.
@@ -126,7 +127,10 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
   `.tools/mars-pydeps/` (pinned in `third_party/mars-patcher-pydeps/wheels.json`; `make mars-pydeps` downloads
   them and must only be run with the lead's approval). It is `"like": "mars"`: it uses that base's guards and
   symbols, and `patches.json` and `symbols.txt` never name it. If you change a seed file, record the new ROM hash
-  in `layout.json`. Copy nothing from the patcher or its data into the repository.
+  in `layout.json`. MARS's code and data (the patcher, its data, the base patch) may be used and copied as far as
+  the project needs, kept under `third_party/mars/` with the MARS Team credited in `THIRD-PARTY.md` and on the web
+  page, not relicensed (GPL-3.0; its art CC-BY-SA-4.0) (the lead, 2026-11-21). Scan a file against both ROMs before
+  committing it: the no-ROM-bytes rule still holds.
 - Save points: a statue or station save is a **commit** (the saving engine wraps its own write in
   `kernel_save_commit_begin` and `kernel_save_commit`); death goes to `kernel_restore_entry`, soft reset and any
   route to a native title or file select to `kernel_reset_entry`. A crossing never commits. See

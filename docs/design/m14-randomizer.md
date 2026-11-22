@@ -45,7 +45,8 @@ architecture's pipeline (section 6) still describes the target.
 | **X Crossings** | Every default end walkable both ways by both heroes: every Aria area transition, the numbered sector tubes, the six main elevators (an elevator arrival after a hand-over is still unproven, SP-24); the link options (default, every end, sector-only, none) in `world_links.py` | R1 |
 | **S Swap** | The in-place swap in both engines (architecture 4.3, one body), at a save room only (the seed's rule); its input and what it shows; the kernel's hero record handing over the other hero's state; checks in every save room kind | R1 measure and design, R2 build |
 | **F Foreign items** | A Samus item picked up by Soma goes into Samus's record, and the other way round, in both worlds; the pickup's message says whose it is | R1 |
-| **P Patcher** | SeedSpec plus the two user ROMs to one image: MARS's patcher for the Fusion half's items from SeedSpec, our Aria pickups, the link table, the swap rule, the start, the header (name and code, question 3); CLI `aof-rando` with settings | R2 |
+| **P Patcher** | SeedSpec plus the two user ROMs to one image, in pure Python so the web page runs it (`m14-web.md` W0): MARS's patcher for the Fusion half's items from SeedSpec, our Aria pickups, the link table, the swap rule, the start, the header (name and code, question 3); CLI `aof-rando` with settings | R2 |
+| **W The web page** | The randomizer as a static page on Cloudflare Pages: the player's own ROMs checked and patched in the browser (Python by Pyodide), settings, the seed code to share, no ROM byte in the page; its plan is `m14-web.md` | W0 in R2 (inside P), W1-W4 in R3 |
 | **I Integration** | Merges, the suite, the image; the first seed played end to end by the bots | every round |
 
 Estimates are ASSUMED (judgement): R1 about 6-10 aw across the lanes, R2 about 6-10 aw, then playtest rounds.
@@ -82,7 +83,8 @@ Estimates are ASSUMED (judgement): R1 about 6-10 aw across the lanes, R2 about 6
             ──► destruct sequence  [point of no return: castle, Garden, station closed]
             ──► the Omega ──► the ship (recharge; save / swap / return to castle)
             ──► the sealed room before Julius ──► Julius ──► the Chaotic Realm ──► Chaos (end)
- save rooms usable throughout (escape and finale included); death returns to the most recent save
+ no save or swap from the destruct sequence until the Omega is defeated; boarding the ship after the Omega offers a
+ swap and is a save; the castle's save rooms usable through the finale; death returns to the most recent save
 ```
 
 New work it adds to section 3:
@@ -93,14 +95,44 @@ New work it adds to section 3:
   before Julius after the destruct sequence; that room sealed until then (a room edit, data only if possible).
 - **The point of no return:** the castle and station closed after the destruct sequence; the generator's fill treats
   it as a one-way gate.
-- **Save rooms during the escape** (Fusion forbids saving then) and in the finale.
+- **The ship after the Omega:** a swap offered and a save committed at boarding (the lead, 2026-11-21); no saving on
+  the station from the destruct sequence until then (Fusion's own rule, kept).
 - **Both heroes able to fight Julius and Chaos** (Samus's castle bosses: to check).
 
 ## 7. Round R1 as started (2026-11-21)
 
 The lead: "Go for it". Lanes from `m1/crossing-prototype`, each in its own worktree: **I** (integration), **L** (both
 logic sources into one graph), **G** (the generator's core), **X** (the default crossings walkable by both heroes),
-**S** (the save-room dialogue and the in-place swap) as sessions; **F** (foreign items) as an agent of the coordinating
-session (the app runs five sessions at once). RAM: the shared notes' `R1-ram.md`. The goal's own runtime pieces
+**S** (the save-room dialogue and the in-place swap) and **F** (foreign items), all six as background agents of the
+coordinating session (the app does not start sessions while the lead works by Remote Control); their branches are
+`worktree-agent-<id>`. RAM: the shared notes' `R1-ram.md`. The goal's own runtime pieces
 (section 6: the books' text, Arikado's message, go mode's condition, the ship's flight, the sealed room, the point of no
 return, saving during the escape, both heroes against Julius and Chaos) and the patcher are round R2's.
+
+## 8. Round R2, gathered so far (2026-11-21)
+
+Each item is planned from the lead's words in `00-lead-directives.md` (2026-11-21 entries).
+
+- **P, the patcher**, in pure Python for the web page (`m14-web.md` W0): seed tables, one code bundle, MARS's
+  per-seed writes, the header.
+- **The goal's runtime** (section 6):
+  - the books' text, each naming its soul and the enemy that holds it;
+  - Arikado's message after Graham;
+  - go mode on Graham plus every Metroid;
+  - the ship's flight and the sealed room before Julius;
+  - the point of no return;
+  - both heroes able to fight Julius and Chaos.
+- **Graham's condition:** the three souls equipped by whichever hero is active. Samus has Soma's soul menu.
+- **Enemy drops from the seed:** Aria's enemies drop the seed's item at Aria's own rate, any item of either game. A
+  soul or a Fusion item dropped by a castle enemy goes to its owner's inventory (lane F's route). Every item the logic
+  needs is in a canister, never only at an enemy.
+- **The SO-X ending** (the lead's "larger idea"). It is designed from measurements first, as usual:
+  1. At the end of the mimic fight, the blue core X stuns Soma when he comes near. It takes all his souls with the
+     animation Chaos's first phase uses, then leaves.
+  2. He has no soul use from then until the Omega fight.
+  3. At the Omega, the SO-X runs in where the SA-X would, attacks the Omega with Lightning Doll, and is swiped.
+  4. The SO-X bursts into all of Soma's souls, which fly back into Soma, and the Omega becomes vulnerable.
+
+  Lane S's round 5 work (`m12-sax-soma.md`, the Soma in the SA-X's place) is the base. Chaos's soul-steal is to be
+  measured in Aria.
+- **Whatever R1 leaves of the swap's Fusion side** (`m14-swap.md` 5) and of the crossings (`m14-crossings.md`).
