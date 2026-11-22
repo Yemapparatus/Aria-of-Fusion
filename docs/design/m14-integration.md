@@ -126,15 +126,17 @@ the run says `OK (expected failures=1)`; if it ever passes, the run fails and th
   puts the swap into every hero-unit image, so in `make samus-mode` and `make demo-mars` New as Soma, a swap to Samus
   at a statue and a first station arrival would leave her record (her castle pickups) unapplied on the station.
   INFERRED from the code, **not run**. The coordinating session gave it to lane S for batch 2, with a check and a
-  mutation (S's Fusion work touches the same arrival code).
+  mutation (S's Fusion work touches the same arrival code). **Closed in batch 2** (3.1: `swap-first-station-mars`,
+  lane S reproduced the fault on the old code).
 - Not run: a swap on a `--one-pool` image (2.1).
 
-## 3. Batch 2 (2026-11-22): lanes G with X, S with F's record, then PT
+## 3. Batch 2 (2026-11-22): lanes G with X, S with F's record, PT
 
 | # | What, at | Merge | Conflicts |
 |---|---|---|---|
 | 1 | Lane G at 242e498, which holds lane X (the crossings, `worktree-agent-a4d9672d97fb10b65` be454ee: the default ends walked by both heroes, `tools/world_links.py`'s link options, the `x-*` checks; `m14-crossings.md`; no `src/` change) merged into G with `--no-ff`, and G's `crossings` setting on X's options | 6899673 | `docs/README.md`: X's `m14-crossings` row beside the others |
 | 2 | Lane S at 5fc2319, which holds lane F a0385a6: the station swap, the statue kept after a save, the facing (`KERNEL_LOCAL_RESUME_LEFT` 0x7FFC), the incoming hero healed, Samus's record on a fresh MARS arrival (`m14-swap.md` 9) | 4696835 | `docs/README.md`: the m14 rows; S's `m14-swap` and `m14-foreign-items` rows were equal to the integration's, kept once. `tools/build_combined.py` merged by itself (`one_pool` and `swap_rule` once each) |
+| 3 | Lane PT, the five playtest fixes on Soma (`worktree-agent-a1b0949d35779178f` aa89e35, from m1 713f48c; code de799d8 and 75a5704, the Giant Ghost's late step trimmed; `m8-soma-souls.md` 43): Chronomage freezes the pirates and their lasers, Red Minotaur leaves Ridley's graphics alone, Hippogryph with Giant Ghost kills two pirates without a hit traded, Giant Ghost repels projectiles, a Power Bomb opens no wave gate; checks `soma-pt-a`, `soma-pt-b`; `soma-swingscale`'s ghostkill step changed (the ghost now repels Nettori's plasma) | 9889cd2 | none: `src/soma` (`blues.c`, `boss.c`, `combat.c`, `reds.c`, `sight.c`, `soma.c`), `m3-heroes.md` 6 and `tools/README.md` merged by themselves (S and F changed `src/soma` only in `hero.c` and `pickups.c`) |
 | - | The integration's own fix (lane G's flag): `tools/world_links.py` imports `subprocess` only inside `connectors()`, its one user, so the generator's import chain stays browser-safe | 0860a38 | - |
 
 ### 3.1 Where the lanes meet (VERIFIED by reading the merged source unless marked)
@@ -166,6 +168,7 @@ the run says `OK (expected failures=1)`; if it ever passes, the run fails and th
 | S | kernel entry id 0x7FFC (`KERNEL_LOCAL_RESUME_LEFT`; `token.s`, `handover.s`) | yes | `layout.json` `front_end.local_resume_left` |
 | S | Fusion IWRAM 0x03006FDC-0x03006FDF (`swap.c` STATE +0 the fade, +1 the test answer, +2 swaps begun; +3, spare in the grant, now "Samus is the hero of this start-up", `crossing.c`) | yes (+3 used for a second purpose inside the grant) | `m3-heroes.md` 6, inside the 0x03006FC0 row |
 | S | `aria_swap_state` +4 (the facing parked across the re-entry), inside its batch 1 grant | yes | `m14-swap.md` 9.3 |
+| PT | Fusion IWRAM 0x03006E48-0x03006E4B (`struct Gr`, the Giant Ghost's repel) and 0x030067A8-0x030067BF (its two bolts, lane W's old reserve); it reads Buer's 0x030061C4 (combat.c's own row); no patch site, OBJ tile or palette row | yes | `m3-heroes.md` 6, both rows |
 | G, X | none (`tools/`, data, docs) | - | - |
 
 ### 3.3 Before PT: the checks where the lanes meet (an early run, not the batch's suite)
@@ -177,7 +180,51 @@ lane S's first full run had failed and then fixed), `swap-station`, `swap-statio
 (VERIFIED, 1 min 41 s). `make test-unit`: 334 OK, one expected failure (the same as 2.6). `--list`: 389 emulator checks
 (375 + 11 of lane X + `swap-station`, `swap-station-mars`, `swap-first-station-mars`).
 
-### 3.4 Known gaps carried
+### 3.4 The suite (`make test JOBS=10` at 9889cd2, every batch 2 head in)
+
+- **334 unit tests OK (one expected failure, 2.6); 391 of 391 emulator checks PASS** in one run, none failed or
+  skipped (VERIFIED; 17 min 10 s). 334 = 314 + 18 of lane X (`tests/test_crossing_options.py`) + 2 more of lane G
+  (`tests/test_rando.py`, 14). 391 = 375 + 11 of lane X (`x-options`, `x-aria-samus`, `x-aria-soma`,
+  `x-tubes-samus`, `x-tubes-soma`, `x-elevators-samus`, `x-elevators-soma`, the last four each also `-mars-demo`) + 3
+  of lane S (`swap-station`, `swap-station-mars`, `swap-first-station-mars`) + 2 of lane PT (`soma-pt-a`,
+  `soma-pt-b`). The five checks lane S's first full run had failed (`hero-sound-native-mars`,
+  `samus-native-fusion-mars`, `samus-native-fusion-mars-demo`, `soma-native-mars`, `soma-panel-mars-demo`) passed, and
+  so did `soma-swingscale` (both bases, with PT's ghostkill step), `crossing-progress` and `save-ownership`.
+- Count lines (`CLAUDE.md`, `tools/README.md`) at 334 and 391; `tools/README.md` gets rows for `swap-station` and
+  `swap-first-station-mars`, which lane S's branch did not add.
+- **`soma-cost-mars-demo` passes with no margin:** Soma standing costs **9.00** lines a frame against its budget of
+  9.0 (`soma_cost.py`, judged `<=`), walking 10.15 against 10.5; `soma-cost` (vanilla) 8.93 and 10.25. Two re-runs gave
+  the same figures (VERIFIED, deterministic). The tree before PT (0860a38, checked out and run here) gives 8.98 and
+  10.12; PT's own branch 8.95 and 10.27, its base 713f48c 8.93 and 10.25 (`m8-soma-souls.md` 43.4). So the code merged
+  before PT adds about 0.05 line standing and PT about 0.02 (INFERRED from those runs, not bisected further; of the
+  code before PT only lane S's reaches the MARS demo image: F's is behind `--one-pool`, G and X change no `src/`). Any more per-frame work for him while standing on MARS fails the check. Trimming it, or
+  raising the budget with a measurement (the check's own rule), is the coordinating session's call.
+
+### 3.5 The images (VERIFIED, built at the merged tree after the suite)
+
+| Target | SHA-1 | Against batch 1 |
+|---|---|---|
+| `make samus-mode` | **64d2f47140022cfd7c3dee1f9dcd896c1adc9fb8** | changed (3c24954c): lane S's batch 2 (the station swap, the statue kept, the facing, the heal, the MARS first arrival) and lane PT's fixes |
+| `make demo` | e6636b695d75568783b0194b3979f331260ee160 | changed (a46f51c1) |
+| `make demo-mars` | c404dc6f05d31a81b0338f82296e9bfa27df5dc1 | changed (f558dd9d) |
+
+Lane S recorded samus-mode b2925e7d and demo-mars 5193be2f on its own branch (without PT); the merged images add PT, so
+they differ, as expected. `make guards`: 376 of 376 sites ok on vanilla, mars and mars-demo (VERIFIED).
+
+**The MARS swing budget** (65.2's runs at 9889cd2, VERIFIED): unchanged, line 148 (crouched 139); `SW_BURN` 4500 no
+lag, 5500 lags (11 frames). PT's per-frame work costs his heaviest swing frame nothing measurable; its cost shows in
+the standing frame of `soma-cost` (3.4).
+
+### 3.6 Seed 1 with the default crossings
+
+`python3 -m tools.rando generate --seed 1` at 9889cd2: code `AOF1-KRmLNtSprtVRMkw1NlWKBQA`, "samus: beatable, soma:
+beatable", **`seedspec.json` SHA-1 3cb19e4db00cf50cf5686d1a4717e29816331177** (spoiler.txt
+056ea3c4258785a9f02fd51d0e5404082e5d4acd). Its crossings: lane X's `default` preset (groups tube, elevator,
+transition, forbidden; pairing cross-first), 40 links (both directions of each pair), 16 one-way neighbours; 354
+locations. A second run into another directory and `generate --code` give the same bytes (VERIFIED). It replaces batch
+1's faea24fe (vanilla crossings) as the recorded seed 1; the code changed with the settings.
+
+### 3.7 Known gaps carried
 
 - A Soma who has never been in the castle has no record, so a station save names him as the hero but keeps no figure of
   his until his first castle exit or save; a swap to him before he has met the castle makes this reachable early
