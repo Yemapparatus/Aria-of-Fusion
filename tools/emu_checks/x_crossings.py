@@ -26,24 +26,26 @@ s). At every end of the tour, for the hero of that session:
             elevator: the hero turns, walks along or off the platform and back onto it;
   exit      walking (riding: UP or DOWN) out through the end itself starts the crossing to the next end.
 
-x-aria       all 32 ends of the 16 transition rooms, Aria to Aria, in two tours per hero (each tour links one end of
-             every room; the second the other end): 4 sessions.
-x-tubes      the 12 ends of the six numbered tubes, each tour stop a tube end followed by a castle end (14 rooms: two
-             castle-to-castle hops join the walk-left and walk-right tubes), so every hop changes engine.
-x-elevators  the 12 ends of the six main elevators, each followed by a castle end (the mixed form, AD-38): every
-             elevator arrival comes after a hand-over from Aria (SP-24).
-x-tubes-mars-demo, x-elevators-mars-demo  the same on the seeded MARS base (skipped without the MARS patch).
+Each check walks one hero (the suffix -samus or -soma), so the two run side by side.
+x-aria-HERO       all 32 ends of the 16 transition rooms, Aria to Aria, in two tours (each tour links one end of every
+                  room; the second the other end): 2 sessions.
+x-tubes-HERO      the 12 ends of the six numbered tubes, each followed by a castle end (14 rooms: two castle-to-castle
+                  hops join the walk-left and walk-right tubes), so every hop changes engine.
+x-elevators-HERO  the 12 ends of the six main elevators, each followed by a castle end (the mixed form, AD-38): every
+                  elevator arrival comes after a hand-over from Aria (SP-24).
+x-tubes-HERO-mars-demo, x-elevators-HERO-mars-demo  the same on the seeded MARS base (skipped without the MARS patch).
 x-options    no emulator: every preset of world_links.py on today's data, 40 seeds each, passes the world rules
-             (world_links.check with the seed's groups, crossings.resolve, rule W7 on the Fusion base) and is
-             strongly connected; one image per preset builds.
+             (world_links.check with the seed's groups, rule W7 on vanilla and the MARS demo base, crossings.py) and
+             is strongly connected; each preset's seed 1 makes the build's tables; the "all" seed builds an image.
 
 Mutations (X_MUTATE, built into the image under the check's own folder, never a source file):
-  aria-cur      the arrival's current sector/room bytes are the neighbour's (the old dance-hall-03-23 fault) for every
-                bound-* arrival record of the tour: x-aria must fail (the bytes are judged against the ROM).
+  aria-cur      every Aria arrival record of the tour writes the next room number as its current room (as the old
+                dance-hall-03-23 record writes its neighbour's): x-aria-* must fail (the bytes are judged against the
+                ROM's room key).
   tube-door     every tube arrival record of the tour names another door of its room (Fusion places the hero
-                there, not at the tube): x-tubes must fail (positions are judged against the ROM's door table).
+                there, not at the tube): x-tubes-* must fail (positions are judged against the ROM's door table).
   elev-noride   AOF_FUSION_TEST_NO_ELEVATOR_ARRIVAL: no ride-in after a hand-over (the hero stands mid-shaft and the
-                exit hook takes her straight back): x-elevators fails.
+                exit hook takes her straight back): x-elevators-* fails.
   options-facing (x-options) world_links' matching gives a walk-left Fusion end the castle end walked into
                 rightwards (and the other way round): the world rules (W4) must refuse every such table.
 """
@@ -677,14 +679,21 @@ def x_options():
                     facts["seed1"] = os.path.relpath(p, C.projconfig.ROOT)
             facts["pairs"] = sorted(facts["pairs"])
             res["presets"][preset] = facts
+        # The tables a build makes from each preset's seed 1 (crossings.generate, the build's own step), and one whole
+        # image from the preset with the most links (every group: the passages and the Restricted Lab elevator too).
         for preset in W.PRESETS:
             p = os.path.join(out, "%s-1.json" % preset)
             if os.path.isfile(p):
                 try:
-                    _, info = C.build_variant("x-options-%s" % preset, units="all", hero_units=True, links=p)
-                    res["presets"][preset]["image"] = "built"
-                except Exception as e:      # noqa: BLE001
-                    problems.append("%s: the image does not build: %s" % (preset, e))
+                    model = crossings.generate(os.path.join(out, "gen-" + preset), layout.load(), links=p)
+                    res["presets"][preset]["tables"] = len(model["links"])
+                except crossings.CrossingError as e:
+                    problems.append("%s: the build's tables refuse it: %s" % (preset, e))
+        try:
+            C.build_variant("x-options-all", units="all", hero_units=True, links=os.path.join(out, "all-1.json"))
+            res["presets"]["all"]["image"] = "built"
+        except Exception as e:      # noqa: BLE001
+            problems.append("all: the image does not build: %s" % e)
     finally:
         if mut == "options-facing":
             W._aria_side_for = orig
