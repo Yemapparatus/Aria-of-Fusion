@@ -3230,7 +3230,8 @@ What this fixes:
   certain). Every enemy's drop is a location.
 - **A soul the logic needs is placed in a canister**, never only at an enemy. **Reading:** a canister is any fixed
   item spot that is not an enemy's drop: Aria's soul canisters and pickups in the castle, and the station's spots,
-  which Soma sees as canisters.
+  which Soma sees as canisters. **Reading:** the same holds for every item the logic needs, of either game: a drop
+  is by chance, so the fill puts only items the logic does not need at enemies.
 - **Samus's kills in the castle give drops**, souls included; a soul goes to Soma's inventory as a foreign item.
 - **Graham's condition is the souls equipped by whichever hero is active.** Samus has Soma's soul menu, so she can
   equip them too. Either hero may win Graham's event, and swap rule 0 (never) works from either start.
