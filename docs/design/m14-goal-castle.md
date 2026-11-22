@@ -17,7 +17,7 @@ landing's record): they are named where they come.
 | Piece | State | How it is known |
 |---|---|---|
 | The books' text, "Soul (Holder)" (the lead: "Gladiator (Biphron)") | Built | `goal-books`; screenshots looked at |
-| Graham's three rolled souls, equipped by whichever hero is active | Built | `goal-graham` (Samus); Soma not run (6) |
+| Graham's three rolled souls, equipped by whichever hero is active | Built | `goal-graham` (Samus); Soma not run (8) |
 | World flag GRAHAM set when he is beaten with them | Built | `goal-graham` (the live block's world row) |
 | Arikado's message after Graham | Built | spike screenshots looked at; no check judges the words (8) |
 | The room before Julius (05-07) sealed; the ship lands there | Built | `goal-seal`, `ship-landing` |
@@ -155,7 +155,7 @@ after DESTRUCT. Mina's and Arikado's "Return to the station?" is in 00-00 only (
 ### 5.1 Julius (VERIFIED: `tools/spikes/goal-castle/julius.py`, `goal-julius`)
 
 On the true path (boss flag bit 0 and event 58 written), walking from 05-07 into 05-06: his talk (string 31) holds
-her about 420 frames; then he fights; he hits her (e.g. 99 -> 50) and her fire takes his 6000 HP down (6000 -> 5475 in
+her about 450 frames; then he fights; he hits her (e.g. 99 -> 50) and her fire takes his 6000 HP down (6000 -> 5475 in
 about 300 frames of B taps); with his HP written to 1 she beats him, his defeat scene runs (about 1000 frames), boss
 flag bit 2 is set, she walks into 05-14 and its portal takes her into 11-32. Nothing to repair. (The Grand Cross and
 his crouching whip were repaired in round 7: `samus-grand-cross`, `samus-julius-crouch`.)
