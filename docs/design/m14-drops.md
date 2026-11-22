@@ -19,6 +19,12 @@ INFERRED or ASSUMED. Addresses are vanilla. Everything ran in mGBA 0.10.5 with i
 
 ## 0. What changed on 2026-11-22 (drops by kind), in short
 
+**Batch 3** (the lead's answers to section 9's questions, `00-lead-directives.md` 2c4d5cd): "All Aria enemies need to
+have a soul drop. Excess can go in canisters": the fill puts the surplus souls at soul drops first, and every soul drop
+holds a soul (section 2.5); the Potion filler stays ("Fine for now"); the station's "Soma: <name>" and "Samus: <name>"
+prefixes are gone too, and so is the castle's "Samus: <name>" (section 4); "Station: Charged Swing" stays. Built on
+lane I's batch-2 head (f9542a9: lane P's unheld rule beside the kinds in `fill.py`).
+
 - **Soul drops hold only souls; item drop slots are locations.** Lane L's world (`tools/rando/logic`) has, beside each
   enemy's soul drop `aria.drop.0xNN`, its item drop slots `aria.drop.0xNN.item1` and `.item2` (96 of them: those its
   record names an item in; `aria-drops.json` gains each slot and its chance byte, read from the user's ROM). The fill
@@ -160,17 +166,23 @@ K).
   `aria-saves.json` came out byte-identical). The world makes `aria.drop.0xNN.item1`/`.item2` at the enemy's drop node
   (`slot`, `drop_rate` the chance, `chance: True`, so the sweep never counts them), beside `aria.drop.0xNN` (`slot`
   "soul"). 450 locations (244 canisters, 110 soul drops, 96 item slots).
-- **The fill.** Needed items go to canisters only, as before. Graham's book copies go to soul drops. The rest of the
-  pool goes, each item to a random empty location that takes its kind: a soul drop a soul, an item slot an item (Aria's
-  or Samus's), a canister anything. A restorative is placed last, so only one can be left out. Then the empty ones: a
+- **The fill.** Needed items go to canisters only, as before. Graham's book copies go to soul drops. **Every soul
+  drop holds a soul** (the lead, batch 3): the surplus souls go to the soul drops first, one each, and only souls left
+  over go to canisters (`_souls_first`). The pool holds fewer surplus souls than enemies (the needed souls stay in
+  canisters), so the soul drops still empty get a second copy of a surplus soul each, chosen at random, every surplus
+  soul at most once while they last. **Reading:** never a needed soul's copy (no needed soul can be farmed from an
+  enemy) and not the enemy's own soul (which may be a needed one). The rest of the pool goes, each item to a random
+  empty location that takes its kind: an item slot an item (Aria's or Samus's), a canister anything. A restorative is placed last, so only one can be left out. Then the empty ones: a
   canister the filler (Potion), an item slot `aria.own_drop` (the enemy's own item), a soul drop `aria.no_soul`
   (nothing). **Reading** (marked in `fill.py`): the enemy's own items are not pool items; they stay where the fill
   puts nothing, or are replaced.
-- **Seed 1** (VERIFIED, run): soul drops 63 souls and 47 nothing; item slots 37 Samus tanks, 33 Aria items, weapons
-  and armour, 26 their own item; canisters 47 Potions, 43 of them the filler (24 and 20 before); nothing left out. The
-  books' souls are at Manticore's, Lubicant's and Imp's soul drops. Beatable from both starts.
+- **Seed 1** (VERIFIED, run; batch 3 on lane I's batch-2 tree): every one of the 110 soul drops holds a soul, 77
+  different ones, 33 of them twice (no needed soul twice); **57 of the 244 canisters hold a Potion** (the pool's own 4
+  Potions are among the places it can be, so at least 53 are the filler); nothing left out; beatable from both starts.
+  Before batch 3 (the even spread): 47 soul drops empty, 47 canisters with a Potion. Its SeedSpec hash: section 10.
 - Unit tests (VERIFIED, run): `test_rando.py` `test_drops_by_kind` (new; mutation `AOF_RANDO_MUTATE=drops_any_kind`
-  FAILs it), counts updated in `test_no_logic_item_at_a_drop`, `test_pool_and_placement`, `test_rando_logic.py`
+  FAILs it), `test_every_soul_drop_holds_a_soul` (batch 3: every soul drop a soul, no needed soul twice, no surplus
+  soul in a canister while copies exist; mutation `souls_spread` FAILs it), counts updated in `test_no_logic_item_at_a_drop`, `test_pool_and_placement`, `test_rando_logic.py`
   `test_drops`. `make test-unit`: 374 tests OK (1 expected failure).
 
 ## 3. Each hero's first record at New
@@ -205,8 +217,15 @@ K).
   else used the buffer (searched in `src/` and `tools/`): it is free (`m3-heroes.md` 6). VERIFIED (`foreign-boxes`:
   both sites are Aria's own bytes in the image; Samus takes Excalibur, his block counts it, her kit is unchanged and
   the box's id is Aria's own name id for it; a soul flies to her and goes into his block; pictures `box.png`,
-  `banner.png`). The station's "Soma: <name>" box for his things taken by Samus (lane F's, R1) and Soma's "Samus:
-  <name>" box are unchanged: the lead's answer was about Aria's boxes (question for the lead, section 9).
+  `banner.png`).
+- **No prefix on the station either, nor on the castle's box of her items** (batch 3, the lead: "Yes"). On the station
+  his things taken by Samus are named alone (`src/soma/pickups.c` `thing_text`: no "Soma: "), and her items taken by
+  him get a box of their name alone (`fg_samus_box`: no "Samus: "). In the castle, his take of her items shows her
+  item's name alone (`src/samus/pickups.c` `sm_pk_texts_more`: the same text ids, no "Samus: "; **Reading**: the
+  lead's reasoning covers it, though the question named the station's). Given back: `struct Fg` +1 and +2 (IWRAM
+  0x03006411-0x03006412, lane F's R1 grant), which held the first thing of a "Soma: " box; nothing else reads them.
+  No site was involved. VERIFIED (`foreign-station`: the box's first line is the thing's name alone;
+  `foreign-canister-break`'s box "Ghost, Witch / Succubus, Siren"; `foreign-castle` keeps its ids).
 - **The Charged Swing's box** (the lead: "The charged attack box should probably mention about how it only works on
   the station"): its description is "Hold B to charge; let go to strike as a charged beam. Works only on the station",
   in `src/soma/pickups.c` and `tools/soma_pickups.py` `SPECIAL` (the same words; marked lane D). Two rows of the box's
@@ -334,6 +353,8 @@ updated `test_rando_logic.py`; `make test-unit` 374 OK. The full suite at the ne
   - 0x0203DCF1-0x0203DCFF, the drops' diagnostics (lane F's former reserve, passed to lane D); +0x32 is now the slot
     rolled last and +0x3F the item rolls of ours.
   - **Given back on 2026-11-22:** 0x0203F2B8-0x0203F2E7 (the composed "Soma: " text). Nothing else uses it: free.
+- **Fusion IWRAM, given back in batch 3:** `struct Fg` +1, +2 (0x03006411-0x03006412), lane F's, the station's "Soma: "
+  box's first thing. Free.
 - **Seed region:** table `drops` 0x097E8000-0x097E9FFF (1,868 bytes of it used: 0x200 + 12 x 113).
 - **Save chip:** the block's version 3 rows. The drops row is mine. The world row is laid out only; lane GF owns its
   API.
@@ -379,7 +400,13 @@ The five questions of R2 were answered ("drops by kind", `00-lead-directives.md`
 4. **"Soma: " on Aria's boxes:** not needed; the charged attack's box says it works only on the station. Built.
 5. **The keycard box:** "That's good". Kept.
 
-Open, for the lead (each with my recommendation):
+Batch 3 (the lead, `00-lead-directives.md` 2c4d5cd), built as above: 1 "All Aria enemies need to have a soul drop.
+Excess can go in canisters"; 2 "Fine for now" (the filler stays); 3 "Yes" (the station's prefixes go); 4 "That works"
+("Station: Charged Swing"). The questions below are answered; what is new and open: the copies at the soul drops the
+pool cannot fill are of surplus souls (section 2.5, a **Reading**), and the castle's "Samus: " went with the station's
+(section 4, a **Reading**).
+
+Answered in batch 3 (kept for the record), each with my recommendation then:
 
 1. **Soul drops left empty.** The pool has fewer surplus souls than there are soul drops (seed 1: 77 souls for 110 soul
    drops; the needed souls are in canisters), and the fill spreads the surplus over soul drops and canisters alike, so
@@ -397,6 +424,14 @@ Open, for the lead (each with my recommendation):
 ## 10. The full suite at the new head
 
 VERIFIED (run, `make test JOBS=10`, mGBA 0.10.5 with its HLE BIOS):
+
+- **6cdda2b** (batch 3, on lane I's batch-2 head f9542a9): 399 unit tests OK (1 expected failure; lane P's seeds 1-40
+  held among them); **436 emulator checks: 436 PASS, 0 FAIL, 0 SKIP**, in 42 min 47 s; before it, the drops-*,
+  foreign-* and rando-* checks (14) PASS. The run's images were deleted after it. Seed 1:
+  `AOF1-Q3qLNtSprtVRMjewNFKKBQA`, data version `70920092312c29bc`, **`seedspec.json` SHA-1
+  8b889729c731296c5920256043a06b03ecd485e7**. Images: `make demo` 6fff0bdb, `make demo-mars` 3299228c, `make
+  samus-mode` 54a9d842, each the same as built from f9542a9's `src/` (batch 3 changes no image without the one item
+  pool).
 
 - **7a79666** (this rework and the castle Charged Swing, on lane P's interface 9f8c748): 374 unit tests OK (1
   expected failure); **403 emulator checks: 403 PASS, 0 FAIL, 0 SKIP**, in 17 min 50 s. The images of the run
