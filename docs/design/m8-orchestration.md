@@ -782,3 +782,14 @@ did. The lead's questions are 15.1.
   - **Reading:** crouched swings still miss it (their tops 15-20 px up). Intended?
   - Seen in passing (INFERRED): a weapon written into his record in a check keeps the castle weapon's attack figure until
     re-equipped; the Omega's Ice weakness doubled the hits seen. A check artefact, not a play fault, as far as known.
+- **The mirror's drop** (lane S, b0b6906, `m12-sax-soma.md` 17, measured): its Hippogryph after a double jump rose
+  about 216 px, 127-184 px over the screen's top for 55-76 frames, then it fell and swung on arrival; its kick started
+  at the screen's top edge with no tell and hit in 7-8 frames. Now: its feet never rise above 40 px under the screen's
+  top (its whole body seen; a Hippogryph stops at that line as at a ceiling); no attack until it has been wholly on screen
+  for 16 frames; a dive kick or an air swing from above holds still 16 frames in its first pose first (21-24 frames from
+  the first still frame to the hit, about twice his own kick's 12-13). For the lead:
+  - Keep its **whole body** on screen (as built; it shortens its double jump while he is on the floor), or half?
+  - Is the **16-frame tell** right (longer, shorter, or with a flash)?
+  - Left as is: when he flies to the ceiling and drops, the camera follows him down faster than it falls and leaves it
+    up to 76 px above the screen's top for about 43 frames (it cannot attack until seen for 16 frames). Acceptable, or
+    should it not follow him up with its Hippogryph at all?
