@@ -334,7 +334,7 @@ void fusion_arrive(void)
          * the exit-position hook (hooks.s, 0x08064E38) places Samus at the door and gives her pose and facing. */
         gEventCounter = 0;
         fusion_xing_place = FUSION_PLACE_FRESH;
-#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER && !defined(AOF_NO_NATIVE_RECORD)
         /* Lane S, R1 batch 2: whether Samus is the hero, asked here, during the start-up, so that the room load's
          * exit-position step (fusion_mars_exit_pos) pays no kernel read when Soma is the hero (one there moved his
          * elevator ride by a frame: soma-panel-mars-demo). IWRAM 0x03006FDF, lane S's (src/fusion/swap.c STATE +3). */
@@ -953,7 +953,7 @@ u32 fusion_mars_exit_pos(const u8 *door)
          * check's breakage (her record taken only in one-pool images, as before). */
 #if AOF_ONE_POOL
         native_apply();
-#elif AOF_HERO_UNITS && AOF_SAVE_LAYER && !defined(FUSION_MUT_MARS_FIRST_NO_APPLY)
+#elif AOF_HERO_UNITS && AOF_SAVE_LAYER && !defined(AOF_NO_NATIVE_RECORD) && !defined(FUSION_MUT_MARS_FIRST_NO_APPLY)
         if (*(volatile u8 *)0x03006FDF)         /* Samus is the hero (fusion_arrive, at the start-up) */
             native_apply();
 #endif
