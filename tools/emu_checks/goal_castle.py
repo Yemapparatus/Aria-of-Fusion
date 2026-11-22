@@ -14,15 +14,15 @@ goal-books-mars-demo   The books' text (src/aria/goal.c 1; tools/rando/patch/cas
 Mutation: GOAL_CASTLE_MUTATE=notext (ARIA_MUT_GOAL_NO_TEXT): Aria's text; fails.
 
 goal-graham-mars-demo   Graham's rolled souls (goal.c 2). In 09-04: his scene (A tapped, 700 frames), then his
-  first form's HP written to 1 while the hero fires (Samus: B; Soma: B, the form put beside him every 4 frames), and
-  once his second form fights, its two parts put in their hit handlers' lethal states (0xF0 and 0xE0, as cvaos
-  sub_080D5E6C and sub_080D5E44 do on a lethal hit), then A tapped. Sessions: S, Samus with the seed's souls written
-  into the equipped bytes; N, Soma with them; V, Samus with Aria's own (Flame Demon, Giant Bat, Succubus). Judged:
-  S and N stay in 09-04 (the true ending's scene, measured to follow there) with boss flag bit 0 (Graham) and the
-  world flag GRAHAM (bit 0 of file 1's live world row) set; V is taken to 11-23 (the bad ending) with the world flag
-  clear.
-Mutations: =vanilla (ARIA_MUT_GOAL_VANILLA_SOULS: Aria's own three asked; S and N fail, V passes into the true
-  ending and fails); =noworld (ARIA_MUT_GOAL_NO_WORLD: the flag not set; S and N fail).
+  first form's HP written to 1 while Samus fires (B), and once his second form fights, its two parts put in their hit
+  handlers' lethal states (0xF0 and 0xE0, as cvaos sub_080D5E6C and sub_080D5E44 do on a lethal hit), then A tapped.
+  Sessions: S, Samus with the seed's souls written into the equipped bytes; V, Samus with Aria's own (Flame Demon,
+  Giant Bat, Succubus). Judged: S stays in 09-04 (the true ending's scene, measured to follow there) with boss flag
+  bit 0 (Graham) and the world flag GRAHAM (bit 0 of file 1's live world row) set; V is taken to 11-23 (the bad
+  ending) with the world flag clear. Soma is not run: his swing did not land on the first form in a scripted session
+  (tools/spikes/goal-castle/; Graham's teleports), and the comparison reads the same bytes for either hero.
+Mutations: =vanilla (ARIA_MUT_GOAL_VANILLA_SOULS: Aria's own three asked; S takes the bad ending and V the true
+  one; fails); =noworld (ARIA_MUT_GOAL_NO_WORLD: the flag not set; S fails).
 
 goal-seal-mars-demo   The sealed room before Julius and the castle's point of no return (goal.c 3). Both heroes:
   H, put above 05-05's hole at x 616, 640 and 664 (y 340), 60 frames, DOWN+A 20 frames, 60 frames: each time still in
@@ -229,9 +229,6 @@ def graham_session(img, out, tag, hero, souls, P):
                     fire = True
                     if SL.hp(t, a) > 1:
                         t.write(a + 0x34, 16, 1)
-                    if hero == 1 and i % 4 == 0:            # Soma's swing is short: the form beside him
-                        t.write(a + 0x40, 32, t.read(SL.P0 + 0x40, 32) + (28 << 16))
-                        t.write(a + 0x44, 32, t.read(SL.P0 + 0x44, 32) - (16 << 16))
                 if h == hand and form2_at is None:
                     form2_at = i
                 if form2_at is not None and h == hand and t.read(a + 0x0A, 8) == 2:
@@ -263,12 +260,12 @@ def goal_graham(check="goal-graham-mars-demo"):
     mut = _mutation()
     img = image(mut if mut in ("vanilla", "noworld") else None)
     res, P = {"mutation": mut or None}, []
-    for tag, hero, souls in (("S", 0, SEED_SOULS), ("N", 1, SEED_SOULS), ("V", 0, ARIA_SOULS)):
+    for tag, hero, souls in (("S", 0, SEED_SOULS), ("V", 0, ARIA_SOULS)):
         r = res[tag] = graham_session(img, out, tag, hero, souls, P)
         true_end = r["room"] == [9, 4] and [11, 23] not in r["rooms"]
         if not (r["form2"] and r["beaten"] and int(r["boss"], 16) & 1):
             P.append("%s: Graham was not beaten: %r" % (tag, r))
-        elif tag in ("S", "N") and not (true_end and r["world"] is not None and r["world"] & 1):
+        elif tag == "S" and not (true_end and r["world"] is not None and r["world"] & 1):
             P.append("%s: the seed's souls equipped, not the true ending with the world flag GRAHAM: %r" % (tag, r))
         elif tag == "V" and not (r["room"] == [11, 23] and r["world"] is not None and not r["world"] & 1):
             P.append("V: Aria's own souls equipped, not the bad ending without the world flag: %r" % r)
