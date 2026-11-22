@@ -21,6 +21,7 @@ FILES = {"fusion": os.path.join(ROOT, "third_party", "randovania-fusion", "fusio
          "caps": os.path.join(HERE, "data", "capabilities.json"),
          "saves": os.path.join(HERE, "data", "aria-saves.json"),
          "drops": os.path.join(HERE, "data", "aria-drops.json"),
+         "enemy_names": os.path.join(HERE, "data", "aria-enemy-names.json"),
          "crossings_fusion": os.path.join(ROOT, "crossings", "fusion.json"),
          "crossings_aria": os.path.join(ROOT, "crossings", "aria.json")}
 HEROES = ("samus", "soma")
@@ -118,7 +119,8 @@ class World:
             self._aria_pairs(self.settings["aria_pairs"])
         self._aria_saves(docs["saves"])
         if self.settings["drops"]:
-            self._aria_drops(docs["drops"])
+            self._aria_drops(docs["drops"], docs["enemy_names"]["names"])
+        self.enemy_names = dict(docs["enemy_names"]["names"])     # enemy id -> DSVEdit's name, all 113
         # Graham: the three souls in Soma's inventory, equipped by whichever hero fights (Samus has his soul menu; the
         # lead, 2026-11-21), so they count for either
         self.templates["aria.tpl.graham_souls"] = X.all_of(*[dict(X.res(i), of="soma")
@@ -157,7 +159,7 @@ class World:
             for a, b in ((s["node"], nid), (nid, s["node"])):
                 self.edges.append({"from": a, "to": b, "req": True, "game": "aria", "kind": "save"})
 
-    def _aria_drops(self, doc):
+    def _aria_drops(self, doc, names):
         """The castle's enemy soul drops (aria-drops.json) as locations (the lead, 2026-11-21: every enemy's drop is a
         location, holding any item of either game at Aria's own drop rate for that enemy; either hero's kill gives
         it): one per enemy kind with a soul, its node reached from the Fuse node of every room that places the enemy
@@ -172,7 +174,9 @@ class World:
             self.nodes[nid] = {"kind": "drop", "game": "aria", "area": self.nodes[srcs[0]]["area"], "name": eid}
             for s in srcs:
                 self.edges.append({"from": s, "to": nid, "req": True, "game": "aria", "kind": "drop"})
-            self.locations[lid] = {"node": nid, "label": "enemy %s's soul (%s)" % (eid, ", ".join(d["areas"])),
+            name = names.get(eid, eid)              # DSVEdit's enemy name (aria-enemy-names.json)
+            self.locations[lid] = {"node": nid, "label": "%s's drop (%s)" % (name, ", ".join(d["areas"])),
+                                   "enemy_name": name,
                                    "kind": "drop", "enemy": eid, "areas": d["areas"], "rooms": [p["room"] for p in
                                    d["places"]], "vanilla": d["soul"], "rarity": d["rarity"],
                                    "drop_rate": d["rarity"], "chance": True,

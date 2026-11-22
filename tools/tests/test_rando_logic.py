@@ -228,6 +228,10 @@ class TestCombinedWorld(unittest.TestCase):
         """The lead, 2026-11-21: Samus equips the rolled souls from Soma's menu, so either hero beats Graham when Soma's
         inventory holds them and the books are found."""
         self.assertTrue(sweep(self.W, {}, start_hero="samus", heroes=["samus"], starting=self.ALL).beatable)
+        r = sweep(self.W, {}, start_hero="samus", swap="never", starting=self.ALL)     # swap rule 0
+        self.assertTrue(r.beatable)
+        self.assertIn("goal.chaos", r.events)
+        self.assertFalse(r.reached["soma"])
         r = sweep(self.W, {}, start_hero="samus", heroes=["samus"], starting=[i for i in self.ALL if i != "aria.52c"])
         self.assertNotIn("aria.event.grahm_beat", r.events)
 
@@ -299,6 +303,10 @@ class TestForTheGenerator(unittest.TestCase):
         for L in drops.values():
             self.assertTrue(L["areas"] and L["rooms"] and L["ref"]["enemy"] == L["enemy"] and L["chance"])
             self.assertIn("drop_rate", L)
+            self.assertNotEqual(L["enemy_name"], L["enemy"])                    # DSVEdit's name for each
+        self.assertEqual((W.locations["aria.drop.0x00"]["enemy_name"], W.locations["aria.drop.0x21"]["enemy_name"]),
+                         ("Bat", "Creaking Skull"))
+        self.assertEqual(len(W.enemy_names), 113)
         r = sweep(W, {}, start_hero="soma", starting=everything(W))
         self.assertTrue(r.beatable)
         self.assertEqual(sorted(l for l in drops if l not in r.locations_reached), [])

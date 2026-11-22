@@ -78,7 +78,8 @@ node. Castle `{"engine": "aria", "entity", "fuse"}` (the room entity record and 
 at Aria's own drop rate for that enemy; either hero's kill gives it): one location `aria.drop.0xNN` per enemy kind whose
 record names a soul (110: Aria's enemy table at 0x080E9644, DSVEdit's fields, soul type and soul at +0x17/+0x18, its
 rate at +0x12; VERIFIED read: no soul twice), `kind: "drop"`, **`chance: true`**, with the enemy id, its areas and rooms
-(the room entity lists, type 1), the soul it drops (`vanilla`), `drop_rate` (that byte; what Aria makes of it is the
+(the room entity lists, type 1), its name (`enemy_name`: DSVEdit's list, MIT, `data/aria-enemy-names.json`; `W.enemy_names`
+has all 113), the soul it drops (`vanilla`), `drop_rate` (that byte; what Aria makes of it is the
 patcher's to keep) and `ref` `{"engine": "aria", "enemy", "soul"}`. Its node is reached, one way, from the Fuse node of
 every room that places the enemy, attached as the save rooms are (5.4, INFERRED); defeating an ordinary enemy asks
 nothing more (ASSUMED: Fuse's maps hold no enemy); a boss's room is its trigger node, whose own edges carry the fight's
@@ -233,7 +234,7 @@ k + 1 what spheres 0..k's items open besides (one fixed-inventory sweep each), a
 | Fuse's own placements, Normal and Area presets, 20 seeds each | every progression placement reachable when Fuse made it, every seed completable: **40 of 40** | Fuse's `dj` skill false: seeds fail |
 | `samus_random.py` seeds 1-12, Samus in the castle | its answers (all six collected, Graham reached): **11 of 12**; seed 5 differs: the graph asks Fuse's `boss` skill (a double jump: Samus's Hi-Jump) at the Study's boss, defs-b does not. A difference between Fuse's two logics | Skula's row (Gravity Suit) false: a seed differs |
 | The combined world | with every item beatable from either start, not without a Metroid, a book or one of Graham's souls, not with a Metroid behind the point of no return, beatable by Samus alone too when Soma's inventory holds the souls (not without one), only with swaps when she holds nothing and he everything; a needed item on a drop does not count, Mega-X needs the charged swing, B.O.X. the dive kick; the crossing links join the worlds | Soma's Morph Ball row false: he reaches fewer station locations |
-| For the generator | an owner for any Aria code; the 110 drops, chance, one soul each, all reached with everything; a needed item on one does not count | a drop moved to Graham's node is not reached without his souls |
+| For the generator | an owner for any Aria code; the 110 drops, chance, named, one soul each, all reached with everything; a needed item on one does not count; Samus alone with swap rule 0 reaches Chaos | a drop moved to Graham's node is not reached without his souls |
 | The spheres | a Randovania layout's spheres: each location once, the same set as the sweep's, sphere 0 = reachable from New | |
 | The data | the committed JSON is the converters' output; the runtime imports only the standard library; no `not` once settings are decided; every location's ref, Fusion's matching MARS's list once each | |
 
