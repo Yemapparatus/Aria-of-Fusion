@@ -4009,7 +4009,7 @@ meets the ghost's larger box first and is gone before Fusion's touch). The shots
 station's spits, beams and balls, the Zebesian beams and the Sciser ball among them; a boss's shot on the list, as
 Nettori's plasma beam, too). Two bolts at a time (`struct Gr` at 0x03006E48: +0 the bolts flying, +1 shots repelled,
 +2 u16 frames its box was live; the bolts at 0x030067A8 and 0x030067B4, 12 bytes each), base 30, a sprite once every 11
-frames, flying on after the ghost has gone (`combat.c` `guard_step` steps them). **Readings:** two bolts, not the
+frames, flying on after the ghost has gone (`combat.c` `sc_ghost_late` steps them). **Readings:** two bolts, not the
 shield's three (24 bytes of RAM); the shots' list is the shield's.
 **Check** `soma-pt-b` F: room 18, the ghost grown, the pirate held 80 px before him facing him for 240 frames: four
 beams repelled, bolts flown, his HP kept; room 38, a Sciser held 40 px before him until a ball comes, the ball made to
@@ -4018,6 +4018,10 @@ his HP kept. Mutation `norepel` (`BLUES_MUT_GHOST_NOREPEL`) fails both (a beam t
 `soma-swingscale`'s ghostkill now wants Nettori's plasma beam on his body untouched by his touch (no hurt, no kill
 counted) and taken by the ghost's repel; its mutation `ghostkill` still fails. `soma-souls-witch` (both bases) passes
 with the shared code.
+**Frame time:** `soma.c` calls `sc_ghost_late` only while the ghost is out or a bolt of its flies (struct Guard's
+halfword and struct Gr +0 tested inline; the bolts step there). With an unconditional call and a bolt test in
+`guard_step`, `soma-cost-mars-demo`'s standing mean was 9.02 lines (budget 9.0); now 8.93 and 8.95 standing, 10.25 and
+10.27 walking (vanilla, MARS demo), as at 713f48c (8.92, 8.93; 10.23, 10.25) (VERIFIED, run).
 
 ### 43.5 Power Bombs do not press a gate's switch
 
