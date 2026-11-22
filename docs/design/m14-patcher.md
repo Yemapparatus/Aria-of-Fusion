@@ -23,7 +23,7 @@ grants them) and the tables themselves (`tables`):
 | 0x097E0000-0x097E7FFF | P | `header` 0x097E0000-0x097E00FF; step 2 adds the crossing tables, Soma's start and both pickup tables |
 | 0x097E8000-0x097E9FFF | D | `drops` (lane D's writer `tools/rando/patch/drops.py`: each Aria enemy's drop and each hero's first record at New, written in `--one-pool` images only; `m14-drops.md`) |
 | 0x097EA000-0x097EBFFF | GA | `castle_goal` (reserved for lane GA, no writer yet) |
-| 0x097EC000-0x097EC0FF | GF | `station_goal` (reserved for lane GF, no writer yet) |
+| 0x097EC000-0x097EC0FF | GF | `station_goal` (lane GF's writer `tools/rando/patch/goal_fusion.py`: go mode's condition on the station; `m14-goal-station.md` 2) |
 | 0x097EC100-0x097EFFFF | free | ask the coordinating session |
 
 `tools/layout.py` checks it at every load: ranges and tables inside the region, no overlaps, each table inside a range
