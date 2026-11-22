@@ -14,6 +14,8 @@ TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, TOOLS)
 import layout  # noqa: E402
 from rando import patch as P  # noqa: E402
+from rando.patch import asmtables as AT  # noqa: E402
+from rando.patch import dataasm as DA  # noqa: E402
 from rando.patch import header as H  # noqa: E402
 
 PATCH_DIR = os.path.join(TOOLS, "rando", "patch")
@@ -23,15 +25,18 @@ ALLOWED_IMPORTS = {"struct", "hashlib", "importlib", "json", "zlib", "base64", "
 
 
 def small_layout():
-    """A layout dict with the seed region's shape and a 1 MiB image (the writers see only what they are passed)."""
+    """layout.json's seed section moved into a 1 MiB image at 0x080F0000 (the writers see only what they are
+    passed), so the tests stay small and follow the real tables."""
+    with open(layout.MANIFEST, encoding="utf-8") as f:
+        seed = json.load(f)["seed"]
+    move = lambda v: "0x%08X" % (int(v, 16) - 0x097E0000 + 0x080F0000)  # noqa: E731
+    for kind in ("ranges", "tables"):
+        for t in seed[kind]:
+            t["start"], t["end"] = move(t["start"]), move(t["end"])
     return {"image": {"base": "0x08000000", "size": "0x100000", "fill": "0xFF"},
             "regions": [{"name": "rest", "start": "0x08000000", "end": "0x080F0000"},
                         {"name": "seed", "start": "0x080F0000", "end": "0x08100000"}],
-            "seed": {"region": "seed",
-                     "ranges": [{"start": "0x080F0000", "end": "0x080F8000", "owner": "P"},
-                                {"start": "0x080F8000", "end": "0x080FA000", "owner": "D"}],
-                     "tables": [{"name": "header", "start": "0x080F0000", "end": "0x080F0100", "owner": "P"},
-                                {"name": "drops", "start": "0x080F8000", "end": "0x080FA000", "owner": "D"}]}}
+            "seed": seed}
 
 
 def seedspec(**kw):
@@ -141,7 +146,7 @@ class HeaderTest(unittest.TestCase):
 class ConfinementTest(unittest.TestCase):
     """write_all refuses a writer that writes outside its own tables (the mutation: a writer that does)."""
 
-    def run_with(self, write, owns=("drops",)):
+    def run_with(self, write, owns=("soma_pickups",)):
         mod = types.ModuleType("rando.patch._t")
         mod.OWNS, mod.write = owns, write
         img = bytearray(b"\xFF" * 0x100000)
@@ -150,10 +155,10 @@ class ConfinementTest(unittest.TestCase):
 
     def test_own_table_is_fine(self):
         def w(image, spec, lay):
-            P.put(image, lay, "drops", b"\x01\x02")
+            P.put(image, lay, "soma_pickups", b"\x01\x02")
         rep, img = self.run_with(w)
-        self.assertEqual(img[0xF8000:0xF8003], b"\x01\x02\xFF")
-        self.assertEqual(rep, {"_t": ["drops"]})
+        self.assertEqual(img[0xF3900:0xF3903], b"\x01\x02\xFF")
+        self.assertEqual(rep, {"_t": ["soma_pickups"]})
 
     def test_other_table_in_region_refused(self):
         def w(image, spec, lay):
@@ -176,6 +181,66 @@ class ConfinementTest(unittest.TestCase):
     def test_put_bounds(self):
         with self.assertRaises(P.PatchError):
             P.put(bytearray(0x100000), small_layout(), "header", b"\0" * 0x101)
+
+
+SAMPLE = """@ a generated table
+    .section .rodata.t, "a", %progbits
+    .global t_count
+    .balign 4
+t_count:
+    .word 2
+    .global t_rows
+t_rows:        @ two rows
+    .hword 0x1234, -1
+    .byte 7
+    .space 3, 0xAA
+    .global t_end
+    .balign 8
+t_end: .byte 1, 2
+"""
+
+
+class DataAsmTest(unittest.TestCase):
+    """dataasm takes exactly the generators' data subset (tools/spikes/patcher/dataasm_vs_gas.py compares it with GNU
+    as on every generated file of 17 images)."""
+
+    def test_sample(self):
+        data, labels, globs = DA.assemble(SAMPLE)
+        self.assertEqual(data, bytes.fromhex("02000000" "3412ffff" "07aaaaaa" "00000000" "0102"))
+        self.assertEqual({g: labels[g] for g in globs}, {"t_count": 0, "t_rows": 4, "t_end": 16})
+
+    def test_refuses_what_it_does_not_take(self):
+        for bad in ("    mov r0, r1\n", "    .word some_symbol\n", "    .byte 256\n", "    .balign 32\n",
+                    "x:\nx:\n", "    .global y\n", "    .ascii \"a\"\n"):
+            with self.assertRaises(DA.AsmError, msg=bad):
+                DA.assemble(bad)
+
+
+class AsmTablesTest(unittest.TestCase):
+    def test_written_and_linked_alike(self):
+        lay = small_layout()
+        img = bytearray(b"\xFF" * 0x100000)
+        P.write_all(img, P.make_spec(None, sources={"soma_start": SAMPLE}), lay)
+        start = P.table(lay, "soma_start")[0]
+        o = P.offset(lay, start)
+        self.assertEqual(img[o], AT.VERSION)
+        self.assertEqual(int.from_bytes(img[o + 4:o + 8], "little"), 18)
+        self.assertEqual(img[o + 0x10:o + 0x22], DA.assemble(SAMPLE)[0])
+        self.assertEqual(img[o + 0x22], 0xFF)                      # the rest of the table keeps the fill byte
+        syms = AT.symbols(lay, {"soma_start": SAMPLE})["soma_start"]
+        self.assertEqual(syms, {"t_count": start + 0x10, "t_rows": start + 0x14, "t_end": start + 0x20})
+        # a table with no source keeps the fill byte
+        o2 = P.offset(lay, P.table(lay, "samus_pickups")[0])
+        self.assertEqual(img[o2:o2 + 0x1000], b"\xFF" * 0x1000)
+
+    def test_refusals(self):
+        lay = small_layout()
+        with self.assertRaises(P.PatchError):             # a source for a table no writer owns
+            P.write_all(bytearray(0x100000), P.make_spec(None, sources={"nobody": SAMPLE}), lay)
+        with self.assertRaises(P.PatchError):             # too big for its table
+            AT.blob(lay, "soma_start", "    .space 0x800\n")
+        with self.assertRaises(P.PatchError):             # one label in two tables
+            AT.symbols(lay, {"soma_start": SAMPLE, "samus_pickups": SAMPLE})
 
 
 class PureTest(unittest.TestCase):

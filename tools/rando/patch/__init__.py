@@ -21,6 +21,10 @@ spec["image"] (every image, seed or not; make_spec): "swap_rule" (0 never, 1 sav
 "samus_pickups" and "soma_pickups" (the castle's and the station's pickup tables are in the image), "one_pool",
 "hero_units". An image built without a seed has no other key: a writer then writes what such an image needs (its
 defaults) or nothing.
+
+spec["sources"] (make_spec's sources): {table: data assembly text} for the tables whose content the composer (the
+build, or the patcher from a SeedSpec) has prepared as the generators' text (lane P's tables moved out of compiled
+code: asmtables.py OWNS). write_all refuses a source no writer owns.
 """
 import hashlib
 import importlib
@@ -28,6 +32,7 @@ import importlib
 # The writers, run in this order. Lanes: edit your own line in place (keep the comment lines between, so the merges
 # stay apart).
 TABLES = (
+    "asmtables",        # lane P: the tables moved out of compiled code (crossings, Soma's start, both pickup tables)
     "header",           # lane P: magic, versions, the seed and its code, the settings bytes the code reads
     "drops",            # lane D: each Aria enemy's drop and each hero's first record (docs/design/m14-drops.md)
     # lane GA: "castle_goal"
@@ -110,14 +115,16 @@ def defines(layout):
     return out
 
 
-def make_spec(seedspec=None, image=None):
-    """The dict every writer gets: the SeedSpec's keys (nothing for an image built without a seed) and "image"."""
+def make_spec(seedspec=None, image=None, sources=None):
+    """The dict every writer gets: the SeedSpec's keys (nothing for an image built without a seed), "image", and
+    "sources" (the composer's table texts, by table)."""
     if seedspec is not None:
         if seedspec.get("format") != "aof-seedspec" or seedspec.get("version") != 1:
             raise PatchError("not a SeedSpec of version 1 (format %r, version %r)"
                              % (seedspec.get("format"), seedspec.get("version")))
-        if "image" in seedspec:
-            raise PatchError("a SeedSpec has no key \"image\": that key is the patcher's")
+        for k in ("image", "sources"):
+            if k in seedspec:
+                raise PatchError("a SeedSpec has no key %r: that key is the patcher's" % k)
     im = dict(image or {})
     unknown = sorted(set(im) - set(IMAGE_KEYS))
     if unknown:
@@ -127,6 +134,10 @@ def make_spec(seedspec=None, image=None):
         im[k] = bool(im.get(k, False))
     spec = dict(seedspec or {})
     spec["image"] = im
+    spec["sources"] = dict(sources or {})
+    for k, v in spec["sources"].items():
+        if not isinstance(v, str):
+            raise PatchError("source %s is not text" % k)
     return spec
 
 
@@ -147,7 +158,12 @@ def write_all(image, spec, layout):
     r0, r1 = region(layout)
     o0, o1 = offset(layout, r0), offset(layout, r1 - 1) + 1
     report = {}
-    for m in writers():
+    mods = writers()
+    owned_all = {t for m in mods for t in getattr(m, "OWNS", ())}
+    stray = sorted(set(spec.get("sources", {})) - owned_all)
+    if stray:
+        raise PatchError("sources for tables no writer owns: %s" % ", ".join(stray))
+    for m in mods:
         owned = sorted(table(layout, t) for t in getattr(m, "OWNS", ()))
         before, outside = bytes(image[o0:o1]), _outside(image, o0, o1)
         m.write(image, spec, layout)
