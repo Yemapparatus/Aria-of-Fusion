@@ -187,6 +187,7 @@ unsigned kernel_hero_set_active(unsigned engine, unsigned hero) __attribute__((l
 #define KERNEL_WORLD_GRAHAM 0x01u      /* Graham defeated with the seed's souls (lane GA sets it, in the castle) */
 #define KERNEL_WORLD_DESTRUCT 0x02u    /* the station's destruct sequence has begun (lane GF, at its banner) */
 #define KERNEL_WORLD_FLOWN 0x04u       /* the ship has flown to the castle after the Omega (lane GF, at the flight) */
+#define KERNEL_WORLD_MIMIC 0x08u       /* the mimic (SA-X or SO-X) is beaten (lane GF): no swap until the Omega */
 
 /* The world flags of the active file, from the copy the hero calls read (live if valid, else committed); 0 with no
  * block, or in an image without the world row.

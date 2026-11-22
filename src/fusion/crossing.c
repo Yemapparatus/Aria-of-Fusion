@@ -18,6 +18,7 @@ static void native_apply(void);       /* Samus's record at an arrival (below, wi
 #if AOF_GOAL_FUSION
 extern void fusion_goal_arrive(void);  /* gomode.c: go mode's two counts, at every start-up with an entry */
 extern u32 fusion_goal_closed_target(u32 area, u32 room, u32 door);   /* gomode.c: the point of no return */
+extern u32 fusion_goal_mimic_seen(void);  /* gomode.c: world flag bit 3 once the mimic is beaten */
 #endif
 static void fusion_foreign_drain(void);  /* m14: the foreign record at an arrival (below, after native_apply) */
 
@@ -703,6 +704,9 @@ static void fusion_store_live(void)
 #endif
     visitor_store();                    /* the visitor's record, before the live copy is marked (H1, H2) */
     native_store();                     /* Samus's own record, while she is the hero */
+#if AOF_GOAL_FUSION
+    fusion_goal_mimic_seen();           /* R2: world flag bit 3 before the hero can be anywhere else (gomode.c 5) */
+#endif
     if (SramCheck(sSaveDataEwramBackupPointers[f], sSaveDataSramBackupPointers[f], SAVE_FILE_SIZE) == 0)
         kernel_save_mark_live(KERNEL_ENGINE_FUSION);
 }
@@ -750,7 +754,7 @@ static void fusion_store_live(void)
  * destruct sequence and the Omega's defeat the ship offers nothing (swap.c escape_window).
  *
  * The flight after the Omega shows the station falling (R2, lane GF; the lead, 2026-11-22: "the flight after the Omega
- * also shows the station falling"; docs/design/m14-goal-station.md 4). Only the departure ends the station's sprites;
+ * also shows the station falling"; docs/design/m14-goal-station.md 5). Only the departure ends the station's sprites;
  * the flight lets the ending's first scene run whole as Fusion's own ending runs it (mf ending_cutscene.c
  * EndingBslCrashingProcess): the station falls and strikes SR388 (sub-stage 2), the flash, the ship's front view
  * flying from the explosion (sub-stages 6-8), then the scene's own fade to black (sub-stage 9, BLDY 16, held 1.5 s).

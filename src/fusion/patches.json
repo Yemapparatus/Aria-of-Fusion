@@ -168,7 +168,7 @@
       "reg": "r1",
       "define": "AOF_WAY_BACK",
       "guard": {"len": 36, "sha1": "aa037c5fb12542310a388c0eef92d1700596110f"},
-      "why": "Round R2, lane GF (docs/design/m14-goal-station.md 5): in every image with the way back (AOF_WAY_BACK: --ship-depart or --samus-mode), until R2 group samus-mode only. m7, the Samus playtest mode only, the way back (docs/design/m7-samus-mode.md 8.4). GunshipInit (mf gunship.c) at its test of gIsLoadingFile: the return arrival resumes Fusion's live copy, so the ship would wait idle over her and take her aboard again; when that arrival asked for it (crossing.c FUSION_MODE_RELEASE) the init takes the new game's branch at 0x0801FC8C instead, and the ship lowers her as at the mode's start. Displaced instructions re-done in hooks.s fusion_hook_gunship_init; the guard covers the three tests up to the new game's branch, the same bytes on vanilla, mars and mars-demo."
+      "why": "Round R2, lane GF (docs/design/m14-goal-station.md 6): in every image with the way back (AOF_WAY_BACK: --ship-depart or --samus-mode), until R2 group samus-mode only. m7, the Samus playtest mode only, the way back (docs/design/m7-samus-mode.md 8.4). GunshipInit (mf gunship.c) at its test of gIsLoadingFile: the return arrival resumes Fusion's live copy, so the ship would wait idle over her and take her aboard again; when that arrival asked for it (crossing.c FUSION_MODE_RELEASE) the init takes the new game's branch at 0x0801FC8C instead, and the ship lowers her as at the mode's start. Displaced instructions re-done in hooks.s fusion_hook_gunship_init; the guard covers the three tests up to the new game's branch, the same bytes on vanilla, mars and mars-demo."
     },
     {
       "name": "fusion-mars-tank-index",

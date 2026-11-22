@@ -240,7 +240,7 @@ class World:
             self.edges.append({"from": CASTLE_START, "to": SHIP, "req": True, "game": "aria", "kind": "ship"})
 
     def _mimic_route(self):
-        """Round R2 (lane GF, docs/design/m14-goal-station.md 6; lane SX's SO-X ending, m14-sox.md): at the end of the
+        """Round R2 (lane GF, docs/design/m14-goal-station.md 7; lane SX's SO-X ending, m14-sox.md): at the end of the
         mimic fight the SO-X takes Soma's red, blue and yellow souls until the Omega, so the way from the mimic fight to
         the destruct sequence must not need them. The mimic fight is the logic's point of no return now (its edge
         "ponr": the sweep fights it only when everything before it is reached), and its way to the Flight Controls is
@@ -249,7 +249,11 @@ class World:
         reached only that way (its other edges cut), and nothing but the finale's nodes is walked after the fight, so no
         swap and no pickup is counted between the fight and the destruct sequence (both allowed in play: the logic asks
         less of a seed than the game allows). The Omega's own fight is left as Randovania has it: the SO-X gives the
-        souls back during it (lane SX's design)."""
+        souls back during it (lane SX's design).
+        The lead, 2026-11-22: "You shouldn't be able to swap characters between the SA-X/SO-X and Omega fights": the
+        hero who fights the mimic is the hero at the Omega. The sweep's phase after the point of no return walks only
+        the finale's nodes, whose first save is the ship after the Omega (goal:ship), so no swap is counted between
+        the two fights (unit test test_mimic_fighter_fights_the_omega; mutation mimic_swap: a swap at the fight)."""
         chain = []
         for a, b in ((SAX, SAX_HATCH), (SAX_HATCH, SAX_DOOR), (SAX_DOOR, CONTROLS_DOOR), (CONTROLS_DOOR, CONTROLS)):
             e = next((e for e in self.edges if e["from"] == a and e["to"] == b), None)
@@ -263,6 +267,8 @@ class World:
                 e["ponr"] = True
         self.edges.append({"from": SAX, "to": CONTROLS, "req": X.all_of(*chain), "game": "fusion", "kind": "goal",
                            "souls_taken": ("soma",)})
+        if MUTATION == "mimic_swap":          # the mutation: the other hero may take over at the mimic's fight
+            self.saves.add(SAX)
 
     def _ends(self, cf, ca, F):
         """Each crossing end (crossings/*.json) placed on a node: Fusion's by its door (Randovania's dock node with

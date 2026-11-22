@@ -15,6 +15,8 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
   two_way_neighbours   a linked Aria end's way back assumed         -> test_one_way_neighbours
   souls_kept           Soma keeps his souls after the mimic fight   -> test_mimic_route_without_souls_refused (and
                                                                        test_rando_logic's souls test)
+  mimic_swap           a swap at the mimic's fight                  -> test_rando_logic's
+                                                                       test_mimic_fighter_fights_the_omega
 """
 import ast
 import collections
@@ -84,7 +86,7 @@ class TestBeatable(unittest.TestCase):
 
 class TestMimicRoute(unittest.TestCase):
     def test_mimic_route_without_souls_refused(self):
-        """R2 (lane GF, m14-goal-station.md 6; lane SX's SO-X ending: Soma's red, blue and yellow souls taken at the end
+        """R2 (lane GF, m14-goal-station.md 7; lane SX's SO-X ending: Soma's red, blue and yellow souls taken at the end
         of the mimic fight, until the Omega): a seed whose only way from the mimic fight to the Omega needs one of them
         is refused. Soma alone (swap rule never, his start), and a world whose way from the fight to the Flight Controls
         also asks for the Missiles (his red soul 0x520): the generator raises; the same seed with the repository's world

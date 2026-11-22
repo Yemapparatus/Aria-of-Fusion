@@ -20,6 +20,10 @@ Tags: **VERIFIED** (measured or read in this session, and how), **INFERRED**, **
   sequence, bit 2 at the flight; Mina's and Arikado's way back and the ship's release out of group `samus-mode`
   (`m14-integration.md` 4.5). It added (2026-11-22, from lane SX's SO-X design): the generator must not let the way
   from the mimic fight to the Omega need Soma's red, blue or yellow souls, which the SO-X takes until the Omega.
+- 2026-11-22 (`00-lead-directives.md`, m1 4fc5251): "You shouldn't be able to swap characters between the SA-X/SO-X
+  and Omega fights". The coordinating session's brief: world flag bit 3 when the mimic is beaten, and no Swap offered
+  from then until the Omega (stations, the ship before the Omega, Aria's statues); saving keeps its rules; the ship
+  after the Omega still offers Swap; in the generator the hero who fights the mimic is the hero at the Omega.
 
 ## 2. Go mode on Graham and every Metroid
 
@@ -79,7 +83,8 @@ in the Samus playtest mode's (`--samus-mode`), on a MARS base. No new build flag
 
 **The kernel's world flags** (adopted for every R2 lane by the coordinating session, 2026-11-22):
 
-- `kernel.h`: `KERNEL_WORLD_GRAHAM` 0x01, `KERNEL_WORLD_DESTRUCT` 0x02, `KERNEL_WORLD_FLOWN` 0x04.
+- `kernel.h`: `KERNEL_WORLD_GRAHAM` 0x01, `KERNEL_WORLD_DESTRUCT` 0x02, `KERNEL_WORLD_FLOWN` 0x04, and (section 8)
+  `KERNEL_WORLD_MIMIC` 0x08.
 - `kernel_world_flags()` reads byte 0 of the shared block's world row. It reads the copy the hero calls read: the live
   copy if valid, else the committed one. It returns 0 with no block.
 - `kernel_world_set(engine, bits)` ORs bits into the live block, made whole first as `kernel_hero_write` does. The
@@ -213,7 +218,56 @@ VERIFIED (unit tests):
 - Breakage `AOF_RANDO_MUTATE=souls_kept` fails both.
 - Seed 1's SeedSpec is unchanged (b24ecb2d).
 
-## 8. Checks and breakages (each run, each breakage seen failing; VERIFIED 2026-11-22)
+## 8. No swap from the mimic's defeat to the Omega's (the lead, 2026-11-22)
+
+**The mimic's defeat.** MARS records it as its story flag `SaxDefeated`: MiscProgress +0x0C bit 8, MARS RAM 0x030006B8.
+VERIFIED by reading `bosses.s` `@SetSaxDefeatedFlag`, which MARS puts at 0x0802DF90 in place of vanilla's
+`EventCheckAdvance(EVENT_SA_X_DEFEATED)` in `BeamCoreXFlee` (mf `beam_core_x.c`: the blue core X's flight, Fusion's own
+step after the SA-X boss).
+
+- No message banner follows it (read), so there is no banner to hook as for the destruct sequence.
+- The flag is Fusion's own state, saved and restored with its file, so the station asks it where a swap could be
+  offered.
+- With Soma as the hero the mimic ends through Fusion's own `SaXBoss` and core X (the Soma unit's `soma-sax-boss`
+  keeps the defeat path Fusion's; `m3-heroes.md` 6). INFERRED: the flag is set the same way. Lane SX's SO-X ending
+  changes what the core X does to Soma; it is ASSUMED to end through the same flight.
+
+**World flag bit 3** (`KERNEL_WORLD_MIMIC` 0x08, `gomode.c` `fusion_goal_mimic_seen`) is set the first time the flag is
+seen:
+
+- at a prompt that could offer a swap;
+- at every write of Fusion's live copy (`crossing.c` `fusion_store_live`: a crossing, a swap, the ship's departure,
+  the flight).
+
+So the bit is in the live block before the hero can be anywhere else. The chip is read only once the flag is set.
+
+**No Swap from then until event 0x6C** (the Omega defeated):
+
+- **The stations:** Fusion's own "Save?" (swap.c's kind 0), as with the swap rule "never".
+- **The ship before the Omega:** "Save, or go to the castle?" (kind 4), whose Swap is gone; "To castle" stays.
+- **Aria's statues** (`src/aria/swap.c` `swap_offered`, a small marked change to R1 lane S's file): their own Save
+  prompt while bit 3 is set and bit 2 (the flight after the Omega) is not. In images without the world row the test
+  folds away: `make demo` and `demo-mars` are unchanged (fa359a15, 825d55cb).
+- **Saving keeps its rules:** allowed until the destruct sequence, off from it to the Omega.
+- **The ship after the Omega still offers Swap:** the landing's question (`aria_landing_frame`) is not gated.
+
+**The generator:** the hero who fights the mimic is the hero at the Omega. The sweep's phase after the mimic (section
+7) walks only the finale's nodes, whose first save is the ship after the Omega, so no swap is counted between the two
+fights.
+
+VERIFIED:
+
+- `goal-mimic`: before the flag, the Operations Deck's station offers Save / Swap / Cancel (three places). After it:
+  - Fusion's own Yes / No (places 54 and 150), with bit 3 in the live block;
+  - the ship "Save, or go to the castle?" with two places (picture `S2-ship.png`);
+  - with bit 3 written, statue 00-36 asks its own "Save the game?" (`A1-statue.png`); with bit 2 too, ours again.
+- `goal-flight`, with the flag set before the Omega: the flags are 14 at the flight, and the landing's question
+  offers Swap (the cursor goes onto it and back).
+- Unit test `test_mimic_fighter_fights_the_omega`: a world where only Samus can fight the mimic and only Soma can beat
+  the Omega is lost with the save-room swap; it is won when Samus can do both. Mutation `mimic_swap` (a swap at the
+  fight) fails it.
+
+## 9. Checks and breakages (each run, each breakage seen failing; VERIFIED 2026-11-22)
 
 `tools/emu_checks/goal_station.py` builds the goal image for every check. It has:
 
@@ -230,27 +284,30 @@ VERIFIED (unit tests):
 | | | `anybanner` (FUSION_MUT_DESTRUCT_ANY_BANNER) | B, D (stored at the prompt, not by 0xB) |
 | | | `again` (FUSION_MUT_DESTRUCT_EVERY_STAGE) | D (eight stores) |
 | | | `open` (FUSION_MUT_PONR_OPEN) | C (to the castle) |
-| `goal-flight` | Mina's Yes, soma-boss-omega's story; F the falling station, the front view, the hand-over to the landing, live flags 6; K Stay: committed 6 | `nostation` (FUSION_MUT_FLIGHT_NO_STATION) | F |
-| | | `noflown` (FUSION_MUT_NO_FLOWN_FLAG) | F, K |
+| `goal-flight` | Mina's Yes, the mimic's flag, soma-boss-omega's story; F the falling station, the front view, the hand-over to the landing, live flags 14; L the landing offers Swap; K Stay: committed 14 | `nostation` (FUSION_MUT_FLIGHT_NO_STATION) | F |
+| | | `noflown` (FUSION_MUT_NO_FLOWN_FLAG) | F, K (flags 8) |
+| `goal-mimic` | S0 the station with Swap; S1 after the mimic's flag Fusion's own Yes/No, bit 3 live; S2 the ship "Save, or go to the castle?"; A1 a statue with bit 3: its own prompt; A2 bits 3 and 2: ours | `station` (FUSION_MUT_MIMIC_SWAP) | S1, S2 |
+| | | `noflag3` (FUSION_MUT_NO_MIMIC_FLAG) | S1 |
+| | | `statue` (ARIA_MUT_MIMIC_SWAP) | A1 |
 | `goal-way-back` | W the question in an image without the playtest mode; X after bit 1: none | `always` (ARIA_MUT_WAY_BACK_ALWAYS) | X |
 | unit `test_save` `test_world_flags`, `test_layout_and_header` | the v3 block's parts and defines; the world byte read and written as the kernel does | | |
-| unit `test_rando_logic`, `test_rando` | section 7 | `souls_kept` | both |
+| unit `test_rando_logic`, `test_rando` | sections 7 and 8 | `souls_kept`, `mimic_swap` | each its tests |
 | unit `test_patch` | the writers, `station_goal` among them, in P's small layout | | |
 
-Run times: about 18-26 s each (one tracer session).
+Run times: about 18-26 s each (one tracer session); `goal-mimic` about 47 s (two).
 
-Runs to rely on: each check and breakage above was run singly on the goal image at this branch's commit e0e971e (the
-code), as were `ship-landing` (PASS: the flight is now 682 ending frames there) and the unit tests (361, one expected
-failure). The full suite's result is in section 10.
+Runs to rely on: each check and breakage above was run singly on the goal image (the first four at e0e971e; after
+the mimic lock `goal-mimic` with its three, and `goal-flight` again with its two). `ship-landing` was run too (PASS:
+the flight is now 682 ending frames there), and so were the unit tests. The full suite's result is in section 11.
 
-## 9. Resources taken
+## 10. Resources taken
 
 All granted (R2-ram.md):
 
 - **RAM:** Fusion EWRAM 0x020334F9 `fusion_goal_required` and 0x020334FA `fusion_goal_shown`, in the Fusion unit's own
   slice (`symbols.txt`). The departure's byte 0x03006370 bit 3 (the ship code's own byte).
 - **ROM:** the seed table `station_goal` 0x097EC000-0x097EC0FF.
-- **Save chip:** world flag bits 1 and 2 (shared block v3 +0x2A0, `--one-pool` images).
+- **Save chip:** world flag bits 1, 2 and 3 (shared block v3 +0x2A0, `--one-pool` images).
 - **Patch sites:** none new. The five `fusion-mars-req-metroids-*` words were retargeted. `fusion-mode-gunship-release`
   and `mode-scene-script` moved from group `samus-mode` to `"define": "AOF_WAY_BACK"`.
 - **Rows:** in `m3-heroes.md` 6 and `layout.json` (`one_pool`, `ship.return_arrival`, `seed.tables` `station_goal`).
@@ -260,15 +317,15 @@ All granted (R2-ram.md):
 
 | Image | SHA-1 | Note |
 |---|---|---|
-| `make samus-mode` | 118a092227543f2cd0400d850b727e166b87c26f | |
+| `make samus-mode` | a0d4677a7ec0ba8f83e5dd6b90bbc0f143c09690 | |
 | `make demo` | fa359a151a3fec978ce005c2b3bed7d122e40d10 | Lane P's 157cdc80 plus this table's 256 bytes in the seed region. VERIFIED: with the table's bytes set back to the fill, its SHA-1 is P's |
 | `make demo-mars` | 825d55cb3e8adbbcf9fb76a4dac8714d2bada16e | P's 61c787df the same way |
 
-## 10. The suite
+## 11. The suite
 
 See the final report: `make test JOBS=10` at the branch's head.
 
-## 11. Not done, and limits
+## 12. Not done, and limits
 
 - **MARS's total.** The Metroid message's "the last Infant Metroid" uses MARS's own `TotalMetroidCount`, which MARS's
   patcher never writes (only the required count; VERIFIED, `mars-patcher-py` `set_required_metroid_count`). For a
@@ -283,8 +340,11 @@ See the final report: `make test JOBS=10` at the branch's head.
 - **The way back's arrival during lane GA's sealed finale** was not run: the bit refuses it there.
 - **Graham's bit in play** was written by the checks as GA's `kernel_world_set` writes it (the live block resealed).
   GA's own write at Graham's defeat is GA's to show.
+- **The mimic's defeat in play.** The checks set MARS's flag where the fight would end. A fight played to its end
+  (Samus's SA-X or lane SX's SO-X) was not run with the goal image; SX's ending is ASSUMED to keep the core X's flight
+  (section 8).
 
-## 12. Questions for the lead
+## 13. Questions for the lead
 
 1. **The Metroid message before Graham.** With every Metroid found and Graham not yet defeated, MARS says "Enough
    Infant Metroids found. Return to Operations Deck.", and nothing happens there until Graham falls. Recommendation:

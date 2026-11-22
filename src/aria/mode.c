@@ -22,7 +22,7 @@
  * every conversation with either of them there ends with it; and whichever hero is in play is asked (a crossing keeps
  * its hero; nothing here looks at who the hero is).
  *
- * Round R2 (lane GF, docs/design/m14-goal-station.md 5): in every image with AOF_WAY_BACK (--ship-depart, which the
+ * Round R2 (lane GF, docs/design/m14-goal-station.md 6): in every image with AOF_WAY_BACK (--ship-depart, which the
  * randomizer's images have, or --samus-mode), no longer the playtest mode's alone; the patch "mode-scene-script" names
  * that define. The question is not offered once the station's destruct sequence has begun (world flag bit 1).
  *
@@ -283,7 +283,7 @@ static s32 question_frame(void *entity)
     return 0;
 }
 
-/* R2 (lane GF, docs/design/m14-goal-station.md 5): once the station's destruct sequence has begun (world flag bit 1,
+/* R2 (lane GF, docs/design/m14-goal-station.md 6): once the station's destruct sequence has begun (world flag bit 1,
  * one-pool images: kernel.h answers 0 in every other) the station is closed and the talk ends as in vanilla Aria. Asked
  * once, when a talk has just ended. ARIA_MUT_WAY_BACK_ALWAYS is the check's breakage: the question regardless. */
 static int station_closed(void)

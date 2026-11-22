@@ -193,7 +193,7 @@ aria_sleep_gate:
 .if AOF_WAY_BACK
 @ ---------------------------------------------------------------------------------------------------------------------
 @ aria_hook_scene_script: m7, the Samus playtest mode's way back (mode.c; docs/design/m7-samus-mode.md 8); since R2
-@ (lane GF, docs/design/m14-goal-station.md 5) in every image with AOF_WAY_BACK.
+@ (lane GF, docs/design/m14-goal-station.md 6) in every image with AOF_WAY_BACK.
 @ Object20Update (0x0805B510), the update of every story scene, calls its script at 0x0805B596-0x0805B5A7:
 @     ldr r1, =<script table 0x085266D8> / movs r2, #0x30 / ldrsh r0, [r4, r2] / lsls r0, r0, #2 / adds r0, r0, r1 /
 @     ldr r1, [r0] / adds r0, r4, #0 / bl _call_via_r1

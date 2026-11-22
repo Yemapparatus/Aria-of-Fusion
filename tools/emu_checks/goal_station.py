@@ -36,15 +36,34 @@ goal-destruct  One session, New as SAMUS.
   (FUSION_MUT_PONR_OPEN) fails C (the exit crosses to the castle).
 
 goal-flight    One session: New as SOMA, Mina's "Go to the station?" (the way back, in an image without the playtest
-               mode), then soma-boss-omega's story (soma_boss.omega: event 0x68, the Omega, to 0x6C, the ship after
-               the Omega, Fusion's ending).
+               mode), the mimic's defeat (MARS's story flag SaxDefeated set, as goal-mimic), then soma-boss-omega's
+               story (soma_boss.omega: event 0x68, the Omega, to 0x6C, the ship after the Omega, Fusion's ending).
   F  the flight shows the station falling: in the ending's first scene the station's sprites (types 1-3 of its OAM
      table, live) are drawn while it falls (sub-stage 1), the scene reaches its impact (sub-stage 2) and the ship's
      front view (sub-stage 6 or later), and only then the hand-over to the landing's arrival (ship.landing_arrival),
-     judged as a crossing; the world flags in the live block are 6 (bits 1 and 2: the destruct sequence, the flight).
-  K  Stay at the landing's question: the save (the kernel's commit) keeps them: the committed flags are 6.
+     judged as a crossing; the world flags in the live block are 14 (bits 1 and 2: the destruct sequence, the flight;
+     bit 3: the mimic, written at the flight's write of the live copy).
+  L  the landing's question (the ship after the Omega) offers Swap again: it opens, with Swap and Stay.
+  K  Stay at the landing's question: the save (the kernel's commit) keeps them: the committed flags are 14.
   Mutations: nostation (FUSION_MUT_FLIGHT_NO_STATION: the departure's cut, the station ended) fails F; noflown
   (FUSION_MUT_NO_FLOWN_FLAG) fails F and K.
+
+goal-mimic     No swap from the mimic's defeat to the Omega's (the lead, 2026-11-22: "You shouldn't be able to swap
+               characters between the SA-X/SO-X and Omega fights"). The mimic's defeat is MARS's story flag
+               SaxDefeated (MiscProgress +0x0C bit 8), which Fusion's own core X sets when it flees (BeamCoreXFlee, MARS
+               @SetSaxDefeatedFlag); the check sets that flag where the fight would end. Two sessions:
+  Station, New as SAMUS:
+  S0 before the mimic, the Operations Deck's save station (Main Deck room 44) asks with Swap (swap.c's kind 1, three
+     places); B, Cancel.
+  S1 the flag set: the same station asks Fusion's own "Save?" (kind 0, two places: no Swap); world flag bit 3 is in
+     the live block. No (RIGHT, A).
+  S2 the ship before the Omega (the docking bay) asks "Save, or go to the castle?" (kind 4, two places: no Swap).
+  Castle, New as SOMA, at the statue of 00-36 (demo_world.soma_start_to_statue's walk):
+  A1 world flag bit 3 written as the station writes it: the statue asks its own Save prompt (no Swap); B.
+  A2 bit 2 too (the flight after the Omega): the statue's dialogue offers Swap again (ours); B, Cancel.
+  The ship after the Omega offering Swap again is goal-flight's L (its landing's question, with bit 3 set there).
+  Mutations: station (FUSION_MUT_MIMIC_SWAP: the station's lock off) fails S1 and S2; noflag3
+  (FUSION_MUT_NO_MIMIC_FLAG) fails S1; statue (ARIA_MUT_MIMIC_SWAP) fails A1.
 
 goal-way-back  One session, New as SOMA at the castle's start.
   W  Mina's talk ends with the question (mode.c's phase 1) in this image without the playtest mode; No (B).
@@ -84,7 +103,10 @@ CS_OAM = 0x03001484 + 0x21C                                          # .oam[20],
 #                                                                       +0x18 bit 0 live
 SEED = 1
 MODEL = savelayout.load(one_pool=True)                   # the one-pool block's model (its world row)
-WORLD_GRAHAM, WORLD_DESTRUCT, WORLD_FLOWN = 0x01, 0x02, 0x04   # kernel.h KERNEL_WORLD_*
+WORLD_GRAHAM, WORLD_DESTRUCT, WORLD_FLOWN, WORLD_MIMIC = 0x01, 0x02, 0x04, 0x08   # kernel.h KERNEL_WORLD_*
+STORY_FLAGS, SAX_DEFEATED = 0x030006AC + 0x0C, 0x100     # MARS MiscProgress_StoryFlags, StoryFlag_SaxDefeated
+PROMPT_KIND = 0x03006FDC + 1                             # src/fusion/swap.c STATE +1: 0 Fusion's own, 1 a station's,
+#                                                          2 the ship's, 4 the ship's without Swap
 
 
 def fusion_arrival(name):
@@ -434,6 +456,7 @@ def goal_flight():
     t, P, p = _session(img, out, timeout=150)
     try:
         B.to_station(t, p, P, want, weapon=B.omega.weapon)
+        t.write(STORY_FLAGS, 16, t.read(STORY_FLAGS, 16) | SAX_DEFEATED)     # the mimic beaten (goal-mimic)
         B.omega(t, want, res, out)
         # ---------------- F: the flight
         sub_max, station, tok, shots, n = -1, 0, None, 0, 0
@@ -465,20 +488,164 @@ def goal_flight():
             fl.update(AP.judge_window(rows, None, "aria", "F the flight", P))
         want(station >= 60 and sub_max >= 6, "F: the flight did not show the station falling and the ship's front "
              "view: %r", fl)
-        want(tok == landing and r is not None and fl["world_at_handover"]["live"] == WORLD_DESTRUCT | WORLD_FLOWN
-             and fl["world_at_handover"]["read"] == WORLD_DESTRUCT | WORLD_FLOWN,
-             "F: the flight did not hand over to the landing with world flags 6 in the live block: %r", fl)
-        # ---------------- K: Stay, the save
+        ALL = WORLD_DESTRUCT | WORLD_FLOWN | WORLD_MIMIC
+        want(tok == landing and r is not None and fl["world_at_handover"]["live"] == ALL
+             and fl["world_at_handover"]["read"] == ALL,
+             "F: the flight did not hand over to the landing with world flags 14 in the live block: %r", fl)
+        # ---------------- L: the ship after the Omega offers Swap again
         rows, r = p.until(lambda r: t.read(SS.A_SWAP_STATE + 5, 8) == SS.L_UP, 200)
         p.run(12)
+        t.shot(os.path.join(out, "L-question.png"))
+        p.press("LEFT", 2, 6)                            # onto Swap, then back onto Stay
+        on_swap = t.read(SS.A_SWAP_STATE + 6, 8)
+        p.press("RIGHT", 2, 6)
+        res["L"] = lq = {"asked": r is not None, "cursor_left": on_swap, "cursor_back": t.read(SS.A_SWAP_STATE + 6, 8)}
+        want(r is not None and on_swap == 0 and lq["cursor_back"] == SS.L_STAY,
+             "L: the landing's question after the Omega did not offer Swap: %r", lq)
+        # ---------------- K: Stay, the save
         p.press("A", 4, 30)
         p.run(300)
-        k = res["K"] = {"asked": r is not None, "saves": SS.saves(t), "world": world(t)}
-        want(r is not None and k["saves"] == 1 and k["world"]["committed"] == WORLD_DESTRUCT | WORLD_FLOWN,
-             "K: Stay at the landing did not commit world flags 6: %r", k)
+        k = res["K"] = {"saves": SS.saves(t), "world": world(t)}
+        want(k["saves"] == 1 and k["world"]["committed"] == ALL,
+             "K: Stay at the landing did not commit world flags 14: %r", k)
     finally:
         t.close()
     res["problems"] = problems + P + p.violations
+    return not res["problems"], res
+
+
+# ------------------------------------------------------------------------------------------------- goal-mimic
+
+MIMIC_MUTATIONS = {"station": "FUSION_MUT_MIMIC_SWAP", "noflag3": "FUSION_MUT_NO_MIMIC_FLAG",
+                   "statue": "ARIA_MUT_MIMIC_SWAP"}
+
+
+def station_prompt(t, out, tag):
+    """Into the Operations Deck's save room (Main Deck room 44) and onto its pad, hops until the prompt is up: its facts
+    (swap.c's kind, the cursor's places), or None."""
+    from . import swap_station as SW
+    room = warp(t, 0, DOOR_INTO_SAVE_ROOM)
+    spad = next((s for s in sprites(t) if s["id"] == SAVE_PAD and not s["sec"]), None)
+    n = None
+    for _ in range(4):
+        for _ in range(300):
+            x = t.read(F_X, 16)
+            if spad is None or abs(x - spad["x"]) <= 8:
+                break
+            t.keys("RIGHT" if x < spad["x"] else "LEFT")
+            t.run(1)
+        t.keys("none")
+        t.run(8)
+        t.keys("A")
+        t.run(12)
+        t.keys("none")
+        for i in range(200):
+            t.run(1)
+            if SW.cursor_x(t) is not None:
+                n = i
+                break
+        if n is not None:
+            break
+    t.run(12)
+    t.shot(os.path.join(out, "%s.png" % tag))
+    return {"room": room, "asked": n is not None, "kind": t.read(PROMPT_KIND, 8), "places": places(t)}
+
+
+def places(t):
+    """The prompt's cursor places from left to right (RIGHT until it stops), back on the first after."""
+    from . import swap_station as SW
+    xs = [SW.cursor_x(t)]
+    for _ in range(4):
+        t.keys("RIGHT")
+        t.run(2)
+        t.keys("none")
+        t.run(6)
+        x = SW.cursor_x(t)
+        if x == xs[-1]:
+            break
+        xs.append(x)
+    for _ in range(len(xs)):
+        t.keys("LEFT")
+        t.run(2)
+        t.keys("none")
+        t.run(6)
+    return xs
+
+
+def goal_mimic():
+    from . import samus_mode as SM
+    from . import ship_swap as SS
+    from . import swap_statue as ST
+    from . import demo_world as DW
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir("goal-mimic")
+    mut = _mutation("GOAL_MIMIC_MUTATE", MIMIC_MUTATIONS)
+    img, info = image("goal-mimic" + ("-mut-" + mut if mut else ""), {MIMIC_MUTATIONS[mut]: 1} if mut else None)
+    res, problems = {"mutation": mut or None}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    t, P, p = _session(img, out)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        H.new_game(p, 0, P, "New as SAMUS")
+        SM.release(t)
+        t.run(30)
+        s0 = res["S0"] = station_prompt(t, out, "S0-station")
+        want(s0["asked"] and s0["kind"] == 1 and len(s0["places"]) == 3,
+             "S0: before the mimic the save station did not offer Save / Swap / Cancel: %r", s0)
+        p.press("B", 2, 120)
+        t.write(STORY_FLAGS, 16, t.read(STORY_FLAGS, 16) | SAX_DEFEATED)
+        s1 = res["S1"] = station_prompt(t, out, "S1-station")
+        s1["world"] = world(t)
+        want(s1["asked"] and s1["kind"] == 0 and len(s1["places"]) == 2,
+             "S1: after the mimic the save station still offered Swap: %r", s1)
+        want(s1["world"]["live"] == WORLD_MIMIC, "S1: world flag bit 3 is not in the live block: %r", s1["world"])
+        p.press("RIGHT", 2, 6)                           # No
+        p.press("A", 2, 120)
+        room = warp(t, 0, 0)                             # the docking bay, by its ship door
+        SS.walk_under(t)
+        n, poses = SS.asked(t)
+        t.shot(os.path.join(out, "S2-ship.png"))
+        s2 = res["S2"] = {"room": room, "asked_after": n, "kind": t.read(PROMPT_KIND, 8),
+                          "places": places(t) if n is not None else None}
+        want(n is not None and s2["kind"] == 4 and len(s2["places"]) == 2,
+             "S2: after the mimic the ship before the Omega still offered Swap: %r", s2)
+    finally:
+        t.close()
+    t, P2, p = _session(img, out)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        H.new_game(p, 1, P2, "New as SOMA")
+        for _ in range(400):
+            t.run(1)
+            if t.read(C.A_GS, 8) == 4 and t.read(0x02000064, 8) == 1 and t.read(C.A_LOCK, 8):
+                break
+        t.run(30)
+        for _ in range(30):                              # the first conversation, line by line
+            p.press("A", 4, 12)
+        p.press("START", 4, 20)
+        res["walk"] = DW.soma_start_to_statue(p, P2, "statue walk")
+        set_world(t, WORLD_MIMIC)
+        a1 = res["A1"] = ST.open_dialogue(p)
+        t.shot(os.path.join(out, "A1-statue.png"))
+        p.press("B", 3, 60)
+        want(a1["vanilla"] and not a1["ours"], "A1: after the mimic (bit 3) the statue still offered Swap: %r", a1)
+        set_world(t, WORLD_FLOWN)
+        a2 = res["A2"] = ST.open_dialogue(p)
+        t.shot(os.path.join(out, "A2-statue.png"))
+        p.press("B", 3, 60)
+        a2["world"] = world(t)
+        want(a2["ours"] and a2["world"]["read"] == WORLD_MIMIC | WORLD_FLOWN,
+             "A2: after the Omega (bit 2) the statue did not offer Swap again: %r", a2)
+    finally:
+        t.close()
+    res["problems"] = problems + P + P2 + p.violations
     return not res["problems"], res
 
 
@@ -537,4 +704,4 @@ def goal_way_back():
 
 
 CHECKS = {"goal-gomode": goal_gomode, "goal-destruct": goal_destruct, "goal-flight": goal_flight,
-          "goal-way-back": goal_way_back}
+          "goal-mimic": goal_mimic, "goal-way-back": goal_way_back}

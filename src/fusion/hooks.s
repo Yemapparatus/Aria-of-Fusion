@@ -326,7 +326,7 @@ fusion_hook_mode_ending:
 .if AOF_WAY_BACK
 @ ---------------------------------------------------------------------------------------------------------------
 @ m7, the Samus playtest mode's way back (docs/design/m7-samus-mode.md 8.4); since R2 (lane GF,
-@ docs/design/m14-goal-station.md 5) in every image with AOF_WAY_BACK.
+@ docs/design/m14-goal-station.md 6) in every image with AOF_WAY_BACK.
 @ fusion_hook_gunship_init <- longjump (r1) at 0x0801FC6C, GunshipInit's first test of
 @ `if (!gIsLoadingFile && !gUnk_3000be3 && !gDebugFlag)` (patch fusion-mode-gunship-release; m7-samus-mode.md 8.4).
 @ Displaced: ldr r0, =gIsLoadingFile (its literal at 0x0801FCC0) / ldrb r0, [r0] / lsls r0, r0, #24 / asrs r0, r0, #24.

@@ -225,7 +225,7 @@ class TestCombinedWorld(unittest.TestCase):
         self.assertNotIn("fusion.event.Controls", r.events)
 
     def test_souls_taken_from_the_mimic_to_the_destruct(self):
-        """R2 (lane GF, m14-goal-station.md 6; lane SX's SO-X ending): the SO-X takes Soma's red, blue and yellow souls
+        """R2 (lane GF, m14-goal-station.md 7; lane SX's SO-X ending): the SO-X takes Soma's red, blue and yellow souls
         at the end of the mimic fight, until the Omega, so his way from the fight to the Flight Controls is passed
         without them. The repository's way needs none (Soma alone wins with everything); a world whose way needs one
         (here the Missiles, his red soul 0x520 in his capability table) is lost by Soma alone, holding everything, and
@@ -246,6 +246,27 @@ class TestCombinedWorld(unittest.TestCase):
         self.assertIn("fusion.event.SA-X", r.events)
         self.assertNotIn("fusion.event.Controls", r.events)
         self.assertTrue(sweep(W, {}, start_hero="samus", heroes=["samus"], starting=self.ALL).beatable)
+
+    def test_mimic_fighter_fights_the_omega(self):
+        """R2 (lane GF, m14-goal-station.md 8; the lead, 2026-11-22: "You shouldn't be able to swap characters between
+        the SA-X/SO-X and Omega fights"): the hero who fights the mimic is the hero at the Omega. With everything held
+        and the save-room swap: a world where only Samus can fight the mimic and only Soma can beat the Omega is lost;
+        where Samus can do both it is won. Mutation mimic_swap (a swap at the fight) fails it."""
+        from rando.logic import world as WM
+        W = load_world()
+        orig = W.edge_cost
+
+        def blocked(rule):
+            def cost(e, h, inv, events):
+                if (h, e["to"]) in rule:
+                    return None
+                return orig(e, h, inv, events)
+            return cost
+        W.edge_cost = blocked({("soma", WM.SAX), ("samus", "goal:omega")})
+        self.assertFalse(sweep(W, {}, start_hero="samus", starting=self.ALL, swap="save_rooms").beatable)
+        self.assertFalse(sweep(W, {}, start_hero="soma", starting=self.ALL, swap="save_rooms").beatable)
+        W.edge_cost = blocked({("soma", WM.SAX)})
+        self.assertTrue(sweep(W, {}, start_hero="soma", starting=self.ALL, swap="save_rooms").beatable)
 
     def test_graham_by_either_hero(self):
         """The lead, 2026-11-21: Samus equips the rolled souls from Soma's menu, so either hero beats Graham when Soma's

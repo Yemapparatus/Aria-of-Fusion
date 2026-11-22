@@ -298,7 +298,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             else:
                 hero_start.append(crossings.parse_arrival(fe["start_arrival_" + HERO_NAMES[h]], model))
         # m14 (R1, lane S2): the ship's departure and the flight after the Omega (layout.json ship); since R2 (lane GF,
-        # docs/design/m14-goal-station.md 5) also Mina's and Arikado's way back to the station and the ship's release
+        # docs/design/m14-goal-station.md 6) also Mina's and Arikado's way back to the station and the ship's release
         # there (AOF_WAY_BACK, the return arrival), until then the Samus playtest mode's (group "samus-mode") only.
         ship_depart = bool(ship_depart or samus_mode)
         ship_ids, mode_ids = (0, 0), (0, 0)

@@ -30,6 +30,19 @@
  *    No save and no swap until the Omega is defeated: Fusion's own rule at the save pads, and the ship's (swap.c
  *    escape_window), as built in R1.
  * 4. The flight after the Omega (crossing.c fusion_mode_depart_frame): world flag bits 1 and 2 at its first frame.
+ * 5. No swap from the mimic's defeat until the Omega's (the lead, 2026-11-22: "You shouldn't be able to swap characters
+ *    between the SA-X/SO-X and Omega fights"; m14-goal-station.md 8). MARS records the mimic's defeat as its story
+ *    flag SaxDefeated (MiscProgress +0x0C bit 8, MARS RAM 0x030006B8; nonlinear/bosses.s @SetSaxDefeatedFlag, which
+ *    replaces vanilla's EventCheckAdvance(EVENT_SA_X_DEFEATED) in BeamCoreXFlee at 0x0802DF90: the blue core X's
+ *    flight, Fusion's own step after the SA-X boss, for Samus and for Soma, whose mimic ends through Fusion's own
+ *    SaXBoss). That flag is Fusion's own state, saved and restored with its file, so the station asks it where a swap
+ *    could be offered (swap.c: the stations' prompt and the ship's) and offers none from then until event 0x6C (the
+ *    Omega defeated). For the castle, world flag bit 3 (KERNEL_WORLD_MIMIC) is set the first time the flag is seen:
+ *    at such a prompt and at every write of Fusion's live copy (crossing.c fusion_store_live: every way out of
+ *    Fusion, a crossing, a swap, the ship's departure, the flight), so it is in the live block before the hero can be
+ *    anywhere else; Aria's statues (src/aria/swap.c) offer no swap while bit 3 is set and bit 2 (the flight after the
+ *    Omega) is not. No patch site: there is no banner after the mimic's defeat to hook (mf beam_core_x.c), and the
+ *    flag is read where it matters. Saving keeps its rules.
  *
  * RAM: fusion_goal_required and fusion_goal_shown, EWRAM 0x020334F9 and 0x020334FA (the Fusion unit's own slice
  * 0x020334F0-0x020334FF, symbols.txt; granted to lane GF in R2-ram.md); Fusion's start-up zero-fills them.
@@ -38,7 +51,8 @@
  * alone, MARS's rule), FUSION_MUT_GOAL_NO_METROIDS (on Graham alone), FUSION_MUT_PONR_OPEN (the area connections stay
  * open after the destruct sequence), FUSION_MUT_NO_DESTRUCT_FLAG (bit 1 never set), FUSION_MUT_DESTRUCT_ANY_BANNER (bit
  * 1 at any banner, the event not asked), FUSION_MUT_DESTRUCT_EVERY_STAGE (written at every stage of the banner, not
- * once). */
+ * once), FUSION_MUT_MIMIC_SWAP (a swap still offered after the mimic), FUSION_MUT_NO_MIMIC_FLAG (world bit 3 never
+ * set). */
 #include "kernel.h"
 #include "crossings.h"
 
@@ -50,6 +64,9 @@ extern volatile u8 gEventCounter;
 #define GOAL_CLOSED 0xFF                       /* no Metroid count reaches it */
 #define EVENT_ORBIT_CHANGE 0x67                /* EVENT_ORBIT_CHANGE_IMPLEMENTED (MARS's Event_EscapeSequence) */
 #define MSG_DESTRUCT 0x0B                      /* OperationsRoomPadStartEscape's TrySpawnMessageBanner(11) */
+#define EVENT_OMEGA_DEFEATED 0x6C              /* EVENT_OMEGA_METROID_DEFEATED */
+#define MARS_STORY_FLAGS (*(volatile u16 *)(0x030006AC + 0x0C))   /* MARS MiscProgress_StoryFlags (structs.inc) */
+#define MARS_STORY_SAX_DEFEATED (1u << 8)      /* MARS StoryFlag_SaxDefeated (enums.inc) */
 
 /* The seed region's table (layout.json seed.tables station_goal; tools/rando/patch/goal_fusion.py FIELDS). */
 #define T_VERSION  (*(const volatile u8 *)AOF_SEED_STATION_GOAL_VERSION)
@@ -93,6 +110,28 @@ void fusion_goal_banner(u32 id)
 #else
     (void)id;
 #endif
+}
+
+/* 5: 1 once the mimic is beaten (MARS's story flag), and then world flag bit 3 is in the live block. crossing.c
+ * fusion_store_live and swap.c call it; it reads the chip only once the flag is set. */
+u32 fusion_goal_mimic_seen(void)
+{
+    if (!(MARS_STORY_FLAGS & MARS_STORY_SAX_DEFEATED))
+        return 0;
+#ifndef FUSION_MUT_NO_MIMIC_FLAG
+    if (!(kernel_world_flags() & KERNEL_WORLD_MIMIC))
+        kernel_world_set(KERNEL_ENGINE_FUSION, KERNEL_WORLD_MIMIC);
+#endif
+    return 1;
+}
+
+/* 5: 1 while no swap may be offered on the station: from the mimic's defeat until the Omega's. */
+u32 fusion_goal_swap_locked(void)
+{
+#ifdef FUSION_MUT_MIMIC_SWAP
+    return 0;
+#endif
+    return fusion_goal_mimic_seen() && gEventCounter < EVENT_OMEGA_DEFEATED;
 }
 
 /* crossing.c fusion_try_exit, for the area connection door `door` of (area, room) the hero touches: from the destruct
