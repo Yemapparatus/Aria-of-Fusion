@@ -39,8 +39,8 @@ default end has an exit and an arrival). Facts behind the table:
 
 ## 2. Every default end walked both ways by both heroes
 
-New module `tools/emu_checks/x_crossings.py`. Each check builds an image with both hook units, the hero units, the
-hero-probe test unit and a cold-boot arrival into the first end of a **tour**: a TEST links file (in the check's own
+New module `tools/emu_checks/x_crossings.py`. Each check builds an image with both hook units and the hero units (no
+test unit) and a cold-boot arrival into the first end of a **tour**: a TEST links file (in the check's own
 folder) in which every end's exit leads to the next end's arrival through a real kernel hand-over. Every link of a tour
 obeys facing (W4) and one end per room (W8), so each arrival is one a seed makes. One tracer session per hero and
 tour, under 60 s. At every end the check judges:
@@ -65,7 +65,7 @@ tour, under 60 s. At every end the check judges:
 | `x-elevators-samus`, `x-elevators-soma` | the 12 main elevator ends, each followed by a castle end (12 rooms, the mixed form) | 1 | PASS, 25 of 25 |
 | `x-tubes-*-mars-demo`, `x-elevators-*-mars-demo` | the same on the seeded MARS base | 1 | PASS |
 
-VERIFIED (`python3 tools/test_emu.py` into `build/x-dev*`, and the full suite, section 7). Measured: a crossing into
+VERIFIED (`python3 tools/test_emu.py` into `build/x-dev*`, and the full suite, section 4). Measured: a crossing into
 Aria is 27-28 black frames from Aria and 30-31 from Fusion; into a tube room 18-21; into an elevator room 18-22. The
 tube and elevator tours together arrive at 26 different castle ends cross-engine, besides all 32 in `x-aria`.
 
@@ -78,9 +78,9 @@ Mutations (`X_MUTATE`, each into its own `--out`), every one run and failing as 
 
 | Mutation | Run on | Fails at |
 |---|---|---|
-| `aria-cur`: every Aria arrival record of the tour writes the next room number as current room (the old 03-23 fault) | `x-aria-samus` | the first end of each tour: `cur_as_vanilla_entry` |
-| `tube-door`: every tube arrival record names another door of its room | `x-tubes-soma` | the first end: `door` and `x` against the ROM's door table |
-| `elev-noride`: `AOF_FUSION_TEST_NO_ELEVATOR_ARRIVAL` (no ride-in) | `x-elevators-samus` | the first end: "not riding when the room fades in", "the ride never stopped" |
+| `aria-cur`: every Aria arrival record of the tour writes the next room number as current room (the old 03-23 fault) | `x-aria-samus`, `x-aria-soma` | the first end of each tour: `cur_as_vanilla_entry` |
+| `tube-door`: every tube arrival record names another door of its room | `x-tubes-soma`, `x-tubes-samus-mars-demo` | the first end: `door` and `x` against the ROM's door table |
+| `elev-noride`: `AOF_FUSION_TEST_NO_ELEVATOR_ARRIVAL` (no ride-in) | `x-elevators-samus`, `x-elevators-soma` | the first end: "not riding when the room fades in", "the ride never stopped" |
 | `options-facing`: the generator gives a walk-left Fusion end the castle end walked into rightwards | `x-options` | 80 tables (every `default` and `all` seed) refused by W4 |
 
 ## 3. The link options
@@ -131,6 +131,13 @@ orphan), `keep_vanilla` dropped, `cross-only` treated as `cross-first`.
 - `tools/crossings.py`: `check_world` applies a links file's own crossing settings.
 - `tools/emu_checks/x_crossings.py`, `tools/tests/test_crossing_options.py`.
 - No room edit, no patch site, no RAM, no change to `src/`, no record of `crossings/*.json` changed.
+- Lane S appends an Aria arrival with a new field `"commit": true` (a second castle start, not a link end). VERIFIED in
+  memory on this branch: `world_links.py` lists it as "not a boundary end", and the end catalogue and every preset's
+  tables (seeds 1-5) are unchanged. The `x-*` checks find arrivals by name and read field offsets from the build's
+  generated layout, so a renumbered tail or a new field does not affect them (INFERRED).
+
+The full suite on this branch (`make test JOBS=6`, last run after the final change to `tools/`): 289 unit tests OK,
+381 emulator checks PASS (the 370 of m1 53cb484 and the 11 `x-*`), none skipped (VERIFIED, `build/test-x2/`).
 
 ## 5. Open: one-way castle neighbours (rule W8)
 

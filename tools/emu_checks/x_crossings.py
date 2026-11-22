@@ -1,7 +1,7 @@
 """The lead's default crossing ends (2026-11-21) walked both ways by both heroes (docs/design/m14-crossings.md, lane X
 of round R1): every Aria area transition, the numbered tubes between sectors and the six main sector elevators.
 
-Each check builds an image with both hook units, the hero units and the hero-probe test unit, a cold-boot arrival
+Each check builds an image with both hook units, the hero units (no test unit), a cold-boot arrival
 into the first end of a tour and a TEST links file written into the check's folder: a cycle in which each end's
 exit leads to the next end's arrival through a real kernel hand-over. Every link of a tour obeys the world rules'
 facing (W4: the hero walks out of an end the way he walks into the next) and keeps one vanilla door per transition
@@ -533,7 +533,7 @@ class Tour:
 def _image(tag, hero, order, base, out, defines=None):
     links = write_links(os.path.join(out, "links-%s.json" % tag), order)
     return C.build_variant("x-%s-%s%s" % (tag, hero, C.base_suffix(base)), units="all", hero_units=True,
-                           test_hooks="hero-probe", cold_boot_arrival=order[0].replace("/", ":", 1),
+                           cold_boot_arrival=order[0].replace("/", ":", 1),
                            cold_boot_hero=hero, links=links, defines=defines, **C.base_opts(base))
 
 
