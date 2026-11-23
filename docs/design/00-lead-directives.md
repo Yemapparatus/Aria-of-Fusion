@@ -3694,3 +3694,21 @@ What this fixes:
   own image and early state, at every sector's navigation-to-save door.
 - **R2's batch 5 (lane I's 52cf65e: lanes PA's, PB's and CP's follow-ups to the eight answers) is merged into m1.**
 - The lead's two questions are answered in the coordinating session's report (the nine souls; the page's distance).
+
+## 2026-11-23: fewer missile souls in the logic; Mandragora and Bomber Armor as power bombs; R3 started lean
+
+> Lets remove Ghost, Needles, and Cockatrice from the "is missiles" pool. I don't think they will be reliable enough.
+> Also, Mandragora and Bomber Armor, as "power bombs" shouldn't break missile blocks, only reveal them.
+>
+> Start with the lean work for now
+
+What this fixes:
+
+- **The logic counts as missiles only Bat, Tiny Devil, Disc Armor, Slime and Giant Skeleton.** Ghost, Needles and
+  Cockatrice leave that set (not reliable enough), and Mandragora leaves it too, by the next rule. **Reading:** these
+  souls still break missile blocks in play; only the logic stops relying on them.
+- **Mandragora and Bomber Armor are Soma's power bombs: they reveal missile blocks but do not break them.** Every other
+  red soul with a hit still breaks missile blocks in play.
+- **Round R3 (the web page) starts lean:** two lanes, the page (W1) and Python in the browser (W2); the checks (W3)
+  and the release (W4) after the weekly usage reset of 2026-11-25. Pyodide's release files and its Node package are
+  downloaded now, pinned and recorded in `THIRD-PARTY.md`, as approved on 2026-11-21.
