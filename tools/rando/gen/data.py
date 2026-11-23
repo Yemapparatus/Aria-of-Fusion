@@ -1,12 +1,24 @@
 """The one loader of the generator's data. Every data file has a logical name; the CLI reads them from the
 repository (load_dir), and a web page passes the same files' texts in (load_texts), so both see the same bytes and
 the same data version. Lane L's documents ("logic:KEY", rando.logic.world FILES) go to its load_world as docs.
+
+The data version also hashes the Python source of everything that decides placements (SOURCES: every .py file of
+tools/rando/gen and tools/rando/logic, and tools/world_links.py, which makes the seed's links), read as bytes in sorted
+path order from the package's own files (the web page ships them; it imports them). So any change to the fill, the
+logic or the link generator changes the data version and every seed code with it, and a code always names the same
+placements (the coordinating session, R2 batch 3; this replaces bumping GENERATOR by hand, docs/design/m14-seedspec.md
+8.4).
 """
 import hashlib
 import json
 import os
 
-GENERATOR = "aof-rando r1.5"   # the generator's own version: part of the data version (code changes change seeds)
+GENERATOR = "aof-rando r1.5"   # the generator's own version: part of the data version (the sources below are too)
+
+# The placement-deciding sources (paths from the repository root): every .py file directly in these directories, and
+# these files. Hashed as bytes, in sorted path order, after the data files (Data, source_texts).
+SOURCE_DIRS = ("tools/rando/gen", "tools/rando/logic")
+SOURCE_FILES = ("tools/world_links.py",)
 
 # logical name -> path from the repository root
 FILES = {
@@ -28,11 +40,34 @@ class DataError(ValueError):
     pass
 
 
+def _tools_dir():
+    """tools/ of this checkout or of the page's files (this file is tools/rando/gen/data.py)."""
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def source_texts(tools_dir=None):
+    """{path from the repository root: bytes} of the placement-deciding sources (SOURCE_DIRS, SOURCE_FILES), read
+    from tools_dir (default: the tools/ this module was loaded from)."""
+    tools_dir = tools_dir or _tools_dir()
+    out = {}
+    for d in SOURCE_DIRS:
+        sub = d[len("tools/"):]
+        for fn in os.listdir(os.path.join(tools_dir, sub)):
+            if fn.endswith(".py"):
+                out[d + "/" + fn] = None
+    for f in SOURCE_FILES:
+        out[f] = None
+    for rel in out:
+        with open(os.path.join(tools_dir, rel[len("tools/"):]), "rb") as fh:
+            out[rel] = fh.read()
+    return out
+
+
 class Data:
     """The data files' texts by logical name, their parsed forms, and the data version (a hash of the generator's
-    version and the texts)."""
+    version, the texts and the placement-deciding sources; sources: {path: bytes}, by default source_texts())."""
 
-    def __init__(self, texts):
+    def __init__(self, texts, sources=None):
         missing = sorted(set(FILES) - set(texts))
         if missing:
             raise DataError("data files missing: %s" % ", ".join(missing))
@@ -44,6 +79,11 @@ class Data:
         for name in sorted(self.texts):
             t = self.texts[name].encode("utf-8")
             h.update(name.encode() + b"\0" + len(t).to_bytes(8, "big") + t)
+        self.sources = source_texts() if sources is None else dict(sources)
+        h.update(b"sources\0")
+        for path in sorted(self.sources):
+            b = bytes(self.sources[path])
+            h.update(path.encode() + b"\0" + len(b).to_bytes(8, "big") + b)
         self.version = h.hexdigest()[:16]
         self._json = {}
 

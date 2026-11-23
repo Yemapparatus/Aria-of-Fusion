@@ -18,6 +18,7 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
   mimic_swap           a swap at the mimic's fight                  -> test_rando_logic's
                                                                        test_mimic_fighter_fights_the_omega
   drops_any_kind       any item at any drop (before 2026-11-22)     -> test_drops_by_kind
+  souls_spread         souls over soul drops and canisters alike    -> test_every_soul_drop_holds_a_soul
 """
 import ast
 import collections
@@ -175,6 +176,22 @@ class TestDrops(unittest.TestCase):
             self.assertGreater(sum(i["kind"] in I.SOUL_KINDS for i in souls), 0, seed)
             self.assertGreater(sum(i["kind"] == "tank" for i in items), 0, seed)     # Samus's tanks at item slots
 
+    def test_every_soul_drop_holds_a_soul(self):
+        """The lead (2026-11-22): "All Aria enemies need to have a soul drop. Excess can go in canisters". Every soul
+        drop holds a soul. The surplus souls go to soul drops first: while any soul drop holds a second copy, no
+        surplus soul is in a canister. A soul at two soul drops is a surplus one, never one the logic needs."""
+        for settings, seed in ((SOMA_ALONE, 0), ({}, 1)):
+            r = gen(settings, seed)
+            soul_drop = lambda lid: lid.startswith("aria.drop.") and ".item" not in lid[len("aria.drop."):]  # noqa
+            sd = [l["item"] for l in r.spec["locations"] if soul_drop(l["id"])]
+            self.assertEqual([i["id"] for i in sd if i["kind"] not in I.SOUL_KINDS], [], seed)
+            twice = {i for i, n in collections.Counter(x["id"] for x in sd).items() if n > 1}
+            self.assertEqual(twice & set(r.progression), set(), seed)
+            in_canisters = [l["item"]["id"] for l in r.spec["locations"] if not l["id"].startswith("aria.drop.")
+                            and l["item"]["kind"] in I.SOUL_KINDS and l["item"]["id"] not in r.progression]
+            if twice:
+                self.assertEqual(in_canisters, [], seed)
+
     def test_book_souls_at_their_enemy_and_in_a_canister(self):
         """Each book names its soul and the enemy that drops it; that enemy's drop holds the soul, and a canister (a
         fixed spot, not a drop) holds a second copy, which the sweep collects."""
@@ -296,6 +313,24 @@ class TestOutput(unittest.TestCase):
         with self.assertRaises(S.SettingsError):
             S.decode(bad)
 
+    def test_data_version_hashes_the_sources(self):
+        """The data version hashes the placement-deciding sources (gen/data.py SOURCE_DIRS, SOURCE_FILES; the
+        integration, R2 batch 3): fill.py, the logic and world_links.py are among them, the default is the package's
+        own files, and one changed byte of fill.py's text (in memory) changes the data version and the seed code's
+        tag."""
+        src = D.source_texts()
+        for p in ("tools/rando/gen/fill.py", "tools/rando/gen/core.py", "tools/rando/logic/reach.py",
+                  "tools/rando/logic/world.py", "tools/world_links.py"):
+            self.assertIn(p, src)
+        self.assertFalse([p for p in src if not p.endswith(".py")])
+        self.assertEqual(D.Data(DATA.texts, src).version, DATA.version)
+        fill = bytearray(src["tools/rando/gen/fill.py"])
+        fill[len(fill) // 2] ^= 0x01
+        changed = D.Data(DATA.texts, dict(src, **{"tools/rando/gen/fill.py": bytes(fill)}))
+        self.assertNotEqual(changed.version, DATA.version)
+        self.assertNotEqual(changed.tag, DATA.tag)
+        self.assertNotEqual(D.Data(DATA.texts, {}).version, DATA.version)      # no sources: another version
+
     def test_seedspec_schema(self):
         """SeedSpec matches its schema, which is the one docs/design/m14-seedspec.md prints; the header, the swap
         rule byte, MARS's naming of the station's locations and the books' text are filled in."""
@@ -331,8 +366,11 @@ class TestOutput(unittest.TestCase):
         want.update(cat.get("soma", s["soul"]).id for s in r.spec["goal"]["graham"]["souls"].values())
         extra = got - want
         self.assertEqual(want - got, collections.Counter())
-        # the rest: the filler (a canister), the enemy's own item (an item slot), nothing (a soul drop)
-        self.assertLessEqual(set(extra), {cat.filler.id, "aria.own_drop", "aria.no_soul"})
+        # the rest: the filler (a canister), the enemy's own item (an item slot), nothing (a soul drop), and second
+        # copies of surplus souls at soul drops (the lead, 2026-11-22: every enemy has a soul drop)
+        at_soul_drops = {l["item"]["id"] for l in r.spec["locations"] if l["id"].startswith("aria.drop.")
+                         and ".item" not in l["id"][len("aria.drop."):]}
+        self.assertLessEqual(set(extra) - {cat.filler.id, "aria.own_drop", "aria.no_soul"}, at_soul_drops)
         for d in r.spec["left_out"]:
             self.assertEqual(d["kind"], "item")
         for colour, soul in r.spec["goal"]["graham"]["souls"].items():
