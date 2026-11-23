@@ -315,6 +315,12 @@ s32 aria_mode_scene(volatile u8 *entity)
     if (PHASE != 0 && SLOT == slot)
         return question_frame((void *)entity);
     r = ((s32 (*)(volatile u8 *))aria_scene_scripts[script])(entity);
+#if AOF_ONE_POOL
+    if (script == SCRIPT_OPENING) {
+        extern void aria_opening_soul_drop(void);   /* crossing.c: lane PB, no red soul from the opening */
+        aria_opening_soul_drop();
+    }
+#endif
 #ifndef ARIA_MUT_NO_QUESTION
     if (PHASE == 0 && aria_cur_sector == 0 && aria_cur_room == 0 && talk_ended(script, before, entity[0xA])
         && !station_closed())

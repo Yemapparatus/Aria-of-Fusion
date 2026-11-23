@@ -109,6 +109,12 @@ extern void soma_snd_voice(u32 id);     /* round 5, lane M2 (sound.c): on its ow
 extern u32 soma_dg_set(void);          /* Lane D (doppel.c) */
 extern u32 soma_dg_menu_swap(void);
 extern u32 soma_dg_equip_swap(void);    /* round 5, lane M2 (doppel.c) */
+/* R2 playtest, lane SW (swapmenu.c; docs/design/m15-swap-anywhere.md 4): SWAP, the fifth entry of the main page */
+extern u32 soma_swap_entry(void);
+extern u32 soma_swap_refusal(void);
+extern void soma_swap_label(u32 row, u32 refused, u32 selected);
+extern const u8 *soma_swap_help(u32 refused);
+extern void soma_swap_leave(void);
 
 /* Kept across the pause. */
 struct Am {                 /* at 0x03006780 */
@@ -145,11 +151,14 @@ struct Wk {                 /* in gNonGameplayRam, while the menu is up */
     u8 icon[4];             /* the icon in each cache cell (0 none): EQUIP's HAND, BODY, ACCESSORY, the description */
     u8 vbl;                 /* V-blanks while the menu is up (its V-blank counts them) */
     u8 v0;                  /* vbl when the black frames began */
+    u8 swap;                /* R2 playtest, lane SW: SWAP chosen, the close leads to the swap (swapmenu.c) */
 };
 #define W (*(struct Wk *)0x03001484)
 
 enum { P_MAIN, P_SOUL, P_EQUIP, P_ITEM, P_ABIL };
 #define MAIN_ROWS 4         /* SOULSET, EQUIP, ITEM USE, ABILITY; SLEEP, CONFIG and ENEMY left out (the lead) */
+#define E_SWAP MAIN_ROWS    /* R2 lane SW: SWAP, row 16, when the swap rule is not "never" (swapmenu.c) */
+#define MAIN_N (MAIN_ROWS + soma_swap_entry())
 #define FADE 3              /* Aria's fade, 3/16 a frame (m9 3) */
 #define NONE 0xFF
 
@@ -592,6 +601,14 @@ static void draw_main(void)
     for (i = 0; i < MAIN_ROWS; i++)
         cells(2, 12 + i, 0x340 + 0x10 * i, 6, i == AM.mainCur ? 3 : 7);
     field(0x200, 10, 15, 19, 3, 3);
+    if (soma_swap_entry()) {                /* R2 lane SW: SWAP and, under the hand, its own help line */
+        u32 refused = soma_swap_refusal();
+        soma_swap_label(12 + E_SWAP, refused, AM.mainCur == E_SWAP);
+        if (AM.mainCur == E_SWAP) {
+            text(0x200, 19, 3, 0, 0, soma_swap_help(refused), 1, 0);
+            return;
+        }
+    }
     text(0x200, 19, 3, 0, 0, str(0x362 + AM.mainCur), 1, 0);
 }
 
@@ -1048,9 +1065,21 @@ static void input(void)
     u32 nw = CHANGED, rep = W.rep;
     if (AM.page == P_MAIN) {
         if (rep & (KEY_UP | KEY_DOWN)) {
-            AM.mainCur = (u8)((AM.mainCur + (rep & KEY_UP ? MAIN_ROWS - 1 : 1)) % MAIN_ROWS);
+            u32 n = MAIN_N;
+            AM.mainCur = (u8)((AM.mainCur + (rep & KEY_UP ? n - 1 : 1)) % n);
             soma_snd_menu(0xF1);
             draw();
+        } else if (nw & KEY_A && AM.mainCur == E_SWAP) {   /* R2 lane SW: SWAP (only there when offered) */
+            if (soma_swap_refusal()) {
+                soma_snd_menu(0xEF);
+            } else {
+                soma_snd_menu(0xF3);
+                W.swap = 1;
+                W.phase = 3;
+                W.t = 0;
+            }
+        } else if (nw & KEY_A && !SH_RECVALID) {           /* R2 lane SW: no record, no page (only SWAP above) */
+            soma_snd_menu(0xEF);
         } else if (nw & KEY_A) {
             soma_snd_menu(0xF3);
             go(1 + AM.mainCur);
@@ -1243,6 +1272,7 @@ static void open(void)
     AM.opened++;
     AM.changed = 0;
     AM.mainCur = 0;                         /* Aria opens on SOULSET every time */
+    W.swap = 0;
     W.phase = 4;
     W.t = 4;                                /* measured: the menu's first lit frame is then the 6th after this one,
                                                as Aria's (frame 0 and 5 black, m9 3) */
@@ -1328,10 +1358,12 @@ u32 soma_pause_screen(void)
             AM.want = 0;
             AM.step = 0;
             leaving = 1;
+            if (W.swap)                     /* R2 lane SW: the first in-game step after the pause hands over */
+                soma_swap_leave();
         }
         break;
     default:
-        if (SH_RECVALID)
+        if (SH_RECVALID || (AM.page == P_MAIN && soma_swap_entry()))   /* R2 lane SW: SWAP without his record too */
             input();
         else if (CHANGED & KEY_B) {
             W.phase = 3;

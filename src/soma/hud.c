@@ -24,6 +24,7 @@
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
+typedef int s32;
 
 #define BOX ((volatile u8 *)0x03006130)   /* shipping: the HUD mailbox moved into the unit's IWRAM (m3-soma-in-fusion.md 2) */
 #define VRAM_OBJ ((volatile u32 *)0x06010000)
@@ -332,6 +333,75 @@ static void draw_labels(void)
 #endif
 }
 
+/* The compass on the station (the playtest batch after R2, lane CP; docs/design/m15-compass.md), for either hero: the
+ * counted locations of the seed (tools/rando/patch/compass.py, the seed table "compass") in the current sector
+ * (Fusion's gCurrentArea) not yet taken. "Taken" is MARS's own record, which every take sets whoever the hero is: a
+ * minor location's bit of TanksCollected (MARS address 0x02037200, SetTankAsCollected through FinishCollectingTank),
+ * a major location's bit of MiscProgress's MajorLocations word (MARS address 0x030006B4, ObtainMajorLocation; the
+ * station table's spots run MARS's own call too, pickups.c). Two 4-pixel digits from Fusion's own ammo digits
+ * (sAmmoDigitsGfx, as the counters' bottom cells are built) in one 8 x 8 OBJ tile, palette row 3 as the HUD's, at
+ * x 100, y 10: right of the power-bomb counter, on the counters' digit row. The tile: 0x7B while Soma is the hero (the
+ * power-bomb counter's second digit tile, which his HUD never shows, as the mark's 0x7A; the cache is emptied on the
+ * way back to Samus, below), 0x3F while Samus is (Fusion's legs-bottom columns 28-31 of row 1: Samus's frames copy at
+ * most 8 tiles from column 20, and no in-game OAM table of Fusion names it; m15-compass.md 6). Its OAM entry is the
+ * next after the HUD's. Written every frame (32 bytes); proposed to the coordinating session (m15-compass.md 6).
+ * Test define: SOMA_MUT_CP_NO_FLAGS (MARS's records are not read: nothing is ever taken). */
+#define CP_T          ((const volatile u8 *)AOF_SEED_COMPASS)
+#define CP_TANKS      ((volatile u8 *)0x02037200)       /* MARS TanksCollected: a bit by minor location */
+#define CP_MAJORS     (*(volatile u32 *)0x030006B4)     /* MARS MiscProgress +8: MajorLocations, a bit by number */
+#define CP_TILE_SOMA  0x7B
+#define CP_TILE_SAMUS 0x3F
+#define CP_X          100
+#define CP_Y          10
+extern volatile u8 soma_f_current_area;
+
+s32 soma_compass_left(void)
+{
+    u32 a = soma_f_current_area, first, n, i, left = 0;
+    if (CP_T[0] != AOF_SEED_COMPASS_TABLE_VERSION || !(CP_T[1] & AOF_SEED_COMPASS_ON) || a >= CP_T[3])
+        return -1;
+    first = CP_T[AOF_SEED_COMPASS_STATION_INDEX + 2 * a];
+    n = CP_T[AOF_SEED_COMPASS_STATION_INDEX + 2 * a + 1];
+    for (i = 0; i < n; i++) {
+#ifndef SOMA_MUT_CP_NO_FLAGS
+        u32 e = CP_T[AOF_SEED_COMPASS_STATION_LIST + first + i];
+        if ((e & AOF_SEED_COMPASS_MAJOR) ? (CP_MAJORS >> (e & 31)) & 1 : (CP_TANKS[e >> 3] >> (e & 7)) & 1)
+            continue;
+#endif
+        left++;
+    }
+    return (s32)left;
+}
+
+static void compass_draw(u32 tile)
+{
+    s32 v = soma_compass_left();
+    u8 buf[32];
+    u32 t, o, i, row, slot;
+    if (v < 0)
+        return;
+    if (v > 99)
+        v = 99;
+    t = v >= 10 ? (u32)v / 10 : 10;                     /* 10: the blank digit */
+    o = (u32)v % 10;
+    t *= 32;
+    o *= 32;
+    for (row = 0, i = 0; i < 8; i++) {
+        buf[row++] = sa_sAmmoDigitsGfx[t++];
+        buf[row++] = sa_sAmmoDigitsGfx[t];
+        t += 3;
+        buf[row++] = sa_sAmmoDigitsGfx[o++];
+        buf[row++] = sa_sAmmoDigitsGfx[o];
+        o += 3;
+    }
+    put_tile(tile, buf);
+    slot = sa_gNextOamSlot;
+    if (slot < 128) {
+        oam(slot, CP_Y, CP_X, tile | 3 << 12);
+        sa_gNextOamSlot = (u8)(slot + 1);
+    }
+}
+
 void sa_hud_draw(void)
 {
     u32 i;
@@ -361,6 +431,7 @@ void sa_hud_draw(void)
 #endif
         draw_mp(BOX[4] | BOX[5] << 8);
         draw_oam();
+        compass_draw(CP_TILE_SOMA);                     /* lane CP: after his HUD's entries */
 #ifdef SOMA_PROF
         ((volatile u8 *)0x03006D70)[8] = (u8)*(volatile u16 *)0x04000006;
 #endif
@@ -387,6 +458,7 @@ void sa_hud_draw(void)
     sa_HudDrawPowerBombs(0);
     sa_HudUpdateGfx();
     sa_HudDrawOam();
+    compass_draw(CP_TILE_SAMUS);                        /* lane CP: after Fusion's HUD entries */
 #ifdef SOMA_PROF
     ((volatile u8 *)0x03006D70)[8] = (u8)*(volatile u16 *)0x04000006;
 #endif

@@ -216,3 +216,11 @@ follow-ups as lane I's batch 2 (`m14-integration.md` 6): 398 unit tests and 436 
 tree f9542a9. m1's merged tree differs from it only in documents; on m1 `make test-unit` passes (398, one expected
 failure) and the images rebuild identical: `make samus-mode` 54a9d842, `make demo` 6fff0bdb, `make demo-mars`
 3299228c (VERIFIED). Seed 1 at that tree: AOF1-Q3qLNtSprtVRMjewNFKKBQA, image 00b57066, every location held.
+
+**Batch 3 merged into m1 (2026-11-22, 8ee230b; the lead: "Merge now").** Lane D's every-enemy soul and the prefixes
+gone, lane GA's barrier smoke and the room check, lane SX's fixes (the core's low rest, the monster's head, the Omega
+hurt by every soul), and the data version over the generator's code, as lane I's batch 3 (tested 99d3853): 400 unit
+tests and 439 of 439 emulator checks. m1's merged tree differs from it only in documents; on m1 `make test-unit`
+passes (400, one expected failure) and the images rebuild identical: `make samus-mode` 19bcde52, `make demo` 86ca9165,
+`make demo-mars` 7c4f5ffe (VERIFIED). Seed 1: AOF1-8C6LNtSprtVRMrawSFSKBQA, image 1892b125. The playtest batch
+(lanes PA, PB, PC, SW, CP; the lead's notes of 2026-11-22) runs on top of it.

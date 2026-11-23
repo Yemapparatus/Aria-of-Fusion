@@ -1,0 +1,399 @@
+"""The lead's playtest of R2's seed 1 (2026-11-22; docs/design/m15-playtest-seed.md): the station's pickup pictures and
+the castle's item boxes, on the seed's own image (the randomizer's composition with the generator's seed 1, built the
+build's way: build_combined.rando_build, which the patcher's image equals byte for byte, rando-equal). MARS's base
+patch, its patcher and its packages are needed (SKIP without them, as for the mars-* and rando-* checks). The elevator
+note of the same playtest is judged by x-elevators-* (x_crossings.py).
+
+seed-station-pictures  "There are wrong pickup graphics on the station. Morph ball looked like a missile tank, speed
+        booster looked like a pb tank. Use the sprites from MARS for those pickups", "There was also a pb tank that
+        looked like a missile tank". Every station location of the seed against the item its spoiler names there (the
+        spoiler's "Every location" lines, each matched to the SeedSpec's location by its label):
+          image  a minor spot (a tank spot) holding one of MARS's items: MARS's minor table (MARS address 0x087FF004's
+                 array) holds that item and MARS's own picture of it (its sprite byte; MARS draws a minor spot by it,
+                 tank-majors.s LoadTankGfx); a major spot: MARS's major table holds the item (MARS draws a major by its
+                 item); a spot of Soma's or the world's (the station's table draws it): MARS's item there is NONE.
+          play   New as Samus, then Fusion's own room load (a door of the room) of every room with a minor spot holding
+                 one of MARS's items: the room's tank slot for that spot (MARS RoomTanks, its location index) holds,
+                 in BG VRAM 0x06004A00 + 0x80 k, one of the four frames of MARS's own item graphics (@TankTiles, read
+                 from UpdateTankAnimation's pool in the image) of the spoiler's item. Pictures of the lead's three
+                 spots.
+seed-castle-boxes  "There was a pb tank pickup in corridor with no text label". In the Castle Corridor (the probe's
+        hand-over to bound-00-04-left), for each hero (Soma; Samus made the hero by the probe), every kind of Samus item
+        the castle can hold (MARS's upgrades 1-26, the infant Metroid, the Charged Swing) dropped beside the hero as a
+        drop of ours (pickups.c sm_pk_drop, through the probe's CALL) and taken: Aria's box asks for a text id of ours,
+        the name the text gate gives for it has no "Samus: " (the lead, 2026-11-22), and Aria's box draws all of it:
+        the box's text row (BG0 map row 0x13, screen base 0x0600E000) holds ceil(w / 8) text tiles, w the name's width
+        by Aria's own glyph table (the user's ROM, 0x080E2EC0 +1, the table cvaos sub_08040C60 reads), and its last
+        text tile has ink. A name too wide for the box's one line wraps over itself (seed 1's "Samus: Power Bomb Tank",
+        114 px, drew an empty box): fewer tiles. Pictures of the Power Bomb Tank's box.
+
+Mutations:
+  AOF_TEST_MUTATE=check:station-sprite   the seed's image built with MARS's patch data naming no minor picture (as
+                                         before lane PC): seed-station-pictures fails at every spot whose vanilla tank
+                                         differs from its item.
+  PLAYTEST_MUTATE=prefix (SM_PK_MUT_PREFIX)  "Samus: " back before her names in Soma's take's box: seed-castle-boxes
+                                         fails at the Power Bomb Tank.
+Emulator: mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py (the kernel's screen).
+"""
+import json
+import os
+import struct
+from unittest import mock
+
+from . import _common as C
+from . import drops as D
+from . import frontend_common as F
+from . import samus_pickups as SPK
+from . import soma_quarantine_bay as Q
+from . import soma_visitor as V
+from .foreign_items import aria_in_play
+from .soma_life import Play
+
+import build_combined  # noqa: E402
+import fusion_doors  # noqa: E402
+import projconfig  # noqa: E402
+import soma_pickups as SOMA_PK  # noqa: E402
+from rando.gen import core as gen_core  # noqa: E402
+from rando.gen import data as gen_data  # noqa: E402
+
+SEED = 1
+BASE = "mars-demo"                       # what must be present: MARS's base patch, its patcher, its packages
+# MARS's ItemType and ItemSprite (mars_patcher.mf.constants.items; enums.inc Upgrade_* and UpgradeSprite_*)
+MARS_ITEMS = ("NONE", "LEVEL_0", "MISSILES", "MORPH_BALL", "CHARGE_BEAM", "LEVEL_1", "BOMBS", "HI_JUMP",
+              "SPEED_BOOSTER", "LEVEL_2", "SUPER_MISSILES", "VARIA_SUIT", "LEVEL_3", "ICE_MISSILES", "WIDE_BEAM",
+              "POWER_BOMBS", "SPACE_JUMP", "PLASMA_BEAM", "GRAVITY_SUIT", "LEVEL_4", "DIFFUSION_MISSILES", "WAVE_BEAM",
+              "SCREW_ATTACK", "ICE_BEAM", "MISSILE_TANK", "ENERGY_TANK", "POWER_BOMB_TANK", "ICE_TRAP",
+              "INFANT_METROID")
+MARS_SPRITES = ("EMPTY",) + MARS_ITEMS[1:27] + ("ANONYMOUS", "SHINY_MISSILE_TANK", "SHINY_POWER_BOMB_TANK",
+                                                "INFANT_METROID")
+MAJOR_SOURCES = ("MAIN_DECK_DATA", "ARACHNUS", "CHARGE_CORE_X", "LEVEL_1", "TRO_DATA", "ZAZABI", "SERRIS", "LEVEL_2",
+                 "PYR_DATA", "MEGA_X", "LEVEL_3", "ARC_DATA_1", "WIDE_CORE_X", "ARC_DATA_2", "YAKUZA", "NETTORI",
+                 "NIGHTMARE", "LEVEL_4", "AQA_DATA", "WAVE_CORE_X", "RIDLEY", "BOILER", "ANIMALS", "AUXILIARY_POWER")
+MINOR_ARRAY_PTR, MINOR_SIZE = 0x087FF004, 16     # MARS address: ReservedPointersMF MINOR_LOCS_ARRAY_ADDR
+MAJOR_PTR, MAJOR_SIZE = 0x087FF008, 4            # MARS address: MAJOR_LOCS_POINTER_ADDR
+ANIM_POOL_TILES = 0x08069AF8                     # MARS UpdateTankAnimation's pool: @TankTiles (soma_pickup_pictures)
+ROOM_TANKS = 0x030053DC                          # MARS RoomTanks: 3 x {delay, frame, location index, sprite}
+SLOT_VRAM = 0x06004A00
+LAYERS = 0x03000084                              # MARS LevelLayers (BG1: u32 data +8, u16 stride +0xC)
+LEAD_SPOTS = ("Reservoir Vault - Pickup (Upper Missile Tank)", "Silo Catwalk - Pickup (Energy Tank)",
+              "Crab Rave - Pickup (Missile Tank)")
+# the castle's boxes
+GLYPH_WIDTHS = 0x080E2EC0                        # Aria: 4 bytes a glyph from 0x20, +1 its advance (cvaos sub_08040C60)
+BOX_ID, BOX_DRAW = 0x02000420, 0x02000423        # gEwramData unk_420 (the box's text id), unk_423 (1: to be drawn)
+BOX_TEXT_ROW = 0x0600E000 + 0x13 * 0x40          # BG0 screen base 28, the box's middle row (cvaos sub_0800E0E8)
+BG0_TILES = 0x06000000
+TEXT_FIRST = 0x7F00
+KINDS = list(range(1, 27)) + [28, 29]            # MARS's upgrades 1-26, the infant Metroid (28), the Charged Swing (29)
+CORRIDOR = "bound-00-04-left"                    # a Castle Corridor arrival (the castle's 00-04)
+ONCE = 400                                       # drop-once bits used by the check (no seed slot reaches them)
+
+
+def _unavailable():
+    return C.base_unavailable(BASE)
+
+
+def seed_spec():
+    r = gen_core.generate({}, SEED, gen_data.load_dir())
+    return json.loads(r.spec_json()), r.spoiler
+
+
+def spoiler_items(spec, spoiler):
+    """{location id: the item name the spoiler's "Every location" line gives}, matched in order by label."""
+    lines = spoiler.splitlines()
+    at = lines.index("Every location") + 1
+    out = {}
+    for loc, line in zip(spec["locations"], lines[at:]):
+        label = loc["label"] or loc["id"]
+        if not line.startswith("  " + label):
+            raise RuntimeError("the spoiler's line %r is not %s's" % (line, loc["id"]))
+        rest = line[2 + len(label):].strip()
+        out[loc["id"]] = rest[:rest.index(" (")]
+    return out
+
+
+def seed_image(check, spec, defines=None, sprite_mut=False):
+    d = os.path.join(C.out_dir(check), "image")
+    opts = {"test_hooks": "hero-probe"}
+    if defines:
+        opts["defines"] = defines
+    if sprite_mut:
+        from rando.patch import mars as mars_writes
+        real = mars_writes.patch_data
+
+        def no_sprites(s):
+            data = real(s)
+            for m in data["locations"]["minor_locations"]:
+                m.pop("item_sprite", None)
+            return data
+        with mock.patch.object(mars_writes, "patch_data", no_sprites):
+            info = build_combined.rando_build(d, seedspec=spec, **opts)
+    else:
+        info = build_combined.rando_build(d, seedspec=spec, **opts)
+    return os.path.join(d, "combined.gba"), info
+
+
+# ---------------------------------------------------------------- seed-station-pictures
+
+def minor_index(img, ref):
+    arr = struct.unpack_from("<I", img, MINOR_ARRAY_PTR - 0x08000000)[0] - 0x08000000
+    for i in range(256):
+        o = arr + MINOR_SIZE * i
+        if (img[o], img[o + 1], img[o + 3], img[o + 4]) == (ref["area"], ref["room"], ref["block_x"], ref["block_y"]):
+            return i, o
+    return None, None
+
+
+def station_image_facts(img, spec, said, P):
+    """The image's own data at every station location against the spoiler's item. Returns {location id: facts}."""
+    majors = struct.unpack_from("<I", img, MAJOR_PTR - 0x08000000)[0] - 0x08000000
+    by_name = {}
+    out = {}
+    for loc in spec["locations"]:
+        ref, it = loc["ref"], loc["item"]
+        if ref.get("engine") != "fusion":
+            continue
+        name = said[loc["id"]]
+        if name != it["name"]:
+            P.append("%s: the spoiler says %r, the SeedSpec %r" % (loc["id"], name, it["name"]))
+        mars = it.get("mars")
+        r = out[loc["id"]] = {"label": loc["label"], "spoiler": name, "mars": mars}
+        if ref["mars"] == "major":
+            got = MARS_ITEMS[img[majors + MAJOR_SIZE * MAJOR_SOURCES.index(ref["source"])]]
+            r["table"] = got
+            if got != (mars or "NONE"):
+                P.append("%s (%s): MARS's major table holds %s, the spoiler says %s" % (loc["id"], loc["label"], got,
+                                                                                        name))
+            continue
+        i, o = minor_index(img, ref)
+        if i is None:
+            P.append("%s: not in MARS's minor table" % loc["id"])
+            continue
+        got, spr = MARS_ITEMS[img[o + 5]], MARS_SPRITES[img[o + 6]] if img[o + 6] < len(MARS_SPRITES) else img[o + 6]
+        r.update({"index": i, "table": got, "sprite": spr})
+        if mars:
+            by_name.setdefault(mars, 0)
+            by_name[mars] += 1
+            if got != mars or spr != mars:
+                P.append("%s (%s): MARS's minor table holds %s drawn as %s, the spoiler says %s" % (
+                    loc["id"], loc["label"], got, spr, name))
+        elif got != "NONE":
+            P.append("%s (%s): MARS's minor table holds %s where the spoiler says %s (the station's table's)" % (
+                loc["id"], loc["label"], got, name))
+    return out, by_name
+
+
+def room_door(rom, area, room):
+    """A door of the room that is no area connection (Fusion's own room load from it)."""
+    ds = [d for d in fusion_doors.doors(rom, area) if d["room"] == room]
+    pick = [d for d in ds if d["type"] & 0xF != 1] or ds
+    return pick[0]["index"] if pick else None
+
+
+def bg1_block(t, bx, by):
+    data, stride = t.read(LAYERS + 8, 32), t.read(LAYERS + 0xC, 16)
+    return t.read(data + 2 * (by * stride + bx), 16)
+
+
+def station_play(img_path, img, info, spec, facts, out, P):
+    """New as Samus, then every room with a minor spot of MARS's: each spot's tank slot shows the spoiler's item."""
+    tiles = struct.unpack_from("<I", img, ANIM_POOL_TILES - 0x08000000)[0] - 0x08000000
+    with open(C.rom("fusion"), "rb") as f:
+        rom = f.read()
+    rooms = {}
+    for loc in spec["locations"]:
+        ref, it = loc["ref"], loc["item"]
+        if ref.get("engine") == "fusion" and ref["mars"] == "minor" and it.get("mars"):
+            rooms.setdefault((ref["area"], ref["room"]), []).append(loc)
+    res = {"rooms": len(rooms), "spots": {}, "hidden_unloaded": []}
+    p = Play(img_path, out, "tmp-station")
+    t = p.t
+    try:
+        aid = p.new(soma=False)
+        if aid is None or not p.fusion_lit():
+            P.append("New as Samus did not reach the station (%r)" % aid)
+            return res
+        for (area, room), locs in sorted(rooms.items()):
+            door = room_door(rom, area, room)
+            got = Q.load_room_from(t, area, door)
+            if got != [area, room]:
+                P.append("room %d/%d: Fusion's room load from door %r gave %r" % (area, room, door, got))
+                continue
+            t.run(6)
+            tanks = [tuple(t.mem(ROOM_TANKS + 4 * k, 4)) for k in range(3)]
+            for loc in locs:
+                f = facts[loc["id"]]
+                k = next((k for k in range(3) if tanks[k][2] == f.get("index")), None)
+                r = res["spots"][loc["id"]] = {"room": [area, room], "label": loc["label"], "item": f["mars"],
+                                               "slot": k}
+                if k is None:
+                    r["slots"] = tanks
+                    P.append("%s (%s): no tank slot of room %d/%d has its location (%r)" % (
+                        loc["id"], loc["label"], area, room, tanks))
+                    continue
+                spr = MARS_SPRITES.index(f["mars"])
+                vram = bytes(t.mem(SLOT_VRAM + 0x80 * k, 0x80))
+                frames = [bytes(img[tiles + 0x200 * spr + 0x80 * n:tiles + 0x200 * spr + 0x80 * (n + 1)])
+                          for n in range(4)]
+                r.update({"ram_sprite": tanks[k][3], "mars_frame": vram in frames,
+                          "bg1": bg1_block(t, loc["ref"]["block_x"], loc["ref"]["block_y"])})
+                if not r["mars_frame"]:
+                    P.append("%s (%s): its tank slot %d does not show MARS's picture of %s (RoomTanks sprite %d)" % (
+                        loc["id"], loc["label"], k, f["mars"], tanks[k][3]))
+                if loc["label"] in LEAD_SPOTS:
+                    t.write(Q.F_X, 16, loc["ref"]["block_x"] * 64 + 32 + 2 * 64)
+                    t.write(Q.F_Y, 16, loc["ref"]["block_y"] * 64 + 63)
+                    t.run(20)
+                    t.shot(os.path.join(out, "spot-%d-%02d.png" % (area, room)))
+    finally:
+        t.close()
+    return res
+
+
+def seed_station_pictures(check="seed-station-pictures"):
+    na = _unavailable()
+    if na:
+        return na
+    out = C.out_dir(check)
+    P = []
+    spec, spoiler = seed_spec()
+    mut = C.check_mutation("station-sprite")
+    res = {"seed": SEED, "seed_code": spec["seed_code"], "mutation": "no minor picture named" if mut else None}
+    img_path, info = seed_image(check, spec, sprite_mut=mut)
+    with open(img_path, "rb") as f:
+        img = f.read()
+    said = spoiler_items(spec, spoiler)
+    facts, counts = station_image_facts(img, spec, said, P)
+    res["image"] = {"locations": len(facts), "mars_items_at_minor_spots": counts}
+    res["play"] = station_play(img_path, img, info, spec, facts, out, P)
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump({"facts": facts, **res}, f, indent=1, default=str)
+    return not P, res
+
+
+# ---------------------------------------------------------------- seed-castle-boxes
+
+def text_of(img, info, tid):
+    """The string the text gate gives for one of our ids (pickups_hook.s sm_pk_text_gate: TEXT_FIRST + n, n < 32 the
+    first table, else the second), from the image: its letters between the two-byte head and the 0x06 end."""
+    elf = os.path.join(C.projconfig.ROOT, info["units"]["samus"]["elf"])
+    n = tid - TEXT_FIRST
+    tab = SPK._symbol(elf, "sm_pk_texts" if n < 32 else "sm_pk_texts_more")
+    p = struct.unpack_from("<I", img, tab - 0x08000000 + 4 * (n % 32))[0] - 0x08000000
+    s = bytes(img[p + 2:p + 64])
+    return s[:s.index(b"\x06")].decode("ascii")
+
+
+def aria_width(rom, s):
+    return sum(rom[GLYPH_WIDTHS - 0x08000000 + 4 * (ord(c) - 0x20) + 1] for c in s)
+
+
+def box_drawn(t):
+    """The box's text tiles in its middle row (after the left edge's two entries) and whether its last one has ink."""
+    row = [t.read(BOX_TEXT_ROW + 2 * i, 16) for i in range(32)]
+    tiles = []
+    for e in row[2:]:
+        if e & 0xFF00 == 0xE200 and 0x80 <= e & 0xFF < 0xC0:
+            tiles.append(e & 0x3FF)
+        else:
+            break
+    ink = bool(tiles) and any(t.mem(BG0_TILES + 32 * tiles[-1], 32))
+    return row[:2], tiles, ink
+
+
+def take_box(s, fn, k, up, img, info, rom):
+    """A drop of ours of kind `up` beside the hero, taken; then Aria's box. Returns facts."""
+    t = s.t
+    before = s.pool()
+    x, y = t.read(D.P0 + 0x42, 16), t.read(D.P0 + 0x46, 16)
+    x = x + 48 if x < 120 else x - 48                # beside the hero, not on him (a touch takes it at once)
+    e = s.call(fn, x, (y - 8) & 0xFFFF, up, ONCE + k)
+    t.run(3)
+    new = [slot for slot, v in s.pool().items() if slot not in before and v[0] == "ours"]
+    r = {"up": up, "made": bool(e) and len(new) == 1}
+    if not r["made"]:
+        return r
+    r["taken"] = s.onto_him(new[0], 60)
+    for _ in range(30):
+        if not t.read(BOX_DRAW, 8) and t.read(BOX_ID, 16) >= TEXT_FIRST:
+            break
+        t.run(1)
+    t.run(3)
+    tid = t.read(BOX_ID, 16)
+    r["id"] = "0x%04X" % tid
+    if not TEXT_FIRST <= tid < TEXT_FIRST + 64:
+        return r
+    r["text"] = text_of(img, info, tid)
+    r["width"] = aria_width(rom, r["text"])
+    edge, tiles, ink = box_drawn(t)
+    r.update({"edge": ["0x%04X" % v for v in edge], "tiles": len(tiles), "want_tiles": -(-r["width"] // 8),
+              "ink": ink})
+    return r
+
+
+def castle_boxes_session(img, img_bytes, info, out, hero, P, rom):
+    elf = os.path.join(C.projconfig.ROOT, info["units"]["samus"]["elf"])
+    fn = SPK._symbol(elf, "sm_pk_drop") | 1
+    arr = next(a for a in info["arrivals"]["aria"]["arrivals"] if a["name"] == CORRIDOR)
+    s = D.Session(img, info, out, "tmp-boxes-" + hero)
+    t = s.t
+    rows = []
+    try:
+        aid = s.p.new(soma=True)
+        if aid is None or not aria_in_play(t):
+            P.append("%s: New as Soma did not reach the castle (%r)" % (hero, aid))
+            return rows
+        if hero == "samus":
+            ok, box = F.probe(t, 10, V.SAMUS)
+            if not (ok and box[4] == 1):
+                P.append("samus: the probe could not make Samus active")
+                return rows
+        got = s.p.exit_to(int(arr["id"], 16))
+        if got is None or not aria_in_play(t, 60):
+            P.append("%s: no arrival in the Castle Corridor (%s, %r)" % (hero, CORRIDOR, got))
+            return rows
+        t.run(30)
+        for k, up in enumerate(KINDS):
+            r = take_box(s, fn, k, up, img_bytes, info, rom)
+            rows.append(r)
+            what = "%s, kind %d" % (hero, up)
+            if not r["made"] or not r.get("taken"):
+                P.append("%s: the drop was not made or not taken: %r" % (what, r))
+                continue
+            if "text" not in r:
+                P.append("%s: Aria's box asks for no text id of ours: %r" % (what, r))
+                continue
+            if r["text"].startswith("Samus: "):
+                P.append("%s: the box's name %r has the prefix the lead dropped" % (what, r["text"]))
+            if r["tiles"] != r["want_tiles"] or not r["ink"]:
+                P.append("%s: the box draws %d text tiles (ink in the last: %s) for %r, %d px wide: %d wanted" % (
+                    what, r["tiles"], r["ink"], r["text"], r["width"], r["want_tiles"]))
+            if up == 26:
+                t.shot(os.path.join(out, "%s-power-bomb-tank.png" % hero))
+    finally:
+        s.close()
+    return rows
+
+
+def seed_castle_boxes(check="seed-castle-boxes"):
+    na = _unavailable()
+    if na:
+        return na
+    out = C.out_dir(check)
+    P = []
+    spec, _ = seed_spec()
+    mut = os.environ.get("PLAYTEST_MUTATE") == "prefix"
+    img, info = seed_image(check, spec, defines={"SM_PK_MUT_PREFIX": 1} if mut else None)
+    with open(img, "rb") as f:
+        img_bytes = f.read()
+    rom = SOMA_PK.aria_rom()
+    res = {"seed": SEED, "seed_code": spec["seed_code"], "mutation": "prefix" if mut else None}
+    for hero in ("soma", "samus"):
+        res[hero] = castle_boxes_session(img, img_bytes, info, out, hero, P, rom)
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"seed-station-pictures": seed_station_pictures, "seed-castle-boxes": seed_castle_boxes}
