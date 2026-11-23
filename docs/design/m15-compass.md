@@ -125,25 +125,28 @@ read from the table: the SeedSpec's counted locations of the area, placed by the
 image's MARS list, less those the RAM flags say are taken. The number shown is read from VRAM and OAM and matched to
 the digits' pixels (Aria's font from the ROM, Fusion's ammo digits from the image).
 
-VERIFIED (run, `python3 tools/test_emu.py compass`, at this branch before the generator's random streams left out
-the setting; the suite's run is section 8):
+VERIFIED (run, `python3 tools/test_emu.py compass` at e7edff5; seed 1's placements as the generator makes them now):
 
 | Session | Before | After the take |
 |---|---|---|
-| A: Soma in 00-05 (castle sector 0), the flag-17 item moved onto him | 11 | 10, flag 17 set |
-| B: Samus in Sector 4 room 23, on the tank spot (MARS's touch and box) | 5 (her OAM entry 4) | 4, bit 68 set |
-| B: then Samus into the castle (Sector 1's west tube, LEFT), 00-05, the flag-17 item | 11 | 10 |
-| C: Soma (his record written) in Sector 4 room 23, on the tank spot | 5 (his OAM entry 6) | 4 |
+| A: Soma in 00-05 (castle sector 0), the flag-17 item moved onto him | 8 | 7, flag 17 set |
+| B: Samus in Sector 4 room 23, on the tank spot (MARS's touch and box) | 6 (her OAM entry 4) | 5, bit 68 set |
+| B: then Samus into the castle (Sector 1's west tube, LEFT), 00-05, the flag-17 item | 8 | 7 |
+| C: Soma (his record written) in Sector 4 room 23, on the tank spot | 6 (his OAM entry 6) | 5 |
 
-Every session's save-chip write trace clean. Pictures looked at (`build/test/compass/*-before.png`, `*-after.png`):
-the castle's "A  11" under Soma's bars, "11" under Samus's; the station's "5" right of Samus's empty counter place in
-the counters' dark box, "4" right of Soma's MP and mark.
+Every session's save-chip write trace clean. Pictures looked at (`build/test/compass/*-before.png`, `*-after.png`,
+an earlier run of the same check whose seed 1 had 11 and 5): the castle's "A  11" under Soma's bars, "11" under
+Samus's; the station's "5" right of Samus's empty counter place in the counters' dark box, "4" right of Soma's MP
+and mark.
+
+The mutations were run on a0a6918's code and check (the code they break has not changed since; seed 1's numbers then
+were 11 and 5, and 4 and 8 in the `table-area` run, which already had the setting left out of the random streams):
 
 | Mutation (`COMPASS_MUTATE`) | Breaks | Fails with (VERIFIED, run) |
 |---|---|---|
 | `castle-flags` | `ARIA_MUT_CP_NO_FLAGS`: the castle never reads Aria's flags | A and B-castle: after the take still 11 |
 | `station-flags` | `SOMA_MUT_CP_NO_FLAGS`: the station never reads MARS's records | B-station and C: after the take still 5 |
-| `table-area` | the built table's index with castle sectors 0/1 and station areas 3/4 exchanged | all four: the number before is another area's |
+| `table-area` | the built table's index with castle sectors 0/1 and station areas 3/4 exchanged | all four: the number before is another area's (5 shown, 4 wanted; 4 shown, 8 wanted) |
 
 Unit tests: `tools/tests/test_rando.py` `TestCompass` (the lead's list is the pool's eighteen; seed 1's list is exactly
 the fixed spots holding a counted item, 18 abilities and the charged swing among them, no drop; the setting changes
@@ -151,6 +154,13 @@ only `on`, not the placements; a non-boolean setting refused); mutation `AOF_RAN
 counted) fails `test_counted_locations` (VERIFIED, run). `tools/tests/test_patch.py` `CompassTableTest` (the writer's
 lists by area on a stand-in reader, the setting's bit, no compass list without reading the image, refusals of a drop,
 a non-pickup entity and an unknown id); `SeedLayoutTest` names lane CP's range.
+
+**The full suite at e7edff5** (on m1 159f680; VERIFIED, `make test JOBS=10`, 2026-11-22): 406 unit tests OK plus the
+one expected failure; emulator checks: 399 passed and 2 failed of the 401 that reported while three lanes' suites
+shared the laptop (load about 45 on 16 cores): `fusion-checkpoint` ("tracer exited") and `fusion-elevator-mars`
+(the runner's wall-clock limit), and one worker stopped on `fusion-elevator`'s broken pipe (its runner killed by the
+same limit), so its 39 remaining checks never ran. Those 41 were run again at once with the laptop quiet
+(`test_emu.py --jobs 8`): all pass. So **440 of 440** (`--list`'s count), none skipped.
 
 ## 6. Resources (proposed to the coordinating session; used on this branch, not yet granted)
 
