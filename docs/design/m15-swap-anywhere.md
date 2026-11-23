@@ -219,4 +219,5 @@ their own), which PASS when run again alone.
 
 **After the report (2026-11-22, the room 0 fix):** `swap-menu-station` with step E and its breakage run (PASS; the
 breakage fails E only); the swap checks (`swap-statue`, `-never`, `-mars`, `swap-station`, `-mars`,
-`swap-first-station-mars`, the four `swap-menu-*`) and `make test-unit` run at the new head (section 9's line below).
+`swap-first-station-mars`, the four `swap-menu-*`) and `make test-unit` at 579af8e (the code of the fix): the twelve swap and ship checks (with `ship-prompt`, `ship-landing`)
+PASS; 402 unit tests OK. VERIFIED. The full suite was not run again (lane I's).
