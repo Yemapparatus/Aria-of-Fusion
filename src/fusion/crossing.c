@@ -59,7 +59,8 @@ extern volatile u32 fusion_xing_exit;      /* 0 = none, else 0x10000 | arrival i
 extern volatile u8 fusion_xing_keep_door;  /* 1 = the next new-game room load keeps gLastDoorUsed */
 extern volatile u8 fusion_xing_arrival;    /* local index of the arrival being set up */
 extern volatile u8 gEquipment_securityHatchLevel;
-extern volatile u8 fusion_xing_resume;     /* 1 = the arrival resumes a live copy: RoomReset places Samus at the door */
+extern volatile u8 fusion_xing_resume;     /* 1 = the arrival resumes a live copy: RoomReset places Samus at the door;
+                                            * 2 = a swap's resume away from a pad: the saved position, room 0 too */
 extern volatile u8 fusion_xing_loading_fix; /* 1 = SpriteLoadAllData must see gIsLoadingFile = 1 again (resume) */
 
 /* ---- Fusion's save code (mf asm/disasm_0x0807e678.s, src/sram_misc.c, src/sram/sram.c) ----
@@ -270,6 +271,13 @@ static void fusion_resume_swap(void)
         kernel_reset_entry();
 #ifndef FUSION_MUT_MENU_LOADING_POSE
     gSamusData_pose = (u8)resume_pose(((const u8 *)sSaveDataEwramPointers[file])[SAVE_SAMUS_POSE]);
+#endif
+    /* R2 lane SW: away from a pad the saved position stands in Main Deck room 0 too, where RoomReset's loaded-file
+     * branch would put the hero at the ship (hooks.s fusion_hook_roomreset_loading, value 2). FUSION_MUT_ROOM0_SHIP
+     * (a check's breakage) leaves it to RoomReset. */
+#ifndef FUSION_MUT_ROOM0_SHIP
+    if (gSamusData_pose != SPOSE_LOADING_SAVE)
+        fusion_xing_resume = 2;
 #endif
     gMostRecentSaveFile = (u8)file;
 #ifndef FUSION_MUT_SWAP_NO_APPLY

@@ -10,6 +10,7 @@ fusion_area_conn_body         0x08069384  thumb  # ConnectionCheckAreaConnection
 fusion_ingame_case0           0x0800DD68  thumb  # InGameHandler, case 0 (InitAndLoadGenerics path); jump-table entry 0x0800DD4C
 fusion_roomreset_loading      0x08064D58  thumb  # RoomReset, gIsLoadingFile != 0: Main Deck room 0 special case, then return
 fusion_roomreset_door_tail    0x08064E28  thumb  # RoomReset, gIsLoadingFile == 0: camera reset, Samus placed at the door (needs r2 = 0, r4 = door). MARS: the same bytes up to 0x08064E37, then MARS's start-location code (patch fusion-mars-exit-pos)
+fusion_roomreset_saved_return 0x08064D78  thumb  # RoomReset, gIsLoadingFile != 0, after the Main Deck room 0 case: `b 0x08064F12` (the return); the same bytes on every base (R2 lane SW)
 fusion_roomreset_exitpos_done 0x08064E5C  thumb  base=mars  # RoomReset door tail after the exit position (vanilla 0x08064E38-0x08064E5B; MARS branches here from 0x08064E3E). Bytes equal in both bases
 fusion_spriteload_body        0x0800F6BC  thumb  # SpriteLoadAllData, after its first 8 bytes
 fusion_checkload_body         0x0808066C  thumb  # Sram_CheckLoadSaveFile, after its first 8 bytes

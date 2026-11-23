@@ -66,6 +66,14 @@ What the menus add:
   otherwise standing (crouching, a ball, or a ladder's or a ledge's pose as saved), the direction as saved. VERIFIED
   (`swap-menu-station` B: pose 0, the direction kept; mutation `loading-pose`). Every save-room check passes unchanged
   (section 7).
+- **Main Deck room 0** (the docking bay with the ship, a defect found by reading and fixed at the coordinating
+  session's word, 2026-11-22): RoomReset's loaded-file branch (mf room.c) puts the hero of any loaded file in that room
+  at the ship's spot (block 25, x 1600). Measured (`tools/spikes/swap-anywhere/room0_probe.py`, the playtest starts):
+  Samus at x 676, L, Swap: Soma at x 1600, then taken by the ship (pose 32). Fixed: a swap's resume away from a pad sets
+  `fusion_xing_resume` to 2 (`crossing.c`), and the existing RoomReset hook (`hooks.s` `fusion_hook_roomreset_loading`,
+  0x08064D50, no new site) takes the byte and goes on to the loaded file's return past the room 0 case (0x08064D78),
+  so the saved position stands; in every other room that case does nothing. Then Soma at 676, y 703, standing, facing
+  left, the ship idle. VERIFIED (the probe; `swap-menu-station` E: 1428 for 1428; its mutation `room0-ship`: 1600).
 
 ## 3. The castle: Aria's START menu (`src/aria/menu_swap.c`, `menu_swap.s`)
 
@@ -153,7 +161,7 @@ lock is clear (`tools/spikes/swap-anywhere/hatch_probe.py`: gLockedHatches 0 for
 | Check | What | Image |
 |---|---|---|
 | `swap-menu-castle` | A Soma to Samus from the menu (SWAP white under the hand, the same x, facing left, his record not healed, nothing saved); B Samus to Soma (the same, her record not healed); C the boss-fight and scene bits: SWAP dark, A does nothing | the demo with rule anywhere |
-| `swap-menu-station` | A Samus's L dialogue ours, places 140, 92, 44, B closes it, Swap: Soma where she stood, facing as she did; B his menu: refused with the hatches locked, then Swap: Samus where he stood, standing, not in the loading pose; C her dialogue Fusion's own with the hatches locked; D Warp takes the dialogue's own Yes path | the MARS demo with rule anywhere and his New on the station |
+| `swap-menu-station` | A Samus's L dialogue ours, places 140, 92, 44, B closes it, Swap: Soma where she stood, facing as she did; B his menu: refused with the hatches locked, then Swap: Samus where he stood, standing, not in the loading pose; C her dialogue Fusion's own with the hatches locked; D Warp takes the dialogue's own Yes path; E Main Deck room 0 away from the ship: Soma where she stood, not at the ship | the MARS demo with rule anywhere and his New on the station |
 | `swap-menu-rules` | R1 `make demo` (save rooms): SWAP dark in 00-00, white and swapping at the statue room 00-36; R2 rule never: no eighth row; R3 `make demo-mars`: her dialogue Fusion's own in 1/41 | the shipped demos, the never image |
 | `swap-menu-window` | W1 castle: white, dark with world bit 3, white with bit 2 too; W2 station: ours, then MARS's own once SaxDefeated is set | goal-mimic's image (one pool, the station's goal, seed 1, so rule 2) with the demo's starts |
 
@@ -168,6 +176,7 @@ Breakages (`AOF_SWAP_MENU_MUTATE=NAME`), each run on the checks named, each FAIL
 | `fusion-no-entry` (FUSION_MUT_MENU_NO_SWAP) | Samus's dialogue never ours | station A |
 | `fusion-no-refusal` (FUSION_MUT_MENU_NO_REFUSAL) | hers never refused | station C, rules R3, window W2 |
 | `loading-pose` (FUSION_MUT_MENU_LOADING_POSE) | the incoming hero in Fusion's loading pose | station B (Soma held in it: his START opens nothing) |
+| `room0-ship` (FUSION_MUT_ROOM0_SHIP) | Main Deck room 0's loaded-file placement left as it is | station E only (Soma at x 1600 for 1428) |
 | `soma-no-entry` (SOMA_MUT_SWAP_NO_ENTRY) | no fifth entry | station B |
 | `soma-no-refusal` (SOMA_MUT_SWAP_NO_REFUSAL) | his SWAP never refused | station B (the swap made with the hatches locked) |
 | `soma-no-exit` (SOMA_MUT_SWAP_NO_EXIT) | his menu closes without the swap | station B (no hand-over) |
@@ -183,9 +192,6 @@ The whole suite: section 9.
 
 ## 8. Not built, and limits
 
-- **Main Deck room 0** (the docking bay with the ship): Fusion's room load puts a loaded file's hero at the ship's spot
-  there (`RoomReset`, mf room.c, read), so a swap anywhere in that room brings the incoming hero to the ship. INFERRED
-  from the read; not measured.
 - **Mid-air and ladders on the station**: the saved pose decides (section 2); a hero swapped in mid-air stands and the
   next update makes it a fall (ASSUMED from Fusion's standing pose's ground test; not measured), a ladder's pose is kept
   as saved (not measured).
@@ -210,3 +216,7 @@ The whole suite: section 9.
 OK; 443 emulator checks (the 439 of `--list` before, and the four of section 7): 440 PASS, and three whose tracer exited
 under the laptop's load (`soma-elements-b`, `soma-charge-mars-demo`, `soma-boss-serris`: "tracer exited", no problem of
 their own), which PASS when run again alone.
+
+**After the report (2026-11-22, the room 0 fix):** `swap-menu-station` with step E and its breakage run (PASS; the
+breakage fails E only); the swap checks (`swap-statue`, `-never`, `-mars`, `swap-station`, `-mars`,
+`swap-first-station-mars`, the four `swap-menu-*`) and `make test-unit` run at the new head (section 9's line below).

@@ -25,6 +25,9 @@ swap-menu-station  The MARS demo image built with the swap rule "anywhere" and S
      standing (pose 0, not Fusion's loading pose 0x3D); the live block names Samus; nothing saved.
   C  Her pause with the hatches poked locked: L gives MARS's own dialogue (cell (24, 8) its No); B, B.
   D  Warp kept: the hatches as they were; START, L, LEFT, LEFT (Warp), A: the dialogue's own Yes path (its state 2).
+  E  Main Deck room 0 (the docking bay; reached through its door 0, as goal_station.warp loads a room), a few steps left,
+     away from the ship: L, Swap: Soma stands where she stood (x within 4, the same y), standing, not at the ship's
+     spot (Fusion's room load puts a loaded file's hero there; the swap's resume keeps the saved position).
 swap-menu-rules    The rule's other values, the images unchanged:
   R1 `make demo` (rule "save rooms"): New as SOMA in 00-00: SWAP is there and dark, A does nothing; his walk to the
      statue room 00-36 (demo_world.soma_start_to_statue): SWAP white, A swaps (Samus there).
@@ -49,6 +52,7 @@ Deliberate breakage (AOF_SWAP_MENU_MUTATE=NAME; results in m15-swap-anywhere.md 
   soma-no-entry     SOMA_MUT_SWAP_NO_ENTRY: no fifth entry in his menu              -> station B
   soma-no-refusal   SOMA_MUT_SWAP_NO_REFUSAL: his SWAP never refused                -> station B
   soma-no-exit      SOMA_MUT_SWAP_NO_EXIT: his menu closes, no swap                 -> station B
+  room0-ship        FUSION_MUT_ROOM0_SHIP: in Main Deck room 0 the resume puts the hero at the ship -> station E
 """
 import hashlib
 import os
@@ -78,6 +82,7 @@ LOCKED_HATCHES, DOOR_UNLOCK_TIMER = 0x03004E3B, 0x03000046
 F_MODE, F_DIR = 0x03000BDE, 0x03001256          # gMainGameMode, gSamusData.direction
 SOMA_CUR = 0x0300678F                  # his menu's main cursor (struct Am +0xF)
 SPOSE_LOADING_SAVE = 0x3D
+SHIP_X = 1600                          # mf room.c RoomReset: a loaded file in Main Deck room 0 stands at block 25 (the ship)
 POS_TOL = 4
 HP_MARK, E_MARK = 55, 30
 
@@ -85,7 +90,8 @@ MUTATIONS = {"aria-no-entry": "ARIA_MUT_MENU_NO_SWAP", "aria-no-refusal": "ARIA_
              "aria-same-hero": "ARIA_MUT_MENU_SAME_HERO", "aria-no-restore": "ARIA_MUT_MENU_NO_RESTORE",
              "fusion-no-entry": "FUSION_MUT_MENU_NO_SWAP", "fusion-no-refusal": "FUSION_MUT_MENU_NO_REFUSAL",
              "loading-pose": "FUSION_MUT_MENU_LOADING_POSE", "soma-no-entry": "SOMA_MUT_SWAP_NO_ENTRY",
-             "soma-no-refusal": "SOMA_MUT_SWAP_NO_REFUSAL", "soma-no-exit": "SOMA_MUT_SWAP_NO_EXIT"}
+             "soma-no-refusal": "SOMA_MUT_SWAP_NO_REFUSAL", "soma-no-exit": "SOMA_MUT_SWAP_NO_EXIT",
+             "room0-ship": "FUSION_MUT_ROOM0_SHIP"}
 
 
 def _mutation():
@@ -265,6 +271,20 @@ def swap_menu_castle():
 
 # ---------------------------------------------------------------- the station (Fusion's pause, Soma's menu)
 
+def warp(p, area, door):
+    """goal_station.warp (a room loaded through its door, as Fusion's door code does), its frames run through Play so
+    that every one is judged."""
+    t = p.t
+    t.write(G.AREA, 8, area)
+    t.write(G.DOOR, 8, door)
+    t.write(G.DOOR_POS, 16, 0)
+    t.write(G.DOOR_OFFSET, 16, 0)
+    t.write(G.F_SUB, 16, G.SUB_LOADING_ROOM)
+    p.until(lambda r: t.read(G.F_SUB, 16) == G.SUB_PLAYING and t.read(G.AREA, 8) == area, 400)
+    p.run(10)
+    return [t.read(G.AREA, 8), t.read(G.ROOM, 8)]
+
+
 def f_where(t):
     return {"room": [t.read(FS.AREA, 8), t.read(FS.ROOM, 8)], "x": t.read(W.F_X, 16), "y": t.read(W.F_Y, 16),
             "pose": t.read(W.F_POSE, 8), "soma": bool(t.read(SOMA_SWITCH, 8)), "dir": t.read(F_DIR, 16)}
@@ -389,6 +409,26 @@ def swap_menu_station():
         want(d["ours"] and e["stage"] >= 2 and e["pause"] == 5,
              "D: Warp did not take the dialogue's own Yes path: %r %r", d, e)
         p.run(300)
+        # ---------------- E: Main Deck room 0 (the docking bay), away from the ship: the swap is in place there too
+        p.fusion_playing(600)
+        p.run(30)
+        res["E_room"] = warp(p, 0, 0)
+        p.fusion_playing(300)
+        p.run(60)
+        p.keys("LEFT")
+        p.run(40)
+        p.keys("none")
+        p.run(30)
+        w0 = f_where(t)
+        res["E_dialog"] = d = open_l(p)
+        p.press("LEFT", 2, 8)
+        res["E_swap"] = press_a_swap(p, P, "E Samus -> Soma in room 0", "fusion")
+        res["E_at"] = w1 = f_where(t)
+        t.shot(os.path.join(out, "E-room0.png"))
+        want(w0["room"] == [0, 0] and abs(w0["x"] - SHIP_X) > 64 and d["ours"],
+             "E: Samus is not in Main Deck room 0 away from the ship with our dialogue: %r %r", w0, d)
+        want(w1["soma"] and w1["room"] == [0, 0] and abs(w1["x"] - w0["x"]) <= POS_TOL and w1["y"] == w0["y"]
+             and w1["pose"] == 0, "E: Soma does not stand where Samus stood in room 0 (%r), standing: %r", w0, w1)
 
     try:
         body()
