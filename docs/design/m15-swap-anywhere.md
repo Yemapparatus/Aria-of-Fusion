@@ -157,9 +157,27 @@ lock is clear (`tools/spikes/swap-anywhere/hatch_probe.py`: gLockedHatches 0 for
 | `swap-menu-rules` | R1 `make demo` (save rooms): SWAP dark in 00-00, white and swapping at the statue room 00-36; R2 rule never: no eighth row; R3 `make demo-mars`: her dialogue Fusion's own in 1/41 | the shipped demos, the never image |
 | `swap-menu-window` | W1 castle: white, dark with world bit 3, white with bit 2 too; W2 station: ours, then MARS's own once SaxDefeated is set | goal-mimic's image (one pool, the station's goal, seed 1, so rule 2) with the demo's starts |
 
-Breakages (`AOF_SWAP_MENU_MUTATE=NAME`), each run on the checks named, each FAIL (VERIFIED: section 7.1):
+Breakages (`AOF_SWAP_MENU_MUTATE=NAME`), each run on the checks named, each FAIL (VERIFIED, 2026-11-22):
 
-MUTATION_TABLE
+| Breakage | What it breaks | Fails (the first problem) |
+|---|---|---|
+| `aria-no-entry` (ARIA_MUT_MENU_NO_SWAP) | no eighth entry | castle A (UP from SOULSET reaches ENEMY), rules R1 |
+| `aria-no-refusal` (ARIA_MUT_MENU_NO_REFUSAL) | the castle's SWAP never refused | castle C (the swap made in a fight), rules R1, window W1 |
+| `aria-same-hero` (ARIA_MUT_MENU_SAME_HERO) | the re-entry keeps the hero | castle A |
+| `aria-no-restore` (ARIA_MUT_MENU_NO_RESTORE) | the spot read while the menu shows its art | castle A and B (x 142 for 414, 120 for 142; the re-entry not judged a clean crossing) |
+| `fusion-no-entry` (FUSION_MUT_MENU_NO_SWAP) | Samus's dialogue never ours | station A |
+| `fusion-no-refusal` (FUSION_MUT_MENU_NO_REFUSAL) | hers never refused | station C, rules R3, window W2 |
+| `loading-pose` (FUSION_MUT_MENU_LOADING_POSE) | the incoming hero in Fusion's loading pose | station B (Soma held in it: his START opens nothing) |
+| `soma-no-entry` (SOMA_MUT_SWAP_NO_ENTRY) | no fifth entry | station B |
+| `soma-no-refusal` (SOMA_MUT_SWAP_NO_REFUSAL) | his SWAP never refused | station B (the swap made with the hatches locked) |
+| `soma-no-exit` (SOMA_MUT_SWAP_NO_EXIT) | his menu closes without the swap | station B (no hand-over) |
+| unit `window_swap`, `boss_swap` | the generator's two windows | their unit tests (section 6) |
+
+Besides, the checks at risk from the shared changes were run on the final code before the suite and pass:
+`swap-station`, `swap-station-mars`, `ship-prompt`, `ship-landing` (the resume pose), `swap-statue`, `swap-statue-mars`,
+`goal-mimic` (the prompts under rule 2), `heroes`, `heroes-mars`, `doppel-castle`, `doppel-station`, `soma-menu`,
+`soma-menu-r5` (the menus), `soma-weapon-gfx`, `soma-weapon-gfx-mars-demo`, `soma-cost-mars-demo` (the Soma unit's code
+moved), `samus-mode`, `soma-mode`. VERIFIED.
 
 The whole suite: section 9.
 
