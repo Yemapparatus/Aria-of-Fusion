@@ -143,6 +143,42 @@ his body's (2444) moves, and at least three tries were Screw Attacks. Breakage `
 scythe falls to -64 in two tries and is gone, and the check fails. `samus-screw-disc` holds the exemption: the
 Manticore 190 -> killed by the Screw Attack. VERIFIED.
 
+### 3.1 The lead's answer 8: every contact of hers, and a boss's touch hurts her
+
+The lead (2026-11-22, `00-lead-directives.md`, answer 8, "Yes, Yes"): the same bosses are immune to the charged spin
+(the pseudo screw), the shinespark and the Speed Booster too, and a boss's touch hurts Samus while she screws.
+
+Built in `src/samus/weapons.c` (`sw_hit_pass`'s contact branch):
+
+- **Every contact of hers.** While a boss is in the pass, the whole contact branch (the Screw Attack, pose 30; the
+  shinespark, pose 36; the Speed Booster's flag; the pseudo screw) reaches no entity with a boss's id and none with no
+  HP, as the Screw Attack alone did before. Her shots, bombs and power bombs are unchanged.
+- **His touch.** In such a room her contact poses no longer hold Aria's invulnerability counter of the player up
+  (`CONTACT_HOLD`, which kept Aria's `DamagePlayer` off her for any contact while she was in a damaging pose), so
+  Aria's own collision step decides each touch, as it does for Soma. Outside a boss's room the hold is as before. A
+  smaller enemy in a boss's room that she screws through can then touch her too (INFERRED; none was met).
+
+**Check** `samus-screw-bosses`, extended (06-07, Death's room):
+
+- six Screw Attacks at his scythe: neither HP moves, and his touch lands on her **on a frame that follows one in the
+  Screw Attack's pose** (88 energy lost so; judged on such frames only, because his sickles hurt her between tries
+  in any build);
+- four pseudo screws (her Screw Attack taken off for them, her Charge Beam given, B held 80 frames and through a
+  spin jump at him; her shots taken out each frame and the charge dropped before B is let go, so only her body can
+  reach him; charge 64 and the spin's poses 0x0A/0x0B seen): neither HP moves;
+- four Speed Booster runs (Fusion's flag, gSamusData+6, set each frame of a run at him): neither HP moves.
+
+Breakages (`AOF_SCREW_MUTATE`; `AOF_SCREW_ONLY` runs one phase alone), each run, each FAILS (VERIFIED):
+
+| Breakage | What fails |
+|---|---|
+| `bosses` (`SM_MUT_SCREW_BOSSES`: no immunity, the hold as before) | the scythe killed by the Screw Attack in two tries; his touch never lands while she screws |
+| `bosses` with `AOF_SCREW_ONLY=pseudo` | the pseudo screw takes the scythe from 2000 to 1658 (its hits 1, 1, 1, 1) |
+| `bosses` with `AOF_SCREW_ONLY=boost` | the Speed Booster takes the scythe from 2000 to 1355 |
+| `boss-hold` (`SM_MUT_BOSS_HOLD`: the immunity kept, the hold as before) | his touch never lands while she screws (0 lost on such frames; her energy falls only after) |
+
+Not run: the shinespark itself (it is the same branch, pose 36, INFERRED); a boss other than Death.
+
 ## 4. Samus's lag in the big rooms
 
 **Measured** with `tools/spikes/pa-castle/bigrooms.py` (the MARS demo image, New as Samus, her kit; Aria's room
@@ -307,7 +343,7 @@ unless the image is built with `SM_CELL_HITS`.
 
 1. **The bosses and the Screw Attack:** immune to the Screw Attack proper only, or to the pseudo screw (the charged
    spin jump), the shinespark and the Speed Booster's contact too? And should a boss's contact still not hurt her while
-   she screws (as now, for every enemy), or hurt her through it?
+   she screws (as now, for every enemy), or hurt her through it? (Answered 2026-11-22, "Yes, Yes": both; built, 3.1.)
 2. **More speed for Samus** needs one of: (a) about 300 bytes more IWRAM for her collision bridge (the range would move
    its end towards the deepest stack seen, 0x03007B00); (b) 192 bytes of EWRAM to grow her cell cache from 16 to 64
    entries; (c) a study narrowing the swap's windows (no resource, but its own lane). Which, if any? (Answered by the

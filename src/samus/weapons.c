@@ -949,9 +949,12 @@ static void burst(volatile u8 *pr)
  * castle also places as foes elsewhere. A boss's parts carry its id (measured: Death's scythe 0x6B, Manticore's parts
  * 0x36, tools/spikes/pa-castle/scan.py), and a part with no HP of its own passes a hit on to its boss; so while a boss
  * (an Aria enemy by its id's own update, id 0x6A or more) is in the pass, her Screw Attack (pose 30) reaches neither
- * an entity with a boss's id nor one with no HP. Her shots, bombs, the pseudo screw, the shinespark and the Speed
- * Booster are unchanged, and so is her protection while she screws (CONTACT_HOLD). SM_MUT_SCREW_BOSSES is the check's
- * breakage (the bosses take it again). */
+ * an entity with a boss's id nor one with no HP. Her shots, bombs and power bombs are unchanged.
+ * The lead's answer 8 (2026-11-22, "Yes, Yes"; m15-playtest-castle.md 3.1): the same for every contact attack of hers
+ * (the pseudo screw, the shinespark, the Speed Booster: the whole branch below), and a boss's touch hurts her while she
+ * screws: in such a room her contact poses no longer hold Aria's invulnerability counter up (CONTACT_HOLD), so Aria's
+ * own collision step decides each touch, as it does for Soma. SM_MUT_SCREW_BOSSES is the checks' breakage (the bosses
+ * take every contact again and she is held as before); SM_MUT_BOSS_HOLD keeps the immunity but holds her as before. */
 #define BOSS_ID0       0x6Au
 static u32 screw_boss_room(const u8 *live, u32 ne)
 {
@@ -1144,7 +1147,12 @@ void sw_hit_pass(u8 *player)
      * (slot 0 +0x1E, kept by samus.c) is held up, so Aria's DamagePlayer does not take the contact. */
     if (contact || pseudo) {
         s32 sx = F16(SB(gSamusData + 0x16)) / 4 - X_OFF, sy = F16(SB(gSamusData + 0x18)) / 4;
-        u32 boss = pose == 30 && screw_boss_room(live, ne);
+        u32 boss = screw_boss_room(live, ne);
+#ifndef SM_MUT_BOSS_HOLD
+        if (boss)
+            CONTACT_HELD = 0;                           /* lane PA: a boss's touch hurts her (above) */
+        else
+#endif
         if (player[0x1E] <= CONTACT_HOLD) {             /* m5 32: ours alone, and the spikes may look past it */
             CONTACT_HELD = 1;
             player[0x1E] = (u8)CONTACT_HOLD;
@@ -1157,7 +1165,7 @@ void sw_hit_pass(u8 *player)
             if (sx + 12 < x0 || sx - 12 > x1 || sy < y0 || sy - 40 > y1)
                 continue;
             if (boss && screw_immune(ent))
-                continue;                              /* lane PA: a boss and its parts take no Screw Attack */
+                continue;                              /* lane PA: a boss and its parts take no contact of hers */
             if (pseudo) {
                 hit_enemy(ent, pseudo, T_PSEUDO);      /* (Fusion's debris particle, 0x40, on any hit) */
                 particle((u32)(((y0 + y1) / 2) * 4), (u32)((((x0 + x1) / 2) + X_OFF) * 4), 0x40);
