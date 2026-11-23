@@ -169,7 +169,20 @@ samus-random: aria-reloc
 rando-bundle: aria-reloc
 	$(PYTHON) tools/build_combined.py --rando --bundle --out-dir build/rando/bundle
 
-rando:
+# The bundle as a file (the integration, R2 batch 6, on the coordinating session's word): rando and web-pack depend on
+# it, so neither can use a bundle older than its inputs (src, tools without its spikes, tests and emulator checks,
+# crossings, seeds, art, third_party, layout.json, this Makefile, config.local.env); it is rebuilt only when one of
+# them is newer. rando-bundle above always rebuilds. A failed build leaves no bundle.json behind.
+RANDO_BUNDLE := build/rando/bundle/bundle.json
+RANDO_BUNDLE_INPUTS := $(shell find src tools crossings seeds art third_party -type f -not -path '*/__pycache__/*' \
+	-not -path 'tools/spikes/*' -not -path 'tools/tests/*' -not -path 'tools/emu_checks/*') layout.json Makefile \
+	$(wildcard config.local.env)
+
+$(RANDO_BUNDLE): $(RANDO_BUNDLE_INPUTS)
+	$(PYTHON) tools/reloc_aria.py
+	$(PYTHON) tools/build_combined.py --rando --bundle --out-dir build/rando/bundle || { rm -f $@; exit 1; }
+
+rando: $(RANDO_BUNDLE)
 	$(PYTHON) -m tools.rando patch --seed $(SEED)
 
 rando-build: aria-reloc
@@ -185,7 +198,7 @@ rando-build: aria-reloc
 web-pyodide:
 	$(PYTHON) tools/web_pyodide.py fetch
 
-web-pack: web-pyodide
+web-pack: web-pyodide $(RANDO_BUNDLE)
 	$(PYTHON) tools/web_pack.py
 
 web-equal: web-pack

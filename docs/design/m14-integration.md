@@ -844,10 +844,20 @@ No `patches.json`, `layout.json` or RAM row changed (VERIFIED, the diff read). `
   (seed 1 c8fcb996, seed 2 5a65d98b, seed 3 761edf5f; seed 2 built from its code); the pack (151 files, zip
   1,054,538 bytes) has no ROM window in its 297 blobs; Python 3.12.7, no native extension; the worker's seed 1 in
   10.9 s (the command line 4.4 s), Node's peak 496 MiB.
-- **A trap found:** `make web-pack` (and so `make web-equal`) packs whatever `build/rando/bundle/bundle.json` holds;
-  it does not rebuild it. The first `make web-equal` here ran on batch 5's bundle and passed with seed 1 11b05a61 on
-  both sides, an image of the old code; after `make rando-bundle` it gave c8fcb996, the tree's. Run `make
-  rando-bundle` first (or give `web-pack` the bundle as a prerequisite: lane W2's call).
+- **A trap found:** `make web-pack` (and so `make web-equal`) packed whatever `build/rando/bundle/bundle.json` held;
+  it did not rebuild it. The first `make web-equal` here ran on batch 5's bundle and passed with seed 1 11b05a61 on
+  both sides, an image of the old code; after `make rando-bundle` it gave c8fcb996, the tree's.
+  **Fixed after the batch** (the coordinating session's decision; a Makefile-only commit on 544ffdb): the bundle is a
+  file target, `$(RANDO_BUNDLE)` (`build/rando/bundle/bundle.json`), whose prerequisites are its inputs: every file
+  of `src`, `tools` (but `tools/spikes`, `tools/tests`, `tools/emu_checks`), `crossings`, `seeds`, `art` and
+  `third_party`, `layout.json`, the Makefile and `config.local.env`. Its recipe runs `reloc_aria.py` and the bundle
+  build, and removes `bundle.json` if the build fails. `web-pack` and `rando` depend on it, so a bundle is rebuilt only
+  when one of its inputs is newer, and never used stale; `rando-bundle` still always rebuilds. VERIFIED (run):
+  `make web-equal` rebuilt the bundle once (the Makefile was newer) and PASSED with seed 1 still c8fcb996 (seeds 2 and
+  3 5a65d98b, 761edf5f, as before; 1 min 58 s with the rebuild); then `make -n web-pack` lists no rebuild, `make -n -W
+  src/kernel/save.c web-pack` lists the rebuild, `make -n -W tools/tests/test_patch.py web-pack` does not, and `make -n
+  rando SEED=1` lists none. Not covered: a change outside those inputs (the toolchain, the ROMs, which are checked by
+  SHA-1, the MARS base patch, checked by SHA-1) does not rebuild it.
 - **Frame time:** `samus-speed-mars-demo` 80.9 (budget 84), hit pass 6.5; `soma-cost-mars-demo` 9.05, 10.17;
   `soma-cost` 8.95, 10.27; 60 of 60 game frames each.
 - About 18 GB of images deleted after the run. Count lines (`CLAUDE.md`, `tools/README.md`) at 431 and 455.
