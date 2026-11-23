@@ -151,4 +151,10 @@ unit changes (the hook and `elevator.c`); the randomizer's seeds also change by 
 
 ## 6. The suite
 
-See the commit that records it (section 6 is filled in at the branch's final head).
+VERIFIED (run, `make test JOBS=10` at 38daecf, whose code is c9b8269's; the laptop shared with two other lanes'
+suites, about 70 minutes): **400 unit tests OK** (one expected failure); **441 emulator checks, 441 PASS, 0 FAIL,
+0 SKIP** (the count `python3 tools/test_emu.py --list` gives: m1 8ee230b's 439 and `seed-station-pictures`,
+`seed-castle-boxes`). The images of the run (`build/test/images-j*`) were deleted after it.
+
+Images (VERIFIED, built): `make demo` f35d33f5, `make demo-mars` 1791f9d5 (both change with the elevator fix, section
+4).
