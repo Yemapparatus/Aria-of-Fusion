@@ -224,3 +224,11 @@ tests and 439 of 439 emulator checks. m1's merged tree differs from it only in d
 passes (400, one expected failure) and the images rebuild identical: `make samus-mode` 19bcde52, `make demo` 86ca9165,
 `make demo-mars` 7c4f5ffe (VERIFIED). Seed 1: AOF1-8C6LNtSprtVRMrawSFSKBQA, image 1892b125. The playtest batch
 (lanes PA, PB, PC, SW, CP; the lead's notes of 2026-11-22) runs on top of it.
+
+**The playtest batch merged into m1 (2026-11-22, 5fe7640; the lead: "Merge now").** The lead's notes on seed 1
+(`00-lead-directives.md`, "three answers, the R2 seed's playtest notes, swap anywhere" and after), as lane I's batch 4
+(tested e3b87de; pages `m15-playtest-castle.md`, `m15-playtest-station.md`, `m15-playtest-seed.md`,
+`m15-swap-anywhere.md`, `m15-compass.md`): 409 unit tests and 455 of 455 emulator checks. m1's merged tree differs from
+it only in `00-lead-directives.md`; on m1 `make test-unit` passes (409, one expected failure) and the images rebuild
+identical: `make samus-mode` 6cf83e98, `make demo` f0d209ed, `make demo-mars` 2a302810 (VERIFIED). Seed 1:
+AOF1-VX6LNtSprtVRSrVINlGKBQA, image aac8d5c8, swap anywhere. The lead's eight answers on it go to lanes PA, PB and CP.
