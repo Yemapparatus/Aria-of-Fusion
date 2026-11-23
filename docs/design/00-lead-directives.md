@@ -3536,3 +3536,111 @@ What this fixes:
 - **The SO-X fight's second phase (the monster) shows wrong graphics at the top of its head when hit:** a defect to fix.
 - **The Omega Metroid is hurt by all of Soma's soul abilities,** so the SO-X's Lightning Doll attack on it is
   consistent.
+
+## 2026-11-22: three answers (batch 2 merged), the playtest notes of R2's seed, and "swap anywhere"
+
+The questions: lane D's two choices (the second copies at soul drops never a needed soul nor the enemy's own; the
+castle's "Samus: " prefix dropped too) and whether to merge R2's second batch. The lead:
+
+> 1: Yes
+> 2: Yes
+> 3: Yes
+
+Then the lead's playtest notes:
+
+> * I saved as Samus in the post creaking skull save, and the graphics broke. I then saved again with the broken
+>   graphics and it crashed
+> * When a castle door leads to a sector elevator heading up, the player starts on the elevator pad phasing into the
+>   top of the elevator station. The player arrives fine but the elevator cutscene is all messed up
+> * Soma should not have slide on the station by default, and air slide should be linked to it
+> * Soma shouldn't have a starting red soul anymore, since red souls act as missiles now. Make sure missile blocks are
+>   weak to all red souls, I was unable to break a missile block with Giant Skeleton
+> * There are wrong pickup graphics on the station. Morph ball looked like a missile tank, speed booster looked like a
+>   pb tank. Use the sprites from MARS for those pickups
+> * There was a pb tank pickup in corridor with no text label
+> * There was also a pb tank that looked like a missile tank
+> * The game crashed when I killed an Arc demon in the top galamoth room with Screw Attack
+> * I'm still having a bit of lag as Samus in the castle especially as Samus in the big rooms
+> * Does Soma get experience from Samus's kills?
+> * I think we should do away with the "Swap at save rooms" mechanic and replace with "swap anywhere." There's a lot
+>   of potential for annoying backtracking when one character has the logical ability but the player needs to switch
+> * Make Aria bosses immune to Screw Attack, except for the first 4 mob enemies (Creaking Skull, Manticore, Great
+>   Armor, Big Golem).
+> * I saved as Soma in the final save in the corridor and graphics broke
+> * Add Fuse's Aria soul compass. Having one for Fusion would be nice too
+> * I entered a door in Fusion, then turned around instantly as the hatch was closing again and I got stuck in the
+>   hatch and softlocked
+> * Tried to screw attack the spinning disc in the manticore room and crashed the game
+
+What this fixes:
+
+- **The second copies at soul drops are never a needed soul and never the enemy's own; the castle's "Samus: " prefix
+  stays dropped** (1, 2).
+- **R2's second batch (lanes GA, SX, D's drops by kind, P's follow-ups; lane I's aaa808d) is merged into m1** (3).
+- **Defects to fix:**
+  - a save at a castle statue breaking the graphics, as Samus (after Creaking Skull; a second save then crashed) and
+    as Soma (the Castle Corridor's last save room);
+  - a castle crossing into a sector elevator going up: the hero starts on the pad inside the top of the elevator
+    station, and the elevator's scene is wrong;
+  - wrong pictures at station pickups (the Morph Ball as a Missile Tank, the Speed Booster as a Power Bomb Tank, a
+    Power Bomb Tank as a Missile Tank) and a Power Bomb Tank with no message in the Castle Corridor;
+  - crashes with Samus's Screw Attack in the castle: killing an Arc Demon in the upper Galamoth room, and hitting the
+    spinning disc in the Manticore's room;
+  - Samus's lag in the castle's big rooms;
+  - a hero stuck in a Fusion hatch after turning back through a door as it closed (a softlock).
+- **Soma has no slide on the station unless he owns it** (Skeleton Blaze), and his slide in the air goes with it.
+- **Soma starts with no red soul** (red souls are his missiles), and **every red soul breaks missile blocks** (Giant
+  Skeleton's did not).
+- **The station's pickups use MARS's own pictures** for its items.
+- **Aria's bosses are immune to the Screw Attack, except Creaking Skull, Manticore, Great Armor and Big Golem.**
+- **Fuse's soul compass for Aria is added; one for Fusion is wanted too.**
+- **The swap: "swap anywhere" replaces "swap at save rooms"** as the lead's direction (the swap rule is seed data:
+  CLAUDE.md, architecture 4.3). **Open:** how the player asks for a swap outside a save room, whether the windows
+  without a swap stay (from the mimic fight to the Omega), and whether "save rooms only" stays as a setting.
+- **Experience** (the lead's question): Samus's kills in the castle run Aria's own kill path, so their experience
+  goes to Soma's level (VERIFIED by reading: `m14-foreign-items.md` 9, `00-lead-directives.md` "No levels for Samus").
+
+## 2026-11-22: swap anywhere, from the pause menu
+
+Asked how the player asks for a swap outside a save room ((a) a held button combination, (b) an entry in the pause
+menu), the lead:
+
+> Pause menu entry
+
+What this fixes:
+
+- **A swap is asked for from the pause menu, anywhere,** in both worlds and as either hero: the menu each hero opens
+  in each world gets a "Swap" entry. It works through the swap's existing in-place re-entry.
+- **Readings, until the lead answers the rest of the question:** a swap is still refused from the mimic fight to the
+  Omega (the lead, 2026-11-22), and also during boss fights and scenes, since the re-entry would restart a fight;
+  "save rooms only" stays as a setting, with "anywhere" the default swap rule.
+
+## 2026-11-22: the swap's refusals and setting; the seed played; the compass in both worlds
+
+The questions: whether a swap is also refused during boss fights and scenes, whether "save rooms only" stays as a
+setting, whether the lead played seed 1 (AOF1-Q3qLN...), and what a compass on the station points to. The lead:
+
+> Yes
+> Yes
+> Yes
+> Everything the Fuse compass points to, in addition to:
+>
+> Missile Launcher, Super Missiles, Ice Missiles, Diffusion Missiles, Charge Beam, Soma Charge, Wide Beam, Plasma Beam,
+> Wave Beam, Ice Beam, Varia Suit, Gravity Suit, High Jump/Jumpball, Morph Ball, Space Jump, Speed Booster, Screw
+> Attack, Bombs, Power Bombs
+
+(The list was one item a line.)
+
+What this fixes:
+
+- **No swap during boss fights and scenes,** besides the window from the mimic fight to the Omega (the previous
+  entry's Reading, now confirmed).
+- **"Save rooms only" stays as a swap setting;** "anywhere" is the default.
+- **The lead's playtest notes of this day were from seed 1, AOF1-Q3qLNtSprtVRMjewNFKKBQA** (image 00b57066).
+- **The compass counts, in both worlds, what Fuse's counts plus the listed items.** Fuse's "Soul Compass" (`majctr`)
+  shows a number next to the HP bar: how many soul canisters and books remain in the current area (VERIFIED by reading
+  `<diamondsoul>/docs/re/fuse-settings.md`, which paraphrases Fuse's own option text). **Reading:** ours shows the
+  number of locations left in the current area (a castle area, a station sector) that hold a soul in a canister, a
+  book, or one of the listed items (the Missile Launcher to the Power Bombs, and Soma's charged attack), next to each
+  hero's HP in each world; it is a setting, on by default.
+- **R2's third batch waits for the lead's word on merging** (the question was asked again).
