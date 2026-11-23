@@ -1,0 +1,155 @@
+"""The web page's side of the randomizer (round R3, lane W1; docs/design/m16-web-page.md): the settings schema the page
+builds its form from (`python3 -m tools.rando schema`, tools/rando/schema.py), and facts the page's files must keep
+equal to the tools' (the ROM hashes, the image's file name, the credits, no outside host). No ROM needed.
+
+Mutations (VERIFIED by hand, m16-web-page.md 8): a setting added to gen/settings.py DEFAULTS without a schema line
+fails test_every_setting_described; a hash changed in web/app.js fails test_rom_hashes_match_layout."""
+import contextlib
+import io
+import json
+import os
+import re
+import sys
+import unittest
+
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(TOOLS)
+WEB = os.path.join(ROOT, "web")
+sys.path.insert(0, TOOLS)
+
+import world_links as WL  # noqa: E402
+from rando import __main__ as CLI  # noqa: E402
+from rando import schema as SC  # noqa: E402
+from rando import patch_cli  # noqa: E402
+from rando.gen import items as I, settings as S  # noqa: E402
+
+
+def read(*p):
+    with open(os.path.join(ROOT, *p), encoding="utf-8") as f:
+        return f.read()
+
+
+class Schema(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.schema = SC.settings_schema()
+        cls.fields = {f["key"]: f for f in cls.schema["fields"]}
+
+    def test_cli_prints_it(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(CLI.main(["schema"]), 0)
+        self.assertEqual(json.loads(out.getvalue()), json.loads(json.dumps(self.schema)))
+
+    def test_every_setting_described(self):
+        """A new setting needs a schema line and no page code: every default is some field's, or inside one."""
+        tops = {f["path"][0] for f in self.schema["fields"]}
+        self.assertEqual(tops, set(S.DEFAULTS))
+        for top, v in S.DEFAULTS.items():
+            if isinstance(v, dict) and top in self.schema["objects"]:
+                described = {f["path"][1] for f in self.schema["fields"] if f["path"][0] == top and len(f["path"]) == 2}
+                self.assertLessEqual(set(v), described, top)
+        self.assertEqual(self.schema["defaults"], S.DEFAULTS)
+        sections = {s["id"] for s in self.schema["sections"]}
+        kinds = {"choice", "multi", "int", "bool", "names", "json", "const"}
+        for f in self.schema["fields"]:
+            self.assertIn(f["section"], sections, f["key"])
+            self.assertIn(f["kind"], kinds, f["key"])
+            self.assertEqual(f["key"], ".".join(f["path"]))
+            self.assertTrue(f["label"])
+            self.assertTrue(("default" in f) != ("default_by" in f), f["key"])
+
+    def test_defaults_are_the_generators(self):
+        for f in self.schema["fields"]:
+            v, there = SC._get(S.DEFAULTS, f["path"])
+            if there:
+                self.assertEqual(SC.effective(self.schema, S.DEFAULTS, f["key"]), v, f["key"])
+            if "default" in f and there:
+                self.assertEqual(f["default"], v, f["key"])
+        resolved = WL.resolve_settings(S.DEFAULTS["crossings"])
+        for k in ("preset", "pairing", "groups", "keep_vanilla", "seed"):
+            self.assertEqual(SC.effective(self.schema, S.DEFAULTS, "crossings." + k), resolved[k], k)
+
+    def test_choices_are_the_generators(self):
+        vals = {k: [c["value"] for c in f.get("choices", [])] for k, f in self.fields.items()}
+        self.assertEqual(set(vals["swap"]), set(S.SWAP_RULE))
+        self.assertEqual(set(vals["chaos_ring"]), set(I.CHAOS_CHANCES))
+        self.assertEqual(vals["crossings.preset"], list(WL.PRESETS))
+        self.assertEqual(vals["crossings.pairing"], list(WL.PAIRINGS))
+        self.assertEqual(vals["crossings.groups"], list(WL.GROUPS))
+        self.assertEqual(set(vals["starts"]), {"samus", "soma"})
+        for p, v in WL.PRESETS.items():
+            self.assertEqual(self.fields["crossings.pairing"]["default_by"]["values"][p], v["pairing"])
+            self.assertEqual(self.fields["crossings.groups"]["default_by"]["values"][p],
+                             WL.resolve_settings({"preset": p})["groups"])
+        self.assertEqual(self.fields["metroids"]["max"], S.MAX_METROIDS)
+
+    def test_presets_resolve_and_are_canonical(self):
+        ids = [p["id"] for p in self.schema["presets"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(self.schema["presets"][0]["settings"], {}, "the first preset is the defaults")
+        for p in self.schema["presets"]:
+            full = S.resolve(p["settings"])
+            self.assertEqual(SC.normalise(self.schema, full), full, p["id"])
+
+    def test_normalise(self):
+        sc, d = self.schema, S.DEFAULTS
+        self.assertEqual(SC.normalise(sc, d), d)
+        # the default preset chosen again by hand: the default object as it is (the same seed code and placements)
+        s = dict(d, crossings={"version": 1, "preset": "default"})
+        self.assertEqual(SC.normalise(sc, s)["crossings"], d["crossings"])
+        s = dict(d, crossings={"version": 1, "preset": "sectors", "pairing": "any", "groups": [
+            "tube", "elevator", "transition", "forbidden"]})
+        self.assertEqual(SC.normalise(sc, s)["crossings"], {"version": 1, "preset": "sectors"})
+        s = dict(d, crossings={"version": 1, "preset": "sectors", "pairing": "cross-first"})
+        self.assertEqual(SC.normalise(sc, s)["crossings"],
+                         {"version": 1, "preset": "sectors", "pairing": "cross-first"})
+        s = dict(d, start_items={"samus": ["Morph Ball"], "soma": ["Grave Keeper"]})
+        self.assertEqual(SC.normalise(sc, s)["start_items"], {"samus": ["Morph Ball"], "soma": ["Grave Keeper"]})
+        links = {"mode": "links", "links": [{"exit": "a", "arrival": "b"}]}
+        self.assertEqual(SC.normalise(sc, dict(d, crossings=links))["crossings"], links)
+        for s in (dict(d, crossings={"version": 1, "preset": "all", "seed": 7}), dict(d, metroids=0)):
+            n = SC.normalise(sc, s)
+            self.assertEqual(S.resolve(n), n)
+
+
+class PageFiles(unittest.TestCase):
+    """The page's files against the tools (skipped until web/ exists in this tree)."""
+
+    def setUp(self):
+        if not os.path.isdir(WEB):
+            self.skipTest("no web/")
+
+    def test_rom_hashes_match_layout(self):
+        layout = json.loads(read("layout.json"))
+        js = read("web", "app.js")
+        for game in ("fusion", "aria"):
+            g = layout["games"][game]
+            m = re.search(r"%s:\s*\{[^}]*sha1:\s*\"([0-9a-f]{40})\"[^}]*size:\s*(\d+)" % game, js)
+            self.assertIsNotNone(m, game)
+            self.assertEqual((m.group(1), int(m.group(2))), (g["rom_sha1"], g["rom_size"]), game)
+
+    def test_image_name_is_the_patchers(self):
+        prefix = patch_cli.NAME.split("%s")[0]
+        self.assertIn(json.dumps(prefix), read("web", "app.js"))
+
+    def test_credits_on_the_page(self):
+        about = read("web", "about.html")
+        for must in ("fusecv", "MARS Team", "CC-BY-SA-4.0", "Pyodide", "Randovania", "GPL-3.0",
+                     "not affiliated", "Nintendo", "Konami"):
+            self.assertIn(must, about, must)
+
+    def test_nothing_loaded_from_another_host(self):
+        for dp, _, fns in os.walk(WEB):
+            for fn in fns:
+                if not fn.endswith((".html", ".js", ".css")):
+                    continue
+                t = read(os.path.relpath(os.path.join(dp, fn), ROOT))
+                bad = re.findall(r"(?:<script[^>]*\ssrc|<link[^>]*\shref|<img[^>]*\ssrc)=\"(?:https?:)?//[^\"]*\"|"
+                                 r"(?:importScripts|fetch|import)\(\s*[\"'](?:https?:)?//[^\"']*|"
+                                 r"url\(\s*[\"']?(?:https?:)?//", t)
+                self.assertEqual(bad, [], fn)
+
+
+if __name__ == "__main__":
+    unittest.main()
