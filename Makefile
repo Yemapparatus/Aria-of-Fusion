@@ -14,6 +14,9 @@
 #                      seeds/soma-pickups.json the Soma playtest mode's (docs/design/m8-soma-pickups.md)
 #   make rando-bundle  the randomizer's code bundle (build/rando/bundle/bundle.json; docs/design/m14-patcher.md)
 #   make rando SEED=N  seed N's image from the bundle with no compiler (build/rando/N/); rando-build: the build's way
+#   make web-pyodide   fetch the pinned Pyodide files (third_party/pyodide/manifest.json) into build/web-pyodide/
+#   make web-pack      the web page's files with our packed Python (build/web/site/; after rando-bundle; m16-web-python.md)
+#   make web-equal     the page's worker under Node makes seeds 1-3 byte for byte as the command line does
 #   make fusion-bases  list the Fusion bases and whether each can be built here
 #   make crossings     validate crossings/ and print the arrival ids
 #   make guards        check every unit's patch guards against the ROMs
@@ -171,6 +174,21 @@ rando:
 rando-build: aria-reloc
 	$(PYTHON) -m tools.rando generate --seed $(SEED)
 	$(PYTHON) tools/build_combined.py --rando --seedspec build/rando/$(SEED)/seedspec.json --out-dir build/rando/$(SEED)/build
+
+# The web page's Python (round R3, lane W2; docs/design/m16-web-python.md). web-pyodide downloads the pinned Pyodide
+# release files (approved by the lead, 2026-11-21) once and checks them by SHA-256. web-pack gathers the page's files
+# into build/web/site/: web/, Pyodide, and our Python, its data, MARS's patcher, the code bundle (make rando-bundle
+# first) and MARS's base patch in one zip, scanned against both ROMs and run once on its own (about 15 s). web-equal
+# runs the page's worker headless under Node (NODE) and compares seeds 1-3 with the command line's (about 90 s).
+.PHONY: web-pyodide web-pack web-equal
+web-pyodide:
+	$(PYTHON) tools/web_pyodide.py fetch
+
+web-pack: web-pyodide
+	$(PYTHON) tools/web_pack.py
+
+web-equal: web-pack
+	$(PYTHON) tools/web_equal.py
 
 fusion-bases:
 	$(PYTHON) tools/fusion_base.py list
