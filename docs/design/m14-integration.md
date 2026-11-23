@@ -715,3 +715,66 @@ the Aria unit's ROM behind existing hooks.
   outside the hashed sources; PC's MARS writes change the image, not the seed), `seedspec.json`
   576db0a1a8cd88d1d8aa867a6f5eefec6d0c1d94, image (`rando-equal` both ways) 0b1b67e54bbb267981fe3248c585c7dfe4586857,
   unsupported 0.
+
+**Then** (merged after those checks):
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 5 | Lane CP, the compass (`worktree-agent-ad7cb142efc5545d2` 78da23f, `m15-compass.md`): `tools/rando/gen/compass.py` and SeedSpec `compass` (setting on by default), the writer `tools/rando/patch/compass.py` with table `compass` 0x097EC100-0x097EC2FF, the HUD numbers (`src/aria/compass.c` from the doppel-hud hook, `src/soma/hud.c`), check `compass` | 86836f1 | none |
+| 6 | Lane PA's page (fd257ed: `m15-playtest-castle.md` 4.1-4.3, its IWRAM follow-ups measured with no clear gain and not committed, both grants given back; and the spike `tools/spikes/pa-castle/iwram_free.py`) | 64fc6e6 | none |
+| - | The integration's spike: CP's OBJ tile 0x3F against Samus's frames (8.1) | e5f84b4 | - |
+| 7 | Lane SW, swap anywhere (`worktree-agent-a61b940308ff80946` 343ce84, code 579af8e; `m15-swap-anywhere.md`): swap rule 2 "anywhere" as the default; the castle START menu's SWAP (Aria words 0x080477A4, 0x080477A8, 0x080477B8; BG0 tiles 0x1F0-0x1F5, BG1 row 19); Soma's station menu SWAP (one byte of `amenu.c`'s `struct Wk`); Samus's L dialogue Warp / Swap / No (Fusion longjumps 0x08077500, 0x0807ED20); the resume keeping the saved pose and the room-0 fix (`fusion_xing_resume` = 2 in the existing RoomReset hook); the generator's "anywhere"; checks `swap-menu-castle`, `-station`, `-rules`, `-window` | e3b87de | `docs/README.md` rows, both kept |
+
+### 8.1 Where they meet, and the compass's tile 0x3F
+
+- **SW and PA in `src/aria/swap.c`:** SW changes one test (the statue offers the swap unless the rule is "never", so
+  under "save rooms" and "anywhere"); PA's window and reset are elsewhere in the file. **SW and PB in
+  `src/aria/crossing.c` and `mode.c`**, **SW and CP in `src/soma`** (`amenu.c` and `swapmenu.c` against `hud.c`), and
+  **CP and PB in `tools/rando`** merged by themselves (VERIFIED by reading the merged diffs). `TABLES`: asmtables,
+  header, drops, castle_goal, goal_fusion, compass.
+- **Resources against `R2-ram.md`** (VERIFIED, the diffs read): CP's castle BG0 tiles 0x39-0x3A and cells (6, 3), (7, 3),
+  Aria EWRAM 0x0203F2B8-0x0203F2BF (from D's release), station OBJ tiles 0x7B (Soma) and 0x3F (Samus) and one OAM
+  entry, seed range 0x097EC100-0x097ECFFF (its table 0x097EC100-0x097EC2FF); SW's three Aria words, two Fusion
+  longjumps, the menus' VRAM and the cursor byte: all granted there. SW's five sites overlap no patch of m1, the merged
+  tree or the heads of PC, PA, PB and CP (every unit's `patches.json` read at each head). `make guards` 406 of 406
+  (397 + SW's 3 Aria words + 2 Fusion longjumps on three bases).
+- **OBJ tile 0x3F on the MARS bases** (asked by the coordinating session; CP measured the decomp's frame counts).
+  `tools/spikes/integration-r2/compass_tile.py`: New as Samus on the mars image (the compass check's composition, its
+  compass entry drawn) and the mars-demo image (`make demo-mars`'s options), then a run of her poses (running both
+  ways, standing, running and spin jumps, crouching, the morph ball and out, firing level, up, diagonally with R and L,
+  aiming down in the air), and every frame each shown OAM entry's tiles from its shape, size and the 2D mapping
+  (DISPCNT bit 6 clear on both). **793 frames on each base: no entry but the compass's own names tile 0x3F**; her
+  entries name tiles of 0x00-0x3F up to 0x37 (the legs-bottom row's 0x34-0x37), and the compass entry was drawn on all
+  793 frames of the mars run (VERIFIED, run; screenshots looked at for the morph ball and the run). Not covered: wall
+  jumps, the Screw Attack, the Space Jump, the Shinespark, hurt and death poses; CP's decomp reading (at most 8 tiles
+  from 0x34, so up to 0x3B) covers them, ASSUMED that MARS adds no Samus frame.
+
+### 8.2 The suite (`make test JOBS=10` at e3b87de)
+
+- **409 unit tests OK (one expected failure, 2.6); 455 of 455 emulator checks PASS** in one run (VERIFIED; 23 min 34
+  s), judged against `--list` at the same tree: 455 names, each named once by a PASS line (compared name by name), none
+  failed, skipped or missing; no tracer timeout. 455 = 439 + PC's 2 + PA's 5 + PB's 4 + CP's 1 + SW's 4.
+- After it (VERIFIED, run at e3b87de): `seeds_held.py 1 40` with the ROMs, **0 of 40 refused**.
+- **Frame time:** `samus-speed-mars-demo` her update **80.9** lines (budget 84; 84.0 before PA's cuts), the hit pass
+  6.5 (budget 6.5); `soma-cost-mars-demo` 9.0 standing (budget 9.5), 10.17 walking; `soma-cost` 8.95, 10.25; 60 of
+  60 game frames each.
+- About 18 GB of images deleted after the run. Count lines (`CLAUDE.md`, `tools/README.md`) at 409 and 455.
+
+### 8.3 The images (VERIFIED, built at e3b87de after the suite)
+
+| Target | SHA-1 | Against batch 3 (7.3) |
+|---|---|---|
+| `make samus-mode` | **6cf83e982abe72a18e1b7db0887f9999dcbb0e3e** | changed (19bcde52) |
+| `make demo` | f0d209ed2f01847c4f68c298ed75ce94f8cc9939 | changed (86ca9165) |
+| `make demo-mars` | 2a3028104d944950121186673afbe2cff3e7ed4e | changed (7c4f5ffe) |
+
+### 8.4 Seed 1
+
+`make rando-bundle`, then `python3 -m tools.rando patch --seed 1` at e3b87de (VERIFIED, run): code
+**`AOF1-VX6LNtSprtVRSrVINlGKBQA`**, data version e8c48afd877da176, both heroes beatable, swaps anywhere (rule byte 2);
+**image aac8d5c8020a4de98765553d09f9c8b471bc41c1** (`build/rando/1/Metroidvania - Aria of Fusion Randomizer
+AOF1-VX6LNtSprtVRSrVINlGKBQA.gba`), the same as the suite's `rando-equal` the build's way and the patcher's way;
+`seedspec.json` 99ba97b22b553729b2e56c45955604ae1496422b (a second `generate --seed 1` gives the same bytes),
+`spoiler.txt` 4175851d7220c632a86d15991ad3f5ffb030ae75. `patch-report.json`: **unsupported 0**; 88 links, 79 station
+spots, 66 castle pickups written, the three candles keep Aria's own thing. The code changed from batch 3's because
+PB's, CP's and SW's generator and logic changes are in the hashed sources (7.1).
