@@ -307,6 +307,28 @@
       "group": "save",
       "guard": {"len": 104, "sha1": "0008ace10bf81b979ebf9ad23097803911455c54"},
       "why": "Round R1, lane S2 (the lead, 2026-11-21: the ship is a recharge room with a dialogue, save, swap characters, or return to the castle; docs/design/m14-swap.md 10; granted 2026-11-22). GunshipSavePrompt (mf gunship.c, 0x0801FEC0, 104 bytes, called by Gunship's switch for pose 0x3A; no arguments), its first 8 bytes: push {lr}; ldr r3, =gCurrentSprite; ldrh r1, [r3]; movs r2, #128, r1 free at the entry. The long jump goes straight to swap.c fusion_gunship_save_prompt, vanilla's routine written out in C with two more answers of the banner's work2 (2 the swap, 3 the departure in images with AOF_SHIP_DEPART); it returns to Gunship as the routine did. The guard covers the whole routine with its literals, the same 104 bytes on vanilla, mars and mars-demo."
+    },
+    {
+      "name": "menu-swap-sleep-init",
+      "at": "0x08077500",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "fusion_sleep_init_hook",
+      "define": "AOF_HERO_UNITS",
+      "group": "save",
+      "guard": {"len": 32, "sha1": "74e6fa32861a2dfacc5fdf43a4f91ab9a1ca94a5"},
+      "why": "R2 playtest, lane SW (docs/design/m15-swap-anywhere.md 4; the lead, 2026-11-22: \"Pause menu entry\"; granted 2026-11-22, R2-ram.md). EasySleepMenuInit (0x08077500, mf_u.sym; mf pause_screen.c PauseScreenEasySleepMenuInit), the L dialogue's opening on Fusion's pause screen, its first 8 bytes: push {r4, r5, lr}; sub sp, #4; movs r5, #0; ldr r0, [pc, #20], r3 free at the entry. menu_swap.s fusion_sleep_init_hook asks menu_swap.c fusion_sleep_menu_draw, which at stage 7 (BG0 not yet shown) draws the three-answer prompt over the dialogue's question and answers, then re-does the four instructions (the literal, gNonGameplayRam, as a constant) and goes on at 0x08077508. The guard covers the routine up to and with its literal at 0x0807751C (32 bytes), the same on vanilla, mars and mars-demo."
+    },
+    {
+      "name": "menu-swap-sleep-keys",
+      "at": "0x0807ED20",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "fusion_sleep_keys_hook",
+      "define": "AOF_HERO_UNITS",
+      "group": "save",
+      "guard": {"len": 8, "sha1": "3e32a82186bb152c633bc4338aa843cdc8d58fe4"},
+      "why": "R2 playtest, lane SW (granted 2026-11-22). EasySleepMenuSubroutine (0x0807ED20, mf_u.sym; mf's EasySleepMenuHandler), the L dialogue's keys, its first 8 bytes: push {r4-r7, lr}; mov r7, r9; mov r6, r8; push {r6, r7}, r3 free at the entry. While our prompt is up and the dialogue's state is below 2, menu_swap.c fusion_sleep_menu takes the keys (Warp or Sleep as the dialogue's own Yes path, Swap, No); otherwise the displaced instructions and on at 0x0807ED28. MARS's own edits of the routine (0x0807EE04, 0x0807EE12) are not touched. The same bytes on vanilla, mars and mars-demo."
     }
   ]
 }

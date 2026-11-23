@@ -134,3 +134,9 @@ mars_GetItemIndex             0x08060F62  thumb  base=mars  # MARS address: opti
 fusion_mars_tank_resume       0x0806C3D8  thumb  base=mars  # MARS address: the tank touch's bl ObtainMinorLocation (tank-majors.s), r0 the index
 # Lane P, round 4 (docs/design/m8-soma-pickups.md 21, tank_index.c): a revealed hidden tank drawn from its own spot's slot
 fusion_mars_reveal_resume     0x08104D18  thumb  base=mars  # MARS address: RevealTank (tank-majors.s) at movs r5, r0, r0 the room tank slot
+
+# R2 playtest, lane SW: "Swap" in Fusion's pause screen (menu_swap.c, menu_swap.s; docs/design/m15-swap-anywhere.md 4).
+# mars-fusion-asm mf_u.sym and mf's src/menus/pause_screen.c, src/text.c; the same bytes on every base (dis.py).
+fusion_sleep_init_resume      0x08077508  thumb  # EasySleepMenuInit after its first 8 bytes: `ldrb r1, [r0, #7]`
+fusion_sleep_keys_resume      0x0807ED28  thumb  # EasySleepMenuSubroutine after its first 8 bytes: `movs r7, #0`
+TextDrawCharacter             0x0807913C  thumb  # mf text.c: a character into tiles (dst, width, indent 0-7, colour); its bottom half 0x400 bytes on
