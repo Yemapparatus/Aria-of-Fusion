@@ -232,3 +232,12 @@ passes (400, one expected failure) and the images rebuild identical: `make samus
 it only in `00-lead-directives.md`; on m1 `make test-unit` passes (409, one expected failure) and the images rebuild
 identical: `make samus-mode` 6cf83e98, `make demo` f0d209ed, `make demo-mars` 2a302810 (VERIFIED). Seed 1:
 AOF1-VX6LNtSprtVRSrVINlGKBQA, image aac8d5c8, swap anywhere. The lead's eight answers on it go to lanes PA, PB and CP.
+
+**Batch 5 merged into m1 (2026-11-23, 0f6c32e; the lead: "Merge it now").** Lanes PA's, PB's and CP's follow-ups to
+the lead's eight answers (bosses immune to every contact attack and their touch hurting her while she screws; the
+Winged Skeleton in the pool and the every-side missile souls; the Cemetery as its own compass area), as lane I's
+batch 5 (tested 4418730): 410 unit tests and 455 of 455 emulator checks. m1's merged tree differs from it only in
+`00-lead-directives.md`; on m1 `make test-unit` passes (410, one expected failure) and the images rebuild identical:
+`make samus-mode` fc0ecc7c, `make demo` 24e573d6, `make demo-mars` 4610a27e (VERIFIED). Seed 1:
+AOF1-4K2LNtSprtVRMko1NFaKBQA, image 5cf55388. Still open: the hatch softlock (lane PB) and the lead's missile and
+power-bomb rule of 2026-11-23 (lane PB).
