@@ -229,7 +229,8 @@ class TestDrops(unittest.TestCase):
         placement = {l["id"]: l["item"]["id"] for l in r.spec["locations"] if l["id"] not in ignore}
         start = [d["id"] for d in r.spec["starts"]["samus"]["items"] + r.spec["starts"]["soma"]["items"]]
         for h in ("samus", "soma"):
-            self.assertTrue(sweep(W, placement, start_hero=h, starting=start, swap="save_rooms").beatable, h)
+            self.assertTrue(sweep(W, placement, start_hero=h, starting=start,
+                                  swap=r.spec["settings"]["swap"]).beatable, h)     # the seed's own rule
             self.assertTrue(r.report[h]["beatable_without_drops"], h)
 
     def test_kicker_skeleton_in_the_pool(self):
