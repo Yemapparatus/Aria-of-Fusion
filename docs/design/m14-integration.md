@@ -778,3 +778,43 @@ AOF1-VX6LNtSprtVRSrVINlGKBQA.gba`), the same as the suite's `rando-equal` the bu
 `spoiler.txt` 4175851d7220c632a86d15991ad3f5ffb030ae75. `patch-report.json`: **unsupported 0**; 88 links, 79 station
 spots, 66 castle pickups written, the three candles keep Aria's own thing. The code changed from batch 3's because
 PB's, CP's and SW's generator and logic changes are in the hashed sources (7.1).
+
+## 9. Batch 5 (2026-11-22): the follow-ups to the lead's eight answers
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` ba9116e (batch 4 in m1; the lead's eight answers) | 6f7861c | none |
+| 2 | Lane PA (`worktree-agent-aff513efa0be0b8e3` 1da52b7; `src/samus/weapons.c`): Aria's bosses immune to the pseudo Screw Attack, the Shinespark and the Speed Booster, and a boss's touch hurts Samus while she screws; `samus-screw-bosses` extended | 56848e2 | none |
+| 3 | Lane PB (`worktree-agent-abd2eb6204be6d267` 1ce006f): the Winged Skeleton in the pool (55 red souls; the opening's grant undone only in its own step); the logic's missiles count only the nine red souls that reach a block from every side, the Missile Gerons still all 51 | 05e30cf | none |
+| 4 | Lane CP (`worktree-agent-ad7cb142efc5545d2` f6ac1d8): the Underground Cemetery its own compass area (the table's version 2, `src/aria/compass.c`, a step of the `compass` check and its `no-split` mutation) | 4418730 | none |
+
+No `patches.json`, `layout.json` or RAM row changed (VERIFIED, the diff read; `m3-heroes.md` 6 changes only CP's rows
+from "proposed" to "granted"). `make guards` 406 of 406.
+
+### 9.1 The suite (`make test JOBS=10` at 4418730)
+
+- **410 unit tests OK (one expected failure, 2.6); 455 of 455 emulator checks PASS** in one run (VERIFIED; 23 min 9 s),
+  judged against `--list` at the same tree: 455 names, each named once by a PASS line (compared name by name), none
+  failed, skipped or missing. The follow-ups add no check (they extend `samus-screw-bosses` and `compass`).
+- After it (VERIFIED, run at 4418730): `seeds_held.py 1 40` with the ROMs, **0 of 40 refused**.
+- **Frame time:** `samus-speed-mars-demo` 80.9 (budget 84), hit pass 6.5 (6.5); `soma-cost-mars-demo` 9.05 standing
+  (budget 9.5), 10.17 walking; `soma-cost` 8.95, 10.27; 60 of 60 game frames each.
+- About 18 GB of images deleted after the run. Count lines (`CLAUDE.md`, `tools/README.md`) at 410 and 455.
+
+### 9.2 The images (VERIFIED, built at 4418730 after the suite)
+
+| Target | SHA-1 | Against batch 4 (8.3) |
+|---|---|---|
+| `make samus-mode` | **fc0ecc7cfa27c763fba6ea4b3d9948ac1a93440f** | changed (6cf83e98) |
+| `make demo` | 24e573d6b5bf9af1df04e5163fddbc17b28ead34 | changed (f0d209ed) |
+| `make demo-mars` | 4610a27e2c9e686fa980e22cbe4b4644f7cba066 | changed (2a302810) |
+
+### 9.3 Seed 1
+
+`make rando-bundle`, then `python3 -m tools.rando patch --seed 1` at 4418730 (VERIFIED, run): code
+**`AOF1-4K2LNtSprtVRMko1NFaKBQA`** (lane PB's branch gave the same: PA's and CP's follow-ups are outside the hashed
+sources), data version 2e13375b40925b09; **image 5cf55388248915fafbb138e1ecb52e114e9aebd2**
+(`build/rando/1/Metroidvania - Aria of Fusion Randomizer AOF1-4K2LNtSprtVRMko1NFaKBQA.gba`), the same as the suite's
+`rando-equal` both ways; `seedspec.json` a2c23738ce519964f7eb1566857055c9ec154c78 (a second `generate --seed 1` gives the
+same bytes), `spoiler.txt` 68b72d6d351d8faba2e115aab72d9e94dbe2097d. `patch-report.json`: **unsupported 0**; 88 links,
+71 station spots, 80 castle pickups written, the three candles keep Aria's own thing.

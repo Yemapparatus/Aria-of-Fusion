@@ -6,7 +6,9 @@ soma-own-moves   MARS base; an image of the randomizer's kind (the one item pool
   units, the front end with the hero question, New as Soma at the castle's start as the randomizer's: its opening
   plays) with the test unit hero-probe. One tracer session:
   start   New as SOMA; through the opening (A, START, as soma-mode): his player block owns no red soul (Aria's 55
-          nibbles at +0xC0 all 0) and wears none (+0x0D 0): the opening's first red soul is not his.
+          nibbles at +0xC0 all 0) and wears none (+0x0D 0): the opening's first red soul is not his. Then the Winged
+          Skeleton put in his block as a pickup gives it (owned once, worn), while the opening's scene still runs:
+          60 frames later it is still his (since the lead's answer of 2026-11-22 it is a seed's item).
   plain   His record from that block with Buer (blue soul 4) owned and equipped, MP 80; the probe's hand-over to
           Sector 1's save room, the walk to room 21 (soma-life's): his abilities on the station are those from New
           (Grave Keeper's back-dash, Kicker Skeleton: 0x09), no slide (bit 1); DOWN+A never slides (move 2); a jump and
@@ -17,7 +19,8 @@ soma-own-moves   MARS base; an image of the randomizer's kind (the one item pool
           (the slide's body, soma.c hop_begin), as in the Soma playtest mode.
 Mutations (SOMA_OWN_MOVES_MUTATE): slide (SOMA_MUT_MODE_SLIDE: the visitor's slide given, as before) fails plain;
 noairslide (SOMA_MUT_NO_AIR_SLIDE) and nohop (SOMA_MUT_NO_HOP) fail soul; opening (ARIA_MUT_OPENING_SOUL: the opening's
-soul kept) fails start.
+soul kept) fails start; dropall (ARIA_MUT_OPENING_DROP_ALL: soul 0 dropped after every step of the opening, whoever gave
+it, as before the lead's answer) fails start.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -31,7 +34,7 @@ from .samus_mode import SOMA_ABIL, SOMA_MOVE, air_slide, walk_to
 from .soma_life import Play, SAVE_ROOM, TO_ROOM21, ROOM21, F_X
 
 MUTS = {"slide": "SOMA_MUT_MODE_SLIDE", "noairslide": "SOMA_MUT_NO_AIR_SLIDE", "nohop": "SOMA_MUT_NO_HOP",
-        "opening": "ARIA_MUT_OPENING_SOUL"}
+        "opening": "ARIA_MUT_OPENING_SOUL", "dropall": "ARIA_MUT_OPENING_DROP_ALL"}
 CASTLE_START = "aria:castle-start-00-00"        # the randomizer's start for Soma (build_combined.py RANDO_OPTIONS)
 RED_OWN, RED_WORN, RED_BYTES = 0xC0, 0x0D, 28   # Aria's player block: red souls a nibble each (55), the one worn
 BLUE_OWN, BLUE_WORN, BUER = 0xF8, 0x0E, 4       # blue souls (as soma-buer writes Buer), the one worn
@@ -118,6 +121,16 @@ def session(img, out, want):
                             "red_owned": block[RED_OWN:RED_OWN + RED_BYTES].hex(), "red_worn": block[RED_WORN]}
         want(not any(block[RED_OWN:RED_OWN + RED_BYTES]) and block[RED_WORN] == 0,
              "start: a red soul is his from New (owned %s, worn %d)", s["red_owned"], s["red_worn"])
+        # the Winged Skeleton is a seed's item since the lead's answer (2026-11-22): one given him in 00-00 while the
+        # opening's scene still runs (as a pickup gives it: its nibble and the wearing) is his 60 frames later
+        t.write(V.ARIA_PLAYER + RED_OWN, 8, block[RED_OWN] | 1)
+        t.write(V.ARIA_PLAYER + RED_WORN, 8, 1)
+        t.run(60)
+        s["given_kept"] = [t.read(V.ARIA_PLAYER + RED_OWN, 8) & 0x0F, t.read(V.ARIA_PLAYER + RED_WORN, 8)]
+        want(s["given_kept"] == [1, 1], "start: the Winged Skeleton given in 00-00 after the opening was taken away "
+             "(%r)", s["given_kept"])
+        t.write(V.ARIA_PLAYER + RED_OWN, 8, block[RED_OWN])
+        t.write(V.ARIA_PLAYER + RED_WORN, 8, block[RED_WORN])
         block[BLUE_WORN] = BUER
         block[BLUE_OWN + BUER // 2] |= 1 << (4 * (BUER & 1))
         a = res["plain"] = to_room21(p, block, 80)
