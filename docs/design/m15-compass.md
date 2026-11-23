@@ -60,7 +60,7 @@ beside each hero's HP in each world, a setting on by default.
 | +0x04 | 16 x 2 | per castle sector: first entry, count |
 | +0x24 | 8 x 2 | per station area: first entry, count |
 | +0x40 | 0xC0 | the castle's entries: Aria collected-flag indexes (1-255) |
-| +0x100 | 0x80 | the station's entries: MARS minor index (0-102), or 0x80 + MARS major number (0-23) |
+| +0x100 | 0x80 | the station's entries: MARS minor index (0-103: the MARS base's list has 104 entries, though its `structs.inc` says 103), or 0x80 + MARS major number (0-23) |
 
 The writer finds each location's place from the image (no ROM byte in the source):
 
@@ -80,8 +80,11 @@ lane L's castle locations placed by the ROM's room lists), so in the Underground
 Underground Reservoir's too (question 1). **The station's area is Fusion's `gCurrentArea`** (IWRAM 0x0300002C:
 0 Main Deck, 1-6 the sectors).
 
-Measured (VERIFIED, run): seed 1's table from the build: castle sectors 0-10 with 10, 2, 5, 1, 3, 1, 2, 10, 2, 4 and 1
-entries (sector 11 none), station areas 0-6 with 5, 4, 4, 5, 4, 3 and 1.
+Measured (VERIFIED, run): `tools/spikes/compass/seeds.py` runs the writer's lists for seeds 1-40 (default settings) on
+a built image of the bare MARS base: every counted location of all 40 placed (the totals agree with each SeedSpec's
+list; seeds 36-40, the lines kept, 67 each), the largest area 11 entries, so two digits always do. Its first run
+found MARS's minor list one entry longer than MARS's own `structs.inc` says (Sector 6 room 39's second spot is entry
+103), which the writer now reads to its all-zero end.
 
 ## 3. "Left": the games' own records
 

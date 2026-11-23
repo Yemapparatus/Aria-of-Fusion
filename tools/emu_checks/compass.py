@@ -118,8 +118,10 @@ def counted(spec, img_bytes):
     rooms, A = castle_rooms_of_entities()
     p = struct.unpack_from("<I", img_bytes, SP.MINOR_LOCATIONS_PTR - 0x08000000)[0] - 0x08000000
     minors = {}
-    for i in range(CW.MINORS):
-        e = img_bytes[p + 16 * i:p + 16 * i + 5]
+    for i in range(0x80):
+        e = img_bytes[p + 16 * i:p + 16 * i + 16]
+        if not any(e):
+            break
         minors.setdefault((e[0], e[1], e[3], e[4]), i)
     locs = {loc["id"]: loc for loc in spec["locations"]}
     castle, station = {}, {}

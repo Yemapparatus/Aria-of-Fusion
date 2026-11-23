@@ -23,7 +23,7 @@ Table (version 1; 0x180 bytes used):
   +0x04  16 x (u8 first, u8 count)  the castle's list by sector
   +0x24   8 x (u8 first, u8 count)  the station's list by area
   +0x40  u8[0xC0]  the castle's list: collected-flag indexes (1-255)
-  +0x100 u8[0x80]  the station's list: a minor index (0-102), or 0x80 | a major number (0-23)
+  +0x100 u8[0x80]  the station's list: a minor index (0-103 on the MARS base), or 0x80 | a major number (0-23)
 An image built without a SeedSpec, or one whose SeedSpec has no "compass": version, flags 0, empty lists (no number).
 """
 import os
@@ -55,7 +55,9 @@ DEFINES = {"AOF_SEED_COMPASS_TABLE_VERSION": VERSION, "AOF_SEED_COMPASS_ON": ON,
            "AOF_SEED_COMPASS_CASTLE_LIST": CASTLE_LIST, "AOF_SEED_COMPASS_STATION_LIST": STATION_LIST,
            "AOF_SEED_COMPASS_MAJOR": MAJOR}
 ENTITY_PICKUP = 4                       # a room entity's type byte (+5): a room pickup (tools/samus_pickups.py)
-MINORS = 103                            # MARS's MinorLocations_Len (inc/structs.inc)
+MINORS = 0x80                           # at most (a station entry's bit 7 marks a major); the list ends at an
+                                        # all-zero entry: 104 entries on the MARS base (0-103; VERIFIED, read: its
+                                        # inc/structs.inc says 103, but Sector 6 room 39's second spot is entry 103)
 
 
 class _Image:
@@ -110,6 +112,8 @@ def mars_minors(img):
     out = {}
     for j in range(MINORS):
         a = base + j * soma_pickups.MINOR_SIZE
+        if not any(img.fusion(a + k, 4) for k in range(0, soma_pickups.MINOR_SIZE, 4)):
+            break                                                   # the list's end
         key = (img.fusion(a, 1), img.fusion(a + 1, 1), img.fusion(a + 3, 1), img.fusion(a + 4, 1))
         out.setdefault(key, j)
     return out
