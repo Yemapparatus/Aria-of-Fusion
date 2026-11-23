@@ -516,7 +516,10 @@ static unsigned cell(int x, int y)
     w = *c;
 #ifndef SM_MUT_NO_CELL_CACHE
     if ((w & 0xFFFFFF) == k) {
+#ifdef SM_CELL_HITS             /* lane PA (m15-playtest-castle.md 4): the hits' count (CTL+0xEC, read by no check, a
+                                 * store in EWRAM for each of 15 to 50 hits an update) only in a speed probe's image */
         CTL32(0xEC)++;
+#endif
         return w >> 24;
     }
 #endif
@@ -909,15 +912,51 @@ static void plats_snapshot(void)
 #define FROZEN_FIRST   (*(volatile u8 *)0x0203DC9Cu)
 #define FROZEN_BOXES   (*(volatile u8 *)0x0203DC9Du)
 
+/* Lane PA (m15-playtest-castle.md 4): the bridge asks this for nearly every probe (floor_solid_px, clip_at), so
+ * nothing is read when there is no box; her body's extent is read once a call, and only when a frozen box is in the
+ * list; a box's rows are tested before its columns (the probes are mostly at her feet and head). The answers are
+ * the same. SM_MUT_PLAT_TOP_OLD is the loop of before (for the speed measurement). */
 static int plat_top(int x, int y)
 {
-    u32 i, f0 = FROZEN_FIRST, f1 = f0 + FROZEN_BOXES;
+    u32 i, n = PLATS_N, f0, f1;
     int rx = x - X_OFF;
 #ifdef SM_MUT_NO_PLATS                                 /* check breakage: the bridge knows nothing of them */
-    (void)rx;
+    (void)rx; (void)n; (void)f0; (void)f1; (void)i;
     return -1;
 #endif
-    for (i = 0; i < PLATS_N; i++) {
+#ifndef SM_MUT_PLAT_TOP_OLD
+    int b0 = rx, b1 = rx;
+    volatile const s16 *p = PLATS;
+    if (!n)
+        return -1;
+    f0 = FROZEN_FIRST;
+    f1 = f0 + FROZEN_BOXES;
+#ifndef SM_MUT_FROZEN_POINT
+    if (f1 > f0) {
+        int cx = (int)(F16(gSamusData + 0x16) >> 2) - X_OFF;
+        int dl = (s16)F16(gSamusData + 0x24) >> 2, dr = (s16)F16(gSamusData + 0x28) >> 2;
+        if (rx >= cx + dl && rx <= cx + dr) {
+            b0 = cx + dl;
+            b1 = cx + dr;
+        }
+    }
+#endif
+    for (i = 0; i < n; i++, p += 4) {
+        int top = p[1], qx0 = rx, qx1 = rx;
+        if (y < top || y > p[3])
+            continue;
+        if (i >= f0 && i < f1) {
+            qx0 = b0;
+            qx1 = b1;
+        }
+        if (qx1 >= p[0] && qx0 <= p[2])
+            return top;
+    }
+    return -1;
+#else
+    f0 = FROZEN_FIRST;
+    f1 = f0 + FROZEN_BOXES;
+    for (i = 0; i < n; i++) {
         int qx0 = rx, qx1 = rx;
 #ifndef SM_MUT_FROZEN_POINT
         if (i >= f0 && i < f1) {
@@ -933,6 +972,7 @@ static int plat_top(int x, int y)
             return PLATS[i * 4 + 1];
     }
     return -1;
+#endif
 }
 
 #define gPreviousYPosition 0x03001344u   /* mf linker.ld */
@@ -1212,13 +1252,15 @@ static int crate_at(int x, int y)
 static int floor_solid_px(int x, int y)
 {
     unsigned b;
-    if (plat_floor(x, y))                              /* a standable object's top surface is floor */
+    /* lane PA (m15-playtest-castle.md 4): the calls below only when there is a box or a shape at all (each answers
+     * nothing without one), as the crate and the boat already were; the bridge asks this for every pixel it probes */
+    if (PLATS_N && plat_floor(x, y))                   /* a standable object's top surface is floor */
         return 1;
     if (CRATES[0] && crate_at(x, y))                   /* m7: the Study's crate is a block */
         return 1;
     if (BOAT && boat_at(x, y))                         /* m7: and 07-25's boat */
         return 1;
-    if (shape_surface(x - X_OFF, y) >= 0)              /* m5 23: the shape a room registered (the great gear) */
+    if (SHAPE_SLOT && shape_surface(x - X_OFF, y) >= 0)   /* m5 23: the shape a room registered (the great gear) */
         return 1;
     b = cell(x, y);
     if (!(b & ARIA_TOP))                               /* (m7 26: her Speed Booster run on the water, undine_cell) */
@@ -1262,7 +1304,7 @@ static u32 clip_at(int x, int y)
     unsigned b = cell(x, y);
     if ((CRATES[0] && crate_at(x, y)) || (BOAT && boat_at(x, y)))
         return FCLIP_SOLID | FCLIP_SOLID_FLAG;
-    if ((shape_surface(x - X_OFF, y) >= 0 || (PLAT_GRACE && shape_surface(x - X_OFF, y + 1) >= 0))
+    if (SHAPE_SLOT && (shape_surface(x - X_OFF, y) >= 0 || (PLAT_GRACE && shape_surface(x - X_OFF, y + 1) >= 0))
         && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
 #ifdef SM_MUT_SHAPE_SOLID
         return FCLIP_SOLID | FCLIP_SOLID_FLAG;         /* the breakage: solid from every side, as section 23 */
@@ -1272,7 +1314,7 @@ static u32 clip_at(int x, int y)
                                                         * through it. Solid from every side is the lead's
                                                         * "I bump my head on the top from the bottom". */
 #endif
-    if ((on_plat(x, y) || (PLAT_GRACE && on_plat(x, y + 1))) && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
+    if (PLATS_N && (on_plat(x, y) || (PLAT_GRACE && on_plat(x, y + 1))) && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
         return FCLIP_PASS_THROUGH_BOTTOM;              /* a standable object: Fusion's one-way platform */
     if (b == ARIA_FULL16)
         return FCLIP_SOLID | FCLIP_SOLID_FLAG;
