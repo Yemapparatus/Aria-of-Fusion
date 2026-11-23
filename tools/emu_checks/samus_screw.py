@@ -14,7 +14,12 @@ at the target, one try at a time.
                       vanilla 0x08053D10), then six at the Manticore (enemy 0x36), whose HP must fall: the four bosses
                       the lead exempts still take the Screw Attack.
   samus-screw-bosses  06-07 (Death's room): six tries at his scythe (vanilla 0x080BD358, the part Aria lets the player
-                      hit in his first phase). Neither the scythe's HP nor his body's may move.
+                      hit in his first phase). Neither the scythe's HP nor his body's may move, and his touch must
+                      hurt her in them (her energy falls: the lead's answer 8, 2026-11-22). Then four pseudo screws
+                      (her Screw Attack taken off, her beam charged 80 frames, a spin jump at him with B held; her
+                      shots taken out each frame and the charge dropped before B is let go, so only her body can reach
+                      him) and four Speed Booster runs (Fusion's flag, gSamusData+6, set each frame of a run at him):
+                      neither HP moves. AOF_SCREW_ONLY=screw|pseudo|boost runs one phase alone (for the breakages).
 Judged in each: the castle never freezes (Aria's frame counter advances on at least a third of the frames of every try
 and of the 120 frames after the last); the Samus unit's IWRAM code (combined.json units.samus.iwram) reads exactly
 as the image's copy at the end; no frame breaks adventure_play's rules.
@@ -22,7 +27,9 @@ as the image's copy at the end; no frame breaks adventure_play's rules.
 Deliberate breakage (AOF_SCREW_MUTATE=NAME; results in m15-playtest-castle.md 2 and 3):
   castle-drop    SOMA_MUT_CHG_DROP_CASTLE: the Soma unit's charge drop runs in the castle again and writes into her
                  IWRAM code: samus-screw-arc and samus-screw-disc freeze.
-  bosses         SM_MUT_SCREW_BOSSES: the bosses take the Screw Attack again: samus-screw-bosses fails.
+  bosses         SM_MUT_SCREW_BOSSES: the bosses take her contact again and she is held as before: samus-screw-bosses
+                 fails (and with AOF_SCREW_ONLY=pseudo, and =boost, each phase fails on its own).
+  boss-hold      SM_MUT_BOSS_HOLD: the immunity kept, her hold as before: his touch never hurts her; it fails.
 """
 import os
 
@@ -40,16 +47,19 @@ SB = 0x02035800
 EQ = SB + 0x1310                    # her gEquipment in the Samus unit's swap buffer
 POSE = SB + 0x1245                  # her gSamusData.pose
 SCREW_BIT = 0x08                    # gEquipment+0x0C (mars_open.py)
+CHARGE_BIT = 0x01                   # gEquipment+0x0A beamBombsStatus: BF_CHARGE_BEAM (mf)
 A_FRAME = 0x02000000
 ENT, ENT_SIZE = 0x020004E4, 0x84
 CONTACT_HITS = 0x0203DD14           # weapons.c W32(0x14)
+PSEUDO_HITS = 0x0203DFF4            # weapons.c W8(0x2F4): frames her pseudo screw hit something
 CAM = 0x020003FC                    # Aria's room request: +4 the camera (crossing_progress A_ROOM_REQ[1])
 OBJECT19 = 0x08053D10               # vanilla: the spinning disc's update
 SCYTHE = 0x080BD358                 # vanilla: Death's scythe's update (samus_bosses.py)
 DEATH = 0x080BF5FC                  # vanilla: Death's update
 ARC_DEMON, MANTICORE = 0x48, 0x36
 
-MUTATIONS = {"castle-drop": {"SOMA_MUT_CHG_DROP_CASTLE": 1}, "bosses": {"SM_MUT_SCREW_BOSSES": 1}}
+MUTATIONS = {"castle-drop": {"SOMA_MUT_CHG_DROP_CASTLE": 1}, "bosses": {"SM_MUT_SCREW_BOSSES": 1},
+             "boss-hold": {"SM_MUT_BOSS_HOLD": 1}}
 
 
 def _mutation():
@@ -105,8 +115,10 @@ def screw_session(name, room, spot, plan):
         want(adv * 3 >= n, "%s: the castle froze (Aria's frame counter moved %d in %d frames)", what, adv, n)
         return adv
 
-    def tries(pick, n, hp=None, tag="try"):
-        """n spin jumps at pick(entities) (None: stop); returns each try's target before it."""
+    def tries(pick, n, hp=None, tag="try", kind="screw"):
+        """n tries at pick(entities) (None: stop); returns each try's target before it. kind: "screw" a running spin
+        jump with her Screw Attack; "pseudo" the same with her beam charged (B held 80 frames first, and through the
+        jump): the pseudo screw; "boost" a run at it with Fusion's Speed Booster flag (gSamusData+6) set every frame."""
         done = []
         for k in range(n):
             e = pick(entities(t))
@@ -116,19 +128,59 @@ def screw_session(name, room, spot, plan):
                 t.write(e["addr"] + 0x34, 16, hp)
             d = "RIGHT" if e["x"] > W.a_x(t) else "LEFT"
             f0 = t.read(A_FRAME, 32)
-            p.keys(d)
-            p.run(6)
-            p.keys(d + "+A")
-            poses = set()
-            for _ in range(40):
-                p.run(1)
-                poses.add(t.read(POSE, 8))
+            en0, ps0 = t.read(EQ, 16), t.read(PSEUDO_HITS, 8)
+            hold = "+B" if kind == "pseudo" else ""
+            poses, charge = set(), 0
+            def no_shots():
+                """the pseudo screw alone: her shots (the first press's, the charged one let go) taken out each
+                frame, so that only her body can reach him"""
+                for q in range(16):
+                    t.write(SB + 0x960 + q * 0x20, 8, 0)
+
+            def frames(n, fn=None):
+                for _ in range(n):
+                    p.run(1)
+                    if kind == "pseudo":
+                        no_shots()
+                    if fn:
+                        fn()
+
+            if kind == "pseudo":
+                p.keys("B")
+                frames(80)
+                charge = t.read(SB + 0x1244 + 0x0C, 8)
+                ps0 = t.read(PSEUDO_HITS, 8)
+            in_screw = 0
+            if kind == "boost":
+                for _ in range(46):
+                    t.write(SB + 0x1244 + 6, 8, 1)
+                    p.keys(d)
+                    p.run(1)
+                    poses.add(t.read(POSE, 8))
+            else:
+                p.keys(d + hold)
+                frames(6)
+                p.keys(d + "+A" + hold)
+                trail = []                             # (pose, energy) each frame of the jump
+
+                def look():
+                    trail.append((t.read(POSE, 8), t.read(EQ, 16)))
+                    poses.add(trail[-1][0])
+                frames(40, look)
+                # energy lost on a frame that followed one in the Screw Attack's pose: a touch that landed while she
+                # screwed (her hold, while it stood, kept Aria's counter up through such a frame)
+                in_screw = sum(max(0, trail[i - 1][1] - trail[i][1]) for i in range(1, len(trail))
+                               if trail[i - 1][0] == 30)
+            if kind == "pseudo":
+                t.write(SB + 0x1244 + 0x0C, 8, 0)          # its charge dropped before B is let go: no shot (mf samus.c)
             p.keys("none")
-            p.run(30)
+            frames(30)
             adv = (t.read(A_FRAME, 32) - f0) & 0xFFFFFFFF
             want(adv * 3 >= 76, "%s %d: the castle froze (Aria's frame counter moved %d in 76 frames)", tag, k, adv)
             done.append({"target": {x: e[x] for x in ("slot", "id", "hp", "x")}, "hero_x": W.a_x(t),
-                         "screw": 30 in poses, "frames": adv})
+                         "screw": 30 in poses, "frames": adv, "energy": [en0, t.read(EQ, 16)],
+                         "pseudo_hits": t.read(PSEUDO_HITS, 8) - ps0, "charge": charge, "poses": sorted(poses),
+                         "lost_screwing": in_screw})
             t.shot(os.path.join(out, "%s-%d.png" % (tag, k)))
             if adv * 3 < 76:
                 break
@@ -151,6 +203,7 @@ def screw_session(name, room, spot, plan):
         S.swap(p, "Soma -> Samus", P)
         p.run(30)
         t.write(EQ + 0x0C, 8, t.read(EQ + 0x0C, 8) | SCREW_BIT)
+        t.write(EQ + 0x0A, 8, t.read(EQ + 0x0A, 8) | CHARGE_BIT)     # her Charge Beam (the pseudo screw)
         t.write(EQ + 2, 16, 900)
         t.write(EQ, 16, 900)
         x, y, settle = spot
@@ -221,12 +274,38 @@ def bosses():
         res["before"] = {"scythe": hp(sc), "death": hp(dt)}
         want(res["before"]["scythe"] and res["before"]["death"], "Death or his scythe is not in 06-07: %r",
              res["before"])
-        res["tries"] = c["tries"](lambda es: next((e for e in es if e["upd"] == sc), None), 6, tag="scythe")
-        res["after_hp"] = {"scythe": hp(sc), "death": hp(dt)}
-        want(len(res["tries"]) == 6 and sum(x["screw"] for x in res["tries"]) >= 3,
-             "too few Screw Attacks at the scythe: %r", res["tries"])
-        want(res["after_hp"] == res["before"], "Death or his scythe took her Screw Attack: %r -> %r",
-             res["before"], res["after_hp"])
+        scythe = lambda es: next((e for e in es if e["upd"] == sc), None)  # noqa: E731
+        only = os.environ.get("AOF_SCREW_ONLY")          # breakage evidence: one phase alone (m15 3.1)
+        if only in (None, "screw"):
+            res["tries"] = c["tries"](scythe, 6, tag="scythe")
+            res["after_hp"] = {"scythe": hp(sc), "death": hp(dt)}
+            want(len(res["tries"]) == 6 and sum(x["screw"] for x in res["tries"]) >= 3,
+                 "too few Screw Attacks at the scythe: %r", res["tries"])
+            want(res["after_hp"] == res["before"], "Death or his scythe took her Screw Attack: %r -> %r",
+                 res["before"], res["after_hp"])
+            # the lead's answer 8 (2026-11-22): his touch hurts her while she screws
+            res["screw_energy_lost"] = sum(x["lost_screwing"] for x in res["tries"])
+            want(res["screw_energy_lost"] > 0, "his touch never hurt her while she screwed at him: %r",
+                 [(x["energy"], x["lost_screwing"]) for x in res["tries"]])
+        if only in (None, "pseudo"):
+            # the pseudo screw (a spin with her beam charged, her Screw Attack taken off for it): nothing either
+            t.write(EQ + 0x0C, 8, t.read(EQ + 0x0C, 8) & ~SCREW_BIT)
+            b0 = {"scythe": hp(sc), "death": hp(dt)}
+            res["pseudo"] = c["tries"](scythe, 4, tag="pseudo", kind="pseudo")
+            res["after_pseudo"] = {"scythe": hp(sc), "death": hp(dt)}
+            t.write(EQ + 0x0C, 8, t.read(EQ + 0x0C, 8) | SCREW_BIT)
+            want(res["pseudo"] and sum(x["charge"] >= 64 and bool({0x0A, 0x0B} & set(x["poses"]))
+                                       for x in res["pseudo"]) >= 2,
+                 "no charged spin at the scythe: %r", res["pseudo"])
+            want(res["after_pseudo"] == b0, "Death or his scythe took her pseudo screw: %r -> %r (its hits: %r)",
+                 b0, res["after_pseudo"], [x["pseudo_hits"] for x in res["pseudo"]])
+        if only in (None, "boost"):
+            # a Speed Booster run at it (Fusion's flag set each frame of the run): nothing either
+            b0 = {"scythe": hp(sc), "death": hp(dt)}
+            res["boost"] = c["tries"](scythe, 4, tag="boost", kind="boost")
+            res["after_boost"] = {"scythe": hp(sc), "death": hp(dt)}
+            want(res["after_boost"] == b0, "Death or his scythe took her Speed Booster: %r -> %r", b0,
+                 res["after_boost"])
     return screw_session("samus-screw-bosses", (6, 7), (200, 128, 200), plan)
 
 
