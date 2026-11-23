@@ -43,6 +43,7 @@ DEFAULTS = {
 }
 if os.environ.get("AOF_RANDO_MUTATE") == "kicker_start":     # a unit test's mutation: the old playtest start
     DEFAULTS["start_items"]["soma"].append("Kicker Skeleton")
+COSMETIC = ("compass",)     # settings that place nothing: left out of the fill's random streams (core._stream)
 CROSSING_KEYS = ("version", "preset", "groups", "pairing", "keep_vanilla", "seed")
 LOGIC_KEYS = ("resources", "energy", "fusion_damage", "ammo", "aria_pairs", "ship_to_castle", "castle_to_ship")
 CODE_PREFIX = "AOF1-"

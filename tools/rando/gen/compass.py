@@ -13,6 +13,8 @@ SeedSpec gets {"compass": {"on": settings["compass"], "locations": [location ids
 written whether or not the compass is on (the setting only switches the number off).
 """
 
+from .fill import MUTATION
+
 SOUL_KINDS = frozenset({"red soul", "blue soul", "yellow soul", "ability soul"})
 # The lead's list in the lead's words -> the pool's own names (tools/rando/gen/data/pool.json "samus" "ability";
 # tests/test_rando.py checks that these are exactly the pool's eighteen)
@@ -44,6 +46,8 @@ def holds_counted(item):
 
 def counts(loc):
     """Whether a SeedSpec location counts: a fixed spot holding a counted item."""
+    if MUTATION == "compass_drops":          # a unit test's mutation: the souls at drops counted too
+        return holds_counted(loc["item"])
     return not is_drop(loc) and holds_counted(loc["item"])
 
 

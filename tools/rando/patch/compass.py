@@ -122,12 +122,14 @@ def major_area(k):
     return m[0]
 
 
-def lists(spec, img):
-    """(castle {sector: [flag]}, station {area: [entry]}) for the SeedSpec's counted locations."""
+def lists(spec, image_of):
+    """(castle {sector: [flag]}, station {area: [entry]}) for the SeedSpec's counted locations; image_of() gives the
+    image's reader (made only when a location needs it: the unit tests' small layouts have no games)."""
     sec = spec.get("compass") if spec.get("format") == "aof-seedspec" else None
     castle, station = {}, {}
     if not sec or not sec.get("locations"):
         return castle, station
+    img = image_of()
     locs = {loc["id"]: loc for loc in spec["locations"]}
     ents, minors = None, None
     for lid in sec["locations"]:
@@ -161,8 +163,8 @@ def lists(spec, img):
     return castle, station
 
 
-def encode(spec, img, size):
-    castle, station = lists(spec, img)
+def encode(spec, image_of, size):
+    castle, station = lists(spec, image_of)
     on = bool(spec.get("compass", {}).get("on")) if spec.get("format") == "aof-seedspec" else False
     b = bytearray(size)
     b[0], b[1], b[2], b[3] = VERSION, ON if on else 0, CASTLE_AREAS, STATION_AREAS
@@ -186,7 +188,7 @@ def write(image, spec, layout):
     start, end = table(layout, "compass")
     if end - start < USED:
         raise PatchError("compass: the table needs 0x%X bytes" % USED)
-    put(image, layout, "compass", encode(spec, _Image(image, layout), end - start))
+    put(image, layout, "compass", encode(spec, lambda: _Image(image, layout), end - start))
 
 
 def decode(data):
