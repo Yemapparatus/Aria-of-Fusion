@@ -686,3 +686,32 @@ AOF1-8C6LNtSprtVRMrawSFSKBQA.gba`), the same as the suite's `rando-equal` both w
 77ca515eb7f55a85aabb3e7764d6edf21b249201. `patch-report.json`: **unsupported 0**; 88 links, 68 station spots, 73 castle
 pickups written, the three candles keep Aria's own thing. The code changed from batch 2's AOF1-Q3qLN... because the data
 version now hashes the sources (7.1).
+
+## 8. Batch 4 (2026-11-22): the lead's playtest notes (lanes PC, PA, PB, then SW and CP)
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` 159f680 (R2 batches 1-3 in m1; the lead's directives) | e25467e | none |
+| 2 | Lane PC (`worktree-agent-a50182503b2842709` acc9bc6, `m15-playtest-seed.md`): station tank spots name their item's picture (MARS's per-seed writes, `tools/rando/patch/mars.py`), the castle box widths, the elevator ride up moved after the camera is set (one more call in the hook `fusion-resume-sprites`, 0x0800F6B4); checks `seed-station-pictures`, `seed-castle-boxes`, the x-elevators / x-lab / x-back checks judging position and camera (mutation `elev-early`) | b2d721d | none |
+| 3 | Lane PA (`worktree-agent-aff513efa0be0b8e3` 5f8c65c, `m15-playtest-castle.md`): the statue dialogue's window and the kept statue's reset (`src/aria/swap.c`), the Soma unit's charge drop on the station only (the castle's Screw Attack freeze), bosses immune to the Screw Attack but the first four, three speed cuts in her collision code, engine symbol `aria_statue_children`; checks `statue-twice-*`, `samus-screw-arc`, `-disc`, `-bosses` | ed5ccbc | `docs/README.md` rows, both kept |
+| 4 | Lane PB (`worktree-agent-abd2eb6204be6d267` 059ee06, `m15-playtest-station.md`): `SOMA_OWN_MOVES` (playtest mode or one pool) for the grant, the air slide and the Buer hop; no Winged Skeleton from New on one-pool images; every red soul's box and wall hits break missile blocks; the logic counts 51 red souls for missiles and Missile Gerons; checks `soma-own-moves`, `soma-reds-missile-a`, `-b`, `hatch-turn-mars-demo` | 533752b | `docs/README.md` rows, both kept |
+
+None of the three takes RAM, a patch site, an OBJ tile, a palette row or a save byte (their pages' resource sections;
+no `patches.json` or `m3-heroes.md` 6 change in the diff, VERIFIED by reading it). PA reads `REG_IME` once a frame in
+`soma_update` while Samus is the hero (the station's main loop runs with it set); PB's code is in the Soma unit's and
+the Aria unit's ROM behind existing hooks.
+
+**Checked so far** (VERIFIED, early runs, not the batch's suite):
+- At ed5ccbc (PC and PA): `make test-unit` 400 OK; `make guards` 397 of 397; the new and touched checks
+  (`seed-station-pictures`, `seed-castle-boxes`, `rando-*`, `samus-screw-*`, `samus-speed-mars-demo`, `soma-walk`,
+  `soma-walk-ledge`, `statue-twice-*`, `swap-statue*`, the x-back / x-elevators / x-lab checks of both heroes and
+  bases): **25 of 25 PASS** (4 min 14 s at `--jobs 6` under other lanes' load; `soma-walk` passed in it).
+  `samus-speed-mars-demo`: her update **80.9** lines (84.0 before PA's cuts; budget 84), the hit pass 6.5.
+- At 533752b (PB in): `make test-unit` 401 OK (`test_rando_logic` 33 of 33 with its expected failure); `make guards`
+  397 of 397; PB's checks and the ones PA, PB and PC share (`soma-own-moves`, `soma-reds-missile-a`, `-b`,
+  `hatch-turn-mars-demo`, `samus-screw-*`, `soma-buer*`, `soma-charge*`, `soma-walk*`, `soma-mode`, `samus-mode`,
+  `drops-first-records`, `foreign-swap`, `rando-*`): **21 of 21 PASS**. `--list`: 450 checks.
+- **Seed 1 at 533752b:** code **AOF1-prWLNtSprtVRMkxNNlWKBQA** (PB's branch gives the same: PA's and PC's changes are
+  outside the hashed sources; PC's MARS writes change the image, not the seed), `seedspec.json`
+  576db0a1a8cd88d1d8aa867a6f5eefec6d0c1d94, image (`rando-equal` both ways) 0b1b67e54bbb267981fe3248c585c7dfe4586857,
+  unsupported 0.
