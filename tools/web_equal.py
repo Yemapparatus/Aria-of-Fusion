@@ -70,6 +70,18 @@ def cli(seed, out):
             "seconds": m["seconds"], "max_rss": m["max_rss"]}
 
 
+def stages(progress):
+    """Seconds per step of each build, from the worker's progress messages: [{step text: seconds}]."""
+    out, cur = [], None
+    for i, (stage, _, text, t) in enumerate(progress):
+        if stage == "check":
+            cur = {}
+            out.append(cur)
+        if cur is not None and i + 1 < len(progress) and stage not in ("done", "load"):
+            cur[text] = round(progress[i + 1][3] - t, 2)
+    return [s for s in out if s]
+
+
 def node():
     cfg = projconfig.load()
     n = projconfig.path(cfg, "NODE")
@@ -150,11 +162,11 @@ def main(argv=None):
         if not b["transferredIn"]:
             P.append("seed %d: the ROMs were copied into the worker, not transferred" % s)
     d0, d1, d2 = (x["answer"] for x in w["decodes"])
-    if d0.get("type") != "decoded" or d0["seed"] != seeds[0] or d0["dataVersion"] != pack["dataTag"]:
+    if d0.get("type") != "decoded" or d0["seed"] != seeds[0] or d0["dataVersion"] != pack["dataVersion"]:
         P.append("decode of seed %d's code: %r" % (seeds[0], d0))
     if d1.get("kind") != "code":
         P.append("a mistyped code: %r" % d1)
-    if d2.get("kind") != "version" or d2.get("dataVersion") != other_tag:
+    if d2.get("kind") != "version" or d2.get("version") != other_tag:
         P.append("a code of data %s: %r" % (other_tag, d2))
     if w["badRom"].get("kind") != "rom":
         P.append("a wrong ROM: %r" % w["badRom"])
@@ -164,6 +176,7 @@ def main(argv=None):
         P.append("loaded in Python: native %s, MARS's validation %s, packages %s" % (
             pr["native"], pr["blocked_present"], w["probe"]["loadedPackages"]))
     res["progress"] = w["progress"]
+    res["stages"] = stages(w["progress"])
     res["problems"] = P
     with open(os.path.join(OUT, "summary.json"), "w", encoding="utf-8") as f:
         json.dump(res, f, indent=1)
@@ -174,6 +187,8 @@ def main(argv=None):
             (x.get("wasm_memory") or 0) >> 20, ", from its code" if "code" in x.get("asked", {}) else ""))
     print("worker: init %.1f s, Node's peak memory %d MiB, Python %s, loaded %s, native extensions %s" % (
         w["initSeconds"], w["maxRSS"] >> 20, pr["python"], w["probe"]["loadedPackages"], pr["native"] or "none"))
+    if res["stages"]:
+        print("worker, seed %d's steps: %s" % (seeds[0], "; ".join("%s %.1f s" % kv for kv in res["stages"][0].items())))
     if P:
         print("FAIL:\n  " + "\n  ".join(P))
         return 1

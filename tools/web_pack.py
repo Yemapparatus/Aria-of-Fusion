@@ -15,10 +15,10 @@ Writes DIR (default build/web/site/): the page's files as a release serves them.
     py/pack.json    the zip's SHA-256 (the worker checks it), each packed file's, the data version, the scan, the self-test
 
 Checks, each stopping the pack (no py/ is left behind):
-  1. No ROM bytes: every packed file, the bundle's binaries (with the bundle's own exemptions) and the zip are scanned
-     against both vanilla ROMs by the patcher's rules (tools/rando/patch/romscan.py: 32-byte windows at a 32-byte
-     step, found anywhere in the ROM; one-value windows skipped; windows made only of RAM, I/O and video addresses
-     skipped and listed: the lead's two exemptions of 2026-11-22). The same rules, one pass per ROM. Pyodide's files
+  1. No ROM bytes: web/'s files, every packed file, the bundle's binaries (with the bundle's own exemptions) and the
+     zip are scanned against both vanilla ROMs by the patcher's rules (tools/rando/patch/romscan.py: 32-byte windows
+     at a 32-byte step, found anywhere in the ROM; one-value windows skipped; windows made only of RAM, I/O and video
+     addresses skipped and listed: the lead's two exemptions of 2026-11-22). The same rules, one pass per ROM. Pyodide's files
      are scanned in the same pass and what is found is reported by kind (pack.json scan.pyodide_windows), not refused:
      its published release has generic tables (fill, ramps) that some ROM windows equal (m16-web-python.md 4).
   2. Nothing missing: the packed Python builds seed 1 in a separate Python with only the pack, the standard library
@@ -202,9 +202,10 @@ def third_party_windows(found, blobs):
     return out
 
 
-def scan_blobs(files, zipped, pyodide_dir, bundle):
+def scan_blobs(files, zipped, pyodide_dir, bundle, web=None):
     """The blobs check 1 scans, by name, and the bundle's exemptions."""
-    blobs = {"py/aof-py.zip:" + k: v for k, v in files.items()}
+    blobs = {"site/" + k: v for k, v in (web or {}).items()}
+    blobs.update({"py/aof-py.zip:" + k: v for k, v in files.items()})
     blobs["py/aof-py.zip"] = zipped
     for k, v in bundlelib.blobs(bundle).items():
         blobs["release/bundle.json " + k] = v
@@ -253,16 +254,26 @@ def selftest(stage, cfg, wheel):
     return res
 
 
-def site_files(out, pyodide_dir):
-    """web/ (but web/py/) and Pyodide's files into the site."""
+def web_files():
+    """{path in the site: bytes}: web/'s files but web/py/ (packed in the zip), following web/'s links (web/art,
+    web/LICENSE.txt name the repository's own)."""
     web = os.path.join(ROOT, "web")
-    for d, dirs, fs in os.walk(web):
+    out = {}
+    for d, dirs, fs in os.walk(web, followlinks=True):
         dirs[:] = sorted(x for x in dirs if x != "__pycache__" and not (d == web and x == "py"))
         for fn in sorted(fs):
             src = os.path.join(d, fn)
-            dst = os.path.join(out, os.path.relpath(src, web))
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copyfile(src, dst)
+            out[os.path.relpath(src, web).replace(os.sep, "/")] = _read(src)
+    return out
+
+
+def site_files(out, pyodide_dir, web):
+    """web/'s files and Pyodide's into the site."""
+    for rel, data in web.items():
+        dst = os.path.join(out, *rel.split("/"))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(dst, "wb") as f:
+            f.write(data)
     os.makedirs(os.path.join(out, "pyodide"))
     for fn in sorted(os.listdir(pyodide_dir)):
         if fn != web_pyodide.STAMP:
@@ -286,7 +297,8 @@ def pack(bundle_path, out, do_selftest=True):
     zipped = zip_bytes(files)
     bundle = json.loads(files["release/bundle.json"])
     roms = {"fusion": _read(projconfig.require(cfg, "FUSION_ROM")), "aria": _read(projconfig.require(cfg, "ARIA_ROM"))}
-    blobs, exempt = scan_blobs(files, zipped, pyodide_dir, bundle)
+    web = web_files()
+    blobs, exempt = scan_blobs(files, zipped, pyodide_dir, bundle, web)
     t1 = time.time()
     found, skipped = scan(blobs, roms, exempt)
     t_scan = time.time() - t1
@@ -311,7 +323,7 @@ def pack(bundle_path, out, do_selftest=True):
     if do_selftest:
         wheel = os.path.join(pyodide_dir, pm["packages"][0]["file"])
         st = selftest(stage, cfg, wheel)
-    site_files(out, pyodide_dir)
+    site_files(out, pyodide_dir, web)
     os.makedirs(os.path.join(out, "py"))
     with open(os.path.join(out, "py", "aof-py.zip"), "wb") as f:
         f.write(zipped)

@@ -126,16 +126,15 @@ class WebModuleTest(unittest.TestCase):
 
     def test_schema(self):
         a = json.loads(self.W.schema())
-        self.assertTrue(a["ok"])
-        keys = {s["key"] for s in a["schema"]["settings"]}
-        self.assertTrue(keys <= set(S.DEFAULTS), keys - set(S.DEFAULTS))
-        self.assertTrue(a["schema"]["presets"])
+        self.assertTrue(a["ok"], a)
+        from rando import schema as SCH
+        self.assertEqual(a["schema"], json.loads(json.dumps(SCH.settings_schema())))
 
     def test_decode(self):
         code = S.encode(5, {"metroids": 3}, self.info["dataTag"])
         a = json.loads(self.W.decode(code))
-        self.assertEqual((a["ok"], a["seed"], a["settings"]["metroids"], a["dataVersion"]),
-                         (True, 5, 3, self.info["dataTag"]))
+        self.assertEqual((a["ok"], a["seed"], a["settings"]["metroids"], a["dataVersion"], a["dataTag"]),
+                         (True, 5, 3, self.info["dataVersion"], self.info["dataTag"]))
         big = json.loads(self.W.decode(S.encode(2 ** 60, {}, self.info["dataTag"])))
         self.assertEqual(big["seed"], str(2 ** 60))          # beyond 2^53: as text, for JavaScript
 
@@ -144,7 +143,7 @@ class WebModuleTest(unittest.TestCase):
         self.assertEqual(e["kind"], "code")
         other = "0000" if self.info["dataTag"] != "0000" else "ffff"
         e = json.loads(self.W.decode(S.encode(1, {}, other)))["error"]
-        self.assertEqual((e["kind"], e["dataVersion"]), ("version", other))
+        self.assertEqual((e["kind"], e["version"], e["dataVersion"]), ("version", other, other))
         img, out = self.W.build(b"\0" * 16, b"\0" * 16, seed=1)
         e = json.loads(out)["error"]
         self.assertIsNone(img)

@@ -52,6 +52,7 @@ function main() {
   const script = path.resolve(job.site, "worker", "rando-worker.js");
   const w = new Worker(BOOT, { eval: true, workerData: { script: script } });
   const log = [];
+  const start = Date.now();
   let waiting = null;
   w.on("message", (m) => {
     const rec = Object.assign({}, m, { t: Date.now() });
@@ -100,7 +101,8 @@ function main() {
     }
     res.probe = await ask({ type: "__probe" });
     res.maxRSS = process.resourceUsage().maxRSS * 1024;
-    res.progress = log.filter((m) => m.type === "progress").map((m) => [m.stage, m.fraction, m.text]);
+    res.progress = log.filter((m) => m.type === "progress").map((m) => [m.stage, m.fraction, m.text,
+                                                                        (m.t - start) / 1000]);
     fs.writeFileSync(path.join(job.out, "web-result.json"), JSON.stringify(res, null, 1));
     await w.terminate();
   })().catch((e) => { console.error(e); process.exit(1); });

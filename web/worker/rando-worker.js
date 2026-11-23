@@ -7,15 +7,16 @@
  * Page to worker:
  *   {type: "init"}                                       -> progress..., {type: "ready", dataVersion, dataTag, generator, pyodide}
  *   {type: "schema"}                                     -> {type: "schema", schema}
- *   {type: "decode", code}                               -> {type: "decoded", settings, seed, dataVersion}
+ *   {type: "decode", code}                               -> {type: "decoded", settings, seed, dataVersion, dataTag}
  *   {type: "build", fusion, aria, code}                  -> progress..., {type: "done", image, spoiler, code, seed, sha1,
  *   {type: "build", fusion, aria, settings, seed?}           filename, stats}
  * Worker to page, at any time:
  *   {type: "progress", stage, fraction, text}            fraction: 0..1 of the whole init or build
- *   {type: "error", kind: "rom"|"code"|"version"|"internal", text[, dataVersion]}
+ *   {type: "error", kind: "rom"|"code"|"version"|"internal", text[, version, dataVersion]}
  * fusion, aria (ArrayBuffers) are transferred in; the image (an ArrayBuffer) is transferred out. A message other than
- * init starts the init first if it has not run. dataVersion in decoded and in a "version" error is the seed code's
- * (four hex digits), to compare with ready's dataTag.
+ * init starts the init first if it has not run. A seed code carries only its data version's first four hex digits
+ * (the tag): a code of this data version is decoded with dataVersion this data version in full (as in ready); a code
+ * of another is a "version" error whose version (and dataVersion) is that tag. seed: a number, or text beyond 2^53.
  */
 "use strict";
 
@@ -116,6 +117,7 @@ function answer(text) {
   if (!a.ok) {
     const e = a.error;
     const extra = {};
+    if (e.version !== undefined) extra.version = e.version;
     if (e.dataVersion !== undefined) extra.dataVersion = e.dataVersion;
     throw new WorkerError(e.kind, e.text, extra);
   }
@@ -173,7 +175,7 @@ async function handle(msg) {
     case "decode": {
       await init();
       const a = answer(api.decode(String(msg.code || "")));
-      post({ type: "decoded", settings: a.settings, seed: a.seed, dataVersion: a.dataVersion });
+      post({ type: "decoded", settings: a.settings, seed: a.seed, dataVersion: a.dataVersion, dataTag: a.dataTag });
       return;
     }
     case "build":

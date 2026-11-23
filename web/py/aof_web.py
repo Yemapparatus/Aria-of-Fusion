@@ -10,13 +10,14 @@ No subprocess and no file written; only the packed files are read.
 
     init(root, bundle=None, base_patch=None, site_packages=None)  -> JSON {dataVersion, dataTag, generator}
     schema()                                                      -> JSON {ok, schema}
-    decode(code)                                                  -> JSON {ok, settings, seed, dataVersion} or error
+    decode(code)                                                  -> JSON {ok, settings, seed, dataVersion, dataTag}
     build(fusion, aria, code=None, settings_json=None, seed=None, progress=None)
                                                                   -> (image bytearray or None, JSON {ok, ...} or error)
 
 Every answer is JSON text (the worker parses it), and an error is {"ok": false, "error": {"kind", "text"[,
 "dataVersion"]}}: kind "rom" (not the dump the project is built for), "code" (a seed code or settings that do not
-read), "version" (a seed code of another data version; dataVersion is the code's), "internal" (anything else). The
+read), "version" (a seed code of another data version; version and dataVersion are the code's tag, the four hex
+digits a code carries), "internal" (anything else). The
 image stays in Python's memory until the worker copies it out (one copy; the worker transfers it to the page).
 """
 import hashlib
@@ -73,35 +74,12 @@ def init(root, bundle=None, base_patch=None, site_packages=None):
     return json.dumps({"dataVersion": data.version, "dataTag": data.tag, "generator": D.GENERATOR})
 
 
-def _fallback_schema(S):
-    """The settings as the generator's defaults give them, until the generator has a schema of its own (lane W1 adds
-    one: settings.schema(), or a module gen/schema.py with schema())."""
-    from tools.rando.gen import items as I
-    D = S.DEFAULTS
-    return {"source": "fallback", "settings": [
-        {"key": "crossings", "label": "Crossings", "kind": "choice", "path": ["crossings", "preset"],
-         "choices": ["vanilla", "sectors", "default", "all"], "default": D["crossings"]["preset"]},
-        {"key": "metroids", "label": "Infant Metroids", "kind": "int", "min": 0, "max": S.MAX_METROIDS,
-         "default": D["metroids"]},
-        {"key": "swap", "label": "Swap", "kind": "choice", "choices": list(S.SWAP_RULE), "default": D["swap"]},
-        {"key": "starts", "label": "Starting heroes", "kind": "multi", "choices": ["samus", "soma"],
-         "default": list(D["starts"])},
-        {"key": "chaos_ring", "label": "Chaos Ring", "kind": "choice", "choices": list(I.CHAOS_CHANCES),
-         "default": D["chaos_ring"]},
-        {"key": "compass", "label": "Compass", "kind": "bool", "default": D["compass"]}],
-        "presets": [{"name": "Default", "settings": {}}]}
-
-
 def schema():
+    """The generator's settings for the page's form: lane W1's tools/rando/schema.py settings_schema(), as
+    `python3 -m tools.rando schema` prints it."""
     try:
-        from tools.rando.gen import settings as S
-        if hasattr(S, "schema"):
-            return _answer(schema=S.schema())
-        try:
-            from tools.rando.gen import schema as SCH
-        except ImportError:
-            return _answer(schema=_fallback_schema(S))
-        return _answer(schema=SCH.schema())
+        from tools.rando import schema as SCH
+        return _answer(schema=SCH.settings_schema())
     except Exception as e:      # noqa: BLE001 (every failure goes back to the page in words)
         return _error(e)
 
@@ -114,14 +92,17 @@ def _decode(code):
         raise WebError("code", "That seed code does not read: %s." % e)
     if tag != STATE["data_tag"]:
         raise WebError("version", "This seed code was made by another version of the randomizer (data %s; this page "
-                       "is data %s). Open it on that version's page." % (tag, STATE["data_tag"]), dataVersion=tag)
+                       "is data %s). Open it on that version's page." % (tag, STATE["data_tag"]),
+                       version=tag, dataVersion=tag)
     return seed, settings, tag
 
 
 def decode(code):
+    """A code names its data version by the first four hex digits (the tag); one of this data version is answered
+    with this data version in full (as ready's dataVersion, so the page compares the two), and dataTag."""
     try:
         seed, settings, tag = _decode(code)
-        return _answer(settings=settings, seed=seed, dataVersion=tag)
+        return _answer(settings=settings, seed=seed, dataVersion=STATE["data_version"], dataTag=tag)
     except Exception as e:      # noqa: BLE001
         return _error(e)
 
