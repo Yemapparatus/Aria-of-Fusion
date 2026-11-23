@@ -1,0 +1,34 @@
+{
+  "comment": "Pyodide (Python in WebAssembly) for the randomizer's web page (docs/design/m16-web-python.md). Not committed: tools/web_pyodide.py (make web-pyodide) downloads exactly these files into build/web-pyodide/ (git-ignored) and checks each against its SHA-256 here. Approved by the lead: 'Pyodide: approved' (2026-11-21) and R3 started (2026-11-23), docs/design/00-lead-directives.md. The archive is npm's package of the release (the same files serve the page and Node's headless check); its SHA-512 is the registry's published integrity. Only what the page needs is taken from it (core), plus the one package of the release our patch path imports (packages). Version 0.27.8 is chosen for its Python, 3.12.7, the same minor version as the command line's (3.12).",
+  "name": "Pyodide",
+  "version": "0.27.8",
+  "python": "3.12.7",
+  "licence": "MPL-2.0",
+  "source": "https://github.com/pyodide/pyodide (tag 0.27.8)",
+  "archive": {
+    "url": "https://registry.npmjs.org/pyodide/-/pyodide-0.27.8.tgz",
+    "size": 5898782,
+    "sha256": "2595c4b6800f8fc21d1e9b5222b3b3458b479b5f55fd241fee9ec6be0ad7edae",
+    "npm_integrity": "sha512-XDy8yQAloO0fSaJ6F5aQad0IqcBKvU4MgGjN3LrjOPW6J4xHT5PBiBzCnApxjuerWl33BiyuPQG1uIHHAQnkkg=="
+  },
+  "core": {
+    "pyodide.js": {"size": 14913, "sha256": "11394774b02fa67bb4513db9433b6a8303a3926da906e4255ec85ac97b719b4b"},
+    "pyodide.asm.js": {"size": 1255688, "sha256": "8bd8175d6b97ee4ffff85c5aaf44130fad3e9322939826f2a52d27d786ef8908"},
+    "pyodide.asm.wasm": {"size": 10105545, "sha256": "92160102d09feeb8c738a07c870bde47fd4c141fd70b5376188bdd951df9ea23"},
+    "python_stdlib.zip": {"size": 2360738, "sha256": "cb5f8d7eae384fcf27c574d8b13901de1753a50f93038130c326f85b88c9012b"},
+    "pyodide-lock.json": {"size": 129150, "sha256": "cb18729b18db7ce2482d196209c8051d8122441b817fc2f644d643b44e5e1b0f"},
+    "package.json": {"size": 3267, "sha256": "156b925054bbb133aac09b44fae461c48c922388157396375e0cbb15b5d670ec"}
+  },
+  "packages": [
+    {
+      "name": "typing-extensions",
+      "version": "4.11.0",
+      "licence": "PSF-2.0",
+      "file": "typing_extensions-4.11.0-py3-none-any.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v0.27.8/full/typing_extensions-4.11.0-py3-none-any.whl",
+      "size": 34698,
+      "sha256": "c3f00b6653202513b1f7813ad3c466510ceecc599a37d665a31dcfb5ac7049b9",
+      "why": "MARS's patcher imports it (type annotations); the release's own wheel, its SHA-256 as pyodide-lock.json gives it"
+    }
+  ]
+}
