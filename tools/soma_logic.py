@@ -83,7 +83,20 @@ BOX_SPRITES = ("PSPRITE_BOX", "PSPRITE_BOX_2")   # B.O.X. (Sector 3 room 23) and
 CHARGED_SWING = ("special", 0)               # the seed's ["special", "Charged Swing"] (src/soma/charge.c)
 
 # What breaks which block kind, by the souls of m8-soma-mode.md 3.1 and 4 (as (kind, index) of Aria's lists).
-GATE_SOULS = {"missile": [("red soul", 31)],            # Slime
+# Lane PB (m15-playtest-station.md 2; the lead, 2026-11-22: "red souls act as missiles now. Make sure missile blocks
+# are weak to all red souls"): every red soul with a hit breaks the missile blocks its hit meets (the station's rule
+# since 2026-11-18, made whole by lane PB: reds.c aria_box and wall_hit), measured soul by soul by the check
+# soma-reds-missile. The four red souls with no hit at all (Aria's own: Killer Doll's decoy, Nemesis, Kyoma Demon's
+# invincibility, Chronomage's clock; combat.c's "souls with no box") break nothing and do not count. **Reading:** a
+# red soul counts from any side, as the Slime did (a soul's reach is its own: the Ukoback's flame stays 8 px before him).
+# Before: the Slime only (red soul 31), the gate soul of m8-soma-mode.md 3.1.
+RED_SOUL_COUNT = SP.KINDS["red soul"][1]     # Aria's 55 red souls (indexes 0-54)
+NO_HIT_SOULS = (("red soul", 50), ("red soul", 51), ("red soul", 53), ("red soul", 54))
+RED_SOULS = [("red soul", i) for i in range(RED_SOUL_COUNT) if ("red soul", i) not in NO_HIT_SOULS]
+# The opening's first red soul (Aria's red soul 0, the Winged Skeleton): Aria's new game's own in the Soma playtest
+# mode; the randomizer's new game drops it (src/aria/crossing.c aria_opening_soul_drop) and its pool never holds it.
+OPENING_SOUL = ("red soul", 0)
+GATE_SOULS = {"missile": RED_SOULS,                     # every red soul (was the Slime's alone)
               # Buer; Mandragora and Bomber Armor (a power bomb also breaks them: mf block.c, a bomb block's damage
               # types hold the power bomb's). Bomber Armor (red soul 46, equipped byte 47) is a second Mandragora since
               # round 6's playtest batch (the lead, 2026-11-21: "Add it to the logic as another source of Power
@@ -727,10 +740,11 @@ def kit_of(owned, levels=(), wave=frozenset(), kick_breaks=None, slide_breaks=No
     kit["levels"] = frozenset(levels)
     kit["charged"] = CHARGED_SWING in owned           # round 6's playtest batch: the bosses' needs (NEEDS)
     kit["kicker"] = KICKER in owned and MALPHAS in owned
-    # round 6's second small batch (m8-soma-pickups.md 49): the Gerons. A Missile Geron takes any red soul's hit, and
-    # the Winged Skeleton (red soul 0) is Aria's new game's own: always his. A Super Missile Geron the super souls
-    # (combat.c SUPER_SOULS) and Shadow Knight (blue soul 13, the lead's 18th).
-    kit["geron_missile"] = True
+    # round 6's second small batch (m8-soma-pickups.md 49): the Gerons. A Missile Geron takes any red soul's hit. A
+    # Super Missile Geron the super souls (combat.c SUPER_SOULS) and Shadow Knight (blue soul 13, the lead's 18th).
+    # Lane PB (2026-11-22): a red soul owned, no longer always (the opening's Winged Skeleton is the playtest mode's
+    # from New, in `before`'s start, and no randomizer Soma's)
+    kit["geron_missile"] = any(x in owned for x in RED_SOULS)
     kit["geron_super"] = any(x in owned for x in super_souls() + (SHADOW_KNIGHT,))
     return kit
 
@@ -844,7 +858,8 @@ def before(W, seed, aria, spot, wave=None, kick_breaks=None, slide_breaks=None):
     spots = seed["spots"]
     gets = SP.resolve_gets(seed, aria)
     boss = next(k for k, s in enumerate(spots) if s.get("spot") == spot)
-    return gather(W, spots, gets, SP.resolve_start(seed, aria), start_door(), level_rooms(),
+    # the playtest mode's new game keeps the opening's soul (lane PB: only the randomizer's drops it)
+    return gather(W, spots, gets, SP.resolve_start(seed, aria) + [OPENING_SOUL], start_door(), level_rooms(),
                   wave_souls(aria) if wave is None else wave, skip={boss},
                   stop_rooms={(spots[boss]["area"], spots[boss]["room"])}, kick_breaks=kick_breaks,
                   slide_breaks=slide_breaks), gets
