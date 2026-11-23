@@ -3599,3 +3599,18 @@ What this fixes:
   without a swap stay (from the mimic fight to the Omega), and whether "save rooms only" stays as a setting.
 - **Experience** (the lead's question): Samus's kills in the castle run Aria's own kill path, so their experience
   goes to Soma's level (VERIFIED by reading: `m14-foreign-items.md` 9, `00-lead-directives.md` "No levels for Samus").
+
+## 2026-11-22: swap anywhere, from the pause menu
+
+Asked how the player asks for a swap outside a save room ((a) a held button combination, (b) an entry in the pause
+menu), the lead:
+
+> Pause menu entry
+
+What this fixes:
+
+- **A swap is asked for from the pause menu, anywhere,** in both worlds and as either hero: the menu each hero opens
+  in each world gets a "Swap" entry. It works through the swap's existing in-place re-entry.
+- **Readings, until the lead answers the rest of the question:** a swap is still refused from the mimic fight to the
+  Omega (the lead, 2026-11-22), and also during boss fights and scenes, since the re-entry would restart a fight;
+  "save rooms only" stays as a setting, with "anywhere" the default swap rule.
