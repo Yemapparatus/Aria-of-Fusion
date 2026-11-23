@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Licence and Credits</title>
+<meta name="description" content="The licence of the Metroidvania: Aria of Fusion Randomizer and the credits for the work it carries.">
+<link rel="stylesheet" href="style.css">
+<script src="site.js"></script>
+</head>
+<body>
+<header class="masthead">
+  <h1>Licence and credits</h1>
+  <p class="lede"><a href="index.html">Back to the randomizer</a></p>
+</header>
+
+<main>
+  <section aria-labelledby="licence-h">
+    <h2 id="licence-h">Licence</h2>
+    <p>The Metroidvania: Aria of Fusion Randomizer (this page, the builder it runs and the code it writes into the
+      image) is free software: you can redistribute it and modify it under the terms of the GNU General Public License
+      as published by the Free Software Foundation, version 3 or (at your option) any later version
+      (GPL-3.0-or-later). It comes with no warranty. Read <a href="LICENSE.txt">the licence's full text</a>.</p>
+    <p>The source code: <span id="source-line">its public address will be given here.</span></p>
+    <p>The page as a whole, with the work below that it carries, is distributed under GPL-3.0. Each piece keeps its own
+      licence, as listed.</p>
+  </section>
+
+  <section aria-labelledby="credits-h">
+    <h2 id="credits-h">Credits</h2>
+    <ul class="credits">
+      <li><b>fusecv</b> Aria of Sorrow Randomizer 2. Its relink list, which lets Aria of Sorrow move within
+        the combined image, and its Aria of Sorrow randomizer logic are carried here with fusecv's full permission.
+        They are fusecv's work and are not relicensed by this project.</li>
+      <li><b>The MARS Team</b> MARS, the Metroid Advance Randomizer System. Its base patch for Metroid Fusion,
+        its per-seed patcher and its data are used here under GPL-3.0. MARS's item and door graphics are by the MARS
+        Team, licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC-BY-SA-4.0</a>. Where the
+        castle shows MARS's item graphics, their colours are changed to Metroid Fusion's sprite palettes; those
+        renderings are shared under the same licence.</li>
+      <li><b>Randovania contributors</b> Randovania's Metroid Fusion logic database (release v12.0.0),
+        converted to this randomizer's format, under GPL-3.0.</li>
+      <li><b>Pyodide</b> Pyodide 0.27.8, the Pyodide contributors' Python for the browser, which runs the builder in
+        this page, under the Mozilla Public License 2.0 (MPL-2.0). It includes CPython 3.12, by the Python Software
+        Foundation, under the Python Software Foundation License.</li>
+      <li><b>typing-extensions</b> typing-extensions 4.11.0, from Pyodide's release, by Guido van Rossum, Jukka
+        Lehtosalo, &#321;ukasz Langa, Michael Lee and contributors, under the Python Software Foundation License
+        (PSF-2.0). MARS's patcher imports it.</li>
+      <li><b>frozendict</b> frozendict 2.5.1 by Marco Sulla, under the GNU Lesser General Public License, version 3
+        only (LGPL-3.0-only). MARS's patcher imports it; its source files and its licence text are carried unchanged
+        in the builder's Python package, and you may replace them with another version.</li>
+      <li><b>LagoLunatic</b> The names of Aria of Sorrow's enemies, as listed by DSVEdit, under the MIT
+        licence.</li>
+      <li><b>The title picture</b> Drawn by the project's lead for this project.</li>
+    </ul>
+    <p class="small">Learned from, with no code of theirs in the page: the Metroid Fusion decompilation (metroidret),
+      the Aria of Sorrow decompilation (testyourmine), DSVEdit (LagoLunatic), SMZ3 and OoTMM, the combo randomizers
+      that showed two games can share one world.</p>
+  </section>
+
+  <section aria-labelledby="games-h">
+    <h2 id="games-h">The games</h2>
+    <p>This project is not affiliated with, endorsed by or sponsored by Nintendo, Konami or the MARS Team. Metroid is a
+      trademark of Nintendo; Castlevania is a trademark of Konami. The games' names are used only to say which ROMs the
+      page needs.</p>
+    <p>The page carries no part of either game. You pick your own dumps of Metroid Fusion (USA) and Castlevania: Aria
+      of Sorrow (USA); the image is built from them in your browser, and they are not sent anywhere.</p>
+  </section>
+</main>
+
+<footer>
+  <p><a href="index.html">Back to the randomizer</a></p>
+</footer>
+<script>
+  (function () {
+    var src = (window.AOF_SITE || {}).source;
+    if (!src) return;
+    var line = document.getElementById("source-line");
+    line.textContent = "";
+    var a = document.createElement("a");
+    a.href = src;
+    a.textContent = src;
+    line.appendChild(a);
+  })();
+</script>
+</body>
+</html>

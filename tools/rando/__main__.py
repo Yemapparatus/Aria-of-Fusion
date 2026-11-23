@@ -1,5 +1,5 @@
 """The generator's command line (see tools/rando/gen/__init__.py). Writes SEEDSPEC and the spoiler into OUT (default
-build/rando/<seed>/): seedspec.json and spoiler.txt."""
+build/rando/<seed>/): seedspec.json and spoiler.txt. `schema` prints the settings schema for the web page."""
 import argparse
 import json
 import os
@@ -45,7 +45,13 @@ def main(argv=None):
     c = sub.add_parser("code", help="print the seed code for a seed and settings")
     c.add_argument("--seed", type=int, required=True)
     c.add_argument("--settings")
+    sub.add_parser("schema", help="print the settings schema the web page builds its form from (JSON; "
+                                  "docs/design/m16-web-page.md 3)")
     a = ap.parse_args(argv)
+    if a.cmd == "schema":
+        from . import schema
+        print(schema.schema_json())
+        return 0
     data = D.load_dir()
     try:
         if a.cmd == "code":

@@ -91,20 +91,22 @@ CHARGED_SWING = ("special", 0)               # the seed's ["special", "Charged S
 # souls that reach a block from every side (MISSILE_SOULS): measured soul by soul (2026-11-22, the spike
 # tools/spikes/m15-playtest-station/reds_sides.py and the check soma-reds-missile's layouts `ahead`, a two-block wall
 # right before him, `above`, the row right over his head, and `below`, the floor beside him; up to three throws a
-# side, some souls' ways being Aria's chance), the nine that broke a block in all three. The logic's walk passes a missile block from any side for them (as for the Slime before).
+# side, some souls' ways being Aria's chance), the nine that broke a block in all three; then the lead (2026-11-23):
+# "Lets remove Ghost, Needles, and Cockatrice from the \"is missiles\" pool. I don't think they will be reliable
+# enough. Also, Mandragora and Bomber Armor, as \"power bombs\" shouldn't break missile blocks, only reveal them": five.
+# Mandragora and Bomber Armor stay his power bombs (GATE_SOULS "bomb" and "pbomb"); in play they reveal a missile
+# block and break none (reds.c th_pb_box, Fusion's own power bomb: mf block.c), the other red souls with a hit break
+# them (Ghost, Needles and Cockatrice too: the lead's "all souls should break em" of 2026-11-22). The logic's walk passes a missile block from any side for them (as for the Slime before).
 # Before: the Slime only (red soul 31), the gate soul of m8-soma-mode.md 3.1.
 RED_SOUL_COUNT = SP.KINDS["red soul"][1]     # Aria's 55 red souls (indexes 0-54)
 NO_HIT_SOULS = (("red soul", 50), ("red soul", 51), ("red soul", 53), ("red soul", 54))
 HIT_SOULS = [("red soul", i) for i in range(RED_SOUL_COUNT) if ("red soul", i) not in NO_HIT_SOULS]
 MISSILE_SOULS = [("red soul", 1),            # Bat
-                 ("red soul", 9),            # Ghost
                  ("red soul", 11),           # Tiny Devil
-                 ("red soul", 21),           # Cockatrice
-                 ("red soul", 25),           # Needles
                  ("red soul", 29),           # Disc Armor
                  ("red soul", 31),           # Slime
-                 ("red soul", 37),           # Mandragora
                  ("red soul", 40)]           # Giant Skeleton
+POWER_BOMB_SOULS = (("red soul", 37), ("red soul", 46))     # Mandragora, Bomber Armor: they reveal missile blocks
 # The opening's first red soul (Aria's red soul 0, the Winged Skeleton): Aria's new game's own in the Soma playtest
 # mode; the randomizer's new game undoes the opening's grant (src/aria/crossing.c aria_opening_soul_undo), and since
 # the lead's answer of 2026-11-22 ("Yes") the pool holds it as one more red soul.

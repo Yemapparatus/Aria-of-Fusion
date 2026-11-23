@@ -1,0 +1,175 @@
+# M16: Python in the browser (round R3, lane W2, 2026-11-23)
+
+Package W2 of `m14-web.md` (sections 3 and 4) and the first part of W3 (1): Pyodide in a web worker, our Python and
+its data packed for it, the ROMs in and the image out, and the first byte-for-byte comparison with the command line,
+headless under Node. The page itself is lane W1's (`m16-web-page.md`); the interface between the two is the
+coordinating session's R3 notes, implemented as section 2 says. Downloads were approved by the lead ("Pyodide:
+approved", 2026-11-21; R3 started 2026-11-23, `00-lead-directives.md`).
+
+## 1. What is built
+
+| File | What |
+|---|---|
+| `web/worker/rando-worker.js` | The web worker (section 2). Plain JavaScript; loads Pyodide and our pack from the page's own address |
+| `web/py/aof_web.py` | Its Python side: `init`, `schema`, `decode`, `build`, each answering JSON text. A build does what `python3 -m tools.rando patch` does, in the same order with the same modules: `core.generate`, then `compose.patch_seed()` |
+| `third_party/pyodide/manifest.json` | The Pyodide pin: one version, every file by size and SHA-256 (section 3) |
+| `tools/web_pyodide.py`, `make web-pyodide` | Fetches exactly the pinned files into `build/web-pyodide/0.27.8/` and checks each |
+| `tools/web_pack.py`, `make web-pack` | The site: `build/web/site/` = `web/` + `pyodide/` + `py/aof-py.zip` + `py/pack.json`; scanned against both ROMs and run once on its own (section 4) |
+| `tools/web_equal.py`, `tools/web_equal_node.js`, `make web-equal` | The equality check under Node (section 5) |
+| `tools/tests/test_web_python.py` | 10 unit tests, no ROMs: the pack's scan gives romscan's answer, the zip is the same bytes for the same files, the pack's data version is the repository's, the pin, and `aof_web`'s answers and errors on this Python |
+
+`make web-pack` needs `make rando-bundle` first (the code bundle); `make web-equal` runs `web-pack` first. With the
+site packed, W1's preview serves the whole page with the real worker: `python3 tools/web_serve.py --dir build/web/site`
+(not tried in a browser, section 7).
+
+## 2. The worker interface as built
+
+R3's notes, and these details (W1's notes of 2026-11-23 taken in):
+
+- `init` answers `{type: "ready", dataVersion, dataTag, generator, pyodide, seconds, wasmMemory}`. `dataVersion` is
+  the generator's 16 hex digits, `dataTag` its first four (what a seed code carries).
+- `schema` answers `tools/rando/schema.py` `settings_schema()` (W1's).
+- `decode`: a code of this data version answers `{type: "decoded", settings, seed, dataVersion, dataTag}` with
+  `dataVersion` this data version in full, so the page compares it with `ready`'s; a code of another data version is
+  `{type: "error", kind: "version", version, dataVersion, text}`, both naming the code's four hex digits (a code carries
+  no more). A mistyped code is `kind: "code"`.
+- `build` answers `{type: "done", image, spoiler, code, seed, sha1, filename, stats: {seconds, wasmMemory, report}}`.
+  `seed` may be a number or, above 2^53, its digits as text (both ways; `aof_web` takes either). Without a seed and
+  without a code a seed is drawn from 0 to 2^32 - 1 (W1's page always sends one).
+- `progress` messages: `stage` is `load`, `check`, `generate`, `patch` or `done`; `fraction` is of the whole init or
+  build. The patch path's steps are reported by wrapping its functions for the build's duration (`aof_web._Stages`:
+  the calls and their order unchanged; the equality check proves the bytes are).
+- Errors: `kind` `rom` (the ROM checks of `make.check_rom`, against the bundle's `layout.json` hashes, run before
+  anything else), `code` (a code or settings that do not read), `version`, `internal` (anything else, with the last
+  line of Python's message). Messages are handled one at a time; any message starts the init if it has not run, and a
+  failed init can be tried again.
+- The worker checks the zip against `pack.json`'s SHA-256 (Web Crypto) and the data version against the pack's, so a
+  page whose files come from two releases says so instead of building.
+
+**ROM bytes in and the image out (item 3).** The page transfers both ROM ArrayBuffers (the check sees them detached
+in the sender after posting: VERIFIED, `transferred_in` in `summary.json`). Python takes one copy of each into its
+memory (`JsProxy.to_bytes()`; the patcher needs `bytes` there). The image, a `bytearray` in Python's memory, is copied
+once into an ArrayBuffer of its own (`getBuffer("u8")`, `data.slice()`, released at once) and that is transferred to
+the page. So each ROM and the image are copied once, the least the WebAssembly memory allows (INFERRED: the page's
+buffers cannot be Python's memory, and Python cannot work on memory outside its own).
+
+## 3. Pyodide
+
+- **Version 0.27.8**, Python **3.12.7** (VERIFIED, `pyodide-lock.json` and `sys.version` in the worker). Chosen for
+  the command line's Python, 3.12 (the lead's laptop runs 3.12.3): the same minor version on both sides of the
+  comparison. Newer lines exist (0.29.5 with Python 3.13; 314.0.8 with Python 3.14, published 2026-11-13, under two
+  weeks old). **Reading:** move the page to a newer Pyodide together with the command line's Python, and re-run
+  `make web-equal` when doing so.
+- **What is fetched** (VERIFIED, run): npm's package of the release, `pyodide-0.27.8.tgz`, 5,898,782 bytes (its
+  SHA-512 equals the registry's published integrity, its SHA-1 the registry's shasum); from it the core the page
+  serves: `pyodide.js`, `pyodide.asm.js`, `pyodide.asm.wasm` (10,105,545 bytes), `python_stdlib.zip` (2,360,738),
+  `pyodide-lock.json`, `package.json`; and one package of the release, `typing_extensions-4.11.0-py3-none-any.whl`,
+  from Pyodide's release host, its SHA-256 the lock file's. 13.9 MB served in all. The same files run the page and the
+  Node check: there is no separate Node download.
+- **What our path needs of it:** the core and typing-extensions only (MARS's patcher imports it for annotations).
+  Pyodide's packages jsonschema, referencing and rpds-py are not fetched and not needed (section 6).
+- MPL-2.0; recorded in `THIRD-PARTY.md`. W1's credits page names Pyodide (VERIFIED, `web/about.html`). It does not
+  yet name the two small packages the page also ships: **frozendict** 2.5.1 (LGPL-3.0-only, Marco Sulla; MARS's
+  patcher imports it) and **typing-extensions** 4.11.0 (PSF-2.0); a note for W1.
+
+## 4. The pack (item 2)
+
+`build/web/site/py/aof-py.zip`, 1,054,094 bytes, 150 files, unpacked by the worker at `/aof` in the repository's own
+layout, so every module finds its files as on the command line and the generator's data version is computed from the
+same bytes (VERIFIED: the self-test's and the worker's data version `2e13375b40925b09` equal `load_dir()`'s):
+
+| In the zip | From |
+|---|---|
+| `tools/rando/` (46 files: every `.py` and `.json`) | the repository. All of `gen/` and `logic/` must be there byte for byte: the data version hashes every `.py` file directly in them |
+| `tools/` `aria_doors`, `bps`, `crossings`, `layout`, `projconfig`, `reloc_aria`, `samus_pickups`, `soma_pickups`, `verify_roms`, `world_links` | the repository: what the patch path and the generator import (VERIFIED by a trace of the command line, and by the self-test below) |
+| `crossings/fusion.json`, `crossings/aria.json`, `third_party/` (the two logic graphs, fusecv's relink list, their README files) | the repository (the generator's `data.py` `FILES`; the relocation) |
+| `web/py/aof_web.py` | the repository |
+| `site-packages/mars_patcher/` (77 files: its `.py` and `.json`; not its pictures, palettes or binaries, which our path does not read) and its licence | the clone named by `MARS_PATCHER` (`mars-patcher-py` @ 3a250c8) |
+| `site-packages/frozendict/` (its `.py`) and its licence | `.tools/mars-pydeps/` (frozendict 2.5.1, pure Python) |
+| `release/bundle.json` | `make rando-bundle` (SHA-256 recorded in `pack.json`) |
+| `release/m4rs.bps` | `MARS_BASE_PATCH`, refused unless its SHA-1 is the bundle's |
+
+The zip is the same bytes for the same files (sorted, one date, one mode). `pack.json` holds each file's SHA-256.
+
+**No ROM bytes** (VERIFIED, run): web/'s files (W1's page, its art and licence), every file in the zip, the zip, the
+bundle's binaries and Pyodide's files, 297 blobs and 19.4 MB, scanned against both vanilla ROMs by romscan's rules
+(32-byte windows at a 32-byte step found anywhere in the ROM; one-value windows skipped; the lead's two exemptions of
+2026-11-22: the bundle's `SIN` table by name, windows made only of RAM, I/O and video addresses) in one pass over each
+ROM (`web_pack.scan`, tested to give `romscan.scan`'s answer), about 4-7 s:
+
+- **Ours: nothing.** One address-only window is listed (the Fusion unit's `fusion_arrive` pool, the bundle's own
+  record).
+- **Pyodide's `pyodide.asm.wasm`: 1,484 windows (301 distinct) occur in a ROM** (1,160 in Aria, 324 in Fusion), and
+  155 more are address-only. By kind: 251 hold three byte values or fewer (zeros with a flag byte, `00 10` repeated),
+  42 are counting sequences of bytes, half-words or words (identity and index tables), and 8 others, read one by one:
+  powers of two as words, powers of ten as doubles (1000.0, 10000.0, ...), and one mostly zero. Generic tables a C
+  library carries, not the games' data (INFERRED from their content). The pack reports them in `pack.json`
+  (`scan.pyodide_windows`) and does not stop on them: question 1.
+
+**Mutation** (VERIFIED, run): `AOF_WEB_PACK_MUTATE=plant` (32 bytes of the Aria ROM appended at a 32-byte step to a
+packed data file) stops the pack: "ROM bytes in what the page would ship: ... tools/rando/gen/data/patcher.json (aria
+at 0x460)".
+
+**Self-test** (VERIFIED, run): the staged pack builds seed 1 in `python3 -I -S` with only the pack, the standard
+library and Pyodide's typing-extensions wheel on its path: SHA-1 `5cf55388`, the command line's, 98 packed modules
+used, nothing imported from outside. A module missing from `TOOLS` stops the pack here.
+
+## 5. The first equality check (W3 (1), early)
+
+`make web-equal` (`tools/web_equal.py`): for seeds 1, 2 and 3, the command line (`python3 -m tools.rando patch --seed
+N`, a child process) and the worker, run unchanged in a Node worker thread with the few browser things Node lacks
+(`self`, `self.location`, `postMessage`, `importScripts`, `fetch` of the site's own files; `tools/web_equal_node.js`).
+The worker builds seeds 1 and 3 from the seed with the default settings, seed 2 from the command line's seed code.
+Also checked through the worker: the schema is W1's; seed 1's code decodes; a mistyped code is `code`; a code of
+another data version is `version`, naming it; a 16-byte "ROM" is `rom`.
+
+VERIFIED (run at this lane's head, the merged tree with W1's f33ecf4; data version `2e13375b40925b09`):
+
+| Seed | SHA-1 (both) | Seed code | Command line | Worker |
+|---|---|---|---|---|
+| 1 | `5cf55388248915fafbb138e1ecb52e114e9aebd2` | `AOF1-4K2LNtSprtVRMko1NFaKBQA` | 4.3 s, peak 154 MiB | 10.7 s |
+| 2 (from its code) | `1ebb0038e9aadf3b9bcddab31859c6bf0a15a21c` | `AOF1-P3CLNtKprtVRMko1NFaKBQA` | 4.2 s | 10.2 s |
+| 3 | `ddaed1c7e8df5f8e957b25274e6f7985cac71e3b` | `AOF1-VeaLNtaprtVRMko1NFaKBQA` | 4.2 s | 10.0 s |
+
+Byte for byte equal, with equal spoilers and file names.
+
+- **Time:** the worker's init (Pyodide, the pack, the imports) 2.1 s; a build 10-11 s, of which placing the items
+  6.0-6.4 s, MARS's writes 2.0-2.2 s, the tables 0.1 s, the image 1.6-1.7 s. About 2.4 times the command line. Earlier
+  runs, with other lanes busy on the laptop, took 17-19 s a build (worker) and 7-8 s (command line).
+- **Memory:** Python's WebAssembly memory 154 MiB after the first build and 185 MiB after the second (it only grows,
+  so that is the peak); the Node process 498 MiB at its peak (Node, its engine and Pyodide together). The command line
+  peaks at 153-155 MiB. A browser tab should need about the WebAssembly memory plus the page's copies of the ROMs and
+  the image, about 250 MiB (INFERRED, not measured in a browser).
+- **Mutation** (VERIFIED, run): `--mutate table-byte` changes one byte of `aria_arrivals` (0x097E1114) in the
+  worker's image of seed 1: "seed 1: the worker's image differs from the command line's (SHA-1 8cfacf11, 5cf55388;
+  first pages 0x097E1000)", exit 1.
+
+## 6. Native extensions on our path (item 5)
+
+None (VERIFIED, run). In the worker after three builds: no module whose file is a native library, no module of
+`rpds`, `jsonschema` or `referencing` imported, and Pyodide's loaded packages are typing-extensions alone. The command
+line's own trace (`python3 -m tools.rando patch --seed 1` with every import and file open recorded) agrees: outside
+CPython's own standard library modules (`_hashlib`, `_json`, `_bz2`, `_lzma`, `_ssl`, the last three only through
+`patch_cli.py`'s import of `mars_seed` and its `pydeps`, which the worker does not import: the same trace of
+`aof_web` under CPython loads `_hashlib` and `_json` alone), it loads only pure Python.
+MARS's patcher is called at `patch_mf()`, below its schema validation, as lane P found (`m14-patcher.md` 5).
+
+## 7. Not done
+
+- **No browser has run the worker.** Everything above is Node's. A desktop browser and a phone are W3 (5): time,
+  memory, and that `importScripts`, Web Crypto, `getBuffer` and the transfers behave as under Node.
+- **MARS's patcher and base patch are packed from the local clone and file** (`MARS_PATCHER`, `MARS_BASE_PATCH`), not
+  from `third_party/mars/`. The release build (W4) needs a pinned source: copy the 77 files under `third_party/mars/`
+  (allowed since 2026-11-21, each scanned first; the pack's scan already passes them) or keep the clone at its
+  recorded commit.
+- The site copies `web/dev/` (W1's stub builder) too; a release may leave it out (W4).
+- Only default settings were compared. Other presets and options, and more seeds, are W3 (1)'s full set.
+- Offline use after the first load (W1's list) needs the browser to keep Pyodide's 13.9 MB and the pack: not
+  designed here.
+
+## 8. Questions for the lead
+
+1. **Pyodide's own file has generic tables equal to 32-byte windows of the ROMs** (section 4: fill-like runs,
+   counting sequences, powers of two and ten in `pyodide.asm.wasm`). They are Pyodide's published bytes, pinned by
+   SHA-256, not taken from the games. **Recommendation:** the release check (W3 (2)) scans Pyodide's files and reports
+   what it finds, as `make web-pack` does now, but refuses only on our own files (the pack, the bundle, the page).
