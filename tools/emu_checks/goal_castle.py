@@ -27,7 +27,12 @@ Mutations: =vanilla (ARIA_MUT_GOAL_VANILLA_SOULS: Aria's own three asked; S take
 goal-seal-mars-demo   The sealed room before Julius and the castle's point of no return (goal.c 3). Both heroes:
   H, put above 05-05's hole at x 616, 640 and 664 (y 340), 60 frames, DOWN+A 20 frames, 60 frames: each time still in
   05-05 standing at y 431; C, put in 05-07 at x 112 (on its lift), A held 25 frames four times: never in 05-05.
-Mutation: =noseal (ARIA_MUT_GOAL_NO_SEAL): both fall into 05-07 and rise into 05-05; fails.
+  The seal's smoke (goal.c 4; the lead, 2026-11-22: Aria's own barrier over the seal): at the end of each H, at least
+  10 of Aria's effect particles (slots 0x49-0xCF) over the hole (x 576-703, y 416-455), of exactly the kinds (their
+  update) that Aria's own barrier in 05-07 (object 0x06, standing: boss bit 0 clear) has around it at the end of C
+  (x 0-63), which must be at least two.
+Mutations: =noseal (ARIA_MUT_GOAL_NO_SEAL): both fall into 05-07 and rise into 05-05; fails. =nosmoke
+  (ARIA_MUT_GOAL_NO_SMOKE): no particle over the hole; fails.
 
 goal-julius-mars-demo   Samus against Julius (05-06), the fight's scripts and the Chaotic Realm's entry. Boss flag bit
   0 (Graham) and event 58 (the true ending's scene) written, put in 05-07 at x 40, LEFT 60 frames into 05-06: his talk
@@ -70,7 +75,8 @@ import savelayout  # noqa: E402
 BASE = "mars-demo"
 MUTATIONS = {"notext": "ARIA_MUT_GOAL_NO_TEXT", "vanilla": "ARIA_MUT_GOAL_VANILLA_SOULS",
              "noworld": "ARIA_MUT_GOAL_NO_WORLD", "noseal": "ARIA_MUT_GOAL_NO_SEAL", "nofire": None,
-             "falls": "SM_MUT_ENDING_FALLS", "nodialogue": "ARIA_MUT_SWAP_NO_DIALOGUE"}
+             "falls": "SM_MUT_ENDING_FALLS", "nodialogue": "ARIA_MUT_SWAP_NO_DIALOGUE",
+             "nosmoke": "ARIA_MUT_GOAL_NO_SMOKE"}
 SOULS = (("red", "Gladiator", "aria.52a", "Winged Skeleton"), ("blue", "Curly", "aria.614", "Blue Crow"),
          ("yellow", "Quezlcoatl", "aria.71b", "Peeping Eye"))
 SEED_SOULS = (0x2A, 0x14, 0x1B)
@@ -276,6 +282,19 @@ def goal_graham(check="goal-graham-mars-demo"):
 
 # ---------------------------------------------------------------------------------------------------- the seal
 
+def effects(t):
+    """Aria's effect slots in use (0x49-0xCF, where sub_08045CEC and sub_08045B44 put their particles): (update,
+    room x, room y). An entity's place is in screen pixels (+0x42, +0x46); the camera is added."""
+    cx, cy, rows = t.read(SL.CAM_X, 16), t.read(SL.CAM_Y, 16), []
+    for i in range(0x49, 0xD0):
+        a = SL.P0 + i * SL.SLOT
+        u = t.read(a, 32)
+        if u:
+            x, y = t.read(a + 0x42, 16), t.read(a + 0x46, 16)
+            rows.append((u, (x - 0x10000 if x & 0x8000 else x) + cx, (y - 0x10000 if y & 0x8000 else y) + cy))
+    return rows
+
+
 def seal_session(img, out, tag, hero, P):
     t, p = SL.castle(img, out, tag, P, hero)
     res = {"hole": [], "ceiling": []}
@@ -288,7 +307,11 @@ def seal_session(img, out, tag, hero, P):
                 t.keys("DOWN+A")
                 p.run(1)
             tap(t, "none", 60, hero)
-            res["hole"].append({"x": x, "room": list(W.a_room(t)), "y": SL.room_y(t)})
+            fx = [u for u, ex, ey in effects(t) if 576 <= ex <= 703 and 416 <= ey <= 455]
+            res["hole"].append({"x": x, "room": list(W.a_room(t)), "y": SL.room_y(t), "smoke": len(fx),
+                                "smoke_kinds": sorted("%08X" % u for u in set(fx))})
+            if x == 640:
+                t.shot(os.path.join(out, tag + "-hole.png"))
         aria_room_request(t, 5, 7, 112, 20)
         p.run(40)
         rooms = set()
@@ -299,6 +322,8 @@ def seal_session(img, out, tag, hero, P):
                 p.run(1)
                 rooms.add(tuple(W.a_room(t)))
         res["ceiling"] = sorted(rooms)
+        in_0507 = list(W.a_room(t)) == [5, 7]
+        res["barrier_kinds"] = sorted("%08X" % u for u in {u for u, ex, ey in effects(t) if in_0507 and 0 <= ex <= 63})
         t.shot(os.path.join(out, tag + ".png"))
     finally:
         t.close()
@@ -310,7 +335,7 @@ def goal_seal(check="goal-seal-mars-demo"):
         return C.base_unavailable(BASE)
     out = C.out_dir(check)
     mut = _mutation()
-    img = image(mut if mut == "noseal" else None)
+    img = image(mut if mut in ("noseal", "nosmoke") else None)
     res, P = {"mutation": mut or None}, []
     for tag, hero in (("S", 0), ("N", 1)):
         r = res[tag] = seal_session(img, out, tag, hero, P)
@@ -319,6 +344,13 @@ def goal_seal(check="goal-seal-mars-demo"):
                 P.append("%s: over 05-05's hole at x %d the hero did not stand on it: %r" % (tag, h["x"], h))
         if (5, 5) in r["ceiling"]:
             P.append("%s: from 05-07 the hero rose into 05-05: %r" % (tag, r["ceiling"]))
+        bk = r.get("barrier_kinds") or []
+        if len(bk) < 2:
+            P.append("%s: Aria's own barrier in 05-07 showed no smoke to compare with: %r" % (tag, bk))
+        for h in r["hole"]:
+            if h["smoke"] < 10 or h["smoke_kinds"] != bk:
+                P.append("%s: over 05-05's hole (hero at x %d) %d particles of kinds %r, not Aria's barrier's smoke %r"
+                         % (tag, h["x"], h["smoke"], h["smoke_kinds"], bk))
     return finish(check, out, res, P)
 
 

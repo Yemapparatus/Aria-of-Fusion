@@ -278,6 +278,10 @@ models it:
   The edge carries it as `hero_req`, which `edge_req` adds for that hero; Samus is asked nothing more.
   The logic only promises that a seed can be won. A player who starts the fight as Soma without the climb is still
   shut in the room (INFERRED from lane SX's measurement; nothing in the game stops him entering).
+  **Dropped in R2 batch 3** (the integration, on the coordinating session's word): since lane SX's batch 3 the core
+  rests low when Soma owns neither Malphas nor Hippogryph (`m14-sox.md` 12.1, check `sox-rest`), so the route asks him
+  nothing for the climb. The souls-taken rule stays. The test is now `test_soma_reaches_the_core_x`, its breakage
+  `core_x_climb` (the old rule asked again); `SOMA_CORE_X_CLIMB` is kept only for that breakage.
 
 VERIFIED (unit tests):
 
