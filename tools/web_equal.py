@@ -7,7 +7,8 @@ For each seed, the command line (`python3 -m tools.rando patch --seed N`, a chil
 read) and the page's worker (build/web/site/worker/rando-worker.js with Pyodide, headless under Node: NODE in the
 configuration; tools/web_equal_node.js) make the image. The worker builds the first and last seeds from the seed and
 the default settings, and the middle one from the command line's seed code, as a shared seed is built. Each pair must
-be equal byte for byte, with the same SHA-1, seed code and spoiler. Also checked through the worker: the schema; a seed
+be equal byte for byte, with the same SHA-1, seed code and spoiler. Also checked through the worker: the schema (its
+fields as tools/rando/schema.py gives them); a seed
 code decoded; a mistyped code (kind "code"); a code of another data version (kind "version", naming it); a wrong ROM
 (kind "rom"); the data version is the pack's; no native extension is loaded and no module of jsonschema, referencing or
 rpds-py (MARS's validation, not on the patch path) is imported. Results: build/web-equal/summary.json.
@@ -129,8 +130,10 @@ def main(argv=None):
     res["web_init_seconds"], res["web_max_rss"] = w["initSeconds"], w["maxRSS"]
     if ready.get("type") != "ready" or ready["dataVersion"] != pack["dataVersion"]:
         P.append("init: %r (the pack's data version is %s)" % (ready, pack["dataVersion"]))
-    if w["schema"].get("type") != "schema" or not w["schema"]["schema"].get("settings"):
-        P.append("schema: %r" % w["schema"])
+    sys.path.insert(0, ROOT)
+    from tools.rando import schema as SCH
+    if w["schema"].get("type") != "schema" or w["schema"]["schema"]["fields"] != SCH.settings_schema()["fields"]:
+        P.append("schema: not tools/rando/schema.py's (%s)" % str(w["schema"])[:200])
     res["web"] = {}
     for s, b in zip(seeds, w["builds"]):
         if b.get("type") != "done":
