@@ -3744,3 +3744,52 @@ What this fixes:
 - **The hatch:** Soma walked right through a navigation room's right-hand door into a save room and turned around as
   soon as he was in it. Not reproduced in 186 tries by lane PB (`m15-playtest-station.md` 3.3); left open until it
   happens again with a save state from just before.
+
+## 2026-11-23: the page's section on each hero's equivalent abilities
+
+> The site needs an instruction section that explains the equivalent abilities for each character:
+>
+> Soma in the Station:
+>
+> * Soma gains a ledge-grab ability when on the station, as the station geometry is heavily built towards
+>   ledge-grabbing, and Soma's jump is lower than Samus's.
+> * All red souls break missile blocks. Red souls will also be required to damage Core-X
+> * High strength red souls break Super Missile Gerons (list all red souls that apply)
+> * Cockatrice and Catoblepas serve as Ice Missiles/Beam and freeze enemies as ice does
+> * Soma has his own charged weapon attack that is findable as a progression item. It damages everything that normal
+>   Fusion charge beam can and is required for the Mega-Core-X
+> * Any red soul that phases through walls can serve as Wave Beam and open wave gates
+> * Buer breaks bomb blocks, and the player will also hop into the air when using Buer while crouching (equivalent to
+>   a morph ball bomb bounce)
+> * Slide allows Morph Ball checks, and the player will be able to press A in front of one tile gaps to air slide in
+>   (equivalent to a midair morph)
+> * Black Panther is the Speed Booster Equivalent. It requires no charge, so it only destroys Rippers, no one shot
+>   kills to any other enemies
+> * Mandragora and Bomber Armor serve as Power Bombs, and function exactly as power bombs do on the station
+> * Giant Ghost is the Screw Attack equivalent. It grants the same invulnerability and instant kills as Screw Attack
+>   does (only on the station), and breaks all blocks that Screw Attack does
+> * The Logic will always give the player Dive Kick before BOX or XBOX is required. Dive kick kills both bosses in 10
+>   hits, as BOX was really annoying to fight as Soma otherwise
+> * Skula gives the player Gravity Suit movement and allows for the use of Black Panther and Giant Bat while
+>   underwater
+> * Undine allows Soma to walk on water in the station, but is not known to be needed for any checks at this point.
+>
+> Samus in the Castle:
+>
+> * Ice Beam, Ice missiles, and Diffusion Missiles freeze enemies and allow standing on them, just as in Fusion
+> * Screw Attack does not do damage to Headhunter, Death, Legion, Balore, Graham, Julius, or Chaos
+> * Samus can speed boost and shinespark as in Fusion, and stairs and ledges have been modified to maintain the
+>   boost. Samus will also run on top of the surface of water when speedboosting.
+> * Both Gravity Suit and Speed Booster are required to get through the Waterfall, you must shinespark or speed boost
+>   through with Gravity Suit equipped
+>
+> If I forgot any other important changes, please include them
+
+What this fixes:
+
+- **The page gets a section on each hero's equivalent abilities in the other world,** from the lead's list, with the
+  other important changes added (the swap, the one item pool, the goal and the finale's rules, the compass, the
+  drops). **Reading:** every line is checked against the game as built (code, logic, checks) before it goes on the
+  page; where the lead's line and the build differ, the difference goes back to the lead rather than onto the page
+  (for example the list of bosses immune to the Screw Attack, which as built is set by enemy id, and the red-soul
+  rules decided on 2026-11-23: in play Mandragora and Bomber Armor reveal missile blocks without breaking them).
