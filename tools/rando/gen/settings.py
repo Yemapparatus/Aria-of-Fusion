@@ -15,6 +15,8 @@ Settings are JSON. Every key has a default (DEFAULTS); a settings file gives onl
   chaos_ring   "rare" (the lead: 1 seed in 32), "never" or "always"
   logic        lane L's own world settings, passed through: resources (tricks), energy, fusion_damage, ammo,
                aria_pairs, ship_to_castle, castle_to_ship (docs/design/m14-logic.md)
+  compass      the number beside each hero's HP: the counted locations left in the current area (true, the default;
+               lane CP, docs/design/m15-compass.md). It decides nothing of the fill
 
 The seed code: "AOF1-" and base64url of a raw deflate of the JSON [seed, the settings that differ from the
 defaults, the data tag], with a 16-bit check. Decoding it gives back the seed and the full settings.
@@ -37,6 +39,7 @@ DEFAULTS = {
     "start_items": {"samus": [], "soma": ["Grave Keeper"]},
     "chaos_ring": "rare",
     "logic": {},
+    "compass": True,
 }
 if os.environ.get("AOF_RANDO_MUTATE") == "kicker_start":     # a unit test's mutation: the old playtest start
     DEFAULTS["start_items"]["soma"].append("Kicker Skeleton")
@@ -94,6 +97,8 @@ def check(s):
         raise SettingsError("chaos_ring: one of %s" % ", ".join(items.CHAOS_CHANCES))
     if not isinstance(s["logic"], dict) or not set(s["logic"]) <= set(LOGIC_KEYS):
         raise SettingsError("logic: a dict of %s" % ", ".join(LOGIC_KEYS))
+    if not isinstance(s["compass"], bool):
+        raise SettingsError("compass: true or false")
 
 
 def canonical(s):
