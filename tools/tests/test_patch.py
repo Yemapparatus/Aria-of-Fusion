@@ -413,6 +413,10 @@ class SeedComposeTest(unittest.TestCase):
         got.update({(m["area"], m["room"], m["block_x"], m["block_y"]): m["item"]
                     for m in d["locations"]["minor_locations"]})
         self.assertEqual(got, by_spot)
+        # lane PC (m15-playtest-seed.md 1): every minor spot holding a MARS item names that item's own picture; a
+        # spot the station's table draws (NONE) names none
+        for m in d["locations"]["minor_locations"]:
+            self.assertEqual(m.get("item_sprite"), None if m["item"] == "NONE" else m["item"], m)
 
     def test_mars_refuses_a_short_seed(self):
         from rando.patch import mars

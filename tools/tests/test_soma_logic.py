@@ -395,7 +395,14 @@ class TestGerons(unittest.TestCase):
                 self.assertNotIn((8, 6), L.walk(rm, {k: True}, {(1, 6)}, gerons=g), (kind, k))
 
     def test_kit(self):
-        self.assertTrue(L.kit_of(set())["geron_missile"])                         # the Winged Skeleton, from New
+        # lane PB (2026-11-22): a Missile Geron needs a red soul owned; none is his from New in the randomizer, the
+        # opening's Winged Skeleton is the playtest mode's (before()'s start)
+        self.assertFalse(L.kit_of(set())["geron_missile"])
+        self.assertTrue(L.kit_of({L.OPENING_SOUL})["geron_missile"])
+        self.assertTrue(L.kit_of({("red soul", 40)})["geron_missile"])          # Giant Skeleton (byte 41)
+        for s in L.NO_HIT_SOULS:                                                  # no hit: no missile, no Geron
+            self.assertFalse(L.kit_of({s})["missile"] or L.kit_of({s})["geron_missile"])
+        self.assertTrue(all(L.kit_of({s})["missile"] for s in L.RED_SOULS))        # every other red soul
         self.assertTrue(L.kit_of({("red soul", 46)})["geron_super"])             # Bomber Armor: a super soul
         self.assertTrue(L.kit_of({L.SHADOW_KNIGHT})["geron_super"])
         self.assertFalse(L.kit_of({("blue soul", 4), ("blue soul", 3)})["geron_super"])   # Buer, Black Panther

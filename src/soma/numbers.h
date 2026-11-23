@@ -94,6 +94,13 @@
  * is given the back-dash only; the slide comes from his record (Skeleton Blaze, ability soul 1), so it is to him what
  * the Morph Ball is to Samus (docs/design/m8-soma-mode.md 3.1). Other images keep both. */
 #define SOMA_MODE_ABILITIES 0x01
+/* Lane PB (docs/design/m15-playtest-station.md 1; the lead, 2026-11-22: "Soma should not have slide on the station by
+ * default, and air slide should be linked to it"): the Soma mode's station rules hold in the randomizer's images too
+ * (the one item pool, AOF_ONE_POOL), whose Soma owns only what the seed gives him: the back-dash given and the slide
+ * from his record (hero.c), his slide begun in the air with it, and the Buer hop (soma.c). Until R2 they were built
+ * into the playtest mode's images only (AOF_SAMUS_MODE), so a randomizer Soma slid from New and had neither of the
+ * other two. Lane X2's slide out of a passage he is stuck in (soma.c passage_stuck) holds in every image. */
+#define SOMA_OWN_MOVES (AOF_SAMUS_MODE || AOF_ONE_POOL)
 
 /* ---- soma-life (docs/design/m4-soma-life.md): his life on the station. One block. ----
  * Refills: Fusion's energy read as HP and its missiles as MP. An X gives Samus 10 energy (yellow) or 2 missiles

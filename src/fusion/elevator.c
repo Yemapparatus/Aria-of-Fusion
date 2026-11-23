@@ -13,6 +13,19 @@
  * the door and Fusion's own SamusUsingElevator stops her on the platform, after which her own animation ends in
  * SPOSE_FACING_FOREGROUND, controllable, as after any vanilla ride.
  *
+ * Where the move happens (lane PC, 2026-11-22, docs/design/m15-playtest-seed.md 3; the lead's playtest: "When a castle
+ * door leads to a sector elevator heading up, the player starts on the elevator pad phasing into the top of the
+ * elevator station ... the elevator cutscene is all messed up"): vanilla moves her at the end of RoomLoad, after
+ * ScrollProcessGeneral has set the camera from her place at the door's exit (mf src/room.c RoomLoad). The move used to
+ * be made in RoomReset's tail, before the camera, so the camera was worked out for a place three blocks beyond the
+ * door, outside the room's scrolls: it stayed at the room's top left (0, 0). Riding down that is nearly right (the
+ * ride starts at the top; only the camera's x was wrong, and it panned during the ride); riding up the hero was 400 px
+ * below the camera, drawn wrapped at the pad's place at the top of the station, and rose out of sight while the camera
+ * stayed at the top (measured, m15-playtest-seed.md 3). Now RoomReset's tail only gives her the riding pose
+ * (fusion_elevator_arrive), and the move is made when SpriteLoadAllData starts (fusion_elevator_ride_in, from the
+ * existing hook at 0x0800F6B4: InitAndLoadGenerics calls it after RoomLoad), so the camera is the one a vanilla ride
+ * has: set with her at the door's exit.
+ *
  * All addresses are VANILLA Fusion addresses; the hook site's bytes are the same in the MARS 0.14.1 base. */
 #include "kernel.h"
 #include "crossings.h"              /* the u8 ... s32 types */
@@ -36,6 +49,11 @@
  * exit), to show what the hook changes (tools/emu_checks/fusion_elevator.py). Not set in normal builds. */
 #ifndef AOF_FUSION_TEST_NO_ELEVATOR_ARRIVAL
 #define AOF_FUSION_TEST_NO_ELEVATOR_ARRIVAL 0
+#endif
+/* Test images only (x-elevators' mutation elev-early): the move made in RoomReset's tail again, before the camera is
+ * set, as before 2026-11-22. Not set in normal builds. */
+#ifndef AOF_FUSION_TEST_ELEVATOR_EARLY_MOVE
+#define AOF_FUSION_TEST_ELEVATOR_EARLY_MOVE 0
 #endif
 
 /* struct SamusData (mf include/structs/samus.h) at gSamusData 0x03001244, as fields. */
@@ -80,22 +98,44 @@ static const u8 *elevator_door(u32 area, u32 index)
  * ride). Acts only on a game's first room load in play (an arrival) that placed Samus exactly at an elevator door's
  * exit; every other room load is untouched. A door in the top half of the room is ridden down into, one in the
  * bottom half up into (top ends are at block y 2, bottom ends at 21 in every elevator room). */
-void fusion_elevator_arrive(void)
+/* The elevator door whose exit Samus stands exactly at, on a game's first room load in play (an arrival); else 0. */
+static const u8 *arrival_at_elevator(void)
 {
     volatile struct ElevSamus *s = &fusion_elev_samus;
     const u8 *d;
     u32 x, y;
 
-    if (AOF_FUSION_TEST_NO_ELEVATOR_ARRIVAL || gMainGameMode != GAME_MODE_IN_GAME || gUnk_3000be3 != 0 || gPauseScreenFlag != 0 || gIsLoadingFile != 0)
-        return;
+    if (AOF_FUSION_TEST_NO_ELEVATOR_ARRIVAL || gMainGameMode != GAME_MODE_IN_GAME || gUnk_3000be3 != 0 || gPauseScreenFlag != 0)
+        return 0;
     d = elevator_door(gCurrentArea, gLastDoorUsed);
     if (d == 0)
-        return;
+        return 0;
     x = (u32)(d[2] * BLOCK_SIZE + ((s8)d[7] + 8) * 4) & 0xFFFF;
     y = (u32)((d[5] + 1) * BLOCK_SIZE + (s8)d[8] * 4 - 1) & 0xFFFF;
     if (s->xPosition != x || s->yPosition != y)
-        return;                         /* not placed at this door (e.g. a start location of the base's own) */
+        return 0;                       /* not placed at this door (e.g. a start location of the base's own) */
+    return d;
+}
 
+/* Three blocks back along the ride, as vanilla RoomLoad moves a rider (BLOCK_TO_SUB_PIXEL(3) against the ride). */
+static void ride_in_move(void)
+{
+    volatile struct ElevSamus *s = &fusion_elev_samus;
+
+    if (s->elevatorOrClimbingDirection == KEY_UP)
+        s->yPosition = (u16)(s->yPosition + RIDE_IN_BLOCKS * BLOCK_SIZE);
+    else
+        s->yPosition = (u16)(s->yPosition - RIDE_IN_BLOCKS * BLOCK_SIZE);
+    fusion_elev_prev_y = s->yPosition;
+}
+
+void fusion_elevator_arrive(void)
+{
+    volatile struct ElevSamus *s = &fusion_elev_samus;
+    const u8 *d;
+
+    if (gIsLoadingFile != 0 || (d = arrival_at_elevator()) == 0)
+        return;
     s->pose = SPOSE_USING_ELEVATOR;
     s->xVelocity = 0;
     s->chargeBeamCounter = 0;
@@ -104,11 +144,22 @@ void fusion_elevator_arrive(void)
     if (d[4] < 8) {                     /* top end: ride down into the room from above */
         s->elevatorOrClimbingDirection = KEY_DOWN;
         s->yVelocity = -PIXEL_SIZE;
-        s->yPosition = (u16)(y - RIDE_IN_BLOCKS * BLOCK_SIZE);
     } else {                            /* bottom end: ride up into the room from below */
         s->elevatorOrClimbingDirection = KEY_UP;
         s->yVelocity = PIXEL_SIZE;
-        s->yPosition = (u16)(y + RIDE_IN_BLOCKS * BLOCK_SIZE);
     }
-    fusion_elev_prev_y = s->yPosition;
+    if (AOF_FUSION_TEST_ELEVATOR_EARLY_MOVE)
+        ride_in_move();
+}
+
+/* Called when SpriteLoadAllData starts (hooks.s fusion_hook_spriteload, 0x0800F6B4; InitAndLoadGenerics calls it after
+ * RoomLoad, whose ScrollProcessGeneral has set the camera): an arrival that fusion_elevator_arrive gave the riding
+ * pose, still at the door's exit, is moved three blocks back along the ride, where vanilla's RoomLoad tail puts a
+ * rider. A first room load's SamusInit never leaves the riding pose, so it is this file's arrival or nothing. */
+void fusion_elevator_ride_in(void)
+{
+    if (AOF_FUSION_TEST_ELEVATOR_EARLY_MOVE || fusion_elev_samus.pose != SPOSE_USING_ELEVATOR)
+        return;
+    if (arrival_at_elevator() != 0)
+        ride_in_move();
 }

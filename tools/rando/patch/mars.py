@@ -22,6 +22,12 @@ from . import PatchError
 
 MAJORS, MINORS = 23, 103            # MARS's schema takes exactly these many (mars_patcher/mf/data/schema.json)
 SEED_HASH_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+# MARS's minor-spot pictures that are named as its items (schema valid_item_sprites, mars_patcher ItemSprite; the
+# same names as ItemType's but for NONE and ICE_TRAP, which have no picture of their own)
+MINOR_SPRITES = frozenset(
+    "LEVEL_0 MISSILES MORPH_BALL CHARGE_BEAM LEVEL_1 BOMBS HI_JUMP SPEED_BOOSTER LEVEL_2 SUPER_MISSILES VARIA_SUIT "
+    "LEVEL_3 ICE_MISSILES WIDE_BEAM POWER_BOMBS SPACE_JUMP PLASMA_BEAM GRAVITY_SUIT LEVEL_4 DIFFUSION_MISSILES "
+    "WAVE_BEAM SCREW_ATTACK ICE_BEAM MISSILE_TANK ENERGY_TANK POWER_BOMB_TANK INFANT_METROID".split())
 
 
 def seed_hash(spec):
@@ -48,8 +54,18 @@ def patch_data(spec):
         if ref["mars"] == "major":
             majors.append({"source": ref["source"], "item": item, "jingle": "MAJOR"})
         elif ref["mars"] == "minor":
-            minors.append({"area": ref["area"], "room": ref["room"], "block_x": ref["block_x"],
-                           "block_y": ref["block_y"], "item": item, "jingle": "MINOR"})
+            m = {"area": ref["area"], "room": ref["room"], "block_x": ref["block_x"], "block_y": ref["block_y"],
+                 "item": item, "jingle": "MINOR"}
+            # The lead's playtest of seed 1 (2026-11-22; m15-playtest-seed.md 1): a tank spot drew the tank it held
+            # in vanilla (MARS's minor table keeps its sprite byte unless the data names one), so a Morph Ball looked
+            # like a Missile Tank. MARS draws a minor spot's item by its sprite (tank-majors.s LoadTankGfx), and its
+            # sprites are named as its items are (ItemSprite, ItemType); Randovania's exporter names each one. A
+            # spot of Soma's or a castle item (NONE) keeps its byte: the station's table draws its picture there.
+            if item != "NONE":
+                if item not in MINOR_SPRITES:
+                    raise PatchError("location %s: MARS has no picture for %s" % (loc["id"], item))
+                m["item_sprite"] = item
+            minors.append(m)
         else:
             raise PatchError("location %s: MARS kind %r" % (loc["id"], ref["mars"]))
     if len(majors) != MAJORS or len({m["source"] for m in majors}) != MAJORS:

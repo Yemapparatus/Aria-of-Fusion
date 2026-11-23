@@ -6,8 +6,9 @@
  * seed's SeedSpec or from build_combined.py --swap-rule; its address is the build define AOF_SEED_HEADER_SWAP_RULE
  * (combined.json "swap_rule" names it). Every engine asks kernel_swap_rule(); nothing else reads the byte.
  *
- * Values (KERNEL_SWAP_*, kernel.h): 0 never, 1 in save rooms (the default). The read is volatile: the byte is what the
- * image holds, never a value the compiler knew. */
+ * Values (KERNEL_SWAP_*, kernel.h): 0 never, 1 in save rooms (the images' default), 2 anywhere (R2 playtest, lane SW:
+ * the pause menu's Swap; the randomizer's default; docs/design/m15-swap-anywhere.md). The read is volatile: the byte is
+ * what the image holds, never a value the compiler knew. */
 #include "kernel.h"
 
 unsigned kernel_swap_rule(void)
