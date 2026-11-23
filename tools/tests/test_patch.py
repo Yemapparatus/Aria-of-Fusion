@@ -530,19 +530,24 @@ class CompassTableTest(unittest.TestCase):
     (tools/emu_checks/compass.py, which works the lists out from the vanilla ROM and compares the HUD)."""
 
     class Img:
-        """Entities 0x08500000 + 12 i in sector i // 2 with flag 10 + i (a room pickup), and 0x08600000 (not one);
-        MARS's minor j at (area 4, room j, block j, j)."""
+        """Entities 0x08500000 + 12 i with flag 10 + i (a room pickup), and 0x08600000 (not one); MARS's minor j at
+        (area 4, room j, block j, j)."""
         def aria(self, v, n=4):
             if v >= 0x08600000:
                 return 1 if n == 1 else 0
             i = (v - 0x08500000) // 12
             return {5: 4, 8: 10 + i}[(v - 0x08500000) % 12]
 
+    # entities 0-5 in rooms (i // 2, 0); 6 in 7-10 (the Reservoir), 7 in 7-16 (behind 7-13: the Cemetery). Doors: 0-0 to
+    # 1-0, 2-0 and 7-10; 7-10 to 7-13; 7-13 to 7-16.
+    ROOMS = {0x08500000 + 12 * i: (i // 2, 0) for i in range(6)}
+    ROOMS.update({0x08500000 + 12 * 6: (7, 10), 0x08500000 + 12 * 7: (7, 16), 0x08600000: (0, 0)})
+    DOORS = {(0, 0): {(1, 0), (2, 0), (7, 10)}, (1, 0): {(0, 0)}, (2, 0): {(0, 0)}, (7, 10): {(0, 0), (7, 13)},
+             (7, 13): {(7, 10), (7, 16)}, (7, 16): {(7, 13)}}
+
     def lists(self, spec):
         from rando.patch import compass as CW
-        ents = {0x08500000 + 12 * i: i // 2 for i in range(8)}
-        ents[0x08600000] = 0
-        with mock.patch.object(CW, "castle_entities", lambda img: ents), \
+        with mock.patch.object(CW, "castle_rooms", lambda img: (self.ROOMS, self.DOORS)), \
                 mock.patch.object(CW, "mars_minors", lambda img: {(4, j, j, j): j for j in range(103)}):
             return CW, CW.encode(spec, self.Img, 0x200)
 
@@ -560,15 +565,23 @@ class CompassTableTest(unittest.TestCase):
         CW, b = self.lists(self.spec(["aria.loc.0", "aria.loc.5", "aria.loc.4", "fusion.loc.m3",
                                       "fusion.loc.arachnus", "fusion.loc.m1"]))
         t = CW.decode(b)
-        self.assertEqual(t, {"on": True, "castle": {0: [10], 2: [15, 14]}, "station": {4: [3, 1], 0: [0x81]}})
+        split = {"area": 12, "sector": 7, "rooms": [13, 16]}
+        self.assertEqual(t, {"on": True, "castle": {0: [10], 2: [15, 14]}, "station": {4: [3, 1], 0: [0x81]},
+                             "split": split})
         self.assertEqual(b[2:4], bytes([16, 8]))
         _, b = self.lists(self.spec(["aria.loc.0"], on=False))
-        self.assertEqual(CW.decode(b), {"on": False, "castle": {0: [10]}, "station": {}})
+        self.assertEqual(CW.decode(b), {"on": False, "castle": {0: [10]}, "station": {}, "split": split})
+
+    def test_cemetery(self):
+        """The lead (2026-11-22): "Split the Cemetery": a pickup behind 7-13 counts in area 12, one elsewhere in sector
+        7 in the sector's."""
+        CW, b = self.lists(self.spec(["aria.loc.6", "aria.loc.7"]))
+        self.assertEqual(CW.decode(b)["castle"], {7: [16], 12: [17]})
 
     def test_no_compass(self):
         from rando.patch import compass as CW
         b = CW.encode(seedspec(), lambda: self.fail("no image reading without a compass list"), 0x200)
-        self.assertEqual(CW.decode(b), {"on": False, "castle": {}, "station": {}})
+        self.assertEqual(CW.decode(b), {"on": False, "castle": {}, "station": {}, "split": None})
 
     def test_refusals(self):
         for ids in (["aria.drop.0x01"], ["aria.loc.wall"], ["aria.loc.nowhere"]):

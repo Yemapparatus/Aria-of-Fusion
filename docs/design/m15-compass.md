@@ -19,15 +19,17 @@ beside each hero's HP in each world, a setting on by default.
 - **The setting `compass`** (generator settings, default `true`) places nothing: it is left out of the fill's random
   streams (`settings.COSMETIC`, `core._stream`), so a seed with it off has the same placements (unit test).
 - **The table** `compass` (seed region, 0x097EC100, lane CP's grant), written by `tools/rando/patch/compass.py` from
-  the SeedSpec and the image's own data: per castle sector the collected-flag indexes, per station area MARS's minor
+  the SeedSpec and the image's own data: per castle area (the sectors, and the Underground Cemetery split off: the
+  lead's "Split the Cemetery", section 2.3) the collected-flag indexes, per station area MARS's minor
   indexes and major numbers.
 - **"Left" is read from the games' own records**, set by every take whoever the hero is: Aria's collected flags in the
   castle, MARS's TanksCollected and MajorLocations on the station (section 3).
 - **The four HUDs** draw the number (section 4); pictures in `build/test/compass/` (looked at: section 5).
-- **Check `compass`** (emulator, about 35 s): the number before and after a counted item is taken, in castle sector 0
-  and station Sector 4, as Soma and as Samus in each; three mutations each fail it. Unit tests `TestCompass`
+- **Check `compass`** (emulator, about 50 s): the number before and after a counted item is taken, in castle sector 0,
+  the Cemetery
+  and station Sector 4, as Soma and as Samus in each; four mutations each fail it. Unit tests `TestCompass`
   (generator) and `CompassTableTest` (writer), with a generator mutation.
-- **Resources taken on this branch, proposed and not yet granted** (section 6): two BG0 tiles and two BG0 cells in the
+- **Resources taken, granted after use** (section 6): two BG0 tiles and two BG0 cells in the
   castle, 8 bytes of Aria EWRAM, OBJ tile 0x7B (Soma) and 0x3F (Samus) and one OAM entry on the station. No new patch
   site, palette row or save-chip byte.
 
@@ -54,19 +56,22 @@ beside each hero's HP in each world, a setting on by default.
 
 | Offset | Size | What |
 |---|---|---|
-| +0x00 | 1 | version (1) |
+| +0x00 | 1 | version (2 since the Cemetery's split, section 2.3) |
 | +0x01 | 1 | flags: bit 0 on (the setting) |
-| +0x02, +0x03 | 1 each | the castle's sectors indexed (16), the station's areas (8) |
-| +0x04 | 16 x 2 | per castle sector: first entry, count |
+| +0x02, +0x03 | 1 each | the castle's areas indexed (16), the station's areas (8) |
+| +0x04 | 16 x 2 | per castle area (0-11 the sectors, 12 the Underground Cemetery): first entry, count |
 | +0x24 | 8 x 2 | per station area: first entry, count |
+| +0x34, +0x35 | 1 each | the split area (12; 0xFF none) and the sector its rooms are taken from (7) |
+| +0x38 | 8 | that sector's rooms in the split area, a bit by room (room r: byte r >> 3, bit r & 7) |
 | +0x40 | 0xC0 | the castle's entries: Aria collected-flag indexes (1-255) |
 | +0x100 | 0x80 | the station's entries: MARS minor index (0-103: the MARS base's list has 104 entries, though its `structs.inc` says 103), or 0x80 + MARS major number (0-23) |
 
 The writer finds each location's place from the image (no ROM byte in the source):
 
-- **a castle pickup** (SeedSpec ref `entity`, a vanilla address): its room's sector, by walking the room lists from
-  GetRoomPointer's literal (0x08001990, as `tools/aria_doors.py` walks the ROM) through the layout's delta; its
-  collected flag, the entity's +8 (refused unless the entity's type byte is 4, a room pickup);
+- **a castle pickup** (SeedSpec ref `entity`, a vanilla address): its room's area (the sector, or the Cemetery: section
+  2.3), by walking the room lists from GetRoomPointer's literal (0x08001990, as `tools/aria_doors.py` walks the ROM)
+  through the layout's delta; its collected flag, the entity's +8 (refused unless the entity's type byte is 4, a room
+  pickup);
 - **a station minor** (`mars: minor`, area, room, block): its area, and its index in MARS's MinorLocations list
   (through MinorLocationsPointer, MARS address 0x087FF004, the image's own list);
 - **a station major** (`mars: major`, MARS's source): MARS's major number (`compose.MARS_SOURCES`) and its area
@@ -74,11 +79,30 @@ The writer finds each location's place from the image (no ROM byte in the source
 
 An image built without a SeedSpec, or with one that has no `compass`: version 1, flags 0, empty lists (no number).
 
-**The castle's area is Aria's own `currentArea`** (EWRAM 0x0200009E, the room's sector; DSVEdit's twelve). Fuse's
-logic names 13 castle areas: its Reservoir, Eastern Reservoir and Cemetery locations are all in sector 7 (VERIFIED, run:
-lane L's castle locations placed by the ROM's room lists), so in the Underground Cemetery the number counts the
-Underground Reservoir's too (question 1). **The station's area is Fusion's `gCurrentArea`** (IWRAM 0x0300002C:
-0 Main Deck, 1-6 the sectors).
+**The castle's area is Aria's own `currentArea`** (EWRAM 0x0200009E, the room's sector; DSVEdit's twelve), except the
+Underground Cemetery (section 2.3). **The station's area is Fusion's `gCurrentArea`** (IWRAM 0x0300002C: 0 Main Deck,
+1-6 the sectors).
+
+### 2.3 The Underground Cemetery, its own area (the lead, 2026-11-22: "Split the Cemetery")
+
+Fuse's logic names 13 castle areas; its Reservoir, Eastern Reservoir and Cemetery locations are all in Aria's sector 7
+(VERIFIED, run: lane L's castle locations placed by the ROM's room lists). The first build counted the Cemetery with
+the Underground Reservoir; the lead chose to split it off.
+
+- **Aria's own data:** the area-name banner (cvaos `sub_0800FCB8`, read) takes the area from the map position and
+  makes it 12 for room 13 of sector 7 (and 13-15 for rooms 9-11 of sector 8, the Arena's): area 12 is the Underground
+  Cemetery, named for its entrance room 7-13 alone. The game keeps no list of the Cemetery's other rooms (they are
+  sector 7's, `currentArea` 7, on the map too).
+- **Its rooms:** room 7-13 and every room that no way from the castle's start (0-0) reaches without passing through
+  it, by the rooms' own door lists. VERIFIED (run, the vanilla ROM and the writer on the image alike): **7-13, 16, 22,
+  34-37, 41 and 51-55** (13 rooms; 7-13's doors lead to 7-10, the Reservoir, and 7-16). The same thirteen rooms as
+  diamondsoul's own fixed list (`<diamondsoul>/docs/DIAMONDSOUL.md`, its area modes; read, not used).
+- **The table** names them (+0x34: area 12, sector 7, a bit per room); the writer works them out from the image's door
+  lists at patch time (`compass.py` `castle_rooms`, `behind`, `cemetery`), so a pickup there counts in area 12.
+- **The castle's lookup** (`src/aria/compass.c` `area_now`): sector 7 and a room whose bit is set is area 12; every
+  other room is its sector. Aria's own `currentRoom` (EWRAM 0x0200009F) gives the room.
+- Fuse's four "Cemetary" locations (rooms 7-22, 34, 51, 54) are in these rooms and none of its Reservoir's or Eastern
+  Reservoir's are (VERIFIED, run: lane L's locations placed by the ROM's room lists), so the split agrees with Fuse's.
 
 Measured (VERIFIED, run): `tools/spikes/compass/seeds.py` runs the writer's lists for seeds 1-40 (default settings) on
 a built image of the bare MARS base: every counted location of all 40 placed (the totals agree with each SeedSpec's
@@ -125,19 +149,24 @@ read from the table: the SeedSpec's counted locations of the area, placed by the
 image's MARS list, less those the RAM flags say are taken. The number shown is read from VRAM and OAM and matched to
 the digits' pixels (Aria's font from the ROM, Fusion's ammo digits from the image).
 
-VERIFIED (run, `python3 tools/test_emu.py compass` at e7edff5; seed 1's placements as the generator makes them now):
+VERIFIED (run, `python3 tools/test_emu.py compass` with the Cemetery's split, on m1 5fe7640; seed 1 is
+`AOF1-VX6LNtSprtVRSrVINlGKBQA`, its compass list with the check's four places added):
 
 | Session | Before | After the take |
 |---|---|---|
-| A: Soma in 00-05 (castle sector 0), the flag-17 item moved onto him | 8 | 7, flag 17 set |
-| B: Samus in Sector 4 room 23, on the tank spot (MARS's touch and box) | 6 (her OAM entry 4) | 5, bit 68 set |
-| B: then Samus into the castle (Sector 1's west tube, LEFT), 00-05, the flag-17 item | 8 | 7 |
-| C: Soma (his record written) in Sector 4 room 23, on the tank spot | 6 (his OAM entry 6) | 5 |
+| A: Soma in 00-05 (castle sector 0), the flag-17 item moved onto him | 10 | 9, flag 17 set |
+| A: then 07-03 (the Underground Reservoir, area 7; read only) | 5 | |
+| A: then 07-51 (the Underground Cemetery, area 12), the flag-104 item moved onto him | 2 | 1, flag 104 set |
+| B: Samus in Sector 4 room 23, on the tank spot (MARS's touch and box) | 11 (her OAM entry 4) | 10, bit 68 set |
+| B: then Samus into the castle (Sector 1's west tube, LEFT), 00-05, the flag-17 item | 10 | 9 |
+| B: then 07-51, the flag-104 item | 2 | 1 |
+| C: Soma (his record written) in Sector 4 room 23, on the tank spot | 11 (his OAM entry 6) | 10 |
 
-Every session's save-chip write trace clean. Pictures looked at (`build/test/compass/*-before.png`, `*-after.png`,
-an earlier run of the same check whose seed 1 had 11 and 5): the castle's "A  11" under Soma's bars, "11" under
-Samus's; the station's "5" right of Samus's empty counter place in the counters' dark box, "4" right of Soma's MP
-and mark.
+The table's split names the same thirteen rooms the check works out from the vanilla ROM. Every session's save-chip
+write trace clean. Pictures looked at (`build/test/compass/*-before.png`, `*-after.png`; the first four in an earlier
+run whose seed 1 had 11 and 5): the castle's "A  11" under Soma's bars, "11" under Samus's; the station's "5" right of
+Samus's empty counter place in the counters' dark box, "4" right of Soma's MP and mark; in 07-51 "A  2" with the item
+beside him.
 
 The mutations were run on a0a6918's code and check (the code they break has not changed since; seed 1's numbers then
 were 11 and 5, and 4 and 8 in the `table-area` run, which already had the setting left out of the random streams):
@@ -147,13 +176,15 @@ were 11 and 5, and 4 and 8 in the `table-area` run, which already had the settin
 | `castle-flags` | `ARIA_MUT_CP_NO_FLAGS`: the castle never reads Aria's flags | A and B-castle: after the take still 11 |
 | `station-flags` | `SOMA_MUT_CP_NO_FLAGS`: the station never reads MARS's records | B-station and C: after the take still 5 |
 | `table-area` | the built table's index with castle sectors 0/1 and station areas 3/4 exchanged | all four: the number before is another area's (5 shown, 4 wanted; 4 shown, 8 wanted) |
+| `no-split` (run with the split, on m1 5fe7640) | `ARIA_MUT_CP_NO_SPLIT`: the castle's lookup ignores the split | A and B in 07-51: 5 and 6 shown (sector 7's), 2 wanted, before and after the take |
 
 Unit tests: `tools/tests/test_rando.py` `TestCompass` (the lead's list is the pool's eighteen; seed 1's list is exactly
 the fixed spots holding a counted item, 18 abilities and the charged swing among them, no drop; the setting changes
 only `on`, not the placements; a non-boolean setting refused); mutation `AOF_RANDO_MUTATE=compass_drops` (drops
 counted) fails `test_counted_locations` (VERIFIED, run). `tools/tests/test_patch.py` `CompassTableTest` (the writer's
 lists by area on a stand-in reader, the setting's bit, no compass list without reading the image, refusals of a drop,
-a non-pickup entity and an unknown id); `SeedLayoutTest` names lane CP's range.
+a non-pickup entity and an unknown id; `test_cemetery`: on a stand-in door graph, a pickup behind 7-13 in area 12, one
+elsewhere in sector 7 in area 7); `SeedLayoutTest` names lane CP's range.
 
 **The full suite at e7edff5** (on m1 159f680; VERIFIED, `make test JOBS=10`, 2026-11-22): 406 unit tests OK plus the
 one expected failure; emulator checks: 399 passed and 2 failed of the 401 that reported while three lanes' suites
@@ -162,7 +193,7 @@ shared the laptop (load about 45 on 16 cores): `fusion-checkpoint` ("tracer exit
 same limit), so its 39 remaining checks never ran. Those 41 were run again at once with the laptop quiet
 (`test_emu.py --jobs 8`): all pass. So **440 of 440** (`--list`'s count), none skipped.
 
-## 6. Resources (proposed to the coordinating session; used on this branch, not yet granted)
+## 6. Resources (granted by the coordinating session after use, R2-ram.md, 2026-11-22)
 
 | Resource | Where, when | Why it is free (how measured) |
 |---|---|---|
@@ -181,17 +212,19 @@ row taken, no save-chip byte, no IWRAM.
 - A major station location taken while the number shows (its record is MARS's own word; read the same way).
 - A book, a soul canister or a Samus ability taken in a check: the checks take a Missile Tank and a station-table spot
   added to the list; the count does not look at what a place holds, only at its flag.
-- The Underground Cemetery as its own area (question 1).
+- After the Cemetery's split only the compass check and `make test-unit` were run (410 OK plus the one expected
+  failure; VERIFIED, run; the coordinating session's word:
+  lane I runs the full suite); the full suite above is e7edff5's, before the split.
 - The compass in an image made by `make rando`: the checks use `--seed-tables`; `rando-equal` and `rando-boot` build
   the randomizer's image with the table (the suite).
 - The castle's cost per frame was not measured (the count reads at most a sector's entries, about ten bits; the
   digits are drawn only when they change).
 - The pictures were looked at in the check's four rooms only.
 
-## 8. Questions for the lead
+## 8. The lead's answers (2026-11-22, `00-lead-directives.md`)
 
-1. **The castle's areas**: the number counts by Aria's own sector (twelve; the room's `currentArea`). The Underground
-   Cemetery is part of sector 7 with the Underground Reservoir, so there it counts both. Keep the sectors, or split the
-   Cemetery off as the game's area names do? (Recommendation: keep the sectors.)
-2. **No label**: as Fuse's, the number stands alone (castle: under the bars; station: right of the counters, in the
-   counters' dark box). Add a small icon? (Recommendation: no, as Fuse's.)
+1. **The castle's areas** (the number counted by sector, the Cemetery with the Reservoir; recommended: keep): "Split
+   the Cemetery". Built: section 2.3.
+2. **No label** (recommended: no icon, as Fuse's): "Match Fuse". As built.
+
+No question is open.

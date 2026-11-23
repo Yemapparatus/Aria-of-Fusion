@@ -26,7 +26,7 @@ def main(argv):
     for n in range(first, last + 1):
         spec = core.generate({}, n, data).spec
         try:
-            castle, station = CW.lists(spec, lambda: CW._Image(img, lay))
+            castle, station, split = CW.lists(spec, lambda: CW._Image(img, lay))
         except CW.PatchError as e:
             bad.append((n, str(e)))
             print("seed %d: refused: %s" % (n, e))
