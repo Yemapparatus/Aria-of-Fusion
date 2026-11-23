@@ -4,7 +4,7 @@ bytes the code reads. Written into every image, seed or not.
   +0x00  u8      version (1)
   +0x01  7 B     magic "AOFSEED"
   +0x08  u8      SeedSpec version the image was made from (0: built without a seed)
-  +0x09  u8      the swap rule (SeedSpec swap_rule: 0 never, 1 save rooms; kernel.h KERNEL_SWAP_*)
+  +0x09  u8      the swap rule (SeedSpec swap_rule: 0 never, 1 save rooms, 2 anywhere; kernel.h KERNEL_SWAP_*)
   +0x0A  u8      the pickup tables in the image: bit 0 the castle's (Samus's, AOF_SEED_PICKUPS_SAMUS), bit 1 the
                  station's (Soma's, AOF_SEED_PICKUPS_SOMA)
   +0x0B  u8      the one item pool (1: a pickup goes to its owner; m14-foreign-items.md)

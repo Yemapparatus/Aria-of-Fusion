@@ -5,7 +5,7 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
   one_start            the fill checks only the first start         -> test_beatable_from_both_starts
   ponr_ignored         the fill forgets the point of no return      -> test_point_of_no_return
   route_to_collector   SeedSpec gives an item to the finder's hero  -> test_foreign_items_go_to_their_owner
-  swap_anywhere        the fill's sweeps swap anywhere              -> test_swap_only_in_save_rooms
+  swap_anywhere        the fill's sweeps swap anywhere              -> test_the_seeds_own_swap_rule
   nondeterministic     the fill's random stream is not seeded       -> test_deterministic
   drops_for_logic      the fill may put a needed item at a drop     -> test_no_logic_item_at_a_drop
   book_soul_once       Graham's souls only once in the pool         -> test_book_souls_at_their_enemy_and_in_a_canister
@@ -129,10 +129,11 @@ class TestHeroes(unittest.TestCase):
         self.assertGreater(n[("aria", "samus")], 0)
         self.assertGreater(n[("fusion", "soma")], 0)
 
-    def test_swap_only_in_save_rooms(self):
+    def test_the_seeds_own_swap_rule(self):
         """The fill and the self-test sweep with the seed's own swap rule: with rule 0 (never), seeds are beatable
         with no swap, from Soma's start and, since either hero may win Graham's event (the lead, 2026-11-21), from
-        Samus's too. SeedSpec writes lane S's byte."""
+        Samus's too. SeedSpec writes lane S's byte: 2 (anywhere) by default since 2026-11-22 (the lead: "swap
+        anywhere"; lane SW), 1 for "save_rooms"."""
         for seed in (0, 1, 2):
             r = gen(SOMA_ALONE, seed)
             self.assertEqual(r.spec["swap_rule"], 0)
@@ -140,8 +141,12 @@ class TestHeroes(unittest.TestCase):
         both = gen({"swap": "never"}, 1)
         self.assertEqual(sorted(both.report), ["samus", "soma"])
         self.assertTrue(all(x["beatable"] for x in both.report.values()))
-        self.assertEqual(gen({}, 1).spec["swap_rule"], 1)
-        self.assertEqual(S.SWAP_RULE, {"never": 0, "save_rooms": 1})
+        self.assertEqual(gen({}, 1).spec["swap_rule"], 2)
+        self.assertEqual(S.resolve()["swap"], "anywhere")
+        rooms = gen({"swap": "save_rooms"}, 1)
+        self.assertEqual(rooms.spec["swap_rule"], 1)
+        self.assertTrue(all(x["beatable"] for x in rooms.report.values()))
+        self.assertEqual(S.SWAP_RULE, {"never": 0, "save_rooms": 1, "anywhere": 2})
 
 
 class TestDrops(unittest.TestCase):
