@@ -364,8 +364,13 @@ class TestOutput(unittest.TestCase):
         left out, and the rest is the filler. Graham's souls are one of each colour."""
         cat = I.Catalogue(DATA.json("pool"))
         pool, _ = I.build_pool(cat, S.resolve({}), 0.5)
-        self.assertEqual(len(pool), 128 + 203)            # Samus 18 + 4 + 101 + 5 Metroids; Soma's round-6 pool
+        self.assertEqual(len(pool), 128 + 204)            # Samus 18 + 4 + 101 + 5 Metroids; Soma's round-6 pool
+        #                                                   and the Winged Skeleton (the lead, 2026-11-22: "Yes")
         r = gen({}, 1)
+        # the seed's own Chaos Ring draw (1 seed in 32; seed 1 draws it since the Winged Skeleton joined the pool):
+        # the pool the seed placed, the Chaos Ring in a Mana Prism's place when it is drawn
+        if r.spec["chaos_ring"]:
+            pool, _ = I.build_pool(cat, S.resolve({}), 0.0)
         self.assertEqual(r.spec["left_out"], [])
         self.assertEqual(len(r.spec["locations"]), 450)   # lane L's 244 fixed spots, 110 soul drops, 96 item slots
         got = collections.Counter(l["item"]["id"] for l in r.spec["locations"])

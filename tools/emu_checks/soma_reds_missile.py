@@ -11,13 +11,20 @@ soma-reds-missile-a, soma-reds-missile-b   vanilla base; the soma-reds session (
          in the column right before his front edge, at his two rows.
   Between throws he is walked back to where the walk ended (the Werejaguar's and Weretiger's dashes carry him toward
   the pit on his left) and faces left again; each layout is laid about where he stands.
-  Judged: every red soul with a hit breaks at least one block of the ring (or, those two, of the wall) within 240
+  ahead, above, below  (the souls the logic counts as missiles, tools/soma_logic.py MISSILE_SOULS; the lead,
+         2026-11-22: "Yes, logically, but all souls should break em") one side at a time: the two-block wall above;
+         the row right over his head, over him and a cell each side; the floor row beside him, two cells before him
+         and one behind (not under his own columns, so he stays standing).
+  A side and the wall are thrown at up to three times, until a throw breaks a block (the Slime's way, among others,
+  is Aria's chance: measured breaking the row over his head on one throw of two).
+  Judged: every red soul with a hit breaks at least one block of the ring (or, those three, of the wall) within 240
   frames of the throw; the Giant Skeleton breaks the wall (before the repair its skull's middle arced over it while
   its 32 x 32 box covered it); the four red souls with no hit (Killer Doll, Nemesis, Kyoma Demon, Chronomage: Aria's
-  own, tools/soma_logic.py NO_HIT_SOULS) break none, as the logic counts them.
-Mutation (SOMA_REDS_MISSILE_MUTATE=point, REDS_MUT_BOX_POINT: a red soul's box breaks blocks only where it did before,
-at its middle or when its routine asked) fails both (-a: the Giant Skeleton is -b's; -a's Evil Butcher, Werewolf, Une,
-Fleaman, Harpy, Ripper...).
+  own, tools/soma_logic.py NO_HIT_SOULS) break none, as the logic counts them; every soul the logic counts as a
+  missile breaks a block on each of the three sides.
+Mutations (SOMA_REDS_MISSILE_MUTATE): point (REDS_MUT_BOX_POINT: a red soul's box breaks blocks only where it did
+before, at its middle or when its routine asked) fails both (-a's Evil Butcher, Werewolf, Une, Fleaman, Harpy, ...;
+-b's Giant Skeleton and Ripper, ...); logic (the Winged Skeleton judged as a missile to the logic) fails -a.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -37,14 +44,31 @@ GIANT_SKELETON, UKOBACK, NEEDLES = 41, 28, 26    # Aria's equipped bytes (index 
 WALL_SOULS = (NEEDLES, UKOBACK, GIANT_SKELETON)
 NO_HIT = (51, 52, 54, 55)                        # Killer Doll, Nemesis, Kyoma Demon, Chronomage (soma_logic NO_HIT_SOULS)
 HALVES = {"a": (1, 28), "b": (29, 55)}
+SIDES = ("ahead", "above", "below")
+TRIES = 3              # a side's (and the wall's) throws until one breaks a block: some souls' ways are Aria's chance
+
+
+def _logic_bytes():
+    """The red souls tools/soma_logic.py counts as missiles (the lead, 2026-11-22: only those that reach a block from
+    every side), as Aria's equipped bytes."""
+    import soma_logic
+    return tuple(i + 1 for k, i in soma_logic.GATE_SOULS["missile"])
+
+
+LOGIC = _logic_bytes()
+LOGIC_MUT = 1          # mutation `logic`: the Winged Skeleton (byte 1, its hit goes ahead only) judged as a missile
 
 
 def layout(geom, hx, hy):
     """Cells (bx, by), facing left: his front edge at hx - HALF_W, his feet's row (hy - 1) // 16."""
     fr = (hy - 1) // 16
     cf, cb = (hx - HALF_W) // 16, (hx + HALF_W - 1) // 16
-    if geom == "wall":
+    if geom in ("wall", "ahead"):                    # a two-block wall right before him, at his two rows
         return [(cf - 1, fr - 1), (cf - 1, fr)]
+    if geom == "above":                              # the row right over his head, over him and a cell each side
+        return [(bx, fr - 2) for bx in range(cf - 1, cb + 2)]
+    if geom == "below":                              # the floor row beside him, before and behind (not under his
+        return [(cf - 2, fr + 1), (cf - 1, fr + 1), (cb + 1, fr + 1)]   # own columns: he stays standing)
     l, r, top, bot = cf - 2, cb + 2, fr - 4, fr + 1
     return [(bx, by) for bx in range(l, r + 1) for by in range(top, bot + 1) if bx in (l, r) or by in (top, bot)]
 
@@ -111,7 +135,12 @@ def throw(t, clip, soul, geom):
     return r
 
 
-def session(img, out, souls, want):
+def geoms_default(soul):
+    logic = soul in LOGIC or os.environ.get("SOMA_REDS_MISSILE_MUTATE") == "logic" and soul == LOGIC_MUT
+    return ["ring"] + (["wall"] if soul in WALL_SOULS else []) + (list(SIDES) if logic else [])
+
+
+def session(img, out, souls, want, geoms_of=geoms_default):
     p = Play(img, out, "tmp")
     t = p.t
     res = {}
@@ -130,20 +159,25 @@ def session(img, out, souls, want):
         clip = Clip(t)
         x0 = t.read(F_X, 16)
         for soul in souls:
-            if abs(t.read(F_X, 16) - x0) > 8:
-                walk_to(t, x0 + 24)              # (the LEFT tap after it slides him 24 sub-pixels back)
-                t.keys("LEFT")
-                t.run(1)
-                t.keys("none")
-                for _ in range(20):
-                    hold_him(t)
-                    t.run(1)
-            if t.read(F.F_ROOM, 8) != ROOM21:
-                want(False, "before soul %d he is no longer in room 21 (room %d)", soul, t.read(F.F_ROOM, 8))
-                break
-            res[soul] = {"ring": throw(t, clip, soul, "ring")}
-            if soul in WALL_SOULS:
-                res[soul]["wall"] = throw(t, clip, soul, "wall")
+            res[soul] = {}
+            for geom in geoms_of(soul):
+                for n in range(TRIES if geom in SIDES or geom == "wall" else 1):
+                    if abs(t.read(F_X, 16) - x0) > 8:
+                        walk_to(t, x0 + 24)          # (the LEFT tap after it slides him 24 sub-pixels back)
+                        t.keys("LEFT")
+                        t.run(1)
+                        t.keys("none")
+                        for _ in range(20):
+                            hold_him(t)
+                            t.run(1)
+                    if t.read(F.F_ROOM, 8) != ROOM21:
+                        want(False, "before soul %d (%s) he is no longer in room 21 (room %d)", soul, geom,
+                             t.read(F.F_ROOM, 8))
+                        return res
+                    res[soul][geom] = r = throw(t, clip, soul, geom)
+                    r["tries"] = n + 1
+                    if r["broken"]:
+                        break
     finally:
         t.close()
     return res
@@ -174,6 +208,10 @@ def soma_reds_missile(half, check):
         if soul == GIANT_SKELETON:
             want(r["wall"]["broken"], "the Giant Skeleton did not break the two-block wall right before him (the "
                  "lead's case): %r", r["wall"])
+        if soul in LOGIC or os.environ.get("SOMA_REDS_MISSILE_MUTATE") == "logic" and soul == LOGIC_MUT:
+            miss = [g for g in SIDES if not (r.get(g) or {}).get("broken")]
+            want(not miss, "soul %d, a missile to the logic (soma_logic MISSILE_SOULS), broke no block %s: %r", soul,
+                 "/".join(miss), {g: r.get(g) for g in SIDES})
     res["problems"] = problems
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)
