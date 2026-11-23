@@ -179,8 +179,10 @@ static void aria_arrive(unsigned local, const struct AriaArrival *a)
 #endif
         {
             aria_set_event_flag(EVENT_OPENING_SEEN);
+#if !AOF_ONE_POOL || defined(ARIA_MUT_OPENING_SOUL)    /* lane PB: no opening soul in the randomizer (below) */
             aria_soul_counts[0] = (aria_soul_counts[0] & 0xF0) | OPENING_SOUL_COUNT;
             aria_equipped_red_soul = OPENING_RED_SOUL;
+#endif
         }
         /* m5: the image's Soma start (data: tools/build_combined.py --soma-start, the demo images' seeds/
          * soma-demo-100.json; an empty table elsewhere): byte writes on the player block, only when Soma is the hero
@@ -893,12 +895,34 @@ static void swap_leave_to(unsigned target)
 }
 #endif
 
+#if AOF_ONE_POOL
+/* Lane PB (docs/design/m15-playtest-station.md 2; the lead, 2026-11-22: "Soma shouldn't have a starting red soul
+ * anymore, since red souls act as missiles now"). In the randomizer's images (the one item pool) the opening's first
+ * red soul (soul 0, owned once and worn: the opening scenes in 00-00 grant it, m1-aria-track.md 2.3) is not his. A new
+ * game that starts elsewhere skips it above; at the castle's start the opening plays (its arrival's `opening`) and
+ * grants it itself, so mode.c's scene hook calls this after each step of the opening's script (script 3): it drops
+ * soul 0 and its wearing again. Soul 0 is never a seed's item there (tools/rando/gen/data/pool.json lists red souls
+ * 1-54), so nothing he earned is taken. ARIA_MUT_OPENING_SOUL (a check's breakage): the soul kept, as before. */
+void aria_opening_soul_drop(void)
+{
+#ifndef ARIA_MUT_OPENING_SOUL
+    if (aria_soul_counts[0] & 0x0F)
+        aria_soul_counts[0] &= 0xF0;
+    if (aria_equipped_red_soul == OPENING_RED_SOUL)
+        aria_equipped_red_soul = 0;
+#endif
+}
+#endif
+
 /* The crossing target of a door record (an image address), or CROSSING_NO_ARRIVAL for a door that is not an exit
  * or not linked. Called by aria_door_exit_hook (hooks.s) with r4 of the door loader. */
 unsigned aria_exit_target(u32 door)
 {
     u32 i;
 
+#if AOF_ONE_POOL
+    aria_opening_soul_drop();       /* lane PB: and at every door (images without the scene hook, AOF_WAY_BACK) */
+#endif
     for (i = 0; i < aria_exit_count; i++) {
         /* Several exit records may name the same door (the systematic boundary ends of m2-boundaries-aria.md repeat
          * the first prototype's records): the first LINKED one wins, an unlinked one does not hide a later link. */

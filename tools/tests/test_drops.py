@@ -133,8 +133,15 @@ class RecordsTest(unittest.TestCase):
         self.assertEqual(r[0x1A0:], bytes(0x10))
         w = bytearray(D.soma_block([{"hero": "soma", "kind": "weapon", "name": "x", "id": "aria.324"},
                                     {"hero": "soma", "kind": "red soul", "name": "y", "id": "aria.502"}]))
-        self.assertEqual((w[0x58 + 0x24], w[0xC0]), (1, 0x11))   # red soul 2 (index 1): the high nibble, beside the
-        # opening's soul 0 in the low one
+        self.assertEqual((w[0x58 + 0x24], w[0xC0]), (1, 0x10))   # red soul 2 (index 1): the high nibble; soul 0's
+        # low one empty (lane PB: no opening soul)
+
+    def test_soma_no_red_soul_from_new(self):
+        # lane PB (the lead, 2026-11-22: "Soma shouldn't have a starting red soul anymore"; m15-playtest-station.md 2):
+        # his first record owns no red soul and wears none (the opening's soul 0 at +0xC0, worn at +0x0D, is gone)
+        b = D.soma_record(spec(soma=(GK, KICKER)))[0x10:0x1A0]
+        self.assertEqual(b[0x0D], 0)
+        self.assertEqual(b[0xC0:0xC0 + 28], bytes(28))           # Aria's 56 red souls, a nibble each
 
     def test_samus(self):
         r = D.samus_record(image(), layout())
