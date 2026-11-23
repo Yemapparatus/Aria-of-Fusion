@@ -17,14 +17,18 @@ soma-reds-missile-a, soma-reds-missile-b   vanilla base; the soma-reds session (
          and one behind (not under his own columns, so he stays standing).
   A side and the wall are thrown at up to three times, until a throw breaks a block (the Slime's way, among others,
   is Aria's chance: measured breaking the row over his head on one throw of two).
-  Judged: every red soul with a hit breaks at least one block of the ring (or, those three, of the wall) within 240
-  frames of the throw; the Giant Skeleton breaks the wall (before the repair its skull's middle arced over it while
+  A block counts as broken when its clip value leaves both the missile block's and the revealed one's (0x8006, a
+  power bomb's reveal, mf block.c).
+  Judged: every red soul with a hit but the two power bombs breaks at least one block of the ring (or, those three,
+  of the wall) within 240 frames of the throw; Mandragora and Bomber Armor (the lead, 2026-11-23: "as \"power bombs\"
+  shouldn't break missile blocks, only reveal them") break none and reveal at least one; the Giant Skeleton breaks the wall (before the repair its skull's middle arced over it while
   its 32 x 32 box covered it); the four red souls with no hit (Killer Doll, Nemesis, Kyoma Demon, Chronomage: Aria's
   own, tools/soma_logic.py NO_HIT_SOULS) break none, as the logic counts them; every soul the logic counts as a
   missile breaks a block on each of the three sides.
 Mutations (SOMA_REDS_MISSILE_MUTATE): point (REDS_MUT_BOX_POINT: a red soul's box breaks blocks only where it did
 before, at its middle or when its routine asked) fails both (-a's Evil Butcher, Werewolf, Une, Fleaman, Harpy, ...;
--b's Giant Skeleton and Ripper, ...); logic (the Winged Skeleton judged as a missile to the logic) fails -a.
+-b's Giant Skeleton and Ripper, ...); logic (the Winged Skeleton judged as a missile to the logic) fails -a; pbmissile
+(REDS_MUT_PB_MISSILE: Bomber Armor's bomb a missile to the walls it meets and the cells it passes, as before) fails -b.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -37,7 +41,7 @@ from .soma_life import Play, TO_ROOM21, SAVE_ROOM, ROOM21, F_X
 from .soma_souls_red import record, hold_him, clear_slots, him, pin_phase, SOMA_S, SOMA_MP, CMB, ENEMY, MISSILE_BLOCK
 from .soma_souls_red import CLIP
 
-MUTS = {"point": "REDS_MUT_BOX_POINT"}
+MUTS = {"point": "REDS_MUT_BOX_POINT", "pbmissile": "REDS_MUT_PB_MISSILE"}
 HALF_W = 6                       # his half width, px (soma.c HALF_W, 24 sub-pixels)
 FRAMES = 240
 GIANT_SKELETON, UKOBACK, NEEDLES = 41, 28, 26    # Aria's equipped bytes (index + 1)
@@ -45,6 +49,8 @@ WALL_SOULS = (NEEDLES, UKOBACK, GIANT_SKELETON)
 NO_HIT = (51, 52, 54, 55)                        # Killer Doll, Nemesis, Kyoma Demon, Chronomage (soma_logic NO_HIT_SOULS)
 HALVES = {"a": (1, 28), "b": (29, 55)}
 SIDES = ("ahead", "above", "below")
+REVEALED = 0x8006      # a missile block revealed by a power bomb (mf block.c: its tilemap value, CLIPDATA_TILEMAP_FLAG)
+PB_SOULS = (38, 47)    # Mandragora and Bomber Armor (the lead, 2026-11-23: power bombs reveal missile blocks only)
 TRIES = 3              # a side's (and the wall's) throws until one breaks a block: some souls' ways are Aria's chance
 
 
@@ -111,7 +117,7 @@ def throw(t, clip, soul, geom):
         t.run(1)
     thrown0 = t.read(CMB + 9, 8)
     t.keys("UP+B")
-    broke, first = [], None
+    broke, shown, first = [], [], None
     for f in range(FRAMES):
         if f == 2:
             t.keys("none")
@@ -120,11 +126,12 @@ def throw(t, clip, soul, geom):
         t.run(1)
         if f % 4 == 3:
             now = clip.read(cells)
-            broke = [list(xy) for xy in cells if now[xy] != MISSILE_BLOCK]
+            broke = [list(xy) + [now[xy]] for xy in cells if now[xy] not in (MISSILE_BLOCK, REVEALED)]
+            shown = [list(xy) for xy in cells if now[xy] == REVEALED]
             if broke:
                 first = f
                 break
-    r = {"geom": geom, "him": [hx, hy], "broken": broke, "first": first,
+    r = {"geom": geom, "him": [hx, hy], "broken": broke, "revealed": shown, "first": first,
          "thrown": (t.read(CMB + 9, 8) - thrown0) & 0xFF}
     t.keys("none")
     clear_slots(t)
@@ -202,6 +209,9 @@ def soma_reds_missile(half, check):
         hit = r["ring"]["broken"] or (r.get("wall") or {}).get("broken")
         if soul in NO_HIT:
             want(not hit, "soul %d (no hit) broke a missile block: %r", soul, r)
+        elif soul in PB_SOULS:
+            want(not hit and r["ring"]["revealed"], "soul %d, a power bomb (the lead, 2026-11-23), did not reveal a "
+                 "missile block without breaking one: %r", soul, r["ring"])
         else:
             want(r["ring"]["thrown"] == 1, "soul %d was not thrown: %r", soul, r["ring"])
             want(hit, "soul %d broke no missile block (ring, and wall if tried): %r", soul, r)

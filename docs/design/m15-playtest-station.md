@@ -112,13 +112,34 @@ not down). Missile Gerons are sprites and stay any red soul with a hit (`HIT_SOU
 `fusion.tpl.Can Kill Geron` and `Can Kill Stabilizer Geron` from `HIT_SOULS`; `capabilities.json` regenerated.
 `python3 tools/soma_logic.py check` passes on `seeds/soma-pickups.json` (VERIFIED). Seeds 1-40: section 4.
 
+**Then five, and the two power bombs** (the lead, 2026-11-23): "Lets remove Ghost, Needles, and Cockatrice from the
+\"is missiles\" pool. I don't think they will be reliable enough. Also, Mandragora and Bomber Armor, as \"power
+bombs\" shouldn't break missile blocks, only reveal them". `MISSILE_SOULS` is now **Bat, Tiny Devil, Disc Armor, Slime,
+Giant Skeleton**. Mandragora and Bomber Armor stay his power bombs in the logic (`GATE_SOULS` "bomb" and "pbomb",
+`POWER_BOMB_SOULS`). Missile Gerons are unchanged (`HIT_SOULS`, the 51 with a hit: a Geron is a sprite; the walk
+already passes every Geron with a power bomb, so the two make no difference there). Capability table regenerated.
+
+**In play** (VERIFIED by reading mf `block.c` and by the check): Fusion's power bomb (`CAA_POWER_BOMB`) reveals a
+missile block (its clip value becomes the revealed tilemap value 0x8006, still solid: `BlockCheckRevealOrDestroy
+NonBombBlock`) and breaks Power Bomb and bomb blocks; a missile block's weakness is the missile's alone. Mandragora's
+end is Fusion's own power bomb (`combat.c` `md_blast_begin`; its scream breaks nothing since round 6), so it already
+only revealed: the 2.3 survey had counted a reveal as a break. Bomber Armor's bomb is Fusion's power bomb too
+(`sc_pb_blast`), but it was a missile to the walls it met (`wall_hit` in the move), at its middle as it flew, and in its
+own blast's box when Fusion's could not start. Now (`reds.c`): its move hits no wall as a missile (`th_move_hit`), it
+breaks nothing as it flies, and its own blast is a power bomb to its box (`th_pb_box`). Every other red soul with a hit
+still breaks missile blocks (**Reading**: Ghost, Needles and Cockatrice too, by the lead's "all souls should break em").
+
 **Checks** `soma-reds-missile-a` (bytes 1-28) and `-b` (29-55), vanilla base: each red soul in a ring of blocks one
 free cell around him (and Needles, the Ukoback and the Giant Skeleton also at the two-block wall right before him;
 the logic's nine on each of the three sides of 2.3, up to three throws a side): every soul with a hit breaks one within
 240 frames, the Giant Skeleton breaks the wall, the four without a hit break none, the logic's missiles break one on
 every side. VERIFIED: both pass; mutation `point` (`REDS_MUT_BOX_POINT`) fails both (8 souls in -a, 10 and the Giant
 Skeleton's wall in -b; `build/mut-reds-point`); mutation `logic` (the Winged Skeleton judged as a logic missile: it
-reaches ahead only) fails -a. `soma-reds-thrower` still passes with
+reaches ahead only) fails -a. Since the lead's 2026-11-23 answer the check tells a revealed block (0x8006) from a
+broken one (any other value: 0 once it is gone), judges the five on every side, and judges Mandragora and Bomber Armor:
+no block of the ring broken, at least one revealed (VERIFIED: both pass; each revealed the ring's 20 cells and broke
+none). Mutation `pbmissile` (`REDS_MUT_PB_MISSILE`: Bomber Armor's bomb a missile as before) fails -b (Bomber Armor
+broke a block of the ring; VERIFIED, `build/mut-reds-pb`). `soma-reds-thrower` still passes with
 `BOX_OWN_RULE` (it failed on the dish's 41-frame delay and the boulder's landing before that rule; VERIFIED).
 
 ## 3. The hatch: not reproduced
@@ -154,6 +175,33 @@ the right door (a swing at its hatch, as at any shut hatch). On the MARS base th
 walked back through). **Not tried:** seed 1's own event counter on arriving there, the lead's exact keys, other
 sectors' pairs, Main Deck's save and navigation rooms (no door joins one of each there).
 
+### 3.3 The lead's own image, every sector (the lead, 2026-11-23)
+
+The lead: "From the navigation room into the save room, then turned around in the save room and got stuck. Fairly
+early in the seed." The image the lead played (seed 1, `AOF1-Q3qLNtSprtVRMjewNFKKBQA`, SHA-1 00b57066, from
+`build/playtest` of the main checkout, copied to this worktree's `build/m15-lead/`; R2 batch 2's code, Soma with the
+free slide as then). Spike `tools/spikes/m15-playtest-station/lead_save_room.py` (VERIFIED 2026-11-23, rows in
+`build/m15-lead/`): New as SOMA, through the opening, Mina's "Go to the station?" and Yes (the image's own way, no test
+unit), the release under the ship; then each sector's save room 1 loaded through its door from navigation room 2
+(Sectors 1, 2, 3, 5, 6: room 1's left door, x 288 on arrival; Sector 4: its right door, x 928) as Fusion's area
+connection loads a room (gCurrentArea, gLastDoorUsed, a black fade, gSubGameMode1 3), Soma as from New (Grave Keeper,
+the free slide of that tree's code, INFERRED by reading it; no other soul), and the way back pressed from the room's first frame of play:
+
+| Way back (frames after the first frame of play) | Attempts | End |
+|---|---|---|
+| walk, held from 0, 3, 6, 9 | 24 | in the save room beside the shut hatch (x 280 / 935), or back in room 2 |
+| slide at 0, 2, 4, 6, 8, 10 | 36 | the same |
+| back-dash at 0, 2, 4, 6, 8, 10 | 36 | the same |
+| jump at 0, 3, 6; standing still | 24 | the same |
+| into the room toward the save pad 40-58 frames, then back | 30 | x 280-282 (the hatch shut), RIGHT walks |
+| to the pad and standing 150 frames, then B or A, then back | 36 | the same (the pad did not take him: he stopped 25-85 sub-pixels past its middle) |
+
+Each attempt ended with LEFT and RIGHT for 30 frames each: in every one of the 186 he moved (or the shut hatch held
+him on one side and the other side walked), no hatch block held him, Fusion stayed in play (sub-mode 2) and his pose
+was ordinary. **Not reproduced** on the lead's image either. **Not tried:** the lead's own keys and state on arrival
+(a soul equipped, the bat or a slide carried through the door, a fight), the save pad's prompt and the swap
+question taken there (the pad never took him in these attempts), Main Deck's rooms.
+
 ### 3.2 Sector 1 (the first try)
 
 Tried (spike `tools/spikes/m15-playtest-station/hatch_turn.py`, MARS demo base, soma-hatch's image: Sector 1 save room
@@ -187,8 +235,10 @@ VERIFIED (`make rando-bundle`, then `python3 -m tools.rando patch --seed 1`; the
 | 8ee230b (R2 batch 3) | `AOF1-8C6LNtSprtVRMrawSFSKBQA` | 1892b1251e8aadfa8ba03eb6444122bf6a8cfbed |
 | 059ee06 (this lane's first head: every red soul with a hit a logic missile) | `AOF1-prWLNtSprtVRMkxNNlWKBQA` | 65e6bbd16d564093b20bb3977cd4f85d7aef5a7d |
 | this lane on m1 5fe7640 (the lead's four answers: the Winged Skeleton in the pool, the every-side missiles) | `AOF1-4K2LNtSprtVRMko1NFaKBQA` | 6e9bacc2fddb93dda010f98b77e62d8ea820f1e5 |
+| this lane on m1 694599f (five missiles, the power bombs reveal) | `AOF1-4OKLNtSprtVRMk42MFOKBQA` | c8fcb99672df7e6e59ed7d6fa0c1cde792e5602d |
 
-Seeds 1-40 at the last head (`python3 -m tools.rando generate --seed N`, then `patch --seed N`; VERIFIED 2026-11-22):
+Seeds 1-40 at each of the last two heads (`python3 -m tools.rando generate --seed N`, then `patch --seed N`; VERIFIED
+2026-11-22 and 2026-11-23):
 each is beatable from Samus's start and from Soma's, and every location of each is held (the patcher's report: 0 not
 held).
 
@@ -204,7 +254,10 @@ unit's ROM) and in `crossing.c` and `mode.c` (the Aria unit's ROM), called from 
 2. **The Winged Skeleton:** "Yes": into the pool as one more red soul (2.1).
 3. **Which red souls are missiles in the logic:** "Yes, logically, but all souls should break em": in play every red
    soul with a hit breaks them (2.2), the logic counts the nine that reach a block from every side (2.3).
-4. **The hatch:** "Between a save and navigation room I think sector 2, Soma": tried there, not reproduced (3.1).
+4. **The hatch:** "Between a save and navigation room I think sector 2, Soma": tried there, not reproduced (3.1);
+   then "From the navigation room into the save room, then turned around in the save room and got stuck. Fairly early
+   in the seed": tried on the lead's own image at every sector, not reproduced (3.3).
+5. (2026-11-23) **Five missile souls; Mandragora and Bomber Armor reveal missile blocks, never break them** (2.3).
 
 Run at the last head: `make test-unit` and the `soma-*`, `hatch-*` and `rando-*` emulator checks (the lane's report);
 the full suite is lane I's.
