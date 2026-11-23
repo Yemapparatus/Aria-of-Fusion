@@ -12,8 +12,10 @@ the pool goes to the other locations, drops and canisters alike; an item is left
 spare locations get the filler.
 
 Drops by kind (the lead, 2026-11-22; lane D, docs/design/m14-drops.md): an enemy's soul drop holds only an Aria soul,
-and its item drop slots only items (Aria's or Samus's), never a soul. The book souls go to soul drops. The rest of the
-pool goes, each item to a random empty location that takes its kind (a canister takes any). A soul drop left empty
+and its item drop slots only items (Aria's or Samus's), never a soul. The book souls go to soul drops. Every enemy has
+a soul drop (the lead, 2026-11-22): the surplus souls go to the soul drops first, the souls left over to canisters,
+and soul drops still empty get a second copy of a surplus soul (_souls_first). The rest of the pool goes, each item to
+a random empty location that takes its kind (a canister takes any). A soul drop left empty (no surplus soul at all)
 holds nothing (NO_SOUL: the enemy drops no soul; Aria's item roll follows); an item slot left empty keeps the enemy's
 own item (OWN_DROP: Aria's own drop, as in vanilla); a canister left empty gets the filler.
 """
@@ -72,6 +74,7 @@ class Filler:
         self.drops = {lid for lid, L in W.locations.items() if L.get("kind") == "drop"}
         self.hint_at = {}
         self.left_out = []
+        self.soul_copies = []               # lane D, 2026-11-22: (soul drop, soul) second copies (_souls_first)
 
     def run(self, hero, placement, assumed=(), swap=None):
         return sweep(self.W, {lid: it.id for lid, it in placement.items()}, start_hero=hero,
@@ -149,6 +152,8 @@ class Filler:
         junk = junk[:]
         rng.shuffle(junk)
         junk.sort(key=lambda it: I.removable(it, self.cat))     # a restorative last: only one may be left out
+        if MUTATION != "souls_spread":           # the mutation: souls spread over drops and canisters, as before
+            junk = self._souls_first(placement, junk, empty, rng)
         for it in junk:
             k = next((k for k, lid in enumerate(empty) if takes(L[lid], it) and self.rules.allowed(lid, it)),
                      None)
@@ -161,6 +166,38 @@ class Filler:
         for lid in empty:
             s = drop_slot(L[lid])
             placement[lid] = self.cat.filler if s is None else NO_SOUL if s == "soul" else OWN_DROP
+
+    def _souls_first(self, placement, junk, empty, rng):
+        """The lead (2026-11-22): "All Aria enemies need to have a soul drop. Excess can go in canisters". The surplus
+        souls go to the empty soul drops first, one each; the souls left over stay in the pool's rest (to canisters:
+        item slots take no soul). Soul drops still empty then (the pool holds fewer surplus souls than enemies: the
+        needed souls stay in canisters) get a second copy of a surplus soul each, chosen at random, every one at most
+        once while they last (**Reading**: not a needed soul's copy, so no needed soul can be farmed from an enemy;
+        not the enemy's own soul either, which may be a needed one). Returns the rest of the pool; `empty` loses the
+        soul drops filled. The copies are listed in self.soul_copies."""
+        L = self.W.locations
+        rest, placed = [], []
+        for it in junk:
+            k = None
+            if it.kind in I.SOUL_KINDS:
+                k = next((k for k, lid in enumerate(empty) if drop_slot(L[lid]) == "soul"
+                          and self.rules.allowed(lid, it)), None)
+            if k is None:
+                rest.append(it)
+                continue
+            placement[empty.pop(k)] = it
+            placed.append(it)
+        left = [lid for lid in empty if drop_slot(L[lid]) == "soul"]
+        if left and placed:
+            copies = rng.sample(placed, min(len(left), len(placed)))
+            while len(copies) < len(left):
+                copies.append(rng.choice(placed))
+            for lid, it in zip(left, copies):
+                if self.rules.allowed(lid, it):
+                    placement[lid] = it
+                    empty.remove(lid)
+                    self.soul_copies.append((lid, it))
+        return rest
 
     def verify(self, placement, starts):
         """The sweep self-test: from each start, L's sweep with the seed's own swap rule (whatever the fill used):

@@ -7,8 +7,10 @@
  *    0xBC. Everything is drawn from Aria's data in the image at run time (the common frame set 0x0820ED60, its sheet
  *    0x081C15F4, Aria's OBJ rows 6-8), into the tiles and rows the act was granted (m14-sox.md 6);
  *  - the steal (5.1): the Ice Beam Core-X's AI entry (0xC2, patch sox-core-x) runs Fusion's BeamCoreX (it rests at
- *    Fusion's own place, the room's Core-X target's: the lead's answer 4, 2026-11-22), and when Fusion's own near test
- *    would make it flee (pose 0x37 to 0x38) it first holds him and takes his souls (pose SX_POSE_STEAL), then flees;
+ *    Fusion's own place, the room's Core-X target's: the lead's answer 4, 2026-11-22; low enough to reach from the
+ *    floor when he owns neither Malphas nor Hippogryph: the lead's answer 11, m14-sox.md 12.1), and when Fusion's own
+ *    near test would make it flee (pose 0x37 to 0x38) it first holds him and takes his souls (pose SX_POSE_STEAL),
+ *    then flees;
  *  - the lock (5.2): bit 1 of his record's status byte +8, set at the steal and cleared at the return; combat.c
  *    sc_resolve reads it (its red, blue and yellow souls as none while it is set).
  * The SO-X at the Omega (5.3, 5.4) is in mirror.c (soma_sox_omega), which draws its body as the mirror's; its burst
@@ -29,6 +31,8 @@ typedef unsigned u32;
  * SOX_MUT_NO_STEAL   the sox-steal check's breakage: the core flees at once, as Fusion's (no hold, no souls)
  * SOX_MUT_NO_LOCK    the steal sets no bit: his souls stay usable (sox-steal's lock step)
  * SOX_MUT_NO_RETURN  the souls fly back at the Omega but the bit stays: his souls stay taken (sox-omega)
+ * SOX_MUT_REST_MOVED the low resting place whatever he owns (sox-reach, sox-rest B)
+ * SOX_MUT_REST_NEVER_LOW  Fusion's own resting place whatever he owns (sox-rest A)
  * (mirror.c: SOX_MUT_OMEGA_OLD, Fusion's SA-X and its X for Soma too, as before; src/aria/doppel.c:
  * ARIA_MUT_SOX_NO_LOCK, no lock in the castle) */
 
@@ -121,6 +125,22 @@ extern void sa_BeamCoreX(void);
 #define POSE_CORE_FLEE 0x38                 /* BeamCoreXFlee: 180 frames (work1), then MARS's flag and the doors */
 #define SX_POSE_STEAL 0x39                  /* ours: BeamCoreX has no case for it, so Fusion leaves the sprite alone */
 #define CORE_FLEE_FRAMES 180
+/* The lead's answer 11 (2026-11-22, m14-sox.md 12.1): the core's resting place. Fusion's own is the room's Core-X
+ * target's (1056, 896), 241 px above the floor: from the floor he reaches it only by a higher rise (sox-reach). When he
+ * owns neither Malphas nor Hippogryph, the souls the logic counts for that climb (lane GF's hero_req, the Hi-Jump:
+ * Malphas, Hippogryph or the Giant Bat, and the Giant Bat is a blue soul, taken), it rests low instead: 3 blocks less a
+ * quarter above his feet on the floor, above the arena's middle (the first build's place), where his jump from the
+ * floor meets Fusion's own near test. Judged on what his record owns (an owned ability soul, switched on or not), while
+ * the core goes to rest: nothing he owns can change from the fight's start to then (the doors are shut, no pickup). */
+#define REST_AREA 0
+#define REST_ROOM 13
+#define REST_LOW_X 1100
+#define REST_LOW_Y (1855 - 176)
+#define POSE_CORE_TO_TARGET 0x5C            /* mf BeamCoreXMovingToTargetInit (its eye gone) */
+#define POSE_CORE_GOING 0x5D                /* BeamCoreXMovingToTarget */
+#define CUR_AREA (*(volatile u8 *)0x0300002C)
+#define CUR_ROOM (*(volatile u8 *)0x0300002D)
+extern volatile u16 sa_gAbilityRestingY, sa_gAbilityRestingX;   /* set every frame by the room's target sprite */
 
 /* ---- the Soma unit ---- */
 #define SOMA_ON (*(volatile u8 *)0x03006000)
@@ -128,6 +148,9 @@ extern void sa_BeamCoreX(void);
 #define REC ((volatile u8 *)0x0203E800)
 #define R_STATUS8 (0x10 + 0x190 + 8)        /* his record's status byte +8 (record +0x1A8) */
 #define R_SOX_TAKEN 2                       /* bit 1: his souls taken by the core X (bit 0 the charged swing) */
+#define R_ABIL_OWN (0x10 + 0x136)           /* his record's player block: the ability souls owned, a nibble each */
+#define ABIL_MALPHAS 2                      /* Aria's ability souls 2 and 4 */
+#define ABIL_HIPPOGRYPH 4
 extern void soma_hero_rec_commit(void);    /* hero.c: REC to the kernel at once */
 extern void sc_resolve(void);               /* combat.c: what he wears, from REC (and the lock) */
 extern void mirror_song(u32 id);            /* mirror.c: one of Aria's songs on Fusion's group 5 (the SA-X's) */
@@ -525,6 +548,11 @@ static void lock_set(u32 on)
 }
 
 /* ---- the steal (5.1): the Ice Beam Core-X's AI (patch sox-core-x, 0xC2) ---- */
+static u32 owns_ability(u32 i)              /* his record's owned count of Aria's ability soul i */
+{
+    return (REC[R_ABIL_OWN + (i >> 1)] >> ((i & 1) * 4)) & 0xF;
+}
+
 void sox_core_x(void)
 {
     u32 pose = CS[0x24];
@@ -548,12 +576,17 @@ void sox_core_x(void)
         }
         return;
     }
-#ifdef SOX_MUT_REST_MOVED
-    /* the sox-reach check's breakage: the first build's resting place (above the floor's middle, (1100, 1679)), which
-     * the lead's answer 4 (2026-11-22) took away: the core must rest at Fusion's own place, the room's target's */
-    if (pose == 0x5C || pose == 0x5D) {
-        *(volatile u16 *)0x030006A4 = 1855 - 176;
-        *(volatile u16 *)0x030006A6 = 1100;
+#ifndef SOX_MUT_REST_NEVER_LOW      /* sox-rest A's breakage: Fusion's own place whatever he owns */
+    /* the lead's answer 11: the low place when he owns neither (SOX_MUT_REST_MOVED, the breakage of sox-reach and
+     * sox-rest B: whatever he owns). The room's target writes its own place every frame before the core's update (it
+     * is in sprite slot 0), so it is written over on every frame the core goes to rest. */
+    if ((pose == POSE_CORE_TO_TARGET || pose == POSE_CORE_GOING) && CUR_AREA == REST_AREA && CUR_ROOM == REST_ROOM
+#ifndef SOX_MUT_REST_MOVED
+        && !owns_ability(ABIL_MALPHAS) && !owns_ability(ABIL_HIPPOGRYPH)
+#endif
+        ) {
+        sa_gAbilityRestingY = REST_LOW_Y;
+        sa_gAbilityRestingX = REST_LOW_X;
     }
 #endif
     sa_BeamCoreX();

@@ -39,7 +39,7 @@
  *
  * Breakages for the checks (tools/emu_checks/goal_castle.py): ARIA_MUT_GOAL_VANILLA_SOULS (Aria's own three souls
  * are asked), ARIA_MUT_GOAL_NO_WORLD (the world flag is not set), ARIA_MUT_GOAL_NO_TEXT (Aria's own text),
- * ARIA_MUT_GOAL_NO_SEAL (the blocks are not set). */
+ * ARIA_MUT_GOAL_NO_SEAL (the blocks are not set), ARIA_MUT_GOAL_NO_SMOKE (the seal's smoke, 4 below, is not made). */
 #include "kernel.h"
 
 #if AOF_GOAL
@@ -106,9 +106,61 @@ void aria_goal_graham(const volatile u8 *eq, volatile u8 *ctl)
 #define SEAL_CEIL_WORD   (1u + (0u >> 5) * 128u)          /* 05-07: block row 1, blocks 0-15 (x 0-255) */
 #define SEAL_CEIL_BITS   0xFFFFu
 
+/* 4. The seal's smoke (the lead, 2026-11-22, question 7 of that day: "Yes", Aria's own barrier over the seal, so the
+ * player sees why the way holds). Aria's barrier (object 0x06, Object06Update state 0: the one at 05-07's door to
+ * Julius until Graham falls) is a column of 3 solid blocks and a smoke that its update makes every frame: an effect
+ * particle (sub_08045CEC(x, y, 0x10, 5), every other frame) and a drifting one (sub_08045B44(x, y, vx 0x1000 +- 0x200,
+ * vy +- 0x200, 7, 5), every frame, its +0x5C set to 0x0E), at its place plus Aria's random offsets: x +-4 px, y up to
+ * 48 px above it (cvaos code_08040A38.s, Object06Update). Entities are placed in screen pixels (16.16): the barrier
+ * adds Aria's camera (gEwramData+0xA09A, +0xA09E) to its own place before it sets its blocks. Here the same two
+ * particles with the same arguments are made over 05-05's hole (x 608-671, up from its floor's bottom at y 448), spread
+ * over its 64 px width and 24 px of height instead of the barrier's 8 x 48, and drifting either way at the barrier's
+ * speed (the barrier's drifts away from its wall, rightwards: over the hole that carried the band 26 px past its right
+ * edge, measured). Only while the hole is on screen. 05-07's end of the seal (block row 1, y 16-31) gets none: 05-07's
+ * camera stays at y 48, so it is never on screen (measured: tools/spikes/goal-castle/smoke.py). The offsets come from
+ * Aria's frame counter, not from Aria's random numbers, so that the castle's enemies roll as they did. No knockback
+ * (the barrier's push of a hero that touches it): the seal is a floor, which the blocks already hold.
+ * ARIA_MUT_GOAL_NO_SMOKE is the goal-seal check's breakage. */
+#define ARIA_FRAME     (*(volatile u32 *)0x02000000u)  /* gEwramData+0: Aria's frame counter */
+#define ARIA_CAM_X     (*(volatile u16 *)0x0200A09Au)  /* gEwramData+0xA09A: the camera, room pixels */
+#define ARIA_CAM_Y     (*(volatile u16 *)0x0200A09Eu)
+
+extern void *aria_fx_puff(int x, int y, int anim, int pal);
+extern volatile u8 *aria_fx_wisp(int x, int y, int vx, int vy, int kind, int pal);
+
+static u32 mix(u32 v)
+{
+    v ^= v >> 16;
+    v *= 0x7FEB352Du;
+    v ^= v >> 15;
+    v *= 0x846CA68Bu;
+    return v ^ (v >> 16);
+}
+
+static void seal_smoke(int x0, int y1)
+{
+    int sx = x0 - (int)ARIA_CAM_X, sy = y1 - (int)ARIA_CAM_Y;   /* the band's left edge and bottom, on screen */
+    u32 f = ARIA_FRAME, r;
+    int vx, vy;
+    volatile u8 *w;
+    if (sx < -64 || sx > 240 || sy < 0 || sy > 160 + 24)
+        return;
+    r = mix(f);
+    if (f & 1)
+        aria_fx_puff((sx + (int)(r & 63u)) << 16, (sy - 1 - (int)((r >> 6) % 24u)) << 16, 0x10, 5);
+    r = mix(f ^ 0x9E3779B9u);
+    vx = 0x1000 + (int)(r & 0x3FFu) - 0x200;                     /* the barrier's: 0x1000 +- 0x200, vy +- 0x200 */
+    if (r & 0x400u)
+        vx = -vx;
+    vy = (int)((r >> 11) & 0x3FFu) - 0x200;
+    r = mix(f ^ 0x632BE5ABu);
+    w = aria_fx_wisp((sx + (int)(r & 63u)) << 16, (sy - 1 - (int)((r >> 6) % 24u)) << 16, vx, vy, 7, 5);
+    if (w)
+        w[0x5C] = 0x0E;
+}
+
 void aria_goal_frame(void)
 {
-#ifndef ARIA_MUT_GOAL_NO_SEAL
     u32 w, bits;
     if (aria_cur_sector != 5)
         return;
@@ -120,9 +172,14 @@ void aria_goal_frame(void)
         bits = SEAL_CEIL_BITS;
     } else
         return;
+#ifndef ARIA_MUT_GOAL_NO_SEAL
     ARIA_BLOCKS[w] |= bits;
     if (!(ARIA_A074 & 0xC0))
         ARIA_A074 |= 0x40;
+#endif
+#ifndef ARIA_MUT_GOAL_NO_SMOKE
+    if (aria_cur_room == 5)
+        seal_smoke(608, 448);
 #endif
 }
 

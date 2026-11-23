@@ -11,7 +11,8 @@ sox-steal (MARS, about 25 s)   soma-sax-monster's start (make samus-mode's optio
   throw0   (the yardstick) UP+B throws his red soul: one of his six slots (combat.c Cmb +0x28) is out.
   rest     The core's eye's health 0 (its own death path); he is kept at the arena's left end; within 600 frames the
            core rests (pose 0x37) at Fusion's own place, the room's Core-X target's (1056, 896), within 8 sub-pixels
-           (the lead's answer 4: not moved; sox-reach shows the way up to it).
+           (the lead's answer 4: not moved; sox-reach shows the way up to it). His record owns Malphas from the start
+           (to_core): with neither Malphas nor Hippogryph it would rest low (the lead's answer 11; sox-rest).
   stun     He is put on the middle left platform (880, 1151: sox-reach's last hop) and jumps RIGHT toward it: the
            core's pose becomes the steal's (0x39) when Fusion's own near test is met (3 blocks both ways); from then
            until it flees his place does not change though RIGHT is held, and struct Mx +1 (his update skipped) is set
@@ -68,6 +69,22 @@ as the X gives it) fails vulnerable.
 sox-omega-samus (MARS, about 30 s)   The same Omega with New as SAMUS (her energy held at 1 to 999 as the yardstick of
   soma-boss-omega): Fusion's own SA-X (0xC9) through the AI table entry, its picture (gSaXData.screenFlag 2), its Ice
   Beam (secondary 0), and then Fusion's X (0x4D) with the event 0x6A; struct Mh +0xE never set. Frame time recorded.
+
+sox-rest (MARS, about 50 s; the lead's answer 11, 2026-11-22, m14-sox.md 12.1)   The core's resting place by what his
+  record owns of Malphas and Hippogryph as the fight begins (sox-steal and sox-reach own Malphas: Fusion's own place).
+  A owning neither: it rests low (1100, 1679) and walking under it on the floor meets Fusion's near test (the steal
+  begins); B owning Hippogryph alone: Fusion's own place, and his jump from the floor does not meet it. Mutations
+  neverlow (SOX_MUT_REST_NEVER_LOW) fails A, moved (SOX_MUT_REST_MOVED) fails B.
+
+sox-monster-head (MARS, about 30 s; the lead's note, m14-sox.md 12.2)   The monster (its sheet 0x4000 bytes from graphics
+  slot 0, outside the room's set) hit twice by his charged swing: no tile it draws from and not its row 8 changed, no
+  element effect drawn over it; pictures before-zoom.png and after-zoom.png. Mutation sheets
+  (SOMA_MUT_SHEET_SLOTS_OLD: the set alone counted, the effects in slot 7) fails it.
+
+sox-omega-souls (MARS, about 40 s; the lead's note, m14-sox.md 12.3)   The Omega vulnerable after the SO-X: his swing,
+  the Skeleton's bone, Lightning Doll and Buer's wheels each take health from it. Mutation omegasouls
+  (SOMA_MUT_OMEGA_SOULS_OLD: the Omega's own weakness, the beam's, alone) fails it on the red souls (the swing and Buer
+  hurt it before too).
 
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
@@ -172,9 +189,24 @@ def finish(check, out, res, problems):
     return not problems, res
 
 
-def to_core(t, p, P, want, res, out):
-    """soma-sax-monster's start to the Ice Beam Core-X, his souls given, the canary written."""
+R_ABIL_OWN = REC + 0x10 + 0x136         # his record's player block: the ability souls owned, a nibble each
+MALPHAS, HIPPOGRYPH = 2, 4              # Aria's ability souls (the lead's answer 11: the core's rest asks these two)
+
+
+def own_abilities(t, owns):
+    """His record owns Malphas and Hippogryph as `owns` says (one each), nothing of the two otherwise."""
+    for i in (MALPHAS, HIPPOGRYPH):
+        a, sh = R_ABIL_OWN + i // 2, 4 * (i & 1)
+        t.write(a, 8, (t.read(a, 8) & ~(0xF << sh) & 0xFF) | ((1 << sh) if i in owns else 0))
+    return [(t.read(R_ABIL_OWN + i // 2, 8) >> (4 * (i & 1))) & 0xF for i in (MALPHAS, HIPPOGRYPH)]
+
+
+def to_core(t, p, P, want, res, out, owns=(MALPHAS,)):
+    """soma-sax-monster's start to the Ice Beam Core-X, his souls given, the canary written. owns (the lead's answer
+    11, m14-sox.md 12.1): the ability souls of the two his record owns as the fight begins; Malphas by default, so that
+    the core rests at Fusion's own place (sox-rest checks the other cases)."""
     S.to_fight(t, p, P, want, res, weapon=S.DURANDAL)
+    res["owns"] = own_abilities(t, owns)
     if not S.appear(t, want, res, weapon=S.DURANDAL):
         return False
     t.write(S.REC_CHG, 8, t.read(S.REC_CHG, 8) | 1)
@@ -704,3 +736,375 @@ def sox_reach(check="sox-reach"):
 
 CHECKS["sox-reach"] = sox_reach
 MUT["moved"] = "SOX_MUT_REST_MOVED"
+
+
+# ---- the core's rest by what he owns (the lead's answer 11, 2026-11-22; m14-sox.md 12.1) ----
+LOW = (1100, 1679)                      # sox.c REST_LOW_X, REST_LOW_Y: 3 blocks less a quarter above his feet
+MUT["neverlow"] = "SOX_MUT_REST_NEVER_LOW"
+REST_CASES = [
+    # tag, what his record owns of Malphas and Hippogryph, where the core must rest, reached from the floor (wanted)
+    ("A", (), LOW, True),
+    ("B", (HIPPOGRYPH,), TARGET, False),
+]
+
+
+def rest_case(img, out, tag, owns, place, reach, want):
+    """One session: to the core with `owns`; its eye ended; the core's resting place; then from the floor, his
+    abilities off: walk under it from 150 px away (RIGHT) and jump (A, 40 frames): whether Fusion's near test is met
+    (the steal's pose)."""
+    r = {"owns_wanted": list(owns)}
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=170)
+    P = []
+    p = AP.Play(t, P)
+    try:
+        if not to_core(t, p, P, want, r, out, owns=owns):
+            want(False, "%s start: the Ice Beam Core-X was not reached: %r", tag, B.sprites(t))
+            return r
+        eye = B.find(t, S.ICE_EYE, sec=True)
+        if eye:
+            t.write(B.SPRITES + 0x38 * eye["i"] + 0x14, 16, 0)
+        rest = None
+        for i in range(700):
+            t.write(B.F_X, 16, S.FLOOR_FAR[0])
+            t.write(B.F_Y, 16, S.FLOOR_FAR[1])
+            t.write(S.SOMA_HP, 16, 9999)
+            t.run(1)
+            c = B.find(t, S.ICE_CORE)
+            if c and c["pose"] == WAIT_POSE:
+                rest = c
+                break
+        r["rest"] = rest and [rest["x"], rest["y"]]
+        want(rest is not None and abs(rest["x"] - place[0]) <= 8 and abs(rest["y"] - place[1]) <= 8,
+             "%s rest: owning %r of Malphas and Hippogryph, the core did not rest at %r: %r", tag, r["owns"], place,
+             r["rest"])
+        t.shot(os.path.join(out, "%s-rest.png" % tag))
+        if rest is None:
+            return r
+        t.write(SOMA_ABIL, 8, 0)
+        t.write(B.F_X, 16, rest["x"] - 600)
+        t.write(B.F_Y, 16, S.FLOOR[1])
+        t.write(SOMA_VY, 32, 0)
+        t.keys("none")
+        t.run(20)
+        near, top = None, 0xFFFF
+        for n, k in ((150, "RIGHT"), (40, "A"), (40, "none")):
+            for i in range(n):
+                kk = k
+                if k == "RIGHT" and t.read(B.F_X, 16) >= rest["x"]:
+                    kk = "none"
+                t.keys(kk)
+                t.write(S.SOMA_HP, 16, 9999)
+                t.run(1)
+                top = min(top, t.read(B.F_Y, 16))
+                c = B.find(t, S.ICE_CORE)
+                if near is None and c and c["pose"] != WAIT_POSE:
+                    near = c["pose"]
+        t.keys("none")
+        r["floor"] = {"under_x": t.read(B.F_X, 16), "top": top, "core_pose": near, "abil": t.read(SOMA_ABIL, 8)}
+        t.shot(os.path.join(out, "%s-floor.png" % tag))
+        got = near == STEAL_POSE
+        want(got == reach, "%s floor: from the floor (no ability on) he %s Fusion's near test: %r", tag,
+             "did not meet" if reach else "met", r["floor"])
+        r["problems_play"] = P + p.violations
+    finally:
+        t.close()
+    return r
+
+
+def sox_rest(check="sox-rest"):
+    """The lead's answer 11: A, his record owning neither Malphas nor Hippogryph as the fight begins: the core rests
+    low (sox.c's REST_LOW), and from the floor, walking under it, Fusion's near test is met (the steal begins); B,
+    owning Hippogryph alone: Fusion's own place, which his jump from the floor does not reach (as sox-reach, which owns
+    Malphas). Mutations: neverlow (SOX_MUT_REST_NEVER_LOW) fails A; moved (SOX_MUT_REST_MOVED, low whatever he owns)
+    fails B."""
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir(check)
+    mut = os.environ.get("SOX_MUTATE", "")
+    img = image(check, mut if mut in ("moved", "neverlow") else "")
+    res, problems = {"mutation": mut or None}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    for tag, owns, place, reach in REST_CASES:
+        res[tag] = rest_case(img, out, tag, owns, place, reach, want)
+    return finish(check, out, res, problems)
+
+
+CHECKS["sox-rest"] = sox_rest
+
+
+# ---- the monster's head (the lead's note, 2026-11-22; m14-sox.md 12.2) ----
+MUT["sheets"] = "SOMA_MUT_SHEET_SLOTS_OLD"
+FXS = 0x030066C8                        # elemfx.c struct Efx: two struct Fx of 12 B (+0 on), +0x18 made, +0x19 dropped
+VRAM_T200 = 0x06014000                  # OBJ tiles 0x200-0x3FF: Fusion's eight sprite graphics slots
+OAM_SIZES = {(0, 0): (1, 1), (0, 1): (2, 2), (0, 2): (4, 4), (0, 3): (8, 8), (1, 0): (2, 1), (1, 1): (4, 1),
+             (1, 2): (4, 2), (1, 3): (8, 4), (2, 0): (1, 2), (2, 1): (1, 4), (2, 2): (2, 4), (2, 3): (4, 8)}
+
+
+def row_tiles(t, row):
+    """Every OBJ tile the shown OAM entries of palette row `row` draw from (Fusion's 2D mapping)."""
+    raw = bytes(t.mem(OAM_HW, 1024))
+    out = set()
+    for i in range(128):
+        a0, a1, a2 = struct.unpack_from("<HHH", raw, 8 * i)
+        if (a0 & 0x300) == 0x200 or a2 >> 12 != row:
+            continue
+        w, h = OAM_SIZES.get((a0 >> 14, a1 >> 14), (1, 1))
+        out.update((a2 & 0x3FF) + r * 32 + c for r in range(h) for c in range(w))
+    return out
+
+
+def png_crop(t, path, cx, cy, w=160, h=160, k=3):
+    """The frame as a PNG, and beside it (path with -zoom) an enlarged crop about (cx, cy) on the screen."""
+    import zlib
+    W, H, rgb = t.pixels(path)
+    raw = bytearray()
+    for y in range(h * k):
+        raw.append(0)
+        sy = cy - h // 2 + y // k
+        for x in range(w * k):
+            sx = cx - w // 2 + x // k
+            raw += rgb[3 * (W * sy + sx):3 * (W * sy + sx) + 3] if 0 <= sx < W and 0 <= sy < H else b"\x40\x40\x40"
+
+    def chunk(n, d):
+        c = struct.pack(">I", len(d)) + n + d
+        return c + struct.pack(">I", zlib.crc32(n + d) & 0xFFFFFFFF)
+    with open(path.replace(".png", "-zoom.png"), "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w * k, h * k, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b""))
+
+
+def head_shot(t, out, name):
+    m = B.find(t, S.SAX_MONSTER)
+    cam = (t.read(0x03001228, 16), t.read(0x0300122A, 16))     # mf gBg1XPosition, gBg1YPosition
+    if m:
+        png_crop(t, os.path.join(out, name + ".png"), (m["x"] - cam[0]) // 4, (m["y"] - cam[1]) // 4 - 70)
+
+
+def sox_monster_head(check="sox-monster-head"):
+    """The lead's note: "The second phase monster gets some odd graphics at the top of its head when hit". soma-sax-
+    monster's start (the mirror's health 0: Fusion's monster), the charged swing given; the monster's sheet (its
+    palette row 8) is 0x4000 bytes from graphics slot 0 (every slot), outside the room's set. OBJ tiles 0x200-0x3FF and
+    row 8 kept as they are before any hit; two of his charged swings hit it (its health falls twice); he stands away
+    until the monster stands on the floor again. Every tile its entries drew from, over the whole session: none may
+    differ from before the hits, and row 8 neither (the hit effects wrote their frame into slot 7, which it draws from,
+    and it stayed: m14-sox.md 12.2); no element effect made while it lives (no slot is free). Pictures before.png and
+    after.png, each with an enlarged crop of its head. Mutation sheets (SOMA_MUT_SHEET_SLOTS_OLD: the room's set alone
+    counted) fails it."""
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir(check)
+    mut = os.environ.get("SOX_MUTATE", "")
+    img = image(check, mut if mut == "sheets" else "")
+    res, problems = {"mutation": mut or None}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=170)
+    P = []
+    p = AP.Play(t, P)
+    try:
+        S.to_fight(t, p, P, want, res, weapon=S.DURANDAL)
+        S.appear(t, want, res, weapon=S.DURANDAL)
+        t.write(S.REC_CHG, 8, t.read(S.REC_CHG, 8) | 1)
+        s = S.sax(t)
+        if s:
+            t.write(B.SPRITES + 0x38 * s["i"] + 0x14, 16, 0)
+        if not S.monster(t, want, res):
+            return finish(check, out, res, problems)
+        mon = lambda: B.find(t, S.SAX_MONSTER)
+        m0 = mon()
+
+        def far():                                      # he stands at the arena's middle, where the camera holds him
+            t.write(B.F_X, 16, S.FLOOR[0])
+            t.write(B.F_Y, 16, S.FLOOR[1])
+
+        def on_floor(n, maxf):
+            """Until the monster stands on the floor within 90 px of him (in the picture), no effect out."""
+            for i in range(maxf):
+                S.keep(t)
+                far()
+                t.run(1)
+                m = mon()
+                if (i >= n and m and m["y"] >= m0["y"] - 4 and abs(m["x"] - S.FLOOR[0]) <= 360
+                        and not any(t.mem(FXS, 24)[::12])):
+                    return i
+            return None
+        on_floor(30, 300)
+        res["monster"] = m0 and {"gfx_slot": t.read(B.SPRITES + 0x38 * m0["i"] + 0x1F, 8), "x": m0["x"],
+                                 "y": m0["y"]}
+        tiles0, row8 = bytes(t.mem(VRAM_T200, 0x200 * 32)), bytes(t.mem(PAL_ROW8, 32))
+        fx0 = bytes(t.mem(FXS + 0x18, 2))
+        head_shot(t, out, "before")
+        used = row_tiles(t, 8)
+        rig = S.rig_for(t, mon, 24 * 4, floor=True)
+        falls, last = [], m0["hp"]
+        for i in range(1200):
+            S.keep(t)
+            m = mon()
+            if not m or len(falls) >= 2:
+                break
+            rig()
+            t.keys("B" if i % 80 < 70 else "none")
+            t.run(1)
+            used |= row_tiles(t, 8)
+            m = mon()
+            if m and m["hp"] < last:
+                falls.append([i, last, m["hp"]])
+            if m:
+                last = m["hp"]
+        t.keys("none")
+        for i in range(240):                            # its animation goes on: every tile it draws from, counted
+            S.keep(t)
+            far()
+            t.run(1)
+            used |= row_tiles(t, 8)
+        after = on_floor(0, 900)
+        head_shot(t, out, "after")
+        tiles1, row8b = bytes(t.mem(VRAM_T200, 0x200 * 32)), bytes(t.mem(PAL_ROW8, 32))
+        changed = [0x200 + k for k in range(0x200) if tiles0[32 * k:32 * k + 32] != tiles1[32 * k:32 * k + 32]]
+        fx1 = bytes(t.mem(FXS + 0x18, 2))
+        res["hits"] = falls
+        res["after"] = after
+        res["drawn"] = [hex(min(used)), hex(max(used)), len(used)] if used else None
+        res["slot7_drawn"] = sorted(hex(x) for x in used if x >= 0x3C0)[:12]
+        res["changed"] = [hex(x) for x in changed][:16]
+        res["changed_drawn"] = [hex(x) for x in sorted(set(changed) & used)]
+        res["row8_changed"] = row8 != row8b
+        res["effects"] = {"made": fx1[0] - fx0[0], "dropped": fx1[1] - fx0[1]}
+        want(len(falls) == 2, "hits: his charged swings did not hit the monster twice: %r", falls)
+        want(res["slot7_drawn"], "yardstick: the monster drew nothing from slot 7 (0x3C0-0x3FF): %r", res["drawn"])
+        want(after is not None, "after: the monster did not stand on the floor again with no effect out")
+        want(not res["changed_drawn"] and not res["row8_changed"],
+             "head: tiles the monster draws from (or its row 8) changed after the hits: %r", res)
+        want(res["effects"]["made"] == 0, "effects: an element effect was drawn while the monster held every slot: %r",
+             res["effects"])
+        res["problems_play"] = P + p.violations
+    finally:
+        t.close()
+    return finish(check, out, res, problems)
+
+
+CHECKS["sox-monster-head"] = sox_monster_head
+
+
+# ---- the Omega and his souls (the lead, 2026-11-22; m14-sox.md 12.3) ----
+MUT["omegasouls"] = "SOMA_MUT_OMEGA_SOULS_OLD"
+GUARD_ON = 0x030061C4                   # combat.c struct Guard +0: a blue soul out
+OMEGA_ATTACKS = [
+    # name, red soul, blue soul (equipped bytes), keys of one try [(frames, keys)], his distances (px) in turn: two
+    # tries at each until its health falls (the Omega's box is high, 45 to 89 px above his feet, and a bone thrown
+    # from where the last stopped is a miss: tools/spikes/sox/omega_red.py)
+    ("swing", 0, 0, [(3, "B"), (60, "none")], (28, 36)),
+    ("skeleton", SKELETON, 0, [(3, "UP+B"), (90, "none")], (48, 44, 52)),
+    ("lightning_doll", 45, 0, [(3, "UP+B"), (110, "none")], (40, 56, 24)),
+    ("buer", 0, 4, [(3, "R"), (100, "none"), (3, "R"), (30, "none")], (20, 28)),
+]
+
+
+def to_vulnerable(t, p, P, want, res):
+    """sox-omega's start, the SO-X's coming, swipe, burst and return (not judged here), then the Omega vulnerable."""
+    if not to_omega(t, p, P, want, res):
+        return None
+    first = 0
+    for i in range(2400):
+        t.run(1)
+        s, act = B.find(t, SAX_OMEGA), t.read(MH_ACT, 8)
+        if s and not first:
+            first = i
+        if first and not s and not act:
+            break
+    for i in range(300):
+        t.run(1)
+        om = B.find(t, OMEGA)
+        if om and not om["pr"] & SP_IMMUNE:
+            res["vulnerable_after"] = i
+            return om
+    want(False, "start: the Omega did not become vulnerable: %r", B.find(t, OMEGA))
+    return None
+
+
+def sox_omega_souls(check="sox-omega-souls"):
+    """The lead (2026-11-22): "Make the Omega Metroid weak to all soul abilities, so that the Mimic using Lightning
+    Doll is consistent". sox-omega's start to the Omega vulnerable (after the SO-X and his souls' return). Then each
+    attack in turn, the Omega's health read before and 30 frames after it ends: his swing (the yardstick: the Omega's
+    own weakness, the beam's, which his swing carries), the Skeleton's bone (a red soul by combat.c's thrower, a
+    missile's weakness), Lightning Doll (a red soul by reds.c), Buer's wheels (a blue soul). He is held on the floor at
+    a distance before it, facing it, his HP, MP and invincibility kept. Each must take health from it. Mutation
+    omegasouls (SOMA_MUT_OMEGA_SOULS_OLD, the Omega's own weakness alone: what hurt it before the change) fails it on
+    the souls, not on the swing."""
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir(check)
+    mut = os.environ.get("SOX_MUTATE", "")
+    img = image(check, mut if mut == "omegasouls" else "")
+    res, problems = {"mutation": mut or None}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=170)
+    P = []
+    p = AP.Play(t, P)
+    try:
+        om = to_vulnerable(t, p, P, want, res)
+        if om is None:
+            return finish(check, out, res, problems)
+        t.run(40)
+        floor_y = t.read(B.F_Y, 16)
+        res["attacks"] = {}
+        for name, red, blue, keys, dists in OMEGA_ATTACKS:
+            for a, v in ((R_RED, red), (LIVE_RED, red), (R_BLUE, blue), (LIVE_BLUE, blue)):
+                t.write(a, 8, v)
+            r = res["attacks"][name] = {"red": red, "blue": blue, "tries": [], "dealt": 0}
+            for dist in [d for d in dists for _ in range(2)]:
+                om = B.find(t, OMEGA)
+                if om is None or r["dealt"]:
+                    break
+                left = t.read(B.F_X, 16) < om["x"]
+
+                def hold():
+                    q = B.find(t, OMEGA)
+                    if q:
+                        t.write(B.F_X, 16, q["x"] - 4 * dist if left else q["x"] + 4 * dist)
+                        t.write(B.F_Y, 16, floor_y)
+                hold()
+                t.keys("RIGHT" if left else "LEFT")
+                t.run(1)
+                t.keys("none")
+                for i in range(30):
+                    S.keep(t)
+                    hold()
+                    t.run(1)
+                hp0, out_frames = B.find(t, OMEGA)["hp"], 0
+                for n, k in keys:
+                    t.keys(k)
+                    for i in range(n):
+                        S.keep(t)
+                        hold()
+                        t.run(1)
+                        out_frames += any(his_slots(t)) or bool(t.read(GUARD_ON, 8))
+                t.keys("none")
+                for i in range(30):
+                    S.keep(t)
+                    hold()
+                    t.run(1)
+                q = B.find(t, OMEGA)
+                dealt = hp0 - (q["hp"] if q else 0)
+                r["tries"].append({"dist": dist, "hp": [hp0, q and q["hp"]], "out_frames": out_frames})
+                r["dealt"] = dealt
+            t.shot(os.path.join(out, name + ".png"))
+            want(r["dealt"] > 0, "%s: it took nothing from the Omega: %r", name, r)
+        res["problems_play"] = P + p.violations
+    finally:
+        t.close()
+    return finish(check, out, res, problems)
+
+
+CHECKS["sox-omega-souls"] = sox_omega_souls
