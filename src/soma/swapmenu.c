@@ -1,0 +1,152 @@
+/* swapmenu.c - R2 playtest, lane SW: "SWAP" in Soma's menu on the station (docs/design/m15-swap-anywhere.md 4).
+ *
+ * The lead (2026-11-22): "swap anywhere", asked for from the pause menu; the menu each hero opens in each world gets a
+ * "Swap" entry. On the station Soma's pause menu is his Aria-style menu (amenu.c, m9-soma-menu.md), whose main page
+ * lists SOULSET, EQUIP, ITEM USE and ABILITY at rows 12-15 of Aria's frame. SWAP is a fifth entry at row 16, drawn as
+ * the castle's is (src/aria/menu_swap.c: the label composed at run time from the menu's own letters into BG0 tiles
+ * 0x1F0-0x1F5; grey, white under the hand, dark when refused), with its own help line.
+ *
+ * Choosing it (amenu.c, marked): the menu closes with its own fade out (his record committed first if changed, as at
+ * every close); as it leaves, the swap's exit is made pending (fusion_xing_exit = the kernel's resume entry), so the
+ * first in-game step after the pause, InGameHandler's case 0, hands over (src/fusion/hooks.s fusion_hook_ingame_case0,
+ * fusion_leave): the live copy and his record written, Samus made the active hero, Fusion entered again with
+ * KERNEL_LOCAL_RESUME (crossing.c fusion_resume_swap). Nothing is committed, nobody healed. The screen stays black from
+ * the menu's fade to the re-entry.
+ *
+ * Refused (the label dark, A gives Aria's refusal sound): the rule "save rooms" outside a room with a save pad or the
+ * gunship; from the mimic's defeat to the Omega's (MARS's SaxDefeated story flag with the event counter below 0x6C,
+ * as src/fusion/gomode.c fusion_goal_swap_locked, in images with the station's goal; and the kernel's world flags, as
+ * in the castle); a fight: the room's hatches locked and not yet unlocking (gLockedHatches != 0 with gDoorUnlockTimer
+ * >= 0: Fusion locks them for a boss and for an ambush). Fusion's own pause refuses scenes and room transitions
+ * (ProcessPauseButtonPress: gDisablePauseFlag, gPreventMovementTimer, the pads' poses). Absent: the rule "never".
+ *
+ * RAM: none new (W.swap, a byte of amenu.c's struct Wk in gNonGameplayRam, the menu's own while it is up). Breakages
+ * (tools/emu_checks/swap_menu.py): SOMA_MUT_SWAP_NO_ENTRY (no fifth entry), SOMA_MUT_SWAP_NO_REFUSAL (never refused),
+ * SOMA_MUT_SWAP_NO_EXIT (the menu closes, no swap). */
+#include "kernel.h"
+
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef unsigned u32;
+typedef signed char s8;
+
+#define XING_EXIT (*(volatile u32 *)0x020334F0)          /* the Fusion unit's fusion_xing_exit (its symbols.txt) */
+#define EVENT_COUNTER (*(volatile u8 *)0x03000B87)       /* gEventCounter */
+#define LOCKED_HATCHES (*(volatile u8 *)0x03004E3B)      /* gLockedHatches (mf linker.ld) */
+#define DOOR_UNLOCK_TIMER (*(volatile s8 *)0x03000046)   /* gDoorUnlockTimer */
+#define SPRITES 0x03000140u                              /* gSpriteData[24], 0x38 bytes each */
+#define SPRITE_SIZE 0x38u
+#define SPRITE_COUNT 24u
+#define PSPRITE_GUNSHIP 0x1A
+#define PSPRITE_SAVE_PAD 0x1F
+#define EVENT_OMEGA_DEFEATED 0x6C
+#if AOF_GOAL_FUSION
+#define MARS_STORY_FLAGS (*(volatile u16 *)(0x030006AC + 0x0C))   /* MARS MiscProgress_StoryFlags (gomode.c) */
+#define MARS_STORY_SAX_DEFEATED (1u << 8)
+#endif
+
+#define MAP0 ((volatile u16 *)0x0600E000)
+#define BG0_TILES 0x06004000u
+#define SWAP_TILE 0x1F0u
+#define PAL_ON 3u
+#define PAL_OFF 7u
+#define PAL_DIM 10u
+
+enum { R_NONE = 0, R_ROOMS, R_WINDOW, R_FIGHT };
+
+u32 soma_swap_entry(void)
+{
+#ifdef SOMA_MUT_SWAP_NO_ENTRY
+    return 0;
+#endif
+    return kernel_swap_rule() != KERNEL_SWAP_NEVER;
+}
+
+static u32 in_save_room(void)
+{
+    u32 i;
+
+    for (i = 0; i < SPRITE_COUNT; i++) {
+        volatile const u8 *s = (volatile const u8 *)(SPRITES + SPRITE_SIZE * i);
+        if ((*(volatile const u16 *)s & 1) && !(s[0x34] & 0x80)          /* exists, a primary sprite */
+            && (s[0x1D] == PSPRITE_SAVE_PAD || s[0x1D] == PSPRITE_GUNSHIP))
+            return 1;
+    }
+    return 0;
+}
+
+u32 soma_swap_refusal(void)
+{
+    u32 w;
+
+#ifdef SOMA_MUT_SWAP_NO_REFUSAL
+    return R_NONE;
+#endif
+    w = kernel_world_flags();
+    if ((w & KERNEL_WORLD_MIMIC) && !(w & KERNEL_WORLD_FLOWN))
+        return R_WINDOW;
+#if AOF_GOAL_FUSION
+    if ((MARS_STORY_FLAGS & MARS_STORY_SAX_DEFEATED) && EVENT_COUNTER < EVENT_OMEGA_DEFEATED)
+        return R_WINDOW;
+#endif
+    if (LOCKED_HATCHES && DOOR_UNLOCK_TIMER >= 0)
+        return R_FIGHT;
+    if (kernel_swap_rule() == KERNEL_SWAP_SAVE_ROOMS && !in_save_room())
+        return R_ROOMS;
+    return R_NONE;
+}
+
+static u32 px_get(u32 tile, u32 x, u32 y)
+{
+    u32 a = BG0_TILES + tile * 32 + (x >> 3) * 32 + y * 4 + ((x & 7) >> 1);
+    u32 b = *(volatile u8 *)a;
+    return (x & 1) ? b >> 4 : b & 15;
+}
+
+static void px_put(u32 tile, u32 x, u32 y, u32 v)
+{
+    u32 a = BG0_TILES + tile * 32 + (x >> 3) * 32 + y * 4 + ((x & 7) >> 1);
+    volatile u16 *h = (volatile u16 *)(a & ~1u);
+    u32 sh = ((a & 1) << 3) + ((x & 1) << 2);
+    *h = (u16)((*h & ~(15u << sh)) | (v << sh));
+}
+
+/* As src/aria/menu_swap.c: S of SLEEP, the M of ENEMY upside down, A of ABILITY, P of EQUIP (Aria's menu art, BG0 tiles
+ * 0x340 + 16 i, which his menu loads at the same place). */
+struct Letter { u16 tile; u8 col, w, flip; };
+static const struct Letter LETTERS[4] = { { 0x380, 0, 6, 0 }, { 0x3A0, 21, 7, 1 }, { 0x370, 0, 6, 0 }, { 0x350, 26, 6, 0 } };
+
+/* The label at BG0 row `row`, columns 2-7: composed, then its cells in the row for its state. */
+void soma_swap_label(u32 row, u32 refused, u32 selected)
+{
+    volatile u32 *t = (volatile u32 *)(BG0_TILES + SWAP_TILE * 32);
+    u32 i, x, y, at = 0, pal = refused ? PAL_DIM : selected ? PAL_ON : PAL_OFF;
+
+    for (i = 0; i < 6 * 8; i++)
+        t[i] = 0;
+    for (i = 0; i < 4; i++) {
+        const struct Letter *L = &LETTERS[i];
+        for (x = 0; x < L->w; x++)
+            for (y = 0; y < 6; y++)
+                if (px_get(L->tile, L->col + x, L->flip ? 5 - y : y))
+                    px_put(SWAP_TILE, at + x, y, 1);
+        at += L->w + 1;
+    }
+    for (i = 0; i < 6; i++)
+        MAP0[row * 32 + 2 + i] = (u16)(pal << 12 | (SWAP_TILE + i));
+}
+
+/* The help line's text (amenu.c's text(): to 0x0A). */
+const u8 *soma_swap_help(u32 refused)
+{
+    return (const u8 *)(refused == R_NONE ? "Swap characters.\x0A" :
+                        refused == R_ROOMS ? "Swap only in a save room.\x0A" : "Cannot swap characters now.\x0A");
+}
+
+/* As the menu leaves with SWAP chosen: the swap's exit made pending; InGameHandler's case 0 hands over. */
+void soma_swap_leave(void)
+{
+#ifndef SOMA_MUT_SWAP_NO_EXIT
+    XING_EXIT = 0x10000u | KERNEL_ARRIVAL(KERNEL_ENGINE_FUSION, KERNEL_LOCAL_RESUME);
+#endif
+}

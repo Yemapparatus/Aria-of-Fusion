@@ -42,7 +42,8 @@ SOMA_CORE_X_CLIMB = "fusion.Hi-Jump"
 VANILLA_GRAHAM_SOULS = ["aria.52c", "aria.602", "aria.707"]
 DEFAULTS = {
     "goal": "combined",          # "combined" (m14-randomizer.md 6), "fusion" (Randovania's victory), "aria" (Fuse's)
-    "swap": "save_rooms",        # where the other hero may take over: "save_rooms" (the lead's), "anywhere", "never"
+    "swap": "save_rooms",        # where the other hero may take over: "save_rooms", "anywhere" (the generator's default
+                                 # since 2026-11-22; swap_ok's windows refused), "never"
     "graham_souls": VANILLA_GRAHAM_SOULS,
     "metroids": 5,               # Infant Metroids 1..N to find before go mode (Randovania's default: 5)
     "ship_to_castle": True,      # the ship's dialogue: return to the castle (the lead, 2026-11-21)
@@ -451,6 +452,46 @@ class World:
             self.loc_at.setdefault(L["node"], []).append(lid)
         self._deps = {}
         self._gated = {}
+        self._swap_windows()
+
+    def _swap_windows(self):
+        """R2 playtest, lane SW (docs/design/m15-swap-anywhere.md 5; the lead, 2026-11-22: "swap anywhere", asked for
+        from the pause menu; the refusals confirmed the same day): with the rule "anywhere" the other hero may take over
+        at any node a hero has reached, except
+          - from the mimic's defeat to the Omega's (the lead: "You shouldn't be able to swap characters between the
+            SA-X/SO-X and Omega fights"): the mimic's node, the Flight Controls and the escape (no_swap);
+          - in a boss fight: a node of a Fusion boss's arena while that boss's event is not set (boss_room: node ->
+            event; the game refuses the swap while the arena's hatches are locked). The bosses are the events a hero's
+            table overrides (capabilities.json "events", soma@fusion). The castle's bosses are their rooms' trigger
+            nodes, reached only by the fight, so a castle boss's room asks nothing more here.
+        Scenes and room transitions are moments, not places: the logic has nothing to refuse for them.
+        Mutations: window_swap (the first refusal left out), boss_swap (the second)."""
+        self.no_swap = set() if MUTATION == "window_swap" else \
+            {n for n in (SAX, CONTROLS, "goal:escape") if n in self.nodes}
+        self.boss_room = {}
+        if MUTATION == "boss_swap":
+            return
+        bosses = set()
+        for k, ev in self.cap_events.items():
+            if k.endswith("@fusion"):
+                bosses.update(ev)
+        bosses.discard("fusion.event.SA-X")     # the mimic: its window above; its room, a hub, locks only at the fight
+        rooms = {}
+        for n, ev in self.event_node.items():
+            if ev in bosses and n.startswith("fusion:") and n.count("/") == 2:
+                rooms[n.rsplit("/", 1)[0] + "/"] = ev
+        for n in self.nodes:
+            if n.startswith("fusion:") and n.count("/") == 2:
+                ev = rooms.get(n.rsplit("/", 1)[0] + "/")
+                if ev is not None:
+                    self.boss_room[n] = ev
+
+    def swap_ok(self, n, events):
+        """Whether the other hero may take over at node n with the rule "anywhere" (_swap_windows)."""
+        if n in self.no_swap:
+            return False
+        ev = self.boss_room.get(n)
+        return ev is None or ev in events
 
     # ------------------------------------------------------------ queries
     def owner(self, rid):

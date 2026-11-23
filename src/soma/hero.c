@@ -178,7 +178,7 @@ void soma_hero_kill(u32 slot)
  * record. At the arrival (soma_resolve), and again when his page changes a switch (menu.c). */
 void soma_hero_abilities(void)
 {
-#if AOF_SAMUS_MODE && !defined(SOMA_MUT_MODE_SLIDE)  /* the soma-mode check's breakage: the slide given too */
+#if SOMA_OWN_MOVES && !defined(SOMA_MUT_MODE_SLIDE)  /* the soma-mode check's breakage: the slide given too */
     SOMA_ABIL = SOMA_MODE_ABILITIES;
 #else
     SOMA_ABIL = SOMA_VISITOR_ABILITIES;

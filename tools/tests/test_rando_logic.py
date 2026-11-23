@@ -299,6 +299,56 @@ class TestCombinedWorld(unittest.TestCase):
         W.edge_cost = blocked({("soma", WM.SAX)})
         self.assertTrue(sweep(W, {}, start_hero="soma", starting=self.ALL, swap="save_rooms").beatable)
 
+    def test_no_swap_from_the_mimic_to_the_omega_anywhere(self):
+        """R2 playtest, lane SW (m15-swap-anywhere.md 5): with the rule "anywhere" too, the hero who fights the mimic is
+        the hero at the Omega (the window's nodes refuse the swap). The world of the test above: lost with "anywhere";
+        won where Samus can do both. Mutation window_swap (the window left out) fails it."""
+        from rando.logic import world as WM
+        W = load_world()
+        orig = W.edge_cost
+
+        def blocked(rule):
+            def cost(e, h, inv, events):
+                if (h, e["to"]) in rule:
+                    return None
+                return orig(e, h, inv, events)
+            return cost
+        W.edge_cost = blocked({("soma", WM.SAX), ("samus", "goal:omega")})
+        for h in ("samus", "soma"):
+            self.assertFalse(sweep(W, {}, start_hero=h, starting=self.ALL, swap="anywhere").beatable, h)
+        W.edge_cost = blocked({("soma", WM.SAX)})
+        self.assertTrue(sweep(W, {}, start_hero="soma", starting=self.ALL, swap="anywhere").beatable)
+
+    def test_no_swap_in_a_boss_fight(self):
+        """R2 playtest, lane SW (m15-swap-anywhere.md 5): with "anywhere" the other hero does not take over inside a
+        Fusion boss's arena before its event (the game refuses the swap while the arena's hatches are locked). A world
+        where only Soma may enter Arachnus's arena and only Samus may fight Arachnus: the event is not set; when
+        Samus may enter too, it is; after the event, the arena's nodes take a swap. Mutation boss_swap (no boss
+        rooms) fails it."""
+        W = load_world()
+        arena = "fusion:Main Deck/Arachnus Arena/"
+        ev = "fusion.event.Arachnus"
+        self.assertEqual({n for n, e in W.boss_room.items() if e == ev},
+                         {n for n in W.nodes if n.startswith(arena)})
+        inside = next(n for n in W.boss_room if n.startswith(arena))
+        self.assertFalse(W.swap_ok(inside, set()))
+        self.assertTrue(W.swap_ok(inside, {ev}))
+        orig = W.edge_cost
+
+        def cost(rule):
+            def c(e, h, inv, events):
+                into = e["to"].startswith(arena) and not e["from"].startswith(arena)
+                if (h == "samus" and into and rule) or (h == "soma" and W.event_node.get(e["to"]) == ev):
+                    return None
+                return orig(e, h, inv, events)
+            return c
+        W.edge_cost = cost(True)
+        r = sweep(W, {}, start_hero="soma", starting=self.ALL, swap="anywhere")
+        self.assertTrue(any(n.startswith(arena) for n in r.reached["soma"]))
+        self.assertNotIn(ev, r.events)
+        W.edge_cost = cost(False)
+        self.assertIn(ev, sweep(W, {}, start_hero="soma", starting=self.ALL, swap="anywhere").events)
+
     def test_graham_by_either_hero(self):
         """The lead, 2026-11-21: Samus equips the rolled souls from Soma's menu, so either hero beats Graham when Soma's
         inventory holds them and the books are found."""
@@ -311,10 +361,12 @@ class TestCombinedWorld(unittest.TestCase):
         self.assertNotIn("aria.event.grahm_beat", r.events)
 
     def test_the_swap_rule(self):
-        """Samus starts with nothing of hers; Soma holds everything of his: only a swap at a save room gets on."""
+        """Samus starts with nothing of hers; Soma holds everything of his: only a swap (at a save room, or anywhere)
+        gets on."""
         his = [i for i in self.ALL if self.W.owner(i) in ("soma", "world")]
         self.assertFalse(sweep(self.W, {}, start_hero="samus", swap="never", starting=his).beatable)
         self.assertTrue(sweep(self.W, {}, start_hero="samus", swap="save_rooms", starting=his).beatable)
+        self.assertTrue(sweep(self.W, {}, start_hero="samus", swap="anywhere", starting=his).beatable)
 
     def test_soma_on_the_station_and_its_mutation(self):
         r = sweep(self.W, {}, start_hero="soma", heroes=["soma"], starting=self.ALL)

@@ -290,6 +290,45 @@
         "sha1": "5dd7735cbab1cd27df5aacaa00ca7586a0c74508"
       },
       "why": "R2 lane GA (docs/design/m14-goal-castle.md; goal.c 2): the true ending's soul comparison in the hit handler of Graham's first form (sub_080D4C98), with the seed's three souls (the lead, 2026-11-21: Graham's souls rolled per seed, equipped by whichever hero is active) and the world flag set; goes on at 0x080D4D0E. r0 is loaded before it is read there. The guard covers the comparison up to and with the resume instruction."
+    },
+    {
+      "name": "menu-swap-case2",
+      "at": "0x080477A4",
+      "kind": "word",
+      "symbol": "aria_menu_case2",
+      "add": -1,
+      "define": "AOF_HERO_UNITS",
+      "guard": {
+        "len": 4,
+        "sha1": "3870e26ec006eb30c9dfc9cfe91b6239dea2f238"
+      },
+      "why": "R2 playtest, lane SW (m15-swap-anywhere.md 3). The pause menu's page machine (sub_08047764) jump table (0x0804779C, `mov pc, r0`; the word holds the even address: add -1), entry 2 (vanilla 0x08047828, the main page's fade in): the eighth row (SWAP) is drawn, then the vanilla case."
+    },
+    {
+      "name": "menu-swap-case3",
+      "at": "0x080477A8",
+      "kind": "word",
+      "symbol": "aria_menu_case3",
+      "add": -1,
+      "define": "AOF_HERO_UNITS",
+      "guard": {
+        "len": 4,
+        "sha1": "0f5ce1a5dbfe17258359ed762b7c657298fae1f9"
+      },
+      "why": "R2 playtest, lane SW. The same table, entry 3 (vanilla 0x08047848, the main page's keys): the list wraps through SWAP, and A on SWAP closes the menu for the swap (or is refused); every other key is the vanilla case."
+    },
+    {
+      "name": "menu-swap-case7",
+      "at": "0x080477B8",
+      "kind": "word",
+      "symbol": "aria_menu_case7",
+      "add": -1,
+      "define": "AOF_HERO_UNITS",
+      "guard": {
+        "len": 4,
+        "sha1": "dda0f69f84c28855fd68e81fa7d921993fc87e5c"
+      },
+      "why": "R2 playtest, lane SW. The same table, entry 7 (vanilla 0x08047A9E, the menu's close): with the cursor on SWAP the menu fades out as vanilla's and the hero swaps in place (crossing.c aria_menu_swap_leave); otherwise the vanilla case."
     }
   ]
 }

@@ -2048,7 +2048,7 @@ struct Water {              /* at 0x03006390 */
  * 2026-11-19: "Hitting R again while crouched with Buer on should turn it off"; combat.c guard_step). */
 static u32 hop_wanted(u32 nw, u32 crouched)
 {
-#if AOF_SAMUS_MODE && !defined(SOMA_MUT_NO_HOP)     /* the soma-buer-hop check's breakage: no hop */
+#if SOMA_OWN_MOVES && !defined(SOMA_MUT_NO_HOP)     /* the soma-buer-hop check's breakage: no hop */
     extern u32 sc_buer_hop(u32 crouched);
     return (nw & KEY_R) && S.grounded && sc_buer_hop(crouched) && !(WT.wet && WT.yellow != YELLOW_SKULA);
 #else
@@ -2561,7 +2561,17 @@ u32 soma_update(void)
     soma_resolve();
     if (!S.on) {
         BOX[0] = 0;         /* soma-fix: Samus is the hero again: Fusion's own HUD (hud.c restores the labels) */
-        { extern void soma_chg_drop(void); soma_chg_drop(); }  /* lane C (charge.c): his charge is not hers */
+        /* lane C (charge.c): his charge is not hers. Lane PA (docs/design/m15-playtest-castle.md 2): on the station
+         * only. In the castle the Samus unit runs this update inside its IWRAM swap with the interrupts off (as
+         * pickups.c on_station says), where charge.c's 0x03006E60-0x03006E7F is the Samus unit's own IWRAM code:
+         * the drop wrote five bytes into its OAM split (sw_oam_iw), whose tile search then never ended once a frame
+         * of hers took that path, and the castle froze (the lead's Screw Attack crashes). VERIFIED (the tracer's
+         * watch: soma_chg_drop's stores at 0x03006E60-0x03006E68 the frame after her create). SOMA_MUT_CHG_DROP_CASTLE
+         * is the check's breakage (the drop in the castle too). */
+#ifndef SOMA_MUT_CHG_DROP_CASTLE
+        if (*(volatile u16 *)0x04000208)                   /* REG_IME: the station's main loop */
+#endif
+        { extern void soma_chg_drop(void); soma_chg_drop(); }
 #if defined(SOMA_PICKUPS) && AOF_ONE_POOL
         { extern void soma_pk_step_her(void); soma_pk_step_her(); }  /* lane D (pickups.c): her hit on a canister */
 #endif
@@ -3239,7 +3249,7 @@ u32 soma_update(void)
                 S.djUsed = 0;
                 MV.ay = 0;                  /* m5: Aria's second acceleration is 0 at a jump */
                 { extern void soma_snd(u32 ev); soma_snd(1); }   /* m4 sound (sound.c): his jump */
-#if AOF_SAMUS_MODE && !defined(SOMA_MUT_NO_AIR_SLIDE)  /* the soma-mode check's breakage: no mid-air slide */
+#if SOMA_OWN_MOVES && !defined(SOMA_MUT_NO_AIR_SLIDE)  /* the soma-mode check's breakage: no mid-air slide */
             } else if ((nw & KEY_A) && (in & KEY_DOWN) && !S.grounded && (S.abil & 2)
                        && air_opening(x, y, (d->direction & KEY_RIGHT) != 0)) {
                 /* m8 (the lead, 2026-11-17: the raised one-block holes, m8-soma-mode.md 4.1 idea A): DOWN+A in the air

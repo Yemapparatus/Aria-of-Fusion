@@ -222,10 +222,14 @@ static inline unsigned kernel_world_set(unsigned engine, unsigned bits)
 }
 #endif
 
-/* The seed's swap rule (src/kernel/swap.c; docs/design/m14-swap.md 4): KERNEL_SWAP_NEVER, or KERNEL_SWAP_SAVE_ROOMS
- * (a save room's dialogue offers the swap; the default). Ask it, never the byte: the patcher may move the byte. */
+/* The seed's swap rule (src/kernel/swap.c; docs/design/m14-swap.md 4, m15-swap-anywhere.md): KERNEL_SWAP_NEVER,
+ * KERNEL_SWAP_SAVE_ROOMS (a save room's dialogue offers the swap, and the pause menu's Swap in a save room) or
+ * KERNEL_SWAP_ANYWHERE (R2 playtest, lane SW: the pause menu's Swap anywhere, besides the save rooms' dialogues; the
+ * randomizer's default). Ask it, never the byte: the patcher may move the byte. Whether a save room's dialogue
+ * offers the swap: kernel_swap_rule() != KERNEL_SWAP_NEVER. */
 #define KERNEL_SWAP_NEVER 0u
 #define KERNEL_SWAP_SAVE_ROOMS 1u
+#define KERNEL_SWAP_ANYWHERE 2u
 unsigned kernel_swap_rule(void) __attribute__((long_call));
 
 /* Diagnostics: bits 0-7 active hero, 8-9 valid records (bit hero), 16-23 where it was read (1 live, 2 committed),

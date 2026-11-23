@@ -50,10 +50,318 @@
     ]
    },
    "fusion.MissileData": {
-    "r": "aria.520"
+    "or": [
+     {
+      "r": "aria.501"
+     },
+     {
+      "r": "aria.502"
+     },
+     {
+      "r": "aria.503"
+     },
+     {
+      "r": "aria.504"
+     },
+     {
+      "r": "aria.505"
+     },
+     {
+      "r": "aria.506"
+     },
+     {
+      "r": "aria.507"
+     },
+     {
+      "r": "aria.508"
+     },
+     {
+      "r": "aria.509"
+     },
+     {
+      "r": "aria.50a"
+     },
+     {
+      "r": "aria.50b"
+     },
+     {
+      "r": "aria.50c"
+     },
+     {
+      "r": "aria.50d"
+     },
+     {
+      "r": "aria.50e"
+     },
+     {
+      "r": "aria.50f"
+     },
+     {
+      "r": "aria.510"
+     },
+     {
+      "r": "aria.511"
+     },
+     {
+      "r": "aria.512"
+     },
+     {
+      "r": "aria.513"
+     },
+     {
+      "r": "aria.514"
+     },
+     {
+      "r": "aria.515"
+     },
+     {
+      "r": "aria.516"
+     },
+     {
+      "r": "aria.517"
+     },
+     {
+      "r": "aria.518"
+     },
+     {
+      "r": "aria.519"
+     },
+     {
+      "r": "aria.51a"
+     },
+     {
+      "r": "aria.51b"
+     },
+     {
+      "r": "aria.51c"
+     },
+     {
+      "r": "aria.51d"
+     },
+     {
+      "r": "aria.51e"
+     },
+     {
+      "r": "aria.51f"
+     },
+     {
+      "r": "aria.520"
+     },
+     {
+      "r": "aria.521"
+     },
+     {
+      "r": "aria.522"
+     },
+     {
+      "r": "aria.523"
+     },
+     {
+      "r": "aria.524"
+     },
+     {
+      "r": "aria.525"
+     },
+     {
+      "r": "aria.526"
+     },
+     {
+      "r": "aria.527"
+     },
+     {
+      "r": "aria.528"
+     },
+     {
+      "r": "aria.529"
+     },
+     {
+      "r": "aria.52a"
+     },
+     {
+      "r": "aria.52b"
+     },
+     {
+      "r": "aria.52c"
+     },
+     {
+      "r": "aria.52d"
+     },
+     {
+      "r": "aria.52e"
+     },
+     {
+      "r": "aria.52f"
+     },
+     {
+      "r": "aria.530"
+     },
+     {
+      "r": "aria.531"
+     },
+     {
+      "r": "aria.532"
+     },
+     {
+      "r": "aria.535"
+     }
+    ]
    },
    "fusion.Missiles": {
-    "r": "aria.520"
+    "or": [
+     {
+      "r": "aria.501"
+     },
+     {
+      "r": "aria.502"
+     },
+     {
+      "r": "aria.503"
+     },
+     {
+      "r": "aria.504"
+     },
+     {
+      "r": "aria.505"
+     },
+     {
+      "r": "aria.506"
+     },
+     {
+      "r": "aria.507"
+     },
+     {
+      "r": "aria.508"
+     },
+     {
+      "r": "aria.509"
+     },
+     {
+      "r": "aria.50a"
+     },
+     {
+      "r": "aria.50b"
+     },
+     {
+      "r": "aria.50c"
+     },
+     {
+      "r": "aria.50d"
+     },
+     {
+      "r": "aria.50e"
+     },
+     {
+      "r": "aria.50f"
+     },
+     {
+      "r": "aria.510"
+     },
+     {
+      "r": "aria.511"
+     },
+     {
+      "r": "aria.512"
+     },
+     {
+      "r": "aria.513"
+     },
+     {
+      "r": "aria.514"
+     },
+     {
+      "r": "aria.515"
+     },
+     {
+      "r": "aria.516"
+     },
+     {
+      "r": "aria.517"
+     },
+     {
+      "r": "aria.518"
+     },
+     {
+      "r": "aria.519"
+     },
+     {
+      "r": "aria.51a"
+     },
+     {
+      "r": "aria.51b"
+     },
+     {
+      "r": "aria.51c"
+     },
+     {
+      "r": "aria.51d"
+     },
+     {
+      "r": "aria.51e"
+     },
+     {
+      "r": "aria.51f"
+     },
+     {
+      "r": "aria.520"
+     },
+     {
+      "r": "aria.521"
+     },
+     {
+      "r": "aria.522"
+     },
+     {
+      "r": "aria.523"
+     },
+     {
+      "r": "aria.524"
+     },
+     {
+      "r": "aria.525"
+     },
+     {
+      "r": "aria.526"
+     },
+     {
+      "r": "aria.527"
+     },
+     {
+      "r": "aria.528"
+     },
+     {
+      "r": "aria.529"
+     },
+     {
+      "r": "aria.52a"
+     },
+     {
+      "r": "aria.52b"
+     },
+     {
+      "r": "aria.52c"
+     },
+     {
+      "r": "aria.52d"
+     },
+     {
+      "r": "aria.52e"
+     },
+     {
+      "r": "aria.52f"
+     },
+     {
+      "r": "aria.530"
+     },
+     {
+      "r": "aria.531"
+     },
+     {
+      "r": "aria.532"
+     },
+     {
+      "r": "aria.535"
+     }
+    ]
    },
    "fusion.SuperMissileData": {
     "or": [
@@ -134,7 +442,161 @@
     ]
    },
    "fusion.DiffusionMissileData": {
-    "r": "aria.520"
+    "or": [
+     {
+      "r": "aria.501"
+     },
+     {
+      "r": "aria.502"
+     },
+     {
+      "r": "aria.503"
+     },
+     {
+      "r": "aria.504"
+     },
+     {
+      "r": "aria.505"
+     },
+     {
+      "r": "aria.506"
+     },
+     {
+      "r": "aria.507"
+     },
+     {
+      "r": "aria.508"
+     },
+     {
+      "r": "aria.509"
+     },
+     {
+      "r": "aria.50a"
+     },
+     {
+      "r": "aria.50b"
+     },
+     {
+      "r": "aria.50c"
+     },
+     {
+      "r": "aria.50d"
+     },
+     {
+      "r": "aria.50e"
+     },
+     {
+      "r": "aria.50f"
+     },
+     {
+      "r": "aria.510"
+     },
+     {
+      "r": "aria.511"
+     },
+     {
+      "r": "aria.512"
+     },
+     {
+      "r": "aria.513"
+     },
+     {
+      "r": "aria.514"
+     },
+     {
+      "r": "aria.515"
+     },
+     {
+      "r": "aria.516"
+     },
+     {
+      "r": "aria.517"
+     },
+     {
+      "r": "aria.518"
+     },
+     {
+      "r": "aria.519"
+     },
+     {
+      "r": "aria.51a"
+     },
+     {
+      "r": "aria.51b"
+     },
+     {
+      "r": "aria.51c"
+     },
+     {
+      "r": "aria.51d"
+     },
+     {
+      "r": "aria.51e"
+     },
+     {
+      "r": "aria.51f"
+     },
+     {
+      "r": "aria.520"
+     },
+     {
+      "r": "aria.521"
+     },
+     {
+      "r": "aria.522"
+     },
+     {
+      "r": "aria.523"
+     },
+     {
+      "r": "aria.524"
+     },
+     {
+      "r": "aria.525"
+     },
+     {
+      "r": "aria.526"
+     },
+     {
+      "r": "aria.527"
+     },
+     {
+      "r": "aria.528"
+     },
+     {
+      "r": "aria.529"
+     },
+     {
+      "r": "aria.52a"
+     },
+     {
+      "r": "aria.52b"
+     },
+     {
+      "r": "aria.52c"
+     },
+     {
+      "r": "aria.52d"
+     },
+     {
+      "r": "aria.52e"
+     },
+     {
+      "r": "aria.52f"
+     },
+     {
+      "r": "aria.530"
+     },
+     {
+      "r": "aria.531"
+     },
+     {
+      "r": "aria.532"
+     },
+     {
+      "r": "aria.535"
+     }
+    ]
    },
    "fusion.ChargeBeam": {
     "r": "aria.charged_swing"
@@ -239,7 +701,163 @@
     ]
    },
    "fusion.tpl.Can Use Springball": false,
-   "fusion.tpl.Can Kill Geron": true,
+   "fusion.tpl.Can Kill Geron": {
+    "or": [
+     {
+      "r": "aria.501"
+     },
+     {
+      "r": "aria.502"
+     },
+     {
+      "r": "aria.503"
+     },
+     {
+      "r": "aria.504"
+     },
+     {
+      "r": "aria.505"
+     },
+     {
+      "r": "aria.506"
+     },
+     {
+      "r": "aria.507"
+     },
+     {
+      "r": "aria.508"
+     },
+     {
+      "r": "aria.509"
+     },
+     {
+      "r": "aria.50a"
+     },
+     {
+      "r": "aria.50b"
+     },
+     {
+      "r": "aria.50c"
+     },
+     {
+      "r": "aria.50d"
+     },
+     {
+      "r": "aria.50e"
+     },
+     {
+      "r": "aria.50f"
+     },
+     {
+      "r": "aria.510"
+     },
+     {
+      "r": "aria.511"
+     },
+     {
+      "r": "aria.512"
+     },
+     {
+      "r": "aria.513"
+     },
+     {
+      "r": "aria.514"
+     },
+     {
+      "r": "aria.515"
+     },
+     {
+      "r": "aria.516"
+     },
+     {
+      "r": "aria.517"
+     },
+     {
+      "r": "aria.518"
+     },
+     {
+      "r": "aria.519"
+     },
+     {
+      "r": "aria.51a"
+     },
+     {
+      "r": "aria.51b"
+     },
+     {
+      "r": "aria.51c"
+     },
+     {
+      "r": "aria.51d"
+     },
+     {
+      "r": "aria.51e"
+     },
+     {
+      "r": "aria.51f"
+     },
+     {
+      "r": "aria.520"
+     },
+     {
+      "r": "aria.521"
+     },
+     {
+      "r": "aria.522"
+     },
+     {
+      "r": "aria.523"
+     },
+     {
+      "r": "aria.524"
+     },
+     {
+      "r": "aria.525"
+     },
+     {
+      "r": "aria.526"
+     },
+     {
+      "r": "aria.527"
+     },
+     {
+      "r": "aria.528"
+     },
+     {
+      "r": "aria.529"
+     },
+     {
+      "r": "aria.52a"
+     },
+     {
+      "r": "aria.52b"
+     },
+     {
+      "r": "aria.52c"
+     },
+     {
+      "r": "aria.52d"
+     },
+     {
+      "r": "aria.52e"
+     },
+     {
+      "r": "aria.52f"
+     },
+     {
+      "r": "aria.530"
+     },
+     {
+      "r": "aria.531"
+     },
+     {
+      "r": "aria.532"
+     },
+     {
+      "r": "aria.535"
+     }
+    ]
+   },
    "fusion.tpl.Can Kill Purple Geron": {
     "or": [
      {
@@ -320,7 +938,163 @@
      }
     ]
    },
-   "fusion.tpl.Can Kill Stabilizer Geron": true,
+   "fusion.tpl.Can Kill Stabilizer Geron": {
+    "or": [
+     {
+      "r": "aria.501"
+     },
+     {
+      "r": "aria.502"
+     },
+     {
+      "r": "aria.503"
+     },
+     {
+      "r": "aria.504"
+     },
+     {
+      "r": "aria.505"
+     },
+     {
+      "r": "aria.506"
+     },
+     {
+      "r": "aria.507"
+     },
+     {
+      "r": "aria.508"
+     },
+     {
+      "r": "aria.509"
+     },
+     {
+      "r": "aria.50a"
+     },
+     {
+      "r": "aria.50b"
+     },
+     {
+      "r": "aria.50c"
+     },
+     {
+      "r": "aria.50d"
+     },
+     {
+      "r": "aria.50e"
+     },
+     {
+      "r": "aria.50f"
+     },
+     {
+      "r": "aria.510"
+     },
+     {
+      "r": "aria.511"
+     },
+     {
+      "r": "aria.512"
+     },
+     {
+      "r": "aria.513"
+     },
+     {
+      "r": "aria.514"
+     },
+     {
+      "r": "aria.515"
+     },
+     {
+      "r": "aria.516"
+     },
+     {
+      "r": "aria.517"
+     },
+     {
+      "r": "aria.518"
+     },
+     {
+      "r": "aria.519"
+     },
+     {
+      "r": "aria.51a"
+     },
+     {
+      "r": "aria.51b"
+     },
+     {
+      "r": "aria.51c"
+     },
+     {
+      "r": "aria.51d"
+     },
+     {
+      "r": "aria.51e"
+     },
+     {
+      "r": "aria.51f"
+     },
+     {
+      "r": "aria.520"
+     },
+     {
+      "r": "aria.521"
+     },
+     {
+      "r": "aria.522"
+     },
+     {
+      "r": "aria.523"
+     },
+     {
+      "r": "aria.524"
+     },
+     {
+      "r": "aria.525"
+     },
+     {
+      "r": "aria.526"
+     },
+     {
+      "r": "aria.527"
+     },
+     {
+      "r": "aria.528"
+     },
+     {
+      "r": "aria.529"
+     },
+     {
+      "r": "aria.52a"
+     },
+     {
+      "r": "aria.52b"
+     },
+     {
+      "r": "aria.52c"
+     },
+     {
+      "r": "aria.52d"
+     },
+     {
+      "r": "aria.52e"
+     },
+     {
+      "r": "aria.52f"
+     },
+     {
+      "r": "aria.530"
+     },
+     {
+      "r": "aria.531"
+     },
+     {
+      "r": "aria.532"
+     },
+     {
+      "r": "aria.535"
+     }
+    ]
+   },
    "fusion.tpl.Can Freeze Enemies With Any Weapon": {
     "or": [
      {
@@ -420,17 +1194,43 @@
   "samus@aria": "ignored"
  },
  "soma_items": [
+  "aria.501",
+  "aria.502",
+  "aria.503",
+  "aria.504",
   "aria.505",
+  "aria.506",
+  "aria.507",
+  "aria.508",
+  "aria.509",
+  "aria.50a",
   "aria.50b",
   "aria.50c",
+  "aria.50d",
+  "aria.50e",
+  "aria.50f",
   "aria.510",
+  "aria.511",
+  "aria.512",
+  "aria.513",
   "aria.514",
+  "aria.515",
   "aria.516",
+  "aria.517",
+  "aria.518",
+  "aria.519",
+  "aria.51a",
+  "aria.51b",
+  "aria.51c",
+  "aria.51d",
   "aria.51e",
   "aria.51f",
   "aria.520",
+  "aria.521",
+  "aria.522",
   "aria.523",
   "aria.524",
+  "aria.525",
   "aria.526",
   "aria.527",
   "aria.528",
