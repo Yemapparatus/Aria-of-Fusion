@@ -199,7 +199,7 @@ static u32 swap_offered(void)
 #ifndef ARIA_MUT_MIMIC_SWAP
     u32 w;
 #endif
-    if (kernel_swap_rule() != KERNEL_SWAP_SAVE_ROOMS)
+    if (kernel_swap_rule() == KERNEL_SWAP_NEVER)   /* R2 lane SW: "save rooms" and "anywhere" both offer it here */
         return 0;
 #ifndef ARIA_MUT_MIMIC_SWAP
     w = kernel_world_flags();

@@ -110,6 +110,8 @@ extern volatile u8 gSamusData_anim[2];          /* gSamusData + 0x21: animationD
 #define KEY_LEFT 0x0020
 #define SPOSE_STANDING 0
 #define SPOSE_MORPH_BALL 13             /* mf include/constants/samus.h, enum SamusPose */
+#define SPOSE_CROUCHING 7               /* R2 lane SW (resume_pose) */
+#define SPOSE_LOADING_SAVE 0x3D
 
 /* gSamusData fields (mf include/structs/samus.h: pose at +0x01, direction at +0x12). */
 extern volatile u8 gSamusData_pose;
@@ -234,6 +236,31 @@ void fusion_continue(void)
  * at every start of Fusion (src/soma/hero.c). A live copy that is not valid or does not load sends the player to the
  * kernel's screen, as fusion_continue does with a bad committed copy. FUSION_MUT_SWAP_NO_APPLY (a check's breakage)
  * leaves the record out. */
+/* R2 playtest, lane SW (docs/design/m15-swap-anywhere.md 4): the pose the incoming hero takes. SramLoad_CurrentSave
+ * (0x0807FE60, read in mf's disassembly) puts every loaded file in the loading-save pose (0x3D), which a save pad takes
+ * and plays; away from a pad (a swap from the pause menu) it is a second of the save's animation, facing the screen,
+ * the facing lost. So the pose saved in the live copy (its SamusState +1, save +0x61) decides: a pad's or the ship's
+ * pose keeps the loading pose (the station's swap as before); otherwise the hero stands (or crouches, or is a ball,
+ * or keeps a ladder's or a ledge's pose), facing as saved; in the air the next update makes it a fall. FUSION_MUT_MENU
+ * _LOADING_POSE (a check's breakage): the loading pose always. */
+#define SAVE_SAMUS_POSE 0x61
+static u32 resume_pose(u32 saved)
+{
+    if (saved >= 32 && saved <= 34)                 /* on a save pad, on a recharge or security pad, turning to one */
+        return SPOSE_LOADING_SAVE;
+    if (saved >= 52 && saved <= 56)                 /* unlocking, saving, a navigation pad, downloading, recharged */
+        return SPOSE_LOADING_SAVE;
+    if (saved >= 59)                                /* the ship, the loading pose itself, dying, grabbed, the rest */
+        return SPOSE_LOADING_SAVE;
+    if ((saved >= 12 && saved <= 16) || saved == 18 || saved == 20 || saved == 27 || saved == 50 || saved == 51)
+        return SPOSE_MORPH_BALL;
+    if (saved >= 7 && saved <= 9)
+        return SPOSE_CROUCHING;
+    if ((saved >= 24 && saved <= 28) || (saved >= 38 && saved <= 47))
+        return saved;                               /* a ledge, a vertical or a horizontal ladder: as it was */
+    return SPOSE_STANDING;
+}
+
 static void fusion_resume_swap(void)
 {
     u32 file = kernel_save_active_file();
@@ -241,6 +268,9 @@ static void fusion_resume_swap(void)
     SetLanguage(0);
     if (!kernel_save_live_valid(KERNEL_ENGINE_FUSION) || !fusion_load_live(file))
         kernel_reset_entry();
+#ifndef FUSION_MUT_MENU_LOADING_POSE
+    gSamusData_pose = (u8)resume_pose(((const u8 *)sSaveDataEwramPointers[file])[SAVE_SAMUS_POSE]);
+#endif
     gMostRecentSaveFile = (u8)file;
 #ifndef FUSION_MUT_SWAP_NO_APPLY
     native_apply();
