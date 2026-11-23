@@ -937,16 +937,27 @@ void aria_menu_swap_leave(void)
  * anymore, since red souls act as missiles now"). In the randomizer's images (the one item pool) the opening's first
  * red soul (soul 0, owned once and worn: the opening scenes in 00-00 grant it, m1-aria-track.md 2.3) is not his. A new
  * game that starts elsewhere skips it above; at the castle's start the opening plays (its arrival's `opening`) and
- * grants it itself, so mode.c's scene hook calls this after each step of the opening's script (script 3): it drops
- * soul 0 and its wearing again. Soul 0 is never a seed's item there (tools/rando/gen/data/pool.json lists red souls
- * 1-54), so nothing he earned is taken. ARIA_MUT_OPENING_SOUL (a check's breakage): the soul kept, as before. */
-void aria_opening_soul_drop(void)
+ * grants it itself, inside a step of its script (script 3): mode.c's scene hook takes soul 0's count and the worn red
+ * soul before each such step (n0, w0) and calls this after it, which undoes what that step gave of them. Since the
+ * lead's answer of 2026-11-22 ("Yes": the Winged Skeleton goes into the pool) soul 0 can be a seed's item, given by a
+ * pickup or a drop and never by the scene's script, so only the step's own change is undone. ARIA_MUT_OPENING_SOUL (a
+ * check's breakage): the soul kept, as before. */
+void aria_opening_soul_undo(u32 n0, u32 w0)
 {
-#ifndef ARIA_MUT_OPENING_SOUL
-    if (aria_soul_counts[0] & 0x0F)
-        aria_soul_counts[0] &= 0xF0;
+#if defined(ARIA_MUT_OPENING_DROP_ALL)    /* soma-own-moves' breakage: soul 0 dropped whoever gave it (as before) */
+    (void)n0;
+    (void)w0;
+    aria_soul_counts[0] &= 0xF0;
     if (aria_equipped_red_soul == OPENING_RED_SOUL)
         aria_equipped_red_soul = 0;
+#elif !defined(ARIA_MUT_OPENING_SOUL)
+    if ((aria_soul_counts[0] & 0x0F) > (n0 & 0x0F))
+        aria_soul_counts[0] = (u8)((aria_soul_counts[0] & 0xF0) | (n0 & 0x0F));
+    if (aria_equipped_red_soul != w0 && aria_equipped_red_soul == OPENING_RED_SOUL)
+        aria_equipped_red_soul = (u8)w0;
+#else
+    (void)n0;
+    (void)w0;
 #endif
 }
 #endif
@@ -957,9 +968,6 @@ unsigned aria_exit_target(u32 door)
 {
     u32 i;
 
-#if AOF_ONE_POOL
-    aria_opening_soul_drop();       /* lane PB: and at every door (images without the scene hook, AOF_WAY_BACK) */
-#endif
     for (i = 0; i < aria_exit_count; i++) {
         /* Several exit records may name the same door (the systematic boundary ends of m2-boundaries-aria.md repeat
          * the first prototype's records): the first LINKED one wins, an unlinked one does not hide a later link. */
