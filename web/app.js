@@ -15,7 +15,6 @@ const ROMS = {
 };
 const IMAGE_PREFIX = "Metroidvania - Aria of Fusion Randomizer ";   // tools/rando/patch_cli.py NAME
 const RANDO_GAME_CODE = "AOFE";                                     // the randomizer image's header code
-const MAX_SEED = 9223372036854775807n;                              // tools/rando/gen/settings.py MAX_SEED
 const REGIONS = { E: "USA", P: "European", J: "Japanese", C: "Chinese", K: "Korean", D: "German", F: "French",
                   I: "Italian", S: "Spanish", U: "Australian" };
 const STAGES = { load: "Loading the builder", generate: "Placing the items", patch: "Writing the image" };
@@ -531,7 +530,8 @@ function readSeed() {
   const err = $("seed-error");
   const fail = (text) => { err.textContent = text; err.hidden = !text; state.invalid[text ? "add" : "delete"]("seed"); };
   if (!t) { fail(""); return null; }
-  if (!/^\d+$/.test(t) || BigInt(t) > MAX_SEED) { fail("A whole number from 0 to " + MAX_SEED + ", or empty."); return undefined; }
+  const max = BigInt(state.schema.max_seed);   // a string in the schema: JSON.parse would round 2^63 - 1
+  if (!/^\d+$/.test(t) || BigInt(t) > max) { fail("A whole number from 0 to " + max + ", or empty."); return undefined; }
   fail("");
   return t.replace(/^0+(?=\d)/, "");
 }

@@ -9,7 +9,8 @@ This module is outside `gen/` on purpose: the data version hashes every `.py` fi
 (`gen/data.py` SOURCE_DIRS), and labels for the page decide no placement.
 
 Kinds (each field has `key`, `path`, `section`, `label`, `kind`, `default` or `default_by`, and may have `help`,
-`advanced`):
+`advanced`). `max_seed` is a decimal string, since JSON.parse would round 2^63 - 1; every number in the document is
+below 2^53, so a browser reads each one exactly.
   choice   one value of `choices` ([{value, label, help}])
   multi    a list of values of `choices`, in the choices' order; `min_count` the fewest allowed
   int      a whole number from `min` to `max`; `optional`: empty means null
@@ -177,7 +178,9 @@ def settings_schema():
     """The whole schema document (JSON-ready)."""
     return {
         "format": FORMAT, "version": VERSION,
-        "code_prefix": S.CODE_PREFIX, "max_seed": S.MAX_SEED,
+        # a string: 2^63 - 1 is beyond JavaScript's exact integers, and JSON.parse would round it (the page reads it
+        # with BigInt); every number in the schema stays below 2^53 (test_web)
+        "code_prefix": S.CODE_PREFIX, "max_seed": str(S.MAX_SEED),
         "defaults": copy.deepcopy(S.DEFAULTS),
         "objects": {"crossings": {"partial": True}, "start_items": {"partial": False}},
         "sections": copy.deepcopy(SECTIONS),

@@ -5,7 +5,8 @@ equal to the tools' (the ROM hashes, the image's file name, the credits, no outs
 Mutations (VERIFIED, run in memory, m16-web-page.md 8): a setting added to gen/settings.py DEFAULTS without a schema
 line fails test_every_setting_described; a hash changed in web/app.js test_rom_hashes_match_layout; fusecv dropped from
 web/about.html test_credits_on_the_page; a CDN script test_nothing_loaded_from_another_host; a preset written
-{"preset": "sectors", "pairing": "any"} test_presets_resolve_and_are_canonical."""
+{"preset": "sectors", "pairing": "any"} test_presets_resolve_and_are_canonical; max_seed back as a number
+test_numbers_exact_in_a_browser."""
 import contextlib
 import io
 import json
@@ -86,6 +87,28 @@ class Schema(unittest.TestCase):
                              WL.resolve_settings({"preset": p})["groups"])
         self.assertEqual(self.fields["metroids"]["max"], S.MAX_METROIDS)
 
+    def test_numbers_exact_in_a_browser(self):
+        """JSON.parse keeps integers exact only below 2^53: max_seed (2^63 - 1) travels as a string, every number
+        below that limit."""
+        self.assertEqual(self.schema["max_seed"], str(S.MAX_SEED))
+        self.assertEqual(int(json.loads(SC.schema_json())["max_seed"]), S.MAX_SEED)
+        big = []
+
+        def walk(v, where):
+            if isinstance(v, bool):
+                return
+            if isinstance(v, (int, float)) and abs(v) > 2 ** 53 - 1:
+                big.append(where)
+            elif isinstance(v, dict):
+                for k, x in v.items():
+                    walk(x, where + "." + str(k))
+            elif isinstance(v, list):
+                for i, x in enumerate(v):
+                    walk(x, "%s[%d]" % (where, i))
+        walk(json.loads(SC.schema_json()), "schema")
+        self.assertEqual(big, [])
+        self.assertIn("BigInt(state.schema.max_seed)", read("web", "app.js"))
+
     def test_presets_resolve_and_are_canonical(self):
         ids = [p["id"] for p in self.schema["presets"]]
         self.assertEqual(len(ids), len(set(ids)))
@@ -138,7 +161,8 @@ class PageFiles(unittest.TestCase):
     def test_credits_on_the_page(self):
         about = read("web", "about.html")
         for must in ("fusecv", "MARS Team", "CC-BY-SA-4.0", "Pyodide", "Randovania", "GPL-3.0",
-                     "not affiliated", "Nintendo", "Konami"):
+                     "not affiliated", "Nintendo", "Konami", "MPL-2.0", "frozendict", "LGPL-3.0",
+                     "typing-extensions", "PSF-2.0"):
             self.assertIn(must, about, must)
 
     def test_nothing_loaded_from_another_host(self):
