@@ -17,7 +17,7 @@ lanes and the worker interface are the coordinating session's R3 notes; section 
 | `web/art` -> `../art`, `web/LICENSE.txt` -> `../LICENSE` | Symbolic links, so the lead's picture and the licence text have one copy. A release must copy what they point to (`cp -rL`; W4) |
 | `tools/rando/schema.py`, `python3 -m tools.rando schema` | The settings schema (section 3) |
 | `tools/web_serve.py`, `make web-serve` | The local preview (section 6) |
-| `tools/tests/test_web.py` | 10 unit tests (section 8) |
+| `tools/tests/test_web.py` | 11 unit tests (section 8) |
 
 ## 2. The ROM checks
 
@@ -59,6 +59,8 @@ The page builds its whole form from the schema the worker returns, so a new sett
 - **What it holds:** `defaults` (the generator's `DEFAULTS`), `sections`, `fields` (each: `key`, `path`, `section`,
   `label`, `kind`, `default` or `default_by`, optional `help`, `advanced`, `choices`, `min`, `max`, `optional`,
   `min_count`), `objects` (how an object setting is written), `presets`, `code_prefix`, `max_seed`.
+  `max_seed` (2^63 - 1) is a decimal string, which the page reads with `BigInt`: `JSON.parse` would round it to 2^63
+  (lane W2's note, 2026-11-23). Every number in the schema is below 2^53 (`test_numbers_exact_in_a_browser`).
 - **Kinds:** `choice`, `multi`, `int`, `bool`, `names` (a comma-separated list), `json` (for experts), `const`.
   `default_by` makes a default follow another field: a crossing preset decides its groups and pairing.
 - **Shown:** the crossing preset and pairing, the Metroid count, the Chaos Ring, the heroes offered, the swap rule and
@@ -113,12 +115,13 @@ GPL-3.0-or-later with the licence's full text (`LICENSE.txt`) and the source's a
 placeholder the lead fills in); then the credits from `THIRD-PARTY.md` for what the page carries: **fusecv** (the
 relink list and the Aria logic, "full permission", not relicensed), **the MARS Team** (the base patch, the per-seed
 patcher and its data under GPL-3.0; its item and door graphics CC-BY-SA-4.0 with the change the castle's renderings
-make stated), **Randovania contributors** (the Fusion logic database, GPL-3.0), **Pyodide** (MPL-2.0, with CPython
-under the PSF licence), **LagoLunatic** (DSVEdit's enemy names, MIT), the lead's title picture; and the sources learned
-from. Last, that the project is not affiliated with Nintendo, Konami or the MARS Team, that the page carries no part of
+make stated), **Randovania contributors** (the Fusion logic database, GPL-3.0), **Pyodide 0.27.8** (MPL-2.0, with
+CPython under the PSF licence), and the two packages lane W2's pack ships for MARS's patcher, **typing-extensions
+4.11.0** (PSF-2.0) and **frozendict 2.5.1** (LGPL-3.0-only, its source and licence text carried unchanged),
+**LagoLunatic** (DSVEdit's enemy names, MIT), the lead's title picture; and the sources learned from. Last, that the project is not affiliated with Nintendo, Konami or the MARS Team, that the page carries no part of
 either game, and that the ROMs are not sent anywhere. `test_credits_on_the_page` checks the names the lead asked for.
-Lane W2 adds Pyodide's row to `THIRD-PARTY.md`; if W2 ships other packages with the builder (MARS's patcher's), their
-credits are added to this page too.
+`THIRD-PARTY.md` lists all three (VERIFIED, read at 6170fb3: Pyodide and typing-extensions in W2's row, frozendict
+in the row of MARS's patcher's packages, with the pack noted). Any package a later pack adds is credited here too.
 
 The title art: `art/title-source.webp` (the lead's picture), cropped by CSS above its own PRESS START
 (`art/title.json` `press_start_box` starts at y 134 of 160).
@@ -148,17 +151,22 @@ control is usable; at desktop size the column is 46 rem wide.
   ROM hashes equal `layout.json`'s; the image name is the patcher's; the credits; nothing loaded from another host.
   Mutations (VERIFIED, run in memory, nothing written): a setting added to `DEFAULTS` without a field, a hash changed in
   `app.js`, fusecv dropped from `about.html`, a CDN script in `index.html`, a preset written `{"preset": "sectors",
-  "pairing": "any"}`: each fails its test, and the first passes again once undone.
+  "pairing": "any"}`, `max_seed` sent as a number: each fails its test, and the first passes again once undone.
 - **In the browser** (the desktop app's pane, with the stub; VERIFIED, run): section 2's table; a build with the
   defaults and seed 12345 (the code in the address, the downloads named, 33,554,432 bytes and its SHA-1 shown); an
   address with a code filling the form (crossing preset Mixed, three Metroids, seed 777) and the build sending that
   code unchanged; one setting changed clearing the address, the build sending settings and seed and a new code going in;
   a version error and an unreadable code; a Metroid count of 25 refused and the build button held; the remembered ROMs.
-- `make test-unit` in this lane's worktree (VERIFIED, run, 2026-11-23, at 34f8dba plus the doc): 420 tests, 412 pass,
-  one expected failure, two skipped, five errors. The five (`test_soma_pickups.TestStart`'s four and
-  `test_patch.CastleSwingTest`) read the Aria ROM, which a worktree does not have; run again with `ARIA_ROM` and
-  `FUSION_ROM` pointing at the main checkout's ROMs they pass (one of them skipped there). None touches `web/` or the
-  schema.
+- `make test-unit` in this lane's worktree (VERIFIED, run, 2026-11-23, at 81e2e48: W2's 6170fb3 merged, the two fixes
+  of section 3 and 5), the ROMs, the toolchain, MARS's files and `.tools/mars-pydeps` linked in from the main checkout:
+  431 tests, one expected failure, one skipped, one failure. The failure is `test_mars_seed`'s
+  `test_pins_are_complete_and_target_is_under_tools`, which asks that `.tools/mars-pydeps` resolve inside the tree; the
+  link resolves to the main checkout. With the link moved aside it passes. (At 34f8dba, without the ROMs: 420 tests,
+  five errors, all five reading the Aria ROM.)
+- `make web-equal` (lane W2's, `m16-web-python.md`) in this worktree at 81e2e48 (VERIFIED, run; the bundle built here
+  by `make rando-bundle`, W2's two pinned Pyodide downloads copied from its worktree and checked by SHA-256 by `make
+  web-pyodide`, nothing downloaded): PASS. Seeds 1-3 from the worker under Node equal the command line's (5cf55388,
+  1ebb0038, ddaed1c7; seed 2 from its code).
 
 ## 9. Not done
 
