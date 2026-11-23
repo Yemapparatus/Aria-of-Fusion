@@ -206,6 +206,54 @@ stairs, walls, water, waterfall, ledges, spikes, gears, cells, events and speed 
 - Aria's own work grows with the room for either hero; Soma runs these rooms at full speed because his update costs
   far less than hers.
 
+### 4.1 Follow-up: the bigger cell cache, built and measured, not kept
+
+The coordinating session granted EWRAM 0x0203F200-0x0203F2BF (192 B) for it (R2-ram.md). Built as a 64-entry cache
+(an 8 x 8 block of cells, entries 0-47 in the grant and 48-63 in the 16 words at 0x0203F760; the same keys, emptied at
+the start of every update as before, so the same answers). Measured on the MARS demo:
+
+| | 16 entries (5f8c65c) | 64 entries |
+|---|---|---|
+| `samus-speed-mars-demo`, running and firing, her update | 80.9 (max 90) | 81.4 (max 90) |
+| the same, lookups of Aria's cells an update: standing / beam / missiles | 11.0 / 13.8 / 10.0 | 10.0 / 12.0 / 8.0 |
+| bigrooms misses an update, firing: 00-00 / 00-05 / 07-25 / 08-09 | 15.0 / 15.6 / 20.7 / 17.0 | 15.0 / 14.6 / 19.4 / 16.6 |
+| bigrooms update, firing: 00-00 / 00-05 / 07-25 / 08-09 | 80.3 / 89.0 / 92.7 / 106.7 | 80.9 / 89.2 / 92.8 / 107.0 |
+
+VERIFIED. Nearly every miss is a cell's first lookup in that update (the cache starts empty each update, which is
+what keeps its answers right when a wall breaks or the room changes), so four times the entries saves one or two
+lookups an update and the larger clear costs more than they did. **Not committed; the grant can go back to the
+pool.** What would help is a cache that lives across updates, which needs a sure sign of every change to Aria's cells
+(a room change, and every routine of Aria's that writes the collision map, such as a breaking wall): a patch site or a
+study of those routines, not RAM.
+
+### 4.2 Follow-up: is there IWRAM for about 300 bytes more of her code?
+
+`tools/spikes/pa-castle/iwram_free.py`: a canary pattern over everything above her image, 0x03006F84-0x03007BFF, then
+a scenario played without Aria booting again, then the range read back (every CPU, DMA or BIOS write shows), with the
+tracer's watch naming the code of any store below 0x03007800. Scenarios, on both demo images (MARS and vanilla), with
+her kit and the Screw Attack: 00-05 running and firing (stairs, the pool), 08-09 firing among its enemies (the Ice
+Beam freezing them), 06-07 Death (beam and Screw Attack at his scythe), 01-06 the Manticore's fight (missiles, Screw
+Attack), a power bomb in 00-03, her pause screen, a statue save in 00-14 (save 1 made through the dialogue).
+
+| Scenario | lowest word written, MARS demo | vanilla demo |
+|---|---|---|
+| 00-05 | 0x03007B50 | 0x03007BE8 |
+| 08-09 | 0x03007B18 | 0x03007B58 |
+| 06-07 | 0x03007BC8 | 0x03007BC8 |
+| 01-06 | 0x03007B54 | 0x03007B18 |
+| power bomb | 0x03007B30 | 0x03007B38 |
+| pause | 0x03007B88 | 0x03007B90 |
+| statue save | none below 0x03007C00 | (not run) |
+
+VERIFIED. Every word written was the stack's (no CPU store below 0x03007800 in any scenario), and the deepest was
+0x03007B18; 0x03006F84-0x03007B17 (2,964 B) stayed untouched. With the earlier studies (`m5-samus-speed.md` 9.1: Aria
+loads no address there but newlib's `errno` and `end`; the start-up's title and file select reach 0x03007B00),
+**proposed:** the Samus unit's IWRAM range grows from 0x03006400-0x03006FFF to **0x03006400-0x030071FF** (512 B more,
+`src/samus/unit.json` "iwram"), leaving 2,328 B between its end and the deepest stack measured. Its guard stays as it
+is: a range found disturbed (the stack reaching the tail's sentinel) runs the cartridge copies. **Not taken**: waiting
+for the coordinating session's yes. Not run: Julius mode, a game over, a boss beyond these two, Soma (Aria's own hero,
+measured by `port-ram-watch.md`).
+
 ## 5. Not reproduced, not done
 
 - The lead's exact rooms and seed: the seed's code changed with batch 3's data version, so seed 1 here is
@@ -237,4 +285,6 @@ unless the image is built with `SM_CELL_HITS`.
    she screws (as now, for every enemy), or hurt her through it?
 2. **More speed for Samus** needs one of: (a) about 300 bytes more IWRAM for her collision bridge (the range would move
    its end towards the deepest stack seen, 0x03007B00); (b) 192 bytes of EWRAM to grow her cell cache from 16 to 64
-   entries; (c) a study narrowing the swap's windows (no resource, but its own lane). Which, if any?
+   entries; (c) a study narrowing the swap's windows (no resource, but its own lane). Which, if any? (Answered by the
+   coordinating session: (b) granted, built and measured, no gain, not kept (4.1); (a) measured and proposed (4.2);
+   (c) later.)
