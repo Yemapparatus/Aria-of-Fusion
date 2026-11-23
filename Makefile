@@ -14,6 +14,7 @@
 #                      seeds/soma-pickups.json the Soma playtest mode's (docs/design/m8-soma-pickups.md)
 #   make rando-bundle  the randomizer's code bundle (build/rando/bundle/bundle.json; docs/design/m14-patcher.md)
 #   make rando SEED=N  seed N's image from the bundle with no compiler (build/rando/N/); rando-build: the build's way
+#   make web-serve     preview the randomizer's web page at http://localhost:8000/ (WEB_PORT; docs/design/m16-web-page.md)
 #   make fusion-bases  list the Fusion bases and whether each can be built here
 #   make crossings     validate crossings/ and print the arrival ids
 #   make guards        check every unit's patch guards against the ROMs
@@ -60,7 +61,7 @@ PICKUPS ?=
 # the Soma playtest mode's pickups (a seeds/ file; empty: none, and the image is what it was)
 SOMA_PICKUPS ?=
 
-.PHONY: all check-env verify-roms aria-reloc combined demo demo-mars samus-mode sox-playtest sox-playtest-mode rando-bundle rando rando-build mars-pydeps fusion-bases crossings guards test test-unit \
+.PHONY: all check-env verify-roms aria-reloc combined demo demo-mars samus-mode sox-playtest sox-playtest-mode rando-bundle rando rando-build web-serve mars-pydeps fusion-bases crossings guards test test-unit \
 	test-emu clean
 
 all: combined
@@ -171,6 +172,12 @@ rando:
 rando-build: aria-reloc
 	$(PYTHON) -m tools.rando generate --seed $(SEED)
 	$(PYTHON) tools/build_combined.py --rando --seedspec build/rando/$(SEED)/seedspec.json --out-dir build/rando/$(SEED)/build
+
+# The randomizer's web page served from web/ on 127.0.0.1 (Python's http.server; tools/web_serve.py). Add ?worker=stub
+# to the address for the stand-in builder, web/dev/stub-worker.js.
+WEB_PORT ?= 8000
+web-serve:
+	$(PYTHON) tools/web_serve.py --port $(WEB_PORT)
 
 fusion-bases:
 	$(PYTHON) tools/fusion_base.py list

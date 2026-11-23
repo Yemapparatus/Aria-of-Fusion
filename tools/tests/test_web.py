@@ -2,8 +2,10 @@
 builds its form from (`python3 -m tools.rando schema`, tools/rando/schema.py), and facts the page's files must keep
 equal to the tools' (the ROM hashes, the image's file name, the credits, no outside host). No ROM needed.
 
-Mutations (VERIFIED by hand, m16-web-page.md 8): a setting added to gen/settings.py DEFAULTS without a schema line
-fails test_every_setting_described; a hash changed in web/app.js fails test_rom_hashes_match_layout."""
+Mutations (VERIFIED, run in memory, m16-web-page.md 8): a setting added to gen/settings.py DEFAULTS without a schema
+line fails test_every_setting_described; a hash changed in web/app.js test_rom_hashes_match_layout; fusecv dropped from
+web/about.html test_credits_on_the_page; a CDN script test_nothing_loaded_from_another_host; a preset written
+{"preset": "sectors", "pairing": "any"} test_presets_resolve_and_are_canonical."""
 import contextlib
 import io
 import json
@@ -74,7 +76,7 @@ class Schema(unittest.TestCase):
         vals = {k: [c["value"] for c in f.get("choices", [])] for k, f in self.fields.items()}
         self.assertEqual(set(vals["swap"]), set(S.SWAP_RULE))
         self.assertEqual(set(vals["chaos_ring"]), set(I.CHAOS_CHANCES))
-        self.assertEqual(vals["crossings.preset"], list(WL.PRESETS))
+        self.assertEqual(set(vals["crossings.preset"]), set(WL.PRESETS))
         self.assertEqual(vals["crossings.pairing"], list(WL.PAIRINGS))
         self.assertEqual(vals["crossings.groups"], list(WL.GROUPS))
         self.assertEqual(set(vals["starts"]), {"samus", "soma"})

@@ -46,26 +46,33 @@ SECTIONS = [
     {"id": "display", "label": "Display"},
 ]
 
+# Shown in this order; world_links.PRESETS' comments are for developers, these for players.
 PRESET_LABELS = {
-    "vanilla": "None: every door leads where it does in its own game",
-    "default": "Standard: area doors, sector tubes and main elevators, station to castle first",
-    "sectors": "Mixed: the same doors, linked at random inside a game or across",
-    "all": "Everything: every boundary door of both games, any pair",
+    "default": ("Standard", "Every castle area door, the sector tubes and the six main elevators. As many as can be "
+                            "lead between the station and the castle; the rest stay inside their own world."),
+    "sectors": ("Mixed", "The same doors, linked at random: station to castle, station to station or castle to "
+                         "castle."),
+    "all": ("Everything", "Every door between areas in both games, linked at random."),
+    "vanilla": ("None", "Every door leads where it does in its own game. The ship and the castle's start join the "
+                        "two worlds."),
 }
 GROUP_LABELS = {
-    "tube": "Sector tubes",
-    "elevator": "Main elevators",
-    "transition": "Castle area doors",
-    "forbidden": "Forbidden Area doors",
-    "side-link": "The AQA-ARC side link",
-    "passage": "The one-block passages",
-    "passage-late": "The later Sector 2 passage",
-    "lab-elevator": "The Restricted Lab elevator",
+    "tube": ("Sector tubes", "the six numbered tubes between sectors"),
+    "elevator": ("Main elevators", "Main Deck to Sectors 1 to 6"),
+    "transition": ("Castle area doors", "the castle's area transition rooms, the Forbidden Area's aside"),
+    "forbidden": ("Forbidden Area doors", "its two transition rooms"),
+    "side-link": ("The AQA-ARC side link", "Sector 4 to Sector 5, without a tube"),
+    "passage": ("One-block passages", "Main Deck to Sectors 2 and 6: Samus needs the Morph Ball; Soma his slide, "
+                                     "Skeleton Blaze or the Giant Bat"),
+    "passage-late": ("The later Sector 2 passage", "the version the station loads after Nettori; in no preset"),
+    "lab-elevator": ("The Restricted Lab elevator", None),
 }
 PAIRING_LABELS = {
-    "cross-only": "Always between the station and the castle",
-    "cross-first": "Station to castle first, the rest inside a game",
-    "any": "Any pair, at random",
+    "cross-only": ("Station to castle only", "every link joins the station and the castle; a door that cannot "
+                                             "cross keeps its own way"),
+    "cross-first": ("Station to castle first", "as many station-castle links as the smaller side allows, the rest "
+                                               "inside their own world"),
+    "any": ("Any pair", "station to castle, station to station or castle to castle, at random"),
 }
 SWAP_LABELS = {
     "anywhere": ("Anywhere, from the pause menu",
@@ -107,6 +114,7 @@ def _choices(labels, order, helps=None):
         lab = labels[v]
         if isinstance(lab, tuple):
             lab, h = lab
+            h = h or (helps or {}).get(v)
         else:
             h = (helps or {}).get(v)
         c = {"value": v, "label": lab}
@@ -119,20 +127,18 @@ def _choices(labels, order, helps=None):
 def fields():
     """The settings' fields, in the order the page shows them."""
     WL = CE.wl()
-    presets = list(WL.PRESETS)
     d = S.DEFAULTS
     return [
         {"key": "crossings.version", "path": ["crossings", "version"], "section": "crossings", "kind": "const",
          "value": WL.SETTINGS_VERSION, "default": WL.SETTINGS_VERSION, "label": "Crossing settings version"},
         {"key": "crossings.preset", "path": ["crossings", "preset"], "section": "crossings", "kind": "choice",
-         "label": "Doors that lead somewhere new",
-         "choices": _choices(PRESET_LABELS, presets, {k: v["comment"] for k, v in WL.PRESETS.items()}),
+         "label": "Doors that lead somewhere new", "choices": _choices(PRESET_LABELS, list(PRESET_LABELS)),
          "default": d["crossings"]["preset"]},
         {"key": "crossings.pairing", "path": ["crossings", "pairing"], "section": "crossings", "kind": "choice",
-         "label": "How they are paired", "choices": _choices(PAIRING_LABELS, list(WL.PAIRINGS), WL.PAIRINGS),
+         "label": "How they are paired", "choices": _choices(PAIRING_LABELS, list(WL.PAIRINGS)),
          "default_by": {"key": "crossings.preset", "values": {k: v["pairing"] for k, v in WL.PRESETS.items()}}},
         {"key": "crossings.groups", "path": ["crossings", "groups"], "section": "crossings", "kind": "multi",
-         "label": "Doors in play", "choices": _choices(GROUP_LABELS, list(WL.GROUPS), WL.GROUPS), "min_count": 0,
+         "label": "Doors in play", "choices": _choices(GROUP_LABELS, list(WL.GROUPS)), "min_count": 0,
          "default_by": {"key": "crossings.preset",
                         "values": {k: [g for g in WL.GROUPS if g in v["groups"]] for k, v in WL.PRESETS.items()}},
          "advanced": True},
