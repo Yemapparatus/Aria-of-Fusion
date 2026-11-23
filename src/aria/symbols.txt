@@ -141,3 +141,17 @@ aria_graham_check_resume    0x080D4D0E  thumb   # sub_080D4C98 (Graham's first f
 aria_set_player_input       0x080009A0  thumb   # SetPlayerInput(priority, keys): the player's keys for this frame (cvaos code_080009A0.c); the landing's hold (swap.c)
 aria_fx_puff                0x08045CEC  thumb   # sub_08045CEC(x, y, anim, pal): an effect particle (slots 0x49-0xCF, the common effects' sprites), x/y screen 16.16; the barrier's smoke (Object06Update), goal.c 4
 aria_fx_wisp                0x08045B44  thumb   # sub_08045B44(x, y, vx, vy, kind, pal): a drifting effect particle; the barrier's other smoke, goal.c 4
+
+# R2 playtest, lane SW: "Swap" in the pause menu (menu_swap.c, menu_swap.s; docs/design/m15-swap-anywhere.md 3). Read in
+# cvaos asm code_08040A38.s (the page machine sub_08047764) and src/code_0800F1FC.c, confirmed by the menu probe.
+aria_menu_hand              0x08048AD8  thumb   # sub_08048AD8(kind, row): the menu's hand at a row (the main page: kind 1, row 12 + cursor)
+aria_menu_cells             0x08046DD4  thumb   # sub_08046DD4(x, y, cell, n): n BG0 map cells at (x, y), cell, cell + 1, ... (screen block 28)
+aria_menu_help              0x0804728C  thumb   # sub_0804728C(id): the help line, string id (the main page: 0x362 + cursor)
+aria_menu_case2_vanilla     0x08047828  thumb   # sub_08047764 case 2: the main page's fade in
+aria_menu_case3_vanilla     0x08047848  thumb   # sub_08047764 case 3: the main page's keys
+aria_menu_case3_tail        0x08047812  thumb   # sub_08047764: `bl sub_08048018` (the page's draw), then the function's tail
+aria_menu_case7_vanilla     0x08047A9E  thumb   # sub_08047764 case 7: the menu's close
+aria_menu_tail              0x08047B08  thumb   # sub_08047764: the common tail (returns sb)
+aria_room_spot              0x0801083C  thumb   # sub_0801083C(gEwramData+0x60): area, room, the player's screen position and the camera (y - 0x30), as every room entry records them
+aria_statue_update          0x0805474C  thumb   # Object1CUpdate: the save statue's update (an entity's +0 while it stands in the room)
+aria_menu_restore           0x08047B44  thumb   # sub_08047B44: the first step of the menu's close (the menu entity deleted, BG1 set back to the room with its saved position, the room's graphics and palettes)

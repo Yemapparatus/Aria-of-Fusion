@@ -17,7 +17,7 @@ their source (the web page runs them, m14-web.md 3). A table starts with a versi
 A table no writer fills keeps the image's fill byte. write_all() runs the writers in TABLES order and refuses a writer
 that writes outside its own tables.
 
-spec["image"] (every image, seed or not; make_spec): "swap_rule" (0 never, 1 save rooms: the seed's when it has one),
+spec["image"] (every image, seed or not; make_spec): "swap_rule" (0 never, 1 save rooms, 2 anywhere: the seed's when it has one),
 "samus_pickups" and "soma_pickups" (the castle's and the station's pickup tables are in the image), "one_pool",
 "hero_units". An image built without a seed has no other key: a writer then writes what such an image needs (its
 defaults) or nothing.

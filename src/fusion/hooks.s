@@ -185,6 +185,8 @@ fusion_hook_roomreset_loading:
     ldrb    r0, [r0]
     cmp     r0, #1
     beq     2f
+    cmp     r0, #2                      @ R2 playtest, lane SW: a swap's resume away from a pad (crossing.c
+    beq     3f                          @ fusion_resume_swap): the saved position, in Main Deck room 0 too
     movs    r0, #0                      @ displaced
     ldrsb   r0, [r1, r0]                @ displaced: gIsLoadingFile
     cmp     r0, #0                      @ displaced
@@ -197,6 +199,19 @@ fusion_hook_roomreset_loading:
     bl      9f
     movs    r2, #0                      @ the door tail's camera x/y value, as on the vanilla path
     ldr     r0, =fusion_roomreset_door_tail
+    bx      r0
+@ R2 playtest, lane SW (docs/design/m15-swap-anywhere.md 2): the byte is taken (cleared); with gIsLoadingFile set, on
+@ to the loaded file's return (0x08064D78: `b 0x08064F12`) past the Main Deck room 0 case, which would put the hero
+@ at the ship's spot (measured: x 1600 for 676, tools/spikes/swap-anywhere/room0_probe.py); in any other room that
+@ case does nothing, so this is vanilla there. Without gIsLoadingFile (a stale byte): the vanilla test.
+3:  ldr     r0, =fusion_xing_resume
+    movs    r3, #0
+    strb    r3, [r0]
+    movs    r0, #0
+    ldrsb   r0, [r1, r0]                @ gIsLoadingFile
+    cmp     r0, #0
+    beq     1b
+    ldr     r0, =fusion_roomreset_saved_return
     bx      r0
 9:  bx      r3
     .pool

@@ -8,8 +8,10 @@ Settings are JSON. Every key has a default (DEFAULTS); a settings file gives onl
                lead); without "seed" the crossing shuffle's seed comes from the seed. Or {"mode": "links", "links":
                [{"exit": ..., "arrival": ...}, ...]}: a fixed link table (crossings/README.md form).
   metroids     how many Infant Metroids are in the pool; go mode needs every one (the lead: "find every Metroid")
-  swap         where a swap is allowed: "save_rooms" (the lead's default; the ship counts) or "never". SeedSpec
-               writes it as lane S's byte (SWAP_RULE)
+  swap         where a swap is allowed: "anywhere" (the lead's default since 2026-11-22: the pause menu's Swap, anywhere
+               but from the mimic's defeat to the Omega's, in a boss fight or a scene; docs/design/m15-swap-anywhere.md),
+               "save_rooms" (only in a save room; the ship counts) or "never". SeedSpec writes it as lane S's byte
+               (SWAP_RULE)
   starts       the heroes the character select offers; the seed is beatable from each one's start
   start_items  what each hero owns from New, by the owner's own names
   chaos_ring   "rare" (the lead: 1 seed in 32), "never" or "always"
@@ -30,11 +32,11 @@ import zlib
 
 from . import items
 
-SWAP_RULE = {"never": 0, "save_rooms": 1}     # lane S's byte; values 2-255 are kept for later rules
+SWAP_RULE = {"never": 0, "save_rooms": 1, "anywhere": 2}   # lane S's byte (kernel.h KERNEL_SWAP_*); 3-255 kept
 DEFAULTS = {
     "crossings": {"version": 1, "preset": "default", "pairing": "cross-first"},
     "metroids": 5,
-    "swap": "save_rooms",
+    "swap": "anywhere",          # the lead, 2026-11-22: "swap anywhere" replaces "swap at save rooms" (lane SW)
     "starts": ["samus", "soma"],
     "start_items": {"samus": [], "soma": ["Grave Keeper"]},
     "chaos_ring": "rare",
