@@ -215,6 +215,13 @@ stairs, walls, water, waterfall, ledges, spikes, gears, cells, events and speed 
   held for ever); no other crash was seen in three saves as each hero.
 - Note 4 was not measured on the vanilla demo (her kit there has no full beam) nor in a boss fight beyond 01-06.
 
+## 5a. The suite
+
+`make test JOBS=10` at 24a494b (m1 at 8ee230b merged): 400 unit tests OK; 443 of the 444 emulator checks that
+`tools/test_emu.py --list` names passed. `soma-walk` stopped with "the session stopped: tracer exited" at goal 22 of 25:
+the run took 81 minutes with three lanes on the laptop, and its 50-second walk ran past the tracer's limit. Run alone
+afterwards it passes (50.2 s). VERIFIED.
+
 ## 6. Resources
 
 No new RAM, no new patch site, no OBJ tile or palette row. One engine symbol added to `src/aria/symbols.txt`
