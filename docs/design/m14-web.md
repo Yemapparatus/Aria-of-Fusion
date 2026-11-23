@@ -108,3 +108,13 @@ Answered (2026-11-21, `00-lead-directives.md`):
 - **The title art on the page: yes**, the lead's picture from `art/`.
 
 Nothing is open for the page now.
+
+## 7. Round R3 as started (2026-11-23)
+
+The lead: "Start with the lean work for now" (weekly usage at 81%, its reset on 2026-11-25). Two lanes from m1 at
+694599f, each a background agent in its own worktree: **W1** the page (`m16-web-page.md`) and **W2** Python in the
+browser with the first byte-for-byte comparison under Node (`m16-web-python.md`). W3's remaining checks and W4's
+release follow after the reset. The worker interface both lanes code to is in the coordinating session's shared notes
+(`R3.md`): a dedicated worker answering `init`, `schema`, `decode` and `build`, with `progress` and `error` messages
+and the ROMs and the image passed as transferred ArrayBuffers. Pyodide is fetched by a pinned, hashed script into
+`build/`, not committed. Publishing on Cloudflare Pages is the lead's own step (their account).
