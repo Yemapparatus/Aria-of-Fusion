@@ -82,6 +82,7 @@ aria_statue_exit            0x08054DB0  thumb   # Object1CUpdate: the common tai
 aria_statue_case99          0x08054D68  thumb   # Object1CUpdate, state 99 (after the "saved" sequence): the statue retires (+0x59 bit 3)
 aria_obj_palette_load       0x0803C7B4  thumb   # sub_0803C7B4(set, first, count, row): OBJ palette rows from a palette set; case 99 puts back (0x082099FC, 5, 1, 14)
 aria_text_clear             0x08040FE0  thumb   # sub_08040FE0(): the text engine's area cleared (the statue's cases 3 and 99 call it)
+aria_statue_children        0x08054E38  thumb   # sub_08054E38(statue): Object1CCreate's two children (update sub_08055070) that run the "saved" sequence's light and set the statue's +0x31..+0x33 (lane PA, m15-playtest-castle.md 1)
 
 # --- ROM data ---------------------------------------------------------------------------------------------------------
 aria_ewram_base_word        0x084F0B14  data    # the ROM word holding gEwramData's base (0x02000000); SaveData_SaveSlotToSram's literal at 0x08013684
