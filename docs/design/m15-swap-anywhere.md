@@ -206,4 +206,7 @@ The whole suite: section 9.
   main page shows.
 - No new RAM in play, no OBJ tile, palette row, chip row or kernel RAM.
 
-SUITE_RESULT
+**The suite** (`make test JOBS=10` at a585771, the code of this page with m1 8ee230b merged; VERIFIED): 402 unit tests
+OK; 443 emulator checks (the 439 of `--list` before, and the four of section 7): 440 PASS, and three whose tracer exited
+under the laptop's load (`soma-elements-b`, `soma-charge-mars-demo`, `soma-boss-serris`: "tracer exited", no problem of
+their own), which PASS when run again alone.
