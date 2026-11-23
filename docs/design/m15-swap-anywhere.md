@@ -1,0 +1,191 @@
+# M15: swap anywhere, from the pause menu (R2 playtest, lane SW, 2026-11-22)
+
+The lead's decisions (`00-lead-directives.md`, 2026-11-22, the last two entries, and the coordinating session's relay of
+the same day):
+
+- "swap anywhere" replaces "swap at save rooms", asked for from the pause menu ("Pause menu entry");
+- no swap from the mimic's defeat to the Omega's (2026-11-22), during boss fights and during scenes (the Readings,
+  confirmed by the lead the same day);
+- "save rooms only" stays as a setting, with "anywhere" the default.
+
+The rule is seed data (CLAUDE.md): one byte of the seed region's header, read only through `kernel_swap_rule()`.
+
+Claims are tagged **VERIFIED** (measured or read here, the method named), **INFERRED** or **ASSUMED**. Addresses are
+vanilla. Everything ran in mGBA 0.10.5 with its HLE BIOS through `tools/sram_trace.py`; nothing on hardware.
+
+## 1. Results in one page
+
+- **The rule.** A third value, `KERNEL_SWAP_ANYWHERE` (2), beside 0 never and 1 save rooms (`kernel.h`). The
+  randomizer's settings default to `"swap": "anywhere"` and SeedSpec writes 2 (`tools/rando/gen/settings.py`
+  `SWAP_RULE`); `build_combined.py --swap-rule anywhere`; the header writer takes it. Images built without a seed keep
+  their default, "save rooms", so `make demo` and `make demo-mars` keep their rule. Both save-room prompts (the
+  castle's statue, Fusion's stations and ship) offer the swap under "anywhere" as under "save rooms" (a marked line
+  each in `src/aria/swap.c` and `src/fusion/swap.c`). VERIFIED (unit tests; `swap-menu-window` reads rule 2 from seed
+  1's image).
+- **The menus.** Each hero's pause menu in each world has a Swap entry (section 3, 4):
+  - **either hero in the castle:** Aria's START menu gets an eighth entry, SWAP, under ENEMY;
+  - **Soma on the station:** his Aria-style menu gets a fifth entry, SWAP, under ABILITY;
+  - **Samus on the station:** Fusion's pause has no free key, so L's dialogue (MARS's "Warp to start?", Fusion's
+    sleep on the vanilla base) becomes a prompt with three answers, as the stations': "Warp, or swap characters?" over
+    Warp, Swap and No ("Sleep, or swap characters?" over Sleep, Swap and No). Warp and Sleep are exactly their own.
+  Choosing Swap closes the menu and swaps in place through the existing re-entry (`KERNEL_LOCAL_RESUME`, or `_LEFT` in
+  the castle), the facing kept, nothing committed, nobody healed. VERIFIED (`swap-menu-castle`, `swap-menu-station`).
+- **The refusals** (section 5): from the mimic's defeat to the Omega's; a boss fight (Aria's boss-fight bit, or Chaos's
+  room; on the station, the room's hatches locked and not yet unlocking); a scene (Aria's scene hold; Fusion's own pause
+  refuses scenes and room transitions, and Aria's menu does not open during a room transition); and, under "save rooms",
+  a room with no statue (castle) or no save pad or gunship (station). Shown: the castle's and Soma's SWAP dark (A gives
+  the refusal sound and nothing else); Samus's dialogue is Fusion's own (the entry absent). VERIFIED for each by a
+  check step (section 7).
+- **The generator** (section 6): with "anywhere" the sweep lets the other hero take over at any node reached except the
+  window's nodes and a Fusion boss's arena before its event. VERIFIED by unit tests and their mutations.
+- **Not built / limits:** section 8.
+
+## 2. How a swap from a menu works
+
+The swap is lane S's (`m14-swap.md` 3): the outgoing hero's record and the engine's live copy written as at an exit,
+the other hero made active, the engine entered again with its resume entry, which loads the live copy at the spot.
+What the menus add:
+
+- **Castle** (`src/aria/crossing.c` `aria_menu_swap_leave`, kept apart from the statue's path, which lane PA is
+  fixing): the spot is the one every room entry records (`sub_0801083C`: the camera's y less 0x30 in every room), not
+  the statue's (`sub_08012688`, which takes the 0x30 off only in rooms one screen tall: lane S2's landing probe found
+  it outside the bounds of 00-00). Measured: with the menu still showing, the camera reads 0 (the menu shows its art at
+  0, 0) and the incoming hero stood at the outgoing one's screen x (142 for 414). So the swap's close first runs the
+  menu's own first close step, `sub_08047B44` (BG1 set back to the room with its saved position), then records the
+  spot. Then 414 for 414, both directions. VERIFIED (`tools/spikes/swap-anywhere/castle_try.py`; `swap-menu-castle` A,
+  B; its mutation `aria-no-restore`). No `VISITOR_STATUE`, no `swap_heal`: a swap away from a save room is no rest.
+- **Station** (`src/soma/swapmenu.c`, `src/fusion/menu_swap.c`): the menu closes as it does (his menu's fade; Fusion's
+  pause's own close, its state 2), with the swap's exit made pending (`fusion_xing_exit` = 0x10000 | the resume entry).
+  The first in-game step after the pause is InGameHandler's case 0 (mf agbmain.c: a pause's end sets sub-mode 0), whose
+  hook hands over (`hooks.s` `fusion_hook_ingame_case0`, `fusion_leave`). The screen stays black from the menu's fade
+  to the re-entry. VERIFIED (`swap-menu-station` A, B, judged as crossings).
+- **Fusion's resume pose** (`crossing.c` `fusion_resume_swap`, marked): `SramLoad_CurrentSave` (0x0807FE60, read in mf's
+  disassembly) puts every loaded file in the loading-save pose (0x3D), which a save pad takes; away from a pad that is
+  the save's animation, facing the screen (measured: pose 61 after the first version's swap). The pose saved in the live
+  copy (save +0x61) now decides: a pad's, the ship's or the loading pose keep 0x3D (the stations' swap as before);
+  otherwise standing (crouching, a ball, or a ladder's or a ledge's pose as saved), the direction as saved. VERIFIED
+  (`swap-menu-station` B: pose 0, the direction kept; mutation `loading-pose`). Every save-room check passes unchanged
+  (section 7).
+
+## 3. The castle: Aria's START menu (`src/aria/menu_swap.c`, `menu_swap.s`)
+
+Read in cvaos asm `code_08040A38.s` (the page machine `sub_08047764`, its jump table at 0x0804779C) and measured
+(`tools/spikes/swap-anywhere/menu_probe.py`): the main page's seven labels are BG0 rows 12-18, columns 2-7 (art tiles
+0x340 + 16 i, palette 3 under the hand, 7 otherwise), the cursor is gEwramData+0x25553, the frame is BG1 with its bottom
+border at row 19. VERIFIED.
+
+- **Three words** (granted): entries 2 (the main page's fade in: the eighth row drawn), 3 (the keys) and 7 (the close)
+  of the page machine's table; each falls through to the vanilla case otherwise.
+- **The eighth row.** SWAP at row 19; the frame's bottom border becomes an interior row (BG1 row 19 takes row 18's
+  cells), so the frame runs to the screen's edge. The label is composed at run time from the menu's own letters (S of
+  SLEEP, the M of ENEMY upside down for the W, A of ABILITY, P of EQUIP; the art's letters are colour-1 pixels in their
+  rows 0-5) into BG0 tiles 0x1F0-0x1F5: no ROM byte in the repository. Grey (row 7), white under the hand (row 3), dark
+  when refused (row 10, whose colour 1 is a dark grey). Its own help line: "Swap characters.", "Swap only in a save
+  room." or "Cannot swap characters now." Picture: `build/swap-anywhere/castle/2-on-swap.png`, looked at.
+- **Keys.** UP from SOULSET and DOWN from ENEMY reach SWAP; from it UP goes to ENEMY and DOWN to SOULSET (the list
+  wraps as vanilla's). A: the close (state 7) with the cursor left on 7, which case 7 reads as the swap's close; refused,
+  sound 0xEF only. B on SWAP puts the cursor on SOULSET first, so the close is vanilla's.
+- Absent under the rule "never" and outside the kernel's adventure. Samus's pause page (the status page dressed as hers,
+  `life.c`) is the same menu, so both heroes have it. VERIFIED (`swap-menu-castle` A as Soma, B as Samus).
+
+## 4. The station: Soma's menu and Samus's pause
+
+**Soma** (`src/soma/swapmenu.c`, a few marked lines in `amenu.c`): SWAP is the fifth entry at row 16 of his Aria-style
+menu, drawn and coloured as the castle's, with the same help lines. His menu's input used to run only with his record
+valid; SWAP now works without it too (a Soma swapped in before he has been in the castle has no record, `m14-swap.md`
+9.2), the other entries still refusing. Pictures: `build/swap-anywhere/station-soma/1-on-swap.png`. VERIFIED
+(`swap-menu-station` B).
+
+**Samus** (`src/fusion/menu_swap.c`, `menu_swap.s`): Fusion's pause has every key taken (MARS: L warp, R status, SELECT
+change map, A room name; VERIFIED on screen, `tools/spikes/swap-anywhere/station_look.py`), so the entry is in L's
+dialogue. Read in mf's `pause_screen.c` and the disassembly of EasySleepMenuSubroutine (0x0807ED20), measured:
+
+- the dialogue is BG0 (char base 0, map 0x0600C000, palette row 15): its question a text line of tiles 0x300-0x31B over
+  0x320-0x33B (map rows 4-5), its answers 4-tile pieces at the rows' ends (map rows 8-9), its text Fusion's font in
+  colours 2 and 3; its cursor the pause screen's OAM entry whose x is gNonGameplayRam+0x3A (60 Yes, 140 No), its state
+  gNonGameplayRam+7 (0 No, 1 Yes, 2 on the Yes path); MARS's warp is that Yes path (`start-warp.s` replaces its step 4);
+  the pause screen's own state is gNonGameplayRam+0x28 (5 this dialogue, 2 close). VERIFIED.
+- **Two longjumps** (granted, every base, the same bytes): EasySleepMenuInit's entry (0x08077500): at its stage 7,
+  before BG0 shows, our question and answers are drawn with Fusion's `TextDrawCharacter` over the dialogue's own tiles
+  (the first answer gets the 7 tiles after our 200-px question: "Sleep" is wider than a 4-tile piece, measured);
+  EasySleepMenuSubroutine's entry (0x0807ED20): our keys while ours is drawn (map cell (24, 8) empty and (7, 8) our first
+  answer mark it). LEFT and RIGHT move (sound 0x1FA, no wrap; places 44, 92, 140), the cursor starts on No; A on Warp
+  (Sleep) is the dialogue's own Yes path (its state 2), on Swap the pause closes with the swap pending, on No (or B, L, R)
+  the dialogue closes. Pictures: `build/swap-anywhere/station-samus-mars/2-on-swap.png` ("Warp, or swap characters?",
+  "Warp  Swap  No") and `station-samus/2-on-swap.png` (the vanilla base's "Sleep"), looked at.
+- Refused, the dialogue is Fusion's (MARS's) own: the entry absent. Only while Samus is the hero (Soma's pause is his
+  menu).
+
+## 5. The refusals (each the lead's or a Reading the lead confirmed, 2026-11-22)
+
+| Refusal | Castle (`menu_swap.c` `swap_refusal`) | Station (`swapmenu.c`, `src/fusion/menu_swap.c`) |
+|---|---|---|
+| The mimic's defeat to the Omega's | world flags bit 3 set, bit 2 (the flight after the Omega) not | the same, and in images with the station's goal `fusion_goal_swap_locked` (MARS's SaxDefeated, the event counter below 0x6C), which also writes bit 3 |
+| A boss fight | gEwramData+0x42C bit 1 (set by every boss but Chaos for its fight: `freeze.c`'s reading); Chaos's room 11-20 (**Reading**: the bit is not set for him) | the room's hatches locked and not yet unlocking: gLockedHatches (0x03004E3B) != 0 with gDoorUnlockTimer (0x03000046) >= 0 (mf room_effect.c, room.c: a boss's or an ambush's lock; **Reading**: an ambush counts as a fight) |
+| A scene | +0x42C bit 0 (a scene holds the hero); Aria's own START is refused in scenes (INFERRED) | Fusion's pause is refused in scenes (`ProcessPauseButtonPress`: gDisablePauseFlag, gPreventMovementTimer, the pads' poses; read) |
+| A room transition | the menu does not open (it runs only in play) | the pause does not open (sub-mode 2 only) |
+| Rule "save rooms" | no save statue in the room (an entity whose update is Object1CUpdate) | no save pad (0x1F) or gunship (0x1A) among the room's primary sprites |
+| Rule "never" | the entry absent | the entry absent |
+
+Measured: in the demo's start rooms (00-00, 1/41) and under the ship in the playtest starts (Main Deck room 0) the hatch
+lock is clear (`tools/spikes/swap-anywhere/hatch_probe.py`: gLockedHatches 0 for 600 frames from New). VERIFIED.
+
+## 6. The generator (`tools/rando/logic/world.py` `_swap_windows`, `swap_ok`; `reach.py`)
+
+- With the rule "anywhere" the sweep's other hero takes over at any node a hero has reached, except
+  - the window: the mimic's node, the Flight Controls and the escape (`no_swap`);
+  - a Fusion boss's arena while its event is not set (`boss_room`: 67 nodes of 12 arenas; the bosses are the events a
+    hero's table overrides, `capabilities.json` "events"; the SA-X's room is left out: a hub, locked only at the fight,
+    which the window covers). The castle's bosses are their rooms' trigger nodes, reached only by winning, so nothing more.
+  Scenes and room transitions are moments, not places: nothing to refuse in the graph.
+- Settings default "anywhere" (SWAP_RULE 2); "save_rooms" (1) and "never" (0) stay. The fill and the self-test sweep with
+  the seed's own rule (unchanged mechanism, lane G's `_swap`).
+- Unit tests (VERIFIED, each with its mutation failing it): `test_no_swap_from_the_mimic_to_the_omega_anywhere`
+  (`window_swap`), `test_no_swap_in_a_boss_fight` (`boss_swap`: Arachnus's arena, only Soma may enter and only Samus may
+  fight: not won; won when she may enter), `test_the_swap_rule` (anywhere added), `test_the_seeds_own_swap_rule` (the
+  default 2; "save_rooms" 1 still generates; the old `swap_anywhere` mutation still fails it);
+  `test_surplus_tanks_at_drops` now sweeps with the seed's own rule.
+
+## 7. Checks and breakages
+
+`tools/emu_checks/swap_menu.py` (module docstring for the steps):
+
+| Check | What | Image |
+|---|---|---|
+| `swap-menu-castle` | A Soma to Samus from the menu (SWAP white under the hand, the same x, facing left, his record not healed, nothing saved); B Samus to Soma (the same, her record not healed); C the boss-fight and scene bits: SWAP dark, A does nothing | the demo with rule anywhere |
+| `swap-menu-station` | A Samus's L dialogue ours, places 140, 92, 44, B closes it, Swap: Soma where she stood, facing as she did; B his menu: refused with the hatches locked, then Swap: Samus where he stood, standing, not in the loading pose; C her dialogue Fusion's own with the hatches locked; D Warp takes the dialogue's own Yes path | the MARS demo with rule anywhere and his New on the station |
+| `swap-menu-rules` | R1 `make demo` (save rooms): SWAP dark in 00-00, white and swapping at the statue room 00-36; R2 rule never: no eighth row; R3 `make demo-mars`: her dialogue Fusion's own in 1/41 | the shipped demos, the never image |
+| `swap-menu-window` | W1 castle: white, dark with world bit 3, white with bit 2 too; W2 station: ours, then MARS's own once SaxDefeated is set | goal-mimic's image (one pool, the station's goal, seed 1, so rule 2) with the demo's starts |
+
+Breakages (`AOF_SWAP_MENU_MUTATE=NAME`), each run on the checks named, each FAIL (VERIFIED: section 7.1):
+
+MUTATION_TABLE
+
+The whole suite: section 9.
+
+## 8. Not built, and limits
+
+- **Main Deck room 0** (the docking bay with the ship): Fusion's room load puts a loaded file's hero at the ship's spot
+  there (`RoomReset`, mf room.c, read), so a swap anywhere in that room brings the incoming hero to the ship. INFERRED
+  from the read; not measured.
+- **Mid-air and ladders on the station**: the saved pose decides (section 2); a hero swapped in mid-air stands and the
+  next update makes it a fall (ASSUMED from Fusion's standing pose's ground test; not measured), a ladder's pose is kept
+  as saved (not measured).
+- **The castle**: a swap mid-air or in a slide re-enters through Aria's resume, which places the hero at the recorded
+  screen position (as SLEEP's suspend does); not measured outside standing.
+- **Chaos's second form**: only Chaos's first room (11-20) is refused besides the boss bit; whether his later form sets
+  the bit was not measured.
+- Samus's dialogue is absent (not greyed) when refused: Fusion's dialogue has no plain way to grey one answer.
+- FILE 2, power cuts during a menu swap's writes (the same journalled routines as the statue's), and hardware: not
+  covered.
+
+## 9. Resources (granted 2026-11-22, R2-ram.md; rows in `m3-heroes.md` 6), the suite
+
+- Aria: the words 0x080477A4, 0x080477A8, 0x080477B8; BG0 tiles 0x1F0-0x1F5, BG0 map row 19 columns 2-7 and BG1 map row
+  19 columns 0-8 while the main page shows; the menu's cursor byte value 7.
+- Fusion: longjumps 0x08077500 and 0x0807ED20 (every base); the L dialogue's own BG0 tiles and map rows while it shows.
+- Soma unit: one byte in `struct Wk` (gNonGameplayRam, the menu's own); BG0 tiles 0x1F0-0x1F5 and map row 16 while his
+  main page shows.
+- No new RAM in play, no OBJ tile, palette row, chip row or kernel RAM.
+
+SUITE_RESULT
