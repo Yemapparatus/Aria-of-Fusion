@@ -19,6 +19,7 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
                                                                        test_mimic_fighter_fights_the_omega
   drops_any_kind       any item at any drop (before 2026-11-22)     -> test_drops_by_kind
   souls_spread         souls over soul drops and canisters alike    -> test_every_soul_drop_holds_a_soul
+  compass_drops        the compass counts the souls at drops too    -> TestCompass.test_counted_locations
 """
 import ast
 import collections
@@ -400,6 +401,46 @@ class TestOutput(unittest.TestCase):
                     self.assertIn(m.split(".")[0], allowed, (name, m))
             if name != "data.py":
                 self.assertNotIn("open(", src, name)
+
+
+class TestCompass(unittest.TestCase):
+    """The compass's counted locations (lane CP, docs/design/m15-compass.md): the lead's list is the pool's eighteen
+    Samus items; a location counts exactly when it is a fixed spot (never a drop) holding a soul, a book, one of those
+    or the charged swing; the setting switches the number, not the list."""
+
+    def test_lead_list_is_the_pools(self):
+        from rando.gen import compass
+        pool = json.loads(DATA.texts["pool"])
+        self.assertEqual(sorted(compass.LEAD_SAMUS.values()), sorted(pool["samus"]["ability"]))
+        self.assertEqual(len(compass.LEAD_SAMUS), 18)
+        self.assertTrue(all(b.startswith(compass.BOOK_PREFIX) for b in pool["books"].values()))
+
+    def test_counted_locations(self):
+        r = gen({}, 1)
+        c = r.spec["compass"]
+        self.assertTrue(c["on"])
+        want = []
+        for loc in r.spec["locations"]:
+            it = loc["item"]
+            fixed = not loc["id"].startswith("aria.drop.")
+            if fixed and (it["kind"].endswith(" soul") or it["name"].startswith("Ancient Book")
+                          or (it["hero"] == "samus" and it["kind"] == "ability") or it["id"] == "aria.charged_swing"):
+                want.append(loc["id"])
+        self.assertEqual(c["locations"], want)
+        kinds = collections.Counter(next(l for l in r.spec["locations"] if l["id"] == i)["item"]["kind"]
+                                    for i in c["locations"])
+        self.assertEqual(kinds["ability"], 18)
+        self.assertEqual(kinds["special"], 1)
+        self.assertFalse([i for i in c["locations"] if i.startswith("aria.drop.")])
+
+    def test_setting(self):
+        off = gen({"compass": False}, 1)
+        on = gen({}, 1)
+        self.assertFalse(off.spec["compass"]["on"])
+        self.assertEqual(off.spec["compass"]["locations"], on.spec["compass"]["locations"])
+        self.assertEqual(off.spec["locations"], on.spec["locations"])
+        with self.assertRaises(S.SettingsError):
+            S.resolve({"compass": 1})
 
 
 if __name__ == "__main__":
