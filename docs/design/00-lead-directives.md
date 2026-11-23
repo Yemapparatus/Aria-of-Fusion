@@ -3599,3 +3599,48 @@ What this fixes:
   without a swap stay (from the mimic fight to the Omega), and whether "save rooms only" stays as a setting.
 - **Experience** (the lead's question): Samus's kills in the castle run Aria's own kill path, so their experience
   goes to Soma's level (VERIFIED by reading: `m14-foreign-items.md` 9, `00-lead-directives.md` "No levels for Samus").
+
+## 2026-11-22: swap anywhere, from the pause menu
+
+Asked how the player asks for a swap outside a save room ((a) a held button combination, (b) an entry in the pause
+menu), the lead:
+
+> Pause menu entry
+
+What this fixes:
+
+- **A swap is asked for from the pause menu, anywhere,** in both worlds and as either hero: the menu each hero opens
+  in each world gets a "Swap" entry. It works through the swap's existing in-place re-entry.
+- **Readings, until the lead answers the rest of the question:** a swap is still refused from the mimic fight to the
+  Omega (the lead, 2026-11-22), and also during boss fights and scenes, since the re-entry would restart a fight;
+  "save rooms only" stays as a setting, with "anywhere" the default swap rule.
+
+## 2026-11-22: the swap's refusals and setting; the seed played; the compass in both worlds
+
+The questions: whether a swap is also refused during boss fights and scenes, whether "save rooms only" stays as a
+setting, whether the lead played seed 1 (AOF1-Q3qLN...), and what a compass on the station points to. The lead:
+
+> Yes
+> Yes
+> Yes
+> Everything the Fuse compass points to, in addition to:
+>
+> Missile Launcher, Super Missiles, Ice Missiles, Diffusion Missiles, Charge Beam, Soma Charge, Wide Beam, Plasma Beam,
+> Wave Beam, Ice Beam, Varia Suit, Gravity Suit, High Jump/Jumpball, Morph Ball, Space Jump, Speed Booster, Screw
+> Attack, Bombs, Power Bombs
+
+(The list was one item a line.)
+
+What this fixes:
+
+- **No swap during boss fights and scenes,** besides the window from the mimic fight to the Omega (the previous
+  entry's Reading, now confirmed).
+- **"Save rooms only" stays as a swap setting;** "anywhere" is the default.
+- **The lead's playtest notes of this day were from seed 1, AOF1-Q3qLNtSprtVRMjewNFKKBQA** (image 00b57066).
+- **The compass counts, in both worlds, what Fuse's counts plus the listed items.** Fuse's "Soul Compass" (`majctr`)
+  shows a number next to the HP bar: how many soul canisters and books remain in the current area (VERIFIED by reading
+  `<diamondsoul>/docs/re/fuse-settings.md`, which paraphrases Fuse's own option text). **Reading:** ours shows the
+  number of locations left in the current area (a castle area, a station sector) that hold a soul in a canister, a
+  book, or one of the listed items (the Missile Launcher to the Power Bombs, and Soma's charged attack), next to each
+  hero's HP in each world; it is a setting, on by default.
+- **R2's third batch waits for the lead's word on merging** (the question was asked again).

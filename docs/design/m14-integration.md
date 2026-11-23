@@ -603,3 +603,86 @@ lacked D's rework.
   New. The swing at a castle pickup is run by D's `foreign-swing` on a test image, not in a seed's image (no seed of
   1-40 puts it there).
 - `samus-speed-mars-demo` has no margin left (6.4).
+
+## 7. Batch 3 (2026-11-22): m1's documents, lanes GA and D, then SX
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` 59b2fb9 (documents: the lead's twelve answers of 2026-11-22, R2 batch 1 in m1); `00-lead-directives.md` is m1's | ab43522 | none |
+| 2 | Lane GA (`worktree-agent-a7c9bc6ae8fab750b` 1c7d616, on this branch's f9542a9): Aria's barrier smoke over 05-05's hole (`src/aria/goal.c`, two symbols), `goal-seal`'s new requirement and its `nosmoke` mutation | 1e44afd | none |
+| 3 | Lane D (`worktree-agent-ab4125d36f52451be` 379c8bd, code 6cdda2b, a fast-forward of f9542a9): every enemy's soul drop holds a soul; the station's "Soma: " / "Samus: " prefixes and the castle's "Samus: " gone; Fusion IWRAM 0x03006411-0x03006412 freed (recorded in `R2-ram.md`) | f557526 | none |
+| - | The integration: the data version hashes the placement-deciding sources (7.1) | f273e10 | - |
+| 4 | Lane SX (`worktree-agent-a20eddbba3644e23f` a48acac, holding this branch's aaa808d): the core X resting low when Soma owns neither Malphas nor Hippogryph (`sox-rest`), the monster's head (sprites outside the room's set count their own graphics slots, `sox-monster-head`), the Omega hurt by every soul once vulnerable (`sox-omega-souls`), `make sox-playtest-mode` | e09f036 | none |
+| - | The integration: the mimic's route asks Soma nothing for the climb (7.1) | 99d3853 | - |
+
+**Checked before SX** (VERIFIED, run at f557526; not the batch's suite): `make test-unit` 399 OK (one expected
+failure); `make guards` 397 of 397; the goal, drops, foreign and rando checks, **26 of 26 PASS** (3 min 4 s; the names
+compared with `--list`'s 26). `--list` has 436 checks. Seed 1's image (`rando-equal`):
+89eaf52a4728c38d8c369843bbee31e4452ff0be both ways, unsupported 0.
+
+### 7.1 A seed's code does not name the generator's code
+
+Seed 1's code is **AOF1-Q3qLNtSprtVRMjewNFKKBQA** at f9542a9 and again after D's batch 3, but its placements differ:
+`seedspec.json` 9db9aec753160ddb314ca8bfbe385f2d16c015f2 at f9542a9 (6.6), 8b889729c731296c5920256043a06b03ecd485e7 at
+f557526 (VERIFIED: `python3 -m tools.rando generate --seed 1` at both trees; D's page records the same 8b889729). The
+reason: the data version that the code carries (`tools/rando/gen/data.py`) hashes the generator's version string
+(`GENERATOR`, "aof-rando r1.5") and the data files' texts, not the generator's Python files. D's change was to
+`tools/rando/gen/fill.py` only (every soul drop a soul), and `GENERATOR` was not bumped, so the code stayed while the
+seed moved. Said plainly: **within this repository, between releases, a seed code names the data and the settings,
+not the placements; the same code can give a different seed after a change to the generator's code.** The page's
+releases are versioned (each release fixes its generator), so a code stays valid against the release that made it.
+The mechanism to make code changes change codes is there (`GENERATOR`: "code changes change seeds"); bumping it with
+every change to the generator's code is not done here (the lanes' or the coordinating session's call).
+
+**Since f273e10 the data version hashes the placement-deciding code** (the coordinating session's decision,
+2026-11-22: "don't rely on people remembering to bump it"). Beside `GENERATOR` and the data files,
+`tools/rando/gen/data.py` hashes, as bytes in sorted path order, every `.py` file directly in `tools/rando/gen` and
+`tools/rando/logic`, and `tools/world_links.py` (the integration added it to the two directories named: it makes the
+seed's links), read from the package's own files (`source_texts()`; the web page ships them, since it imports them;
+`Data(texts, sources)` for a caller with its own bytes). Any change to the fill, the logic or the link generator now
+changes every seed code, and a code names the same placements within a release. **This replaces the manual
+`GENERATOR` bump** (`m14-seedspec.md` 8.4 says so). Unit test `test_rando.TestOutput.test_data_version_hashes_the_sources`
+(one changed byte of `fill.py`'s text, in memory, changes the data version and the code's tag; VERIFIED run). The data
+version went from 70920092312c29bc (batch 2) to 388a573ca62a2edd at 99d3853, and seed 1's code with it (7.4).
+
+**The climb to the core X (99d3853).** Since SX's batch 3 the core X rests low when Soma owns neither Malphas nor
+Hippogryph, so lane GF's `SOMA_CORE_X_CLIMB` requirement on the mimic's route (`hero_req`) was stricter than the game;
+on the coordinating session's word it is dropped, and the route keeps its `souls_taken` rule (the way from the mimic
+to the Omega needs none of his taken souls). `test_soma_climbs_to_the_core_x` became `test_soma_reaches_the_core_x`:
+no `hero_req`, `souls_taken` kept, Soma alone without Malphas and Hippogryph reaches the Flight Controls and the Omega
+(not the whole game: the castle's finale still asks more of him elsewhere), Soma with everything and Samus win. Its
+breakage `core_x_climb` (the old rule asked again) fails it (VERIFIED run). `m14-goal-station.md` 7 notes it.
+
+### 7.2 The suite (`make test JOBS=10` at 99d3853)
+
+- **400 unit tests OK (one expected failure, 2.6); 439 of 439 emulator checks PASS** in one run (VERIFIED; 22 min 6
+  s), judged against `--list` at the same tree: 439 names, each named once by a PASS line (compared name by name), none
+  failed, skipped or missing. 439 = 436 + SX's `sox-rest`, `sox-monster-head`, `sox-omega-souls`. 400 = batch 2's 398 +
+  D's one + the integration's data-version test.
+- After it (VERIFIED, run at 99d3853): lane P's `seeds_held.py 1 40` with the ROMs, **0 of 40 refused**; `make
+  guards` 397 of 397.
+- **Frame time:** `samus-speed-mars-demo` 84.0 (budget 84) and 6.5 (budget 6.5), still no margin;
+  `soma-cost-mars-demo` 8.98 standing, 10.17 walking; `soma-cost` 8.95, 10.25; 60 of 60 game frames each.
+- About 18 GB of images deleted after the run. Count lines (`CLAUDE.md`, `tools/README.md`) at 400 and 439.
+
+### 7.3 The images (VERIFIED, built at 99d3853 after the suite)
+
+| Target | SHA-1 | Against batch 2 (6.5) |
+|---|---|---|
+| `make samus-mode` | **19bcde52c24b317037aa78774fedf3294dc65274** | changed (54a9d842); the same SHA-1 as lane SX's playtest image (`m14-sox.md` 11.1) |
+| `make demo` | 86ca91650e59b097d0e2cc4208703d857662912f | changed (6fff0bdb) |
+| `make demo-mars` | 7c4f5ffe6a5e00638534d9f287e46f989fb9cc76 | changed (3299228c) |
+
+INFERRED causes, not separated: GA's smoke, D's prefixes and soul drops, SX's three changes. The data version and the
+climb change touch only the generator, not the images.
+
+### 7.4 Seed 1
+
+`make rando-bundle`, then `python3 -m tools.rando patch --seed 1` at 99d3853 (VERIFIED, run): code
+**`AOF1-8C6LNtSprtVRMrawSFSKBQA`**, data version 388a573ca62a2edd, both heroes beatable; **image
+1892b1251e8aadfa8ba03eb6444122bf6a8cfbed** (`build/rando/1/Metroidvania - Aria of Fusion Randomizer
+AOF1-8C6LNtSprtVRMrawSFSKBQA.gba`), the same as the suite's `rando-equal` both ways; `seedspec.json`
+42b085220d46e832b170718e1cc05989422a3ec1 (a second `generate --seed 1` gives the same bytes), `spoiler.txt`
+77ca515eb7f55a85aabb3e7764d6edf21b249201. `patch-report.json`: **unsupported 0**; 88 links, 68 station spots, 73 castle
+pickups written, the three candles keep Aria's own thing. The code changed from batch 2's AOF1-Q3qLN... because the data
+version now hashes the sources (7.1).
