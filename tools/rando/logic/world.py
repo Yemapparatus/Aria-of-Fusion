@@ -182,23 +182,34 @@ class World:
         it): one per enemy kind with a soul, its node reached from the Fuse node of every room that places the enemy
         (one way: a drop is no way through). Defeating an ordinary enemy asks nothing more (ASSUMED: Fuse's maps hold
         no enemy); a boss's room is its trigger node, whose edges carry the fight's skill. A drop is `chance`: what it
-        holds never counts for the logic (the sweep does not take it), so nothing needed may be put there."""
+        holds never counts for the logic (the sweep does not take it), so nothing needed may be put there.
+        The lead (2026-11-22, "drops by kind"): the soul drop (`aria.drop.0xNN`, slot "soul") holds only an Aria soul, at
+        the soul's chance; the enemy's one or two item drop slots (`aria.drop.0xNN.item1`, `.item2`: those its record
+        names an item in) are locations too, holding an item (Aria's or a Samus item), at Aria's own chance of that
+        slot. All of an enemy's drops are at its drop node."""
         for eid, d in doc["drops"].items():
             if not d["places"]:
                 continue
-            nid, lid = "aria:drop/%s" % eid, "aria.drop.%s" % eid
+            nid = "aria:drop/%s" % eid
             srcs = sorted({p["node"] for p in d["places"]})
             self.nodes[nid] = {"kind": "drop", "game": "aria", "area": self.nodes[srcs[0]]["area"], "name": eid}
             for s in srcs:
                 self.edges.append({"from": s, "to": nid, "req": True, "game": "aria", "kind": "drop"})
             name = names.get(eid, eid)              # DSVEdit's enemy name (aria-enemy-names.json)
-            self.locations[lid] = {"node": nid, "label": "%s's drop (%s)" % (name, ", ".join(d["areas"])),
-                                   "enemy_name": name,
-                                   "kind": "drop", "enemy": eid, "areas": d["areas"], "rooms": [p["room"] for p in
-                                   d["places"]], "vanilla": d["soul"], "rarity": d["rarity"],
-                                   "drop_rate": d["rarity"], "chance": True,
-                                   "ref": {"engine": "aria", "enemy": eid, "soul": d["soul"]}}
-            self.items.setdefault(d["soul"], {"name": d["soul"], "owner": "soma", "max": 1})
+            where = ", ".join(d["areas"])
+            common = {"node": nid, "enemy_name": name, "kind": "drop", "enemy": eid, "areas": d["areas"],
+                      "rooms": [p["room"] for p in d["places"]], "chance": True}
+            if d["soul"]:
+                self.locations["aria.drop.%s" % eid] = dict(
+                    common, label="%s's soul drop (%s)" % (name, where), slot="soul", vanilla=d["soul"],
+                    rarity=d["rarity"], drop_rate=d["rarity"],
+                    ref={"engine": "aria", "enemy": eid, "slot": "soul", "soul": d["soul"]})
+                self.items.setdefault(d["soul"], {"name": d["soul"], "owner": "soma", "max": 1})
+            for it in d.get("items", ()):
+                self.locations["aria.drop.%s.item%d" % (eid, it["slot"])] = dict(
+                    common, label="%s's item drop %d (%s)" % (name, it["slot"], where), slot="item%d" % it["slot"],
+                    vanilla=None, drop_rate=it["chance"],
+                    ref={"engine": "aria", "enemy": eid, "slot": it["slot"]})
 
     def _cut(self, pred):
         self.edges = [e for e in self.edges if not pred(e)]

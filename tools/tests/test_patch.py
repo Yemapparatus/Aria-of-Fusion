@@ -41,7 +41,7 @@ def small_layout():
     return {"image": {"base": "0x08000000", "size": "0x100000", "fill": "0xFF"},
             "regions": [{"name": "rest", "start": "0x08000000", "end": "0x080F0000"},
                         {"name": "seed", "start": "0x080F0000", "end": "0x08100000"}],
-            "seed": seed}
+            "seed": seed, "ARIA_DELTA": "0x00800000"}
 
 
 def seedspec(**kw):
@@ -375,13 +375,23 @@ class MakeImageTest(unittest.TestCase):
             MK.make_image(fusion, aria, bundle, relink + b" ", None, sources)
 
 
+_SEED1 = []
+
+
+def seed1():
+    """Seed 1's SeedSpec with the default settings (generated once)."""
+    if not _SEED1:
+        from rando.gen import core, data
+        _SEED1.append(json.loads(core.generate({}, 1, data.load_dir()).spec_json()))
+    return _SEED1[0]
+
+
 class SeedComposeTest(unittest.TestCase):
     """MARS's patch data and the station's document from a generated SeedSpec (seed 1, default settings): no ROM."""
 
     @classmethod
     def setUpClass(cls):
-        from rando.gen import core, data
-        cls.spec = json.loads(core.generate({}, 1, data.load_dir()).spec_json())
+        cls.spec = seed1()
 
     def test_mars_patch_data(self):
         from rando.patch import mars
@@ -419,6 +429,94 @@ class SeedComposeTest(unittest.TestCase):
         self.assertEqual(doc["start"], [["ability soul", "Grave Keeper"]])
         for u in un:   # what the station's table cannot hold: a security room's spot, or MARS's ARCData2
             self.assertIn("no row", u["why"])
+
+
+class EveryLocationHeldTest(unittest.TestCase):
+    """A seed never loses an item (the coordinating session, 2026-11-22): seeds 1-40 with the default settings put
+    nothing where the image cannot hold it (compose.unheld, the patcher's own refusal rule), and the generator's
+    placement rule (gen/data/patcher.json) is the patcher's list."""
+
+    def test_rule_lists_agree(self):
+        from rando.patch import compose
+        root = os.path.join(TOOLS, "rando", "gen", "data")
+        with open(os.path.join(root, "patcher.json"), encoding="utf-8") as f:
+            rule = json.load(f)
+        with open(os.path.join(root, "pool.json"), encoding="utf-8") as f:
+            filler = json.load(f)["filler"]
+        self.assertEqual(set(rule["unheld"]), set(compose.UNHELD))
+        self.assertEqual(tuple(rule["special_not_at"]), compose.SPECIAL_NOT_AT)
+        self.assertEqual({k: filler[k] for k in compose.FILLER}, compose.FILLER)
+
+    def test_seeds_1_to_40(self):
+        from rando.gen import core, data
+        from rando.patch import compose
+        d = data.load_dir()
+        bad = {}
+        for seed in range(1, 41):
+            spec = json.loads(core.generate({}, seed, d).spec_json())
+            u = compose.unheld(spec)
+            if u:
+                bad[seed] = u[:2]
+            for loc in spec["locations"]:
+                if loc["id"] in compose.UNHELD:
+                    self.assertTrue(compose.is_filler(loc["item"]), (seed, loc))
+        self.assertEqual(bad, {})
+
+    def test_refused(self):
+        """The mutation's partner: a seed with a pool item at a candle is refused before anything is made."""
+        from rando.patch import compose
+        spec = seed1()
+        bad = copy.deepcopy(spec)
+        for loc in bad["locations"]:
+            if loc["id"] == "aria.loc.item_73":
+                loc["item"] = {"hero": "samus", "kind": "tank", "name": "Missile Tank", "id": "fusion.MissileTank",
+                               "mars": "MISSILE_TANK"}
+        self.assertTrue(compose.unheld(bad))
+        with self.assertRaisesRegex(P.PatchError, "never lose an item"):
+            compose.sources(bad, {}, {}, b"", b"")
+
+
+class CastleSwingTest(unittest.TestCase):
+    """The Charged Swing at a castle room pickup (the integration, R2 batch 2, on the coordinating session's word):
+    lane D's castle table row (tools/samus_pickups.py SPECIALS) and lane P's composition of it (compose.py, c227dea).
+    None of seeds 1-40 puts the swing there, so seed 1 is changed by hand: the swing and a castle room pickup's thing
+    of Soma's swap places. The seed composes, nothing is refused, and the castle's table holds "gets": "Charged
+    Swing". Needs the ROMs and the MARS base (skipped without them); with SPECIALS emptied it fails (the seed is
+    refused: "unknown item 'Charged Swing'")."""
+
+    def test_swing_at_a_castle_pickup(self):
+        try:
+            import crossings
+            import fusion_base
+            import verify_roms
+            aria = verify_roms.verified_rom("aria")
+            fb = fusion_base.rom("mars")
+        except Exception as e:      # no ROMs, no MARS base patch here
+            self.skipTest("needs the ROMs and the MARS base: %s" % e)
+        from rando.patch import compose
+        spec = copy.deepcopy(seed1())
+        A = compose._aria(aria)
+
+        def room_pickup(loc):
+            r = loc["ref"]
+            return (r.get("engine") == "aria" and "entity" in r and loc["id"] not in compose.UNHELD
+                    and A.b[int(r["entity"], 16) - 0x08000000 + 5] == 4)
+
+        swing = [loc for loc in spec["locations"] if loc["item"]["kind"] == "special"]
+        self.assertEqual(len(swing), 1)
+        cand = next(loc for loc in spec["locations"] if room_pickup(loc) and loc["item"]["hero"] == "soma"
+                    and loc["item"]["kind"] in ("item", "weapon", "armor"))
+        swing[0]["item"], cand["item"] = cand["item"], swing[0]["item"]
+        self.assertEqual(compose.unheld(spec), [])
+        un = []
+        doc = compose.castle_doc(spec, aria, un)
+        self.assertEqual(un, [])
+        self.assertEqual([r["gets"] for r in doc["pickups"]].count("Charged Swing"), 1)
+        texts, report, _, writes = compose.sources(spec, layout.load().raw, crossings.load(), fb, aria)
+        self.assertEqual(report["unsupported"], [])
+        self.assertIn("samus_pickups", texts)
+        ent = int(cand["ref"]["entity"], 16)
+        self.assertFalse([w for w in writes if ent <= w[0] < ent + 12])   # no entity write: the table gives it
 
 
 if __name__ == "__main__":

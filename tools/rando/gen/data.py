@@ -11,6 +11,7 @@ GENERATOR = "aof-rando r1.5"   # the generator's own version: part of the data v
 # logical name -> path from the repository root
 FILES = {
     "pool": "tools/rando/gen/data/pool.json",
+    "patcher": "tools/rando/gen/data/patcher.json",     # R2 lane P: locations the patcher cannot hold yet
     "crossing_ends": "tools/rando/gen/data/crossing-ends.json",
     "logic:fusion": "third_party/randovania-fusion/fusion-graph.json",
     "logic:aria": "third_party/fuse-logic/aria-graph.json",

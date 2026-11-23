@@ -10,16 +10,39 @@ of no return (L's W.after_ponr): everything the finale needs is collected before
 Then each of Graham's three souls gets its second copy at an enemy's drop (the one its book names), and the rest of
 the pool goes to the other locations, drops and canisters alike; an item is left out only if the counts force it;
 spare locations get the filler.
+
+Drops by kind (the lead, 2026-11-22; lane D, docs/design/m14-drops.md): an enemy's soul drop holds only an Aria soul,
+and its item drop slots only items (Aria's or Samus's), never a soul. The book souls go to soul drops. The rest of the
+pool goes, each item to a random empty location that takes its kind (a canister takes any). A soul drop left empty
+holds nothing (NO_SOUL: the enemy drops no soul; Aria's item roll follows); an item slot left empty keeps the enemy's
+own item (OWN_DROP: Aria's own drop, as in vanilla); a canister left empty gets the filler.
 """
 import os
 
 from ..logic import sweep
 
 from . import items as I
+from . import unheld as UH
 
 MUTATION = os.environ.get("AOF_RANDO_MUTATE", "")     # unit tests' mutations (tools/tests/test_rando.py)
 ATTEMPTS = 20
 COLOURS = ("red", "blue", "yellow")
+# what an empty drop holds (lane D, drops by kind): not pool items; the patcher's drops table reads their ids
+OWN_DROP = I.Item("own drop", "Its own drop", "aria.own_drop")      # an item slot: the enemy's own item, as in vanilla
+NO_SOUL = I.Item("nothing", "Nothing", "aria.no_soul")              # a soul drop: no soul
+
+
+def drop_slot(L):
+    """A location's drop slot: "soul", "item1", "item2", or None for a canister (any fixed item spot)."""
+    return L.get("slot") if L.get("kind") == "drop" else None
+
+
+def takes(L, it):
+    """Whether location L may hold item `it`: a soul drop only a soul, an item slot only an item, a canister any."""
+    s = drop_slot(L)
+    if s is None or MUTATION == "drops_any_kind":     # the mutation: any item at any drop, as before 2026-11-22
+        return True
+    return (it.kind in I.SOUL_KINDS) == (s == "soul")
 
 
 class FillError(RuntimeError):
@@ -41,8 +64,9 @@ def _starts(starts):
 
 
 class Filler:
-    def __init__(self, W, cat, settings):
+    def __init__(self, W, cat, settings, rules=None):
         self.W, self.cat, self.settings = W, cat, settings
+        self.rules = rules or UH.Rules()    # R2 lane P: what the patcher cannot hold takes no item (unheld.py)
         self.start = [it.id for it in cat.start_items(settings)]
         self.finale = {lid for lid, L in W.locations.items() if L["node"] in W.after_ponr}
         self.drops = {lid for lid, L in W.locations.items() if L.get("kind") == "drop"}
@@ -68,7 +92,8 @@ class Filler:
                 last = e
         else:
             raise FillError("no fill after %d attempts: %s" % (ATTEMPTS, last))
-        free = sorted(l for l in self.drops if l not in placement and l not in self.finale)
+        free = sorted(l for l in self.drops if l not in placement and l not in self.finale
+                      and (MUTATION == "drops_any_kind" or drop_slot(self.W.locations[l]) == "soul"))
         for c in COLOURS:
             if c in hints:
                 if not free:
@@ -97,6 +122,7 @@ class Filler:
                 res = self.run(sh, placement, assumed)
                 reach = {l for l in res.locations_reached if l not in placement and l not in banned}
                 cands = reach if cands is None else cands & reach
+            cands = {l for l in cands if self.rules.allowed(l, copies[0])}
             if MUTATION == "ponr_ignored":        # the mutation: the fill forgets the point of no return
                 cands |= {l for l in self.finale if l not in placement}
             if MUTATION == "tanks_to_drops" and len(copies) > 1:   # the mutation: needed tanks at enemies' drops
@@ -110,17 +136,31 @@ class Filler:
         return placement
 
     def _rest(self, placement, junk, rng):
-        empty = [lid for lid in self.W.locations if lid not in placement]
+        """The rest of the pool, each item to a random empty location that takes it (takes()) and that the patcher's
+        rule allows (lane P, unheld.py); what finds none is left out if it may be (a restorative), else the fill fails.
+        Then the empty ones: a canister the filler, an item slot its own item (OWN_DROP), a soul drop nothing
+        (NO_SOUL). A location the patcher cannot hold (rules.unheld) gets the filler first and nothing else."""
+        L = self.W.locations
+        empty = [lid for lid in L if lid not in placement and lid not in self.rules.unheld]
+        for lid in L:
+            if lid in self.rules.unheld and lid not in placement:
+                placement[lid] = self.cat.filler     # R2 lane P: the patcher holds nothing there (unheld.py)
         rng.shuffle(empty)
         junk = junk[:]
         rng.shuffle(junk)
-        while len(junk) > len(empty):
-            k = next((k for k, it in enumerate(junk) if I.removable(it, self.cat)), None)
+        junk.sort(key=lambda it: I.removable(it, self.cat))     # a restorative last: only one may be left out
+        for it in junk:
+            k = next((k for k, lid in enumerate(empty) if takes(L[lid], it) and self.rules.allowed(lid, it)),
+                     None)
             if k is None:
-                raise FillError("the pool has %d items more than the world has locations" % (len(junk) - len(empty)))
-            self.left_out.append(junk.pop(k))
+                if not I.removable(it, self.cat):
+                    raise FillError("no empty location takes %s (%s)" % (it.name, it.kind))
+                self.left_out.append(it)
+                continue
+            placement[empty.pop(k)] = it
         for lid in empty:
-            placement[lid] = junk.pop() if junk else self.cat.filler
+            s = drop_slot(L[lid])
+            placement[lid] = self.cat.filler if s is None else NO_SOUL if s == "soul" else OWN_DROP
 
     def verify(self, placement, starts):
         """The sweep self-test: from each start, L's sweep with the seed's own swap rule (whatever the fill used):

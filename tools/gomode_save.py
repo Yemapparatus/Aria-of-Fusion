@@ -3,12 +3,26 @@
 provide me a save file that's set to Go-mode so I can test the final sequence?").
 
     python3 tools/gomode_save.py [IMAGE] [--seed SEED] [--out SAV] [--level N] [--equip best|new|W,A,X] [--seed-only]
-                                 [--no-check]
+                                 [--souls R,B,Y] [--demo] [--no-check]
     python3 tools/gomode_save.py --probe [IMAGE]      # the Main Deck rooms next to the Operations Deck: their save pads
 
-IMAGE defaults to build/samus-mode/aria-of-fusion-samus-mode.gba (make samus-mode); SEED to seeds/soma-pickups.json,
-the seed the image was built with; SAV to build/gomode-save/<the image's SHA-1, 12 digits>.sav. The .sav is the 32 KiB
-save chip (as mGBA keeps it beside a ROM of the same name); it is never committed.
+IMAGE defaults to build/samus-mode/aria-of-fusion-samus-mode.gba (make samus-mode), or with --demo to
+build/demo/aria-of-fusion-demo-mars.gba (make demo-mars); SEED to seeds/soma-pickups.json, the seed the playtest image
+was built with; SAV to build/gomode-save/<the image's SHA-1, 12 digits>.sav. The .sav is the 32 KiB save chip (as mGBA
+keeps it beside a ROM of the same name); it is never committed.
+
+--demo (lane SX, 2026-11-22: the SO-X ending's playtest, docs/design/m14-sox.md 11): the image is the MARS demo's
+(`make demo-mars`: the seeded MARS base, both hero units, the demo's links and starts), which has no Mina and no ship.
+Step 1 is then New as SOMA in the castle corridor 00-00 (the demos' start, every soul owned and the ability souls on),
+and the trip of step 2 is the heroes check's (session M, demo_world.py): the walk to the statue of 00-36 (its save),
+back into 00-04 and out of its left door, the crossing onto Sector 1's elevator room 1/41; the ability souls are put
+back as the start had them after the walk (the route switches them off). Go mode is the seed's own (the MARS demo
+seed's required Metroid count is 0: m12-sax-soma.md 15.1). The seed (SEED) still gives its things and the charged swing.
+--souls R,B,Y: his red, blue and yellow souls equipped, as Aria's equipped bytes (player block +0x0D-0x0F: red and
+yellow the list index + 1, blue its own index, 0 none; e.g. 46,3,7 Valkyrie, Black Panther, Succubus), each owned
+first; without it they stay New's. Session C then also confirms them in his record and his live state (combat.c Cmb +5,
+struct Guard +1, struct Water +0), and Malphas's double jump in his live abilities (soma.c +0x22 bit 2) when his
+record has Malphas switched on.
 
 Session M (one tracer session from a blank chip, mGBA through tools/sram_trace.py):
   1. FILE 1, NEW, SOMA: the castle's start (00-00).
@@ -74,12 +88,19 @@ import soma_pickups as SP  # noqa: E402
 import sram_trace as T  # noqa: E402
 from emu_checks import _common as C  # noqa: E402
 from emu_checks import adventure_play as AP  # noqa: E402
+from emu_checks import demo_world as W  # noqa: E402
 from emu_checks import heroes_play as H  # noqa: E402
 from emu_checks import samus_mode as SM  # noqa: E402
 from emu_checks import soma_boss as B  # noqa: E402
 
 ROOT = projconfig.ROOT
 IMAGE = os.path.join("build", "samus-mode", "aria-of-fusion-samus-mode.gba")
+DEMO_IMAGE = os.path.join("build", "demo", "aria-of-fusion-demo-mars.gba")
+DEMO_STATION = [1, 41]                  # --demo: the crossing out of 00-04's left door rides into Sector 1's room 41
+PB_SOULS = 0x0D                         # Aria's player block +0x0D-0x0F: the red, blue and yellow souls equipped
+LIVE_SOULS = (0x03006205, 0x030061C5, 0x03006390)   # combat.c Cmb +5, struct Guard +1, soma.c struct Water +0
+SOMA_ABIL, ABIL_DJ = 0x03006022, 4      # soma.c SomaState +0x22: bit 2 Malphas's double jump
+MALPHAS = 2                             # Aria's ability soul 2 (its bit in the player block's +0x13A)
 OUT = os.path.join("build", "gomode-save")
 ARIA_PLAYER = 0x0201325C                # Aria's player block (cvaos unk_1325C), his record's +0x10
 OWN = {1: 0x38, 2: 0x58, 3: 0x93, 4: 0xC0, 5: 0xF8, 6: 0x112, 7: 0x136}     # pickups.c OWN, by the unit's kind
@@ -340,6 +361,45 @@ def to_station(t, p, P):
     return SM.release(t)
 
 
+def soma_new_demo(t, p, P, r):
+    """--demo: FILE 1, NEW, SOMA on a blank chip (the castle corridor 00-00), then the heroes check's walk (session M:
+    demo_world.py) to the statue of 00-36, its save, and back into 00-04; the ability souls as the start had them."""
+    t.sram_load(b"\xff" * T.SRAM_SIZE)
+    t.cmd("reset")
+    H.new_game(p, 1, P, "New as SOMA")
+    on = t.read(W.ABILITY_ON, 8)
+    W.soma_start_to_statue(p, P, "gomode_save")
+    W.statue(p)
+    W.soma_statue_to_0004(p, P, "gomode_save")
+    t.write(W.ABILITY_ON, 8, on)                # (the route switched them off: demo_world.soma_start_to_statue)
+    r["start_ability_on"] = on
+    r["castle_room"] = list(W.a_room(t))
+    if tuple(r["castle_room"]) != W.ROOM_0004:
+        raise SystemExit("gomode_save: the demo's walk did not reach 00-04: %r %r" % (r["castle_room"], P))
+
+
+def to_station_demo(t, p, P):
+    """--demo: LEFT out of 00-04's left door, the crossing and the ride into 1/41."""
+    f = W.door_to_station(p, P, "gomode_save 00-04 -> 1/41")
+    return {"room": room_of(t), "rode_in": f.get("rode_in"), "entry": f.get("entry")}
+
+
+def soul_names(nm, sv):
+    """Aria's names for equipped bytes (red, blue, yellow): red and yellow the list index + 1, blue its own index."""
+    return [nm["red soul"].get(sv[0] - 1) if sv[0] else None, nm["blue soul"].get(sv[1]) if sv[1] else None,
+            nm["yellow soul"].get(sv[2] - 1) if sv[2] else None]
+
+
+def equip_souls(t, sv):
+    """His red, blue and yellow souls equipped (Aria's player block +0x0D-0x0F), each owned first (its nibble: the
+    equipped byte - 1 for all three, blue's list having no nibble for its unused index 0)."""
+    for k, (off, b) in enumerate(zip((OWN[4], OWN[5], OWN[6]), sv)):
+        if b and not nib(t, off, b - 1):
+            a = ARIA_PLAYER + off + (b - 1) // 2
+            t.write(a, 8, t.read(a, 8) | (0x10 if (b - 1) & 1 else 0x01))
+        t.write(ARIA_PLAYER + PB_SOULS + k, 8, b)
+
+
 def owned(t, base):
     """What his record (or Aria's player block, base - 0x10) holds: kinds of items, weapons, armour with a count, souls
     with an owned nibble (both sets), ability souls switched on."""
@@ -404,8 +464,9 @@ def onto_pad(t, p, r, maxf=900):
     return True
 
 
-def make(img, seed_path, sav, level=30, equip="best", full=True):
-    P, r = [], {"image": img, "image_sha1": hashlib.sha1(open(img, "rb").read()).hexdigest(), "seed": seed_path}
+def make(img, seed_path, sav, level=30, equip="best", full=True, souls=None, demo=False):
+    P, r = [], {"image": img, "image_sha1": hashlib.sha1(open(img, "rb").read()).hexdigest(), "seed": seed_path,
+                "demo": demo}
     seed = SP.load(seed_path)
     arom = SP.aria_rom()
     frm = fusion_base.rom("mars")
@@ -417,7 +478,10 @@ def make(img, seed_path, sav, level=30, equip="best", full=True):
     p = AP.Play(t, P)
     rec = {"special": []}
     try:
-        soma_new(t, p, P)
+        if demo:
+            soma_new_demo(t, p, P, r)
+        else:
+            soma_new(t, p, P)
         for kind, ix in things:
             give(t, kind, ix, rec)
         if 0 in rec["special"]:
@@ -465,9 +529,13 @@ def make(img, seed_path, sav, level=30, equip="best", full=True):
                       + [gear_score(arom[A_ARMOUR - 0x08000000 + 20 * e:][:20], False)
                          if e is not None and e != 0xFF else None for e in eq[1:]]}
         r["expect_bal"] = bal_expected(arom, (st, co, it, lk), eq)
-        r["release"] = to_station(t, p, P)
-        if r["release"]["room"] != [0, 0] or not t.read(SOMA_ON, 8):
-            raise SystemExit("gomode_save: not at the station as Soma: %r" % r["release"])
+        if souls:
+            sv = [int(x, 0) for x in souls.split(",")]
+            equip_souls(t, sv)
+            r["souls"] = {"bytes": sv, "names": soul_names(nm, sv)}
+        r["release"] = to_station_demo(t, p, P) if demo else to_station(t, p, P)
+        if r["release"]["room"] != (DEMO_STATION if demo else [0, 0]) or not t.read(SOMA_ON, 8):
+            raise SystemExit("gomode_save: not at the station as Soma: %r %r" % (r["release"], P))
         r["charged_swing_at_station"] = t.read(REC + R_CHG, 8) & 1
         r["record"] = owned(t, REC + 0x10)
         r["full_missing"] = full_ok(bytes(t.mem(REC + 0x10, 0x190))) if full else None
@@ -530,6 +598,10 @@ def check(img, sav, r):
                       "stats": [t.read(pb + PB_STATS + 2 * k, 16) for k in range(4)],
                       "hp_mp": [t.read(SOMA_HP, 16), t.read(SOMA_MP, 16)]}
         c["equip"] = [t.read(pb + PB_WEAPON, 8), t.read(pb + PB_ARMOUR, 8), t.read(pb + PB_ACCESSORY, 8)]
+        c["souls"] = {"record": [t.read(pb + PB_SOULS + k, 8) for k in range(3)],
+                      "live": [t.read(a, 8) for a in LIVE_SOULS]}
+        c["malphas"] = {"record_on": (t.read(pb + ABIL_ON, 8) >> MALPHAS) & 1,
+                        "live_double_jump": int(bool(t.read(SOMA_ABIL, 8) & ABIL_DJ))}
         c["bal"] = dict(zip(("atk", "def", "str", "intl"), struct.unpack("<4H", bytes(t.mem(0x030064D4, 8)))))
         c["infants"] = t.read(0x0300003B + 3, 8)
         if r.get("full"):
@@ -599,10 +671,14 @@ def check(img, sav, r):
                      and c["level"]["stats"] == lvw.get("stats"))
     c["equip_ok"] = c["equip"] == [e if e is not None else 0xFF for e in r.get("equip", {}).get("indexes", [])]
     c["bal_ok"] = c["bal"] == r.get("expect_bal")
+    sv = r.get("souls", {}).get("bytes")
+    c["souls_ok"] = sv is None or (c["souls"]["record"] == sv and c["souls"]["live"] == sv)
+    c["malphas_ok"] = c["malphas"]["live_double_jump"] == c["malphas"]["record_on"]
     c["extras_ok"] = not r.get("full") or (len(c["extras"]) == 9 and all(c["extras"].values())
                                            and c["menu"]["ok"])
     c["ok"] = (c["room"] == [0, SAVE_ROOM] and c["soma"] and c["charged_swing"] == r.get("charged_swing")
                and c["record"] == r.get("record") and c["level_ok"] and c["equip_ok"] and c["bal_ok"]
+               and c["souls_ok"] and c["malphas_ok"]
                and not c["full_missing"] and c["extras_ok"]
                and c["rooms"] == [[0, SAVE_ROOM], [0, PATH[0]], [0, PATH[1]]] and sax is not None
                and woke is not None)
@@ -611,16 +687,18 @@ def check(img, sav, r):
 
 def main(argv):
     ap = argparse.ArgumentParser()
-    ap.add_argument("image", nargs="?", default=os.path.join(ROOT, IMAGE))
+    ap.add_argument("image", nargs="?", default=None)
     ap.add_argument("--seed", default=os.path.join(ROOT, SP.SEED))
     ap.add_argument("--out", default=None)
     ap.add_argument("--no-check", action="store_true")
     ap.add_argument("--level", type=int, default=30)
     ap.add_argument("--equip", default="best", help="best (the default), new (New's), or W,A,X Aria's indexes")
     ap.add_argument("--seed-only", action="store_true", help="what the seed places alone, not the full save (2a)")
+    ap.add_argument("--souls", default=None, help="R,B,Y: his red, blue and yellow souls equipped (Aria's bytes)")
+    ap.add_argument("--demo", action="store_true", help="the MARS demo image (make demo-mars): the demo world's trip")
     ap.add_argument("--probe", action="store_true")
     a = ap.parse_args(argv)
-    img = os.path.abspath(a.image)
+    img = os.path.abspath(a.image or os.path.join(ROOT, DEMO_IMAGE if a.demo else IMAGE))
     if os.environ.get("GOMODE_SAVE_MUTATE") == "listcap":
         from emu_checks import soma_quarantine_bay as Q
         img, _ = Q.build_image("gomode-save", "listcap", {"listcap": "SOMA_MUT_EQUIP_LIST_CAP"}, "mars")
@@ -629,7 +707,7 @@ def main(argv):
         return 0
     sha = hashlib.sha1(open(img, "rb").read()).hexdigest()
     sav = os.path.abspath(a.out or os.path.join(ROOT, OUT, sha[:12] + ".sav"))
-    r = make(img, a.seed, sav, a.level, a.equip, not a.seed_only)
+    r = make(img, a.seed, sav, a.level, a.equip, not a.seed_only, a.souls, a.demo)
     if not a.no_check:
         r["check"] = check(img, sav, r)
     with open(os.path.join(ROOT, OUT, "result.json"), "w") as f:

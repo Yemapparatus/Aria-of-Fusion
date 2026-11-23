@@ -1,34 +1,43 @@
-"""Round R2, lane D (docs/design/m14-drops.md): Aria's enemies drop the seed's item, at Aria's own rate; a Samus item at
-a drop is taken once.
+"""Round R2, lane D (docs/design/m14-drops.md): Aria's enemies drop the seed's things by kind (the lead, 2026-11-22,
+"drops by kind"): the soul drop only a soul, at the soul's chance; the item drop slots an Aria item or a Samus item, at
+Aria's own chance of the slot; a Samus item at a drop is taken once; the bosses' certain drops only souls.
 
 Images: the bare MARS base, the front end with the hero question, the hero units, the test unit hero-probe (with its
 CALL command, R2), both pickup tables (the castle's and the station's playtest seeds) and --one-pool, like the
 foreign-items checks; image S also gets a SeedSpec (seed 1 of the generator, its drops for a few enemies set by this
 check, written into the check's folder), image V none (its drops table holds no drops: Aria's own code everywhere).
+Every image of lane D's checks is built by seed_build (one place: the build's arguments, the SeedSpec's option).
 The enemy's death is called through the probe (cvaos sub_080683BC on a stand-in enemy entity in the probe's buffer,
 the random number set first), so every roll is reproducible.
 
 drops-castle  New as SOMA, in the castle. Sessions:
-  R  (the yardstick) the same 48 random numbers into the Bat's death in V (Aria's own soul roll) and in S (the
-     Bat's entry is its own soul, through our roll), with his luck as the image has it and raised, the Bat's soul
-     owned and not: the drop or not, the soul made (type, index) and the random number after, equal in both.
-  K  in S: the Skeleton's entry a Missile Tank (MARS 24): killed until it drops (luck raised): an entity of ours with
-     the tank, his block unchanged; moved onto him and taken: the live foreign record +1 Missile Tank, the drops row's
-     bit 0x02 set; killed 48 more times: no Samus item again (the slot is empty; Aria's own item roll runs). The
-     Merman's entry an Aria weapon: killed until it drops: Aria's item entity of that weapon. A save (the probe) and a
-     death: Continue; the bit is in the checkpoint; 48 kills: no Samus item. A copy made while the bit is set (a second
-     drop entity, the mutation's way) gives nothing when taken.
-  B  in S: Death's soul routine (cvaos sub_080D7308, flag 1) with Death's entry an Aria weapon: Aria's item entity
-     carrying the boss's flag (+0x30 1, +0x0B 2); taken: the boss's bit 1 in 0x0200037E set, 0x0200042C bit 1
-     cleared. Headhunter's (flag 4) with a Missile Tank: ours, the flag carried; taken: the bit 4, the foreign record.
+  R   (the soul roll's yardstick) the same 48 random numbers into the Bat's death in V (Aria's own soul roll) and in S
+      (the Bat's soul drop its own soul, through our roll), with his luck as the image has it and raised, the Bat's
+      soul owned and not: the drop or not, the soul made (type, index) and the random number after, equal in both.
+  R2  (the item roll's yardstick) the same 96 random numbers into the Zombie's death (a soul of rarity 180, items in
+      both slots) in V and in S, luck raised and high: in S its soul drop is its own soul, its item slot 1 its own
+      item (made by Aria's own code from our roll) and its item slot 2 its own item written as the seed's (made by
+      ours): every thing made (item, money, hearts, soul) and the random number after equal in both, items of both
+      slots among them.
+  K   in S: Axe Armor's item slot 1 a Missile Tank (MARS 24; its once index 8): killed until it drops (luck raised):
+      an entity of ours with the tank, his block unchanged; moved onto him and taken: the live foreign record +1
+      Missile Tank, the drops row's bit 8 set; killed 48 more times: no Samus item again (the slot is empty: money
+      and hearts). Rock Armor's soul drop nothing, its item slot 2 Excalibur, slot 1 its own: killed until each has
+      dropped: Excalibur (Aria's item entity of that weapon) and its own item 1; no soul in all its deaths. A save
+      (the probe) and a death: Continue; the bit is in the checkpoint; 24 kills: no Samus item.
+  B   in S: Death's soul routine (cvaos sub_080D7308, flag 1) with Death's soul drop the Bat's soul: Aria's soul
+      entity of it carrying the boss's flag (+0x30 1, +0x0B 2); taken: the boss's bit 1 in 0x0200037E set,
+      0x0200042C bit 1 cleared. Headhunter's (flag 4) with nothing: nothing made, the bit 4 set and 0x0200042C bit 1
+      cleared at once (the fight ends).
 Every session's chip write trace must be clean.
 
 Mutations (DROPS_MUTATE, a build define each), each must make the check fail:
   repeat     DROPS_MUT_REPEAT: the drops row is never read or set (a taken Samus item drops again)
-  certain    DROPS_MUT_CERTAIN: every roll of ours drops (not Aria's rate: R differs)
+  certain    DROPS_MUT_CERTAIN: every roll of ours drops (not Aria's rate: R and R2 differ)
   own        the drops-kill patch's C answers "Aria's own" for every enemy (DROPS_MUT_OWN): S drops Aria's things
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
+import collections
 import copy
 import json
 import os
@@ -59,9 +68,17 @@ PKA = 0x0203DCC0                    # the Samus pickups block; drops.c from +0x3
 # vanilla Aria code (the image's are these + ARIA_DELTA)
 DEATH, BOSS_SOUL, DELETE = 0x080683BC, 0x080D7308, 0x08000E14
 SOUL_UPD, ITEM_UPD = 0x080446D4, 0x08043DD0
-BAT, SKELETON, MERMAN, HEADHUNTER, DEATH_ID = 0x00, 0x02, 0x03, 0x6A, 0x6B
+BAT, ZOMBIE, AXE_ARMOR, ROCK_ARMOR, HEADHUNTER, DEATH_ID = 0x00, 0x01, 0x04, 0x12, 0x6A, 0x6B
 STATES = [0x13579BDF * (i + 1) & 0xFFFFFFFF for i in range(48)]
 FR_MISSILE_TANKS = 0x04
+ENEMY_TABLE = 0x080E9644                # Aria's enemy records (36 B): +0x08/+0x0A item 1 and 2 (global ids)
+ITEM_TYPE = {"item": 2, "weapon": 3, "armor": 4}     # an Aria item entity's +0x36 (its +0x32 the index)
+WEAPON = 0x24                           # Excalibur: weapon index 0x24
+TANK = {"hero": "samus", "kind": "tank", "name": "Missile Tank", "id": "fusion.MissileTank", "mars": "MISSILE_TANK"}
+EXCALIBUR = {"hero": "soma", "kind": "weapon", "name": "Excalibur", "id": "aria.324"}
+BAT_SOUL = {"hero": "soma", "kind": "red soul", "name": "Bat", "id": "aria.502"}
+OWN = {"hero": "soma", "kind": "own drop", "name": "Its own drop", "id": "aria.own_drop"}
+NOTHING = {"hero": "soma", "kind": "nothing", "name": "Nothing", "id": "aria.no_soul"}
 
 
 def mutation():
@@ -69,35 +86,66 @@ def mutation():
     return m, ({MUT_DEFINES[m]: 1} if m in MUT_DEFINES else None)
 
 
+def own_item(enemy, slot):
+    """The enemy record's own item of slot 1 or 2 (read from the user's Aria ROM): (SeedSpec item, its kind, its
+    index)."""
+    import soma_pickups as SP
+    rom = SP.aria_rom()
+    g = struct.unpack_from("<H", rom, ENEMY_TABLE - 0x08000000 + 36 * enemy + (0x08 if slot == 1 else 0x0A))[0]
+    kind, idx = SP.global_thing(g)
+    base = {"item": 0x200, "weapon": 0x300, "armor": 0x400}[kind]
+    return ({"hero": "soma", "kind": kind, "name": SP.names(rom)[kind][idx], "id": "aria.%x" % (base + idx)}, kind,
+            idx)
+
+
+def own_soul(enemy):
+    """The enemy's own soul as the generator's world names it (its vanilla)."""
+    from rando.logic import load_world
+    return load_world().locations["aria.drop.0x%02X" % enemy]["vanilla"]
+
+
 def seedspec(out):
     """Seed 1 of the generator with this check's drops (written into the check's folder)."""
     import rando.gen.core as core
     import rando.gen.data as gdata
     spec = copy.deepcopy(core.generate({}, 1, gdata.load_dir()).spec)
-    want = {BAT: {"hero": "soma", "kind": "red soul", "name": "Bat", "id": "aria.502"},
-            SKELETON: {"hero": "samus", "kind": "tank", "name": "Missile Tank", "id": "fusion.MissileTank",
-                       "mars": "MISSILE_TANK"},
-            MERMAN: {"hero": "soma", "kind": "weapon", "name": "Excalibur", "id": "aria.324"},
-            DEATH_ID: {"hero": "soma", "kind": "weapon", "name": "Excalibur", "id": "aria.324"},
-            HEADHUNTER: {"hero": "samus", "kind": "tank", "name": "Missile Tank", "id": "fusion.MissileTank",
-                         "mars": "MISSILE_TANK"}}
+    zsoul = own_soul(ZOMBIE)
+    kinds = {5: "red soul", 6: "blue soul", 7: "yellow soul", 8: "ability soul"}
+    want = {"0x%02X" % BAT: BAT_SOUL,
+            "0x%02X" % ZOMBIE: {"hero": "soma", "kind": kinds[int(zsoul[5:], 16) >> 8], "name": "Zombie",
+                                "id": zsoul},
+            "0x%02X.item1" % ZOMBIE: OWN, "0x%02X.item2" % ZOMBIE: own_item(ZOMBIE, 2)[0],
+            "0x%02X.item1" % AXE_ARMOR: TANK,
+            "0x%02X" % ROCK_ARMOR: NOTHING, "0x%02X.item1" % ROCK_ARMOR: OWN,
+            "0x%02X.item2" % ROCK_ARMOR: EXCALIBUR,
+            "0x%02X" % DEATH_ID: BAT_SOUL, "0x%02X" % HEADHUNTER: NOTHING}
     for loc in spec["locations"]:
-        if loc["id"].startswith("aria.drop."):
-            e = int(loc["ref"]["enemy"], 16)
-            if e in want:
-                loc["item"] = want[e]
-                loc["foreign"] = want[e]["hero"] == "samus"
+        k = loc["id"][len("aria.drop."):] if loc["id"].startswith("aria.drop.") else None
+        if k in want:
+            loc["item"] = want[k]
+            loc["foreign"] = want[k]["hero"] == "samus"
     path = os.path.join(out, "seedspec.json")
     with open(path, "w") as f:
         json.dump(spec, f, indent=1)
     return path
 
 
+def seed_build(name, spec=None, defines=None, **opts):
+    """Every image of lane D's checks (drops-castle, drops-first-records, foreign-*): the one item pool, the hero
+    units, the front end with the hero question, both pickup tables, the bare MARS base; `spec` a SeedSpec file for
+    the seed-region writers, or None. The one place the SeedSpec is handed to the build (lane I's option)."""
+    o = dict(C.base_opts(BASE))
+    o.update(units="all", front_end=True, hero_screen=True, hero_units=True, samus_pickups=CASTLE_SEED,
+             soma_pickups=STATION_SEED, one_pool=True, defines=defines)
+    o.update(opts)
+    if spec:
+        o["seed_tables"] = spec
+    return C.build_variant(name, **o)
+
+
 def image(name, out, seed=True, defines=None, castle=None):
-    return C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
-                           test_hooks="hero-probe", samus_pickups=castle or CASTLE_SEED, soma_pickups=STATION_SEED,
-                           one_pool=True, defines=defines, seed_tables=seedspec(out) if seed else None,
-                           **C.base_opts(BASE))
+    return seed_build(name, seedspec(out) if seed else None, defines, test_hooks="hero-probe",
+                      samus_pickups=castle or CASTLE_SEED)
 
 
 class Session:
@@ -186,9 +234,13 @@ class Session:
         self.t.close()
 
 
-def yardstick(img, info, out, tag, res):
-    """Session R on one image: the Bat's 48 deaths, each from its random number, in four settings (luck as is or
-    raised, his Bat soul owned or not). Returns [(setting, state, made, rng after)]."""
+SOUL_SETTINGS = ("as-is", "raised", "raised-owned", "as-is-owned")
+
+
+def yardstick(img, info, out, tag, res, enemy=BAT, settings=SOUL_SETTINGS, states=None):
+    """Sessions R and R2 on one image: the enemy's deaths, each from its random number (48, or `states`), in each
+    setting (luck as is, raised or high; for the Bat, his Bat soul owned or not). Returns [(setting, state, made, rng
+    after)]."""
     s = Session(img, info, out, "tmp-r-" + tag)
     t = s.t
     rows = []
@@ -199,23 +251,35 @@ def yardstick(img, info, out, tag, res):
             return None
         luck0 = t.read(LUCK_BASE, 16)
         res["luck_as_is"] = [luck0, t.read(LUCK, 16)]
-        for setting in ("as-is", "raised", "raised-owned", "as-is-owned"):
+        for setting in settings:
             own = 0x10 if setting.endswith("owned") else 0x00
-            t.write(SOULS, 8, (t.read(SOULS, 8) & 0x0F) | own)     # the Bat's soul (red 1): the high nibble
-            for st in STATES:
+            if enemy == BAT:
+                t.write(SOULS, 8, (t.read(SOULS, 8) & 0x0F) | own)     # the Bat's soul (red 1): the high nibble
+            for st in states or STATES:
                 if setting.startswith("raised"):
                     s.luck(2000)
-                new, after = s.kill(BAT, st)
+                elif setting == "high":
+                    s.luck(LUCK_HIGH)
+                new, after = s.kill(enemy, st)
                 made = sorted((v[0], v[1], v[2]) for v in new.values())
                 rows.append((setting, st, made, after))
                 s.clear(new)
-                t.write(SOULS, 8, (t.read(SOULS, 8) & 0x0F) | own)
+                if enemy == BAT:
+                    t.write(SOULS, 8, (t.read(SOULS, 8) & 0x0F) | own)
             s.luck(luck0)
-        res["drops"] = {k: sum(1 for r in rows if r[0] == k and r[2]) for k in ("as-is", "raised", "raised-owned",
-                                                                              "as-is-owned")}
+        res["drops"] = {k: sum(1 for r in rows if r[0] == k and r[2]) for k in settings}
     finally:
         s.close()
     return rows
+
+
+def compare(rv, rs, res, key, want, what):
+    """Two yardstick runs equal death by death (V is Aria's own code, S ours)."""
+    diff = [(a[0], "0x%08X" % a[1], a[2], b[2], "0x%08X" % a[3], "0x%08X" % b[3]) for a, b in zip(rv, rs) if a != b]
+    res[key + "_differences"] = diff[:12]
+    res[key + "_rows"] = len(rv)
+    want(not diff and len(rv) == len(rs), "%s: our %s differs from Aria's in %d of %d deaths: %r", key, what,
+         len(diff), len(rv), diff[:4])
 
 
 def drops_castle(check="drops-castle"):
@@ -237,15 +301,25 @@ def drops_castle(check="drops-castle"):
     rs = yardstick(img_s, info_s, out, "s", res.setdefault("R_s", {}))
     want(rv is not None and rs is not None, "R: a session did not reach the castle: %r", res)
     if rv and rs:
-        diff = [(a[0], "0x%08X" % a[1], a[2], b[2], "0x%08X" % a[3], "0x%08X" % b[3])
-                for a, b in zip(rv, rs) if a != b]
-        res["R_differences"] = diff[:12]
-        res["R_rows"] = len(rv)
-        want(not diff, "R: our roll differs from Aria's in %d of %d deaths: %r", len(diff), len(rv), diff[:4])
+        compare(rv, rs, res, "R", want, "soul roll")
         want(res["R_v"].get("drops", {}).get("raised", 0) >= 8, "R: too few drops to compare (%r)", res["R_v"])
         souls = {m for r in rv for m in r[2] if m[0] == "soul"}
         want(souls == {("soul", 5, 1)}, "R: Aria's own Bat dropped a soul other than its own (red, index 1): %r",
              souls)
+    # R2: the item roll's yardstick (the Zombie: slot 1 its own through Aria's make, slot 2 its own as the seed's)
+    r2v = yardstick(img_v, info_v, out, "v2", res.setdefault("R2_v", {}), ZOMBIE, ("raised", "high"), STATES96)
+    r2s = yardstick(img_s, info_s, out, "s2", res.setdefault("R2_s", {}), ZOMBIE, ("raised", "high"), STATES96)
+    want(r2v is not None and r2s is not None, "R2: a session did not reach the castle: %r", res)
+    if r2v and r2s:
+        compare(r2v, r2s, res, "R2", want, "item roll")
+        made = collections.Counter(m for r in r2v for m in r[2])
+        res["R2_made"] = {"%s %d %d" % m: n for m, n in sorted(made.items())}
+        for sl in (1, 2):
+            _, kind, idx = own_item(ZOMBIE, sl)
+            n = made.get(("item", ITEM_TYPE[kind], idx), 0)
+            res["R2_slot%d" % sl] = n
+            want(n > 0, "R2: the Zombie's item %d (%s %d) never dropped in Aria's own %d deaths: nothing to compare",
+                 sl, kind, idx, len(r2v))
     # K and B: the seed's things
     k_session(img_s, info_s, out, want, S, res.setdefault("K", {}))
     res["problems"] = problems
@@ -254,17 +328,38 @@ def drops_castle(check="drops-castle"):
     return not problems, res
 
 
-def until_drop(s, enemy, kind, tries=48):
-    """Deaths of `enemy` (luck raised) until a pickup of `kind` is made; (slot, its fields) or (None, None)."""
-    for st in STATES[:tries]:
-        s.luck(2000)
+STATES96 = [0x2468ACE1 * (i + 1) & 0xFFFFFFFF for i in range(96)]
+LUCK_HIGH = 30000                       # every range at its least (16): the chance rolls drop a quarter of the time
+
+
+def until_drop(s, enemy, pred, seen=None, tries=96):
+    """Deaths of `enemy` (luck high) until a pickup with pred(fields) is made; (slot, its fields) or (None, None).
+    seen: a list given every pickup made on the way (then cleared)."""
+    for st in STATES96[:tries]:
+        s.luck(LUCK_HIGH)
         new, _ = s.kill(enemy, st)
-        hit = [(k, v) for k, v in new.items() if v[0] == kind]
-        others = [k for k, v in new.items() if v[0] != kind]
-        s.clear(others)
+        if seen is not None:
+            seen += list(new.values())
+        hit = [(k, v) for k, v in new.items() if pred(v)]
+        s.clear([k for k, v in new.items() if not pred(v)])
         if hit:
             return hit[0]
     return None, None
+
+
+def ours(v):
+    return v[0] == "ours"
+
+
+def kills(s, enemy, states):
+    """The pickups made by the enemy's deaths from these random numbers (luck high), each cleared."""
+    made = []
+    for st in states:
+        s.luck(LUCK_HIGH)
+        new, _ = s.kill(enemy, st)
+        made += list(new.values())
+        s.clear(new)
+    return made
 
 
 def k_session(img, info, out, want, S, r):
@@ -274,10 +369,11 @@ def k_session(img, info, out, want, S, r):
         aid = s.p.new(soma=True)
         want(aid is not None and aria_in_play(t), "K: New as Soma did not reach the castle (%r)", aid)
         blk0 = bytes(t.mem(0x0201325C, 0x190))
-        slot, f = until_drop(s, SKELETON, "ours")
+        once = 2 * AXE_ARMOR + 1 - 1                 # its item slot 1's bit (drops.py once_index)
+        slot, f = until_drop(s, AXE_ARMOR, ours)
         r["samus_drop"] = f
-        want(slot is not None and f[1] == 24 and f[3] & 0x40 and f[2] == SKELETON,
-             "K: the Skeleton never dropped its Missile Tank as ours: %r", f)
+        want(slot is not None and f[1] == 24 and f[3] & 0x40 and f[2] == once,
+             "K: Axe Armor never dropped its item slot's Missile Tank as ours: %r", f)
         if slot is not None:
             t.run(4)
             t.shot(os.path.join(out, "K-tank.png"))
@@ -286,38 +382,37 @@ def k_session(img, info, out, want, S, r):
             v, fr = foreign(S, t.sram())
             r["foreign"] = fr and fr.hex()
             want(v and fr[FR_MISSILE_TANKS] == 1, "K: the foreign record after the take: %r", r["foreign"])
-            r["bit_live"] = s.bit(S, SKELETON)
-            want(r["bit_live"], "K: the drops row's bit 0x02 not set after the take")
+            r["bit_live"] = s.bit(S, once)
+            want(r["bit_live"], "K: the drops row's bit %d not set after the take", once)
         blk1 = bytes(t.mem(0x0201325C, 0x190))
         r["inventory_changed"] = [i for i in range(0x38, 0x13C) if blk0[i] != blk1[i]]
         want(not r["inventory_changed"], "K: his inventory changed: %r", r["inventory_changed"])
-        again = []
-        for st in STATES:
-            s.luck(2000)
-            new, _ = s.kill(SKELETON, st)
-            again += [v for v in new.values() if v[0] == "ours"]
-            s.clear(new)
+        again = [v for v in kills(s, AXE_ARMOR, STATES) if ours(v)]
         r["samus_again"] = len(again)
         want(not again, "K: the taken Missile Tank dropped again %d times", len(again))
-        slot, f = until_drop(s, MERMAN, "item")
+        # Rock Armor: no soul (its soul drop nothing); Excalibur at item 2 (ours), its own item 1 (Aria's make)
+        seen = []
+        slot, f = until_drop(s, ROCK_ARMOR, lambda v: v[0] == "item" and v[1] == 3 and v[2] == WEAPON, seen)
         r["aria_drop"] = f
-        want(slot is not None and f[1] == 3 and f[2] == 0x24, "K: the Merman's weapon (Excalibur) did not drop: %r",
-             f)
+        want(slot is not None, "K: Rock Armor's item slot 2 (Excalibur) did not drop: %r", f)
         if slot is not None:
             s.clear([slot])
+        _, k1, i1 = own_item(ROCK_ARMOR, 1)
+        slot, f = until_drop(s, ROCK_ARMOR, lambda v: v[0] == "item" and v[1] == ITEM_TYPE[k1] and v[2] == i1, seen)
+        r["own_drop"] = f
+        want(slot is not None, "K: Rock Armor's own item 1 (%s %d) did not drop", k1, i1)
+        if slot is not None:
+            s.clear([slot])
+        r["rock_souls"] = [v for v in seen if v[0] == "soul"]
+        want(not r["rock_souls"], "K: Rock Armor (its soul drop nothing) dropped souls: %r", r["rock_souls"])
         # the checkpoint: a save and a death
         save(t, want, "K-save")
-        r["bit_committed"] = s.bit(S, SKELETON, live=False)
+        r["bit_committed"] = s.bit(S, once, live=False)
         want(r["bit_committed"], "K: the committed block lacks the bit")
         death_continue(t, want, "K-death", 1)
         want(aria_in_play(t), "K: the castle is not in play after the death")
-        r["bit_after_death"] = s.bit(S, SKELETON)
-        again = []
-        for st in STATES[:24]:
-            s.luck(2000)
-            new, _ = s.kill(SKELETON, st)
-            again += [v for v in new.values() if v[0] == "ours"]
-            s.clear(new)
+        r["bit_after_death"] = s.bit(S, once)
+        again = [v for v in kills(s, AXE_ARMOR, STATES[:24]) if ours(v)]
         r["samus_after_death"] = len(again)
         want(r["bit_after_death"] and not again, "K: after the death: bit %r, %d Missile Tanks", r["bit_after_death"],
              len(again))
@@ -332,25 +427,28 @@ def k_session(img, info, out, want, S, r):
 def b_part(s, want, S, r):
     t = s.t
     x, y = t.read(P0 + 0x42, 16) + 60, (t.read(P0 + 0x46, 16) - 16) & 0xFFFF    # away from him: not taken at once
-    for name, enemy, flag, kind in (("death", DEATH_ID, 1, "item"), ("headhunter", HEADHUNTER, 4, "ours")):
+    # Death: the seed's soul (the Bat's: red, index 1) with the boss's flag; Headhunter: nothing, the fight ends at once
+    for name, enemy, flag, soul in (("death", DEATH_ID, 1, (5, 1)), ("headhunter", HEADHUNTER, 4, None)):
         t.write(BOSS_FLAGS, 16, 0)
         t.write(BOSS_STATE, 32, t.read(BOSS_STATE, 32) | 2)
         before = s.pool()
         s.call(s.code(BOSS_SOUL), x, y, enemy, flag)
-        new = {k: v for k, v in s.pool().items() if k not in before}
-        r[name] = {"made": new}
-        hit = [k for k, v in new.items() if v[0] == kind and v[4] == flag and v[5] == 2]
-        want(len(hit) == 1, "B: %s's soul routine made %r, wanted one %s with the boss's flag %d", name, new, kind, flag)
+        new = {k: v for k, v in s.pool().items() if k not in before and v[0] in ("soul", "item", "ours")}
+        r[name] = {"made": new}         # (Aria's companions of a soul, its glow and a taken soul's effects, not counted)
+        if soul is None:
+            r[name]["flags"] = ("0x%04X" % t.read(BOSS_FLAGS, 16), "0x%08X" % t.read(BOSS_STATE, 32))
+            want(not new and t.read(BOSS_FLAGS, 16) >> flag & 1 and not t.read(BOSS_STATE, 32) & 2,
+                 "B: %s's soul drop holds nothing: made %r, the boss's state %r", name, new, r[name]["flags"])
+            continue
+        hit = [k for k, v in new.items() if v[0] == "soul" and (v[1], v[2]) == soul and v[4] == flag and v[5] == 2]
+        want(len(hit) == 1 and len(new) == 1, "B: %s's soul routine made %r, wanted the soul %r with the boss's flag "
+             "%d", name, new, soul, flag)
         if hit:
             want(s.onto_him(hit[0]), "B: %s's drop was not taken", name)
             t.run(2)
             r[name]["flags"] = ("0x%04X" % t.read(BOSS_FLAGS, 16), "0x%08X" % t.read(BOSS_STATE, 32))
             want(t.read(BOSS_FLAGS, 16) >> flag & 1 and not t.read(BOSS_STATE, 32) & 2,
                  "B: after %s's drop the boss's state %r", name, r[name]["flags"])
-    v, fr = foreign(S, t.sram())
-    r["foreign"] = fr and fr.hex()
-    want(v and fr[FR_MISSILE_TANKS] == 2 and s.bit(S, HEADHUNTER),
-         "B: Headhunter's Missile Tank not in the foreign record or its bit not set: %r", r["foreign"])
 
 
 # ---------------------------------------------------------------- drops-first-records
@@ -379,9 +477,7 @@ def first_records_spec(out):
 
 
 def fr_image(name, out, defines=None):
-    return C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
-                           test_hooks="hero-probe", samus_pickups=CASTLE_SEED, soma_pickups=STATION_SEED,
-                           one_pool=True, defines=defines, seed_tables=first_records_spec(out), **C.base_opts(BASE))
+    return seed_build(name, first_records_spec(out), defines, test_hooks="hero-probe")
 
 
 def table_records(img):

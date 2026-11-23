@@ -229,6 +229,9 @@ RANDO_OPTIONS = {"units": "all", "hero_units": True, "one_pool": True, "fusion_b
                  "header": {"title": "AOF RANDO", "game_code": "AOFE"},
                  # the integration (R2 batch 1): the station's goal (lane GF) in every randomizer image, the release's
                  # bundle too, which is built without a seed (its code must be every seed's image's code)
+                 "station_goal": True,
+                 # and the castle's side (lane GA, AOF_GOAL; the coordinating session, R2 batch 2): both sides of the
+                 # goal in every randomizer image
                  "goal": True}
 # The release's bundle is built without a seed; its tables are then the playtest ones (any seed's labels lie where
 # these lie: tools/rando/patch/asmtables.py CAPACITY).
@@ -322,8 +325,12 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
           start_arrival_samus=None, start_arrival_soma=None, cold_boot_hero=None, hero_screen=True, soma_start=None,
           hero_units=False, samus_mode=False, samus_pickups=None, soma_pickups=None, one_pool=False,
           swap_rule=None, ship_depart=False, seedspec=None, bundle=False, header=None, bundle_scan=True,
-          seed_tables=None, goal=None):
+          seed_tables=None, station_goal=None, goal=False):
     """Build one image variant. Returns the info dict also written to <out_dir>/combined.json.
+
+    goal: the combined randomizer's goal on the castle side (docs/design/m14-goal-castle.md): defines AOF_GOAL and
+    applies the patches that name it (Graham's rolled souls, the books' text and Arikado's message from the seed table
+    castle_goal, the sealed room before Julius and the castle's point of no return). Needs the hero units.
 
     ship_depart: the ship's departure and the flight after the Omega (layout.json ship; docs/design/m14-swap.md 10):
     defines AOF_SHIP_DEPART with AOF_MODE_DEPART_ARRIVAL and AOF_SHIP_LANDING_ARRIVAL and applies the patches that name
@@ -336,9 +343,10 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     option) also AOF_GOAL_SEED (the
     Metroid message's total is the seed's count, its second line says to defeat Graham while the seed asks for him).
 
-    goal: None (the default) for the rule above; True puts the station's goal (AOF_GOAL_FUSION and AOF_GOAL_SEED) into
-    the image with or without a SeedSpec (a MARS base): the randomizer's composition (RANDO_OPTIONS) sets it, so the
-    release's bundle, built without a seed, has the code of every seed's image (the integration, R2 batch 1).
+    station_goal: None (the default) for the rule above; True puts the station's goal (AOF_GOAL_FUSION and
+    AOF_GOAL_SEED) into the image with or without a SeedSpec (a MARS base): the randomizer's composition (RANDO_OPTIONS)
+    sets it, so the release's bundle, built without a seed, has the code of every seed's image (the integration, R2
+    batch 1). Not lane GA's `goal` (the castle's side, above).
 
     Patches may name the seed region's table and field addresses (AOF_SEED_<TABLE>, AOF_SEED_<TABLE>_<FIELD>) as
     data symbols, for a literal pointed at a table's byte.
@@ -466,6 +474,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         raise BuildError("crossings: %s" % e)
     if ship_depart and not (hero_units and save_layer):
         raise BuildError("the ship's departure (--samus-mode, --ship-depart) needs the hero units and the save layer")
+    if goal and not hero_units:
+        raise BuildError("the goal (--goal) needs the hero units")
     local_continue = int(fe["local_continue"], 0)
     local_resume = int(fe.get("local_resume", "0x7FFD"), 0)
     local_resume_left = int(fe.get("local_resume_left", "0x7FFC"), 0)
@@ -493,12 +503,13 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     # on a MARS base (go mode is MARS's).
     # (the integration, R2 batch 1: "a seed" is either SeedSpec option, --seedspec or --seed-tables; lane GF's checks
     # build with --seed-tables since lane P's step 7)
-    if goal and fbase.family(base, L) != "mars":
-        raise BuildError("goal=True needs a MARS base (go mode is MARS's)")
-    goal_fusion = (bool(goal) or writer_spec is not None or bool(samus_mode)) and fbase.family(base, L) == "mars"
+    if station_goal and fbase.family(base, L) != "mars":
+        raise BuildError("station_goal=True needs a MARS base (go mode is MARS's)")
+    goal_fusion = ((bool(station_goal) or writer_spec is not None or bool(samus_mode))
+                   and fbase.family(base, L) == "mars")
     # ... and from a seed only: the Metroid message's total and its Graham line (AOF_GOAL_SEED; only a seed asks for
     # Graham, and without one the total stays MARS's own)
-    goal_seed = goal_fusion and (bool(goal) or writer_spec is not None)
+    goal_seed = goal_fusion and (bool(station_goal) or writer_spec is not None)
     if swap_rule not in SWAP_RULES:
         raise BuildError("--swap-rule must be one of %s" % ", ".join(SWAP_RULES))
     can_front = bool(save_layer) and cold == NO_ARRIVAL
@@ -525,7 +536,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 "AOF_MODE_RETURN_ARRIVAL": mode_ids[1],
                 "AOF_SHIP_DEPART": 1 if ship_depart else 0, "AOF_SHIP_LANDING_ARRIVAL": ship_ids[1],
                 "AOF_WAY_BACK": 1 if ship_depart else 0, "AOF_GOAL_FUSION": 1 if goal_fusion else 0,
-                "AOF_GOAL_SEED": 1 if goal_seed else 0}
+                "AOF_GOAL_SEED": 1 if goal_seed else 0, "AOF_GOAL": 1 if goal else 0}
     # m6: the title art, in front-end images (region front_art; the kernel's screen draws it from AOF_FRONT_ART)
     art_region = next((r for r in L.regions if r["name"] == "front_art"), None)
     if art_region is None:
@@ -843,6 +854,8 @@ def main():
     ap.add_argument("--seed-tables", default=None,
                     help="a SeedSpec file handed only to the seed region's writers (test images; links, starts, "
                          "pickups and the Fusion base stay the caller's); not with --seedspec")
+    ap.add_argument("--goal", action="store_true",
+                    help="the randomizer's goal on the castle side (docs/design/m14-goal-castle.md; needs --hero-units)")
     ap.add_argument("--ship-depart", action="store_true",
                     help="the ship's departure and the flight after the Omega (layout.json ship; needs --hero-units;"
                          " --samus-mode implies it)")
@@ -870,7 +883,7 @@ def main():
               cold_boot_hero=a.cold_boot_hero, hero_screen=not a.no_hero_screen, hero_units=a.hero_units,
               soma_start=a.soma_start, samus_mode=a.samus_mode, samus_pickups=a.samus_pickups,
               soma_pickups=a.soma_pickups, one_pool=a.one_pool, swap_rule=a.swap_rule, ship_depart=a.ship_depart,
-              seedspec=a.seedspec, bundle=a.bundle, seed_tables=a.seed_tables)
+              seedspec=a.seedspec, bundle=a.bundle, seed_tables=a.seed_tables, goal=a.goal)
     except BuildError as e:
         raise SystemExit("build_combined: %s" % e)
 

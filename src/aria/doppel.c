@@ -447,6 +447,13 @@ static void hud_glyph(u32 ch, u32 out[8])
 
 void aria_dg_hud(void)
 {
+#ifndef ARIA_MUT_SOX_NO_LOCK
+    /* Lane SX, round R2 (m14-sox.md 5.2, the lead's question 2 as recommended): his souls taken by the core X at the
+     * mimic fight's end (bit 1 of his record's status byte +8, read at this boot into D.st8): in the castle, Aria's own
+     * Chaos rule (its statues' spell drains his MP): his MP held at 0, so that no red or blue soul can be used. */
+    if (D.on && (D.st8 & 2))
+        *(volatile unsigned short *)(PB + 0x20) = 0;    /* the block's current MP (0x0201327C) */
+#endif
 #ifndef ARIA_MUT_DG_NO_HUD
     if (eligible() && hud_place_ok()) {
         u32 g[8], i;

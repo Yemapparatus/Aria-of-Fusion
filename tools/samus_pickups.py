@@ -70,12 +70,17 @@ GRAPHIC = {28: 30}
 # drawn with their own item graphics, which have the same numbers): shared by both heroes, the station's whoever takes
 # one in the castle (the lead, 2026-11-21), as the Metroid is.
 LEVELS = {"Level 0": 1, "Level 1": 5, "Level 2": 9, "Level 3": 12, "Level 4": 19}
+# Lane D, 2026-11-22 (--one-pool only; docs/design/m14-drops.md 4): Soma's charged swing ("special") may lie at a
+# castle room pickup too: id 29 (no MARS upgrade has it; src/samus/pickups.c U_SWING), drawn with MARS's anonymous
+# item graphic 27 (UpgradeSprite_Anonymous); whoever takes it, it goes to Soma's record (his status byte +8 bit 0).
+SPECIALS = {"Charged Swing": 29}
+GRAPHIC[29] = 27
 
 
 def upgrades(one_pool=False):
-    """The names a seed row may give: MARS's upgrades, and with --one-pool the infant Metroid and the security levels
-    as well."""
-    return dict(UPGRADES, **METROID, **LEVELS) if one_pool else UPGRADES
+    """The names a seed row may give: MARS's upgrades, and with --one-pool the infant Metroid, the security levels and
+    Soma's charged swing as well."""
+    return dict(UPGRADES, **METROID, **LEVELS, **SPECIALS) if one_pool else UPGRADES
 
 
 # TankPalettes (tank-majors.s): the items MARS draws with its own second palette; every other one uses palette 0.
@@ -176,8 +181,8 @@ def resolve(seed, rows, one_pool=False):
             raise PickupsError("seed row %s %d, %d appears twice" % key)
         if s["gets"] is not None and s["gets"] not in ups:      # R2 lane P: None = Aria's own (table 0)
             raise PickupsError("seed row %s %d, %d: unknown item %r%s" % (key + (s["gets"],) + (
-                " (an infant Metroid or a security level needs --one-pool)" if s["gets"] in dict(METROID, **LEVELS)
-                else "",)))
+                " (an infant Metroid, a security level or the charged swing needs --one-pool)"
+                if s["gets"] in dict(METROID, **LEVELS, **SPECIALS) else "",)))
         if s.get("soul") and by_pos[key]["subtype"] not in CANISTERS:
             raise PickupsError("seed row %s %d, %d: \"soul\" is for a soul canister's row" % key)
         seen.add(key)

@@ -81,7 +81,9 @@ KINDS = {"item": (0x5B, 32, 0, 1), "weapon": (0x7B, 59, 0, 2), "armor": (0xB6, 4
 # Lane C, round 6 (docs/design/m13-charged-swing.md): things of the station's own with no Aria name, unit kind 8, by
 # index: (name, description). 0 the charged swing (B1: the Charge Core-X's spot), a bit of his record's status byte +8
 # (src/soma/charge.c soma_chg_give). The unit's text is the same (src/soma/pickups.c thing_text).
-SPECIAL = {0: ("Charged Swing", "Hold B to charge; let go to strike as a charged beam")}
+# Lane D, 2026-11-22 (the lead: "The charged attack box should probably mention about how it only works on the
+# station"): the description's last sentence (two rows in the box's small font, measured).
+SPECIAL = {0: ("Charged Swing", "Hold B to charge; let go to strike as a charged beam. Works only on the station")}
 SOUL_KINDS = ("red soul", "blue soul", "yellow soul", "ability soul")
 
 # The 17 ability spots by the Samus upgrade Fusion has there (MARS's list order is the story's): what Soma gets
@@ -804,11 +806,19 @@ def minor_table(from_, seed, rom=None):
     return entries, gets
 
 
+# R2 lane P (docs/design/m14-patcher.md 12): the security rooms' spots, MAJOR_IDS's None entries, by MARS's major
+# number: a randomizer seed may put one of Soma's things there (MARS then gives NONE; soma_pk_major_obtain gives his
+# thing as at any major spot). The playtest seed names none of them, so its table is what it was. MARS's own list
+# (mf/data/locations.json, read 2026-11-22) gives the rooms.
+SECURITY_SPOTS = {3: (2, 26, "Level 1 security room"), 7: (3, 4, "Level 2 security room"),
+                  10: (5, 10, "Level 3 security room"), 17: (4, 26, "Level 4 security room")}
+
+
 def major_table(seed):
-    """The seed row of each of MARS's major locations (MAJOR_IDS), by area, room and spot name; None for a security
-    level or a spot the seed does not name."""
+    """The seed row of each of MARS's major locations (MAJOR_IDS, and SECURITY_SPOTS for the security levels), by
+    area, room and spot name; None for a spot the seed does not name."""
     rows = {(r["area"], r["room"], r.get("spot")): k for k, r in enumerate(seed["spots"]) if "spot" in r}
-    return [None if m is None else rows.get(m) for m in MAJOR_IDS]
+    return [rows.get(m if m is not None else SECURITY_SPOTS.get(i)) for i, m in enumerate(MAJOR_IDS)]
 
 
 # P3 (m8-soma-pickups.md 12): a seed tank spot whose block holds no tank in the base's own room data. MARS's per-seed
