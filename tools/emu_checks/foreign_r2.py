@@ -544,8 +544,8 @@ def foreign_canister_break(check="foreign-canister-break"):
     there stands for her (struct Ht's bit for its slot, struct Cn on: drawn whole). Her body on its block for three
     frames takes nothing (her touch refused, struct Ht +5). Two blocks beside it, facing it, her beam (B) breaks it:
     taken by a shot of hers (struct Ht +7 = 7); the break's sequence runs (struct Cb: its four souls launched and every
-    one arrived at her, puffs made); MARS's box is held until it ends, then shown (its text the four names, the first
-    with lane F's "Soma: ") and closed with A; the foreign record gains the spot's bit; her kit is unchanged. Mutation
+    one arrived at her, puffs made); MARS's box is held until it ends, then shown (its text the four names, no prefix
+    since 2026-11-22) and closed with A; the foreign record gains the spot's bit; her kit is unchanged. Mutation
     SOMA_MUT_PK_HER_TOUCH (hers by touch, as before): fails."""
     from . import soma_quarantine_bay as Q
     from . import soma_pickups as SOP

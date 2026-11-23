@@ -55,7 +55,7 @@ sm_pk_text_gate:
     ldr     r3, =SM_PK_TEXT_FIRST
     subs    r3, r0, r3
     .ifdef AOF_ONE_POOL
-    @ m14 (--one-pool): 32 more ids, sm_pk_texts_more ("Samus: <name>", the Metroid's name)
+    @ m14 (--one-pool): 32 more ids, sm_pk_texts_more (her items' names as his take shows them, the Metroid's)
     cmp     r3, #2 * SM_PK_TEXTS
     bhs     1f
     cmp     r3, #SM_PK_TEXTS

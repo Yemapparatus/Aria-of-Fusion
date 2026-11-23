@@ -10,7 +10,8 @@ are read through tools/savelayout.py's one-pool model; every session's chip writ
 foreign-station   a Soma item on the station taken as Samus. Sessions:
   S  New with SAMUS. The probe's hand-over to Sector 4 room 23 (arrival s4-s5-tube-s4), her position written on the
      Power Bomb Tank spot (57, 19), MARS minor location 68, which the station table gives Soma (Pitch Black Suit):
-     MARS's touch, jingle and box run; the box's first line is "Soma: <the thing's name>"; her kit is as before;
+     MARS's touch, jingle and box run; the box's first line is the thing's name alone (no "Soma: " since
+     2026-11-22, the lead); her kit is as before;
      MARS's collected bit is set; the live foreign record holds bit 68 of Soma's part (and the counter of spots set).
      A save (the probe's: Fusion's own save code and the kernel's commit): the committed foreign record holds the bit.
      A death (the probe's): Continue in Fusion; the bit is still there, and the spot is gone (her position on it
@@ -29,7 +30,8 @@ foreign-castle    a Samus item in the castle taken as Soma. Session C, New with 
      The room request into 00-05: the table's two room pickups there (flag 17, Missile Tank; flag 64, made an infant
      Metroid) are Fusion items of ours although he is the hero, and her rows 2 and 3 hold Fusion's common OBJ rows 3
      and 4 (read from the image) while they are on his screen. Each moved onto him: taken by Aria's contact rule;
-     his player block is as before; Aria's flag is set; the box's text id is "Samus: Missile Tank"'s (0x7F38) and the
+     his player block is as before; Aria's flag is set; the box's text id is Missile Tank's of his takes (0x7F38; no
+     "Samus: " since 2026-11-22) and the
      Metroid's (0x7F3C); the live foreign record holds one Missile Tank in her part and one Metroid in the station's.
      A save (the probe's in Aria: Aria's slot and the kernel's commit) and a death: Continue in the castle; the record
      is still so and neither pickup comes back in 00-05. A power cycle and Continue: the same. The room request into
@@ -212,8 +214,8 @@ def station_session(img, info, out, want, S, idx, thing, names, res):
         r["kit"] = {"before": eq0.hex() + "/" + perm0.hex(), "after": eq1.hex() + "/" + perm1.hex()}
         want(eq0[2:] == eq1[2:] and perm0 == perm1, "S: her kit changed: %r", r["kit"])
         r["text"] = r.get("box_text")
-        want(r["text"] and r["text"][0] == "Soma: " + names[0], "S: the box's first line %r, wanted %r",
-             r["text"], "Soma: " + names[0])
+        want(r["text"] and r["text"][0] == names[0], "S: the box's first line %r, wanted %r (no prefix)",
+             r["text"], names[0])
         cbit = t.read(SOP.TANKS_COLLECTED + idx // 8, 8) >> (idx % 8) & 1
         want(cbit == 1, "S: MARS's collected bit of spot %d not set", idx)
         fg = bytes(t.mem(FG, 16))

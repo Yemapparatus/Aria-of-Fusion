@@ -247,18 +247,22 @@ class TestCombinedWorld(unittest.TestCase):
         self.assertNotIn("fusion.event.Controls", r.events)
         self.assertTrue(sweep(W, {}, start_hero="samus", heroes=["samus"], starting=self.ALL).beatable)
 
-    def test_soma_climbs_to_the_core_x(self):
-        """R2 (lane GF, m14-goal-station.md 7; lane SX, m14-sox.md 10.4): at the end of the mimic fight the core X rests
-        on a platform of the Operations Deck, whose doors stay locked until it flees; Soma climbs there only with what
-        his table counts as Fusion's Hi-Jump (Malphas's double jump, or flight), with the SO-X's taken souls not held:
-        the Giant Bat's flight (blue soul 0x602) does not count, Hippogryph (ability 0x805) does. Samus is asked
-        nothing more. His yellow souls (Undine 0x701, Skula 0x702) are among the taken ones, and the Omega's edge asks
-        him nothing, so the way from the mimic to the Omega needs none of them. Mutation core_x_floor (the climb not
-        asked) fails it."""
+    def test_soma_reaches_the_core_x(self):
+        """R2 (lane GF, m14-goal-station.md 7; lane SX, m14-sox.md 10.4 and 12.1): at the end of the mimic fight the
+        core X rests low when Soma owns neither Malphas nor Hippogryph (lane SX's sox-rest), so the route from the
+        mimic to the Flight Controls asks him nothing for the climb (the integration, R2 batch 3: the old
+        SOMA_CORE_X_CLIMB rule dropped) and Samus nothing more than the room's own chain: Soma alone without Malphas
+        and Hippogryph passes the mimic to the Flight Controls and the Omega (the castle's finale still asks more of
+        him elsewhere). The SO-X's taken souls are still not held on that way: his yellow souls (Undine 0x701,
+        Skula 0x702) are among them, and the Omega's edge asks him nothing, so the way from the mimic to the Omega needs
+        none of them. Mutation core_x_climb (the old rule asked again) fails it."""
         from rando.logic import world as WM
         W = load_world()
         route = next(e for e in W.edges if e["from"] == WM.SAX)
+        self.assertNotIn("hero_req", route)
+        self.assertEqual(tuple(route.get("souls_taken", ())), ("soma",))
         self.assertEqual(W.edge_req(route, "samus"), route["req"])
+        self.assertEqual(W.edge_req(route, "soma"), route["req"])
         self.assertTrue(W.taken_soul("aria.701") and W.taken_soul("aria.702"))
         omega = [e for e in W.edges if e["to"] == "goal:omega"]
         self.assertTrue(omega and all(W.edge_req(e, "soma") is True for e in omega))
@@ -267,12 +271,11 @@ class TestCombinedWorld(unittest.TestCase):
 
         def soma_alone(without):
             return sweep(W, {}, start_hero="soma", heroes=["soma"], starting=[i for i in self.ALL if i not in without])
-        r = soma_alone((malphas, hippogryph))
-        self.assertFalse(r.beatable)
+        r = soma_alone((malphas, hippogryph))      # past the mimic to the Flight Controls and the Omega without them
         self.assertIn("fusion.event.SA-X", r.events)
-        self.assertNotIn("fusion.event.Controls", r.events)
-        self.assertTrue(soma_alone((hippogryph,)).beatable)
-        self.assertTrue(soma_alone((malphas,)).beatable)
+        self.assertIn("fusion.event.Controls", r.events)
+        self.assertIn("fusion.event.OmegaMetroid", r.events)
+        self.assertTrue(soma_alone(()).beatable)
         self.assertTrue(sweep(W, {}, start_hero="samus", heroes=["samus"], starting=self.ALL).beatable)
 
     def test_mimic_fighter_fights_the_omega(self):
