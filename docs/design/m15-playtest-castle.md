@@ -254,6 +254,31 @@ is: a range found disturbed (the stack reaching the tail's sentinel) runs the ca
 for the coordinating session's yes. Not run: Julius mode, a game over, a boss beyond these two, Soma (Aria's own hero,
 measured by `port-ram-watch.md`).
 
+### 4.3 Follow-up: her cell reader in IWRAM, built and measured, the range given back
+
+The coordinating session granted 0x03007000-0x030071FF on three conditions (a canary check over 0x03007200-0x030077FF,
+a clear gain or the range back, a row in `m3-heroes.md` 6). Built: the cell lookup and Aria's cell read as one body
+(`cell_body`, with `aria_cell_fast_body` inlined), a Thumb copy in the cartridge and an ARM copy in IWRAM (`cell_iw`,
+552 bytes; the image to 0x030071AC); the copy chosen once an update (`sm_iw_ok` into a spare byte of the cell reader's
+own block, +0x2D, cleared by the draw hook); a miss for Aria's own routine through a register. The same answers:
+`samus-cells-mars-demo` and `samus-speed-mars-demo` pass, the lookups an update unchanged (11.0 / 13.8 / 10.0).
+
+| | cartridge (a56cfce) | IWRAM |
+|---|---|---|
+| `samus-speed-mars-demo`, running and firing, her update | 80.9 (max 90) | 79.6 (max 89) |
+| bigrooms firing, her update: 00-00 / 00-05 / 07-25 | 80.3 / 89.0 / 92.7 | 79.0 / 88.3 / 90.6 |
+| bigrooms running, her update: 00-05 / 07-25 | 59.2 / 60.3 | 59.6 / 59.7 |
+| bigrooms, the collision segment, running: 00-05 / 07-25 | 15.3 / 12.2 | 16.2 / 12.0 |
+| profile, 00-05 running: the cell reader, scanlines a frame | 6.3 (`cell` 4.4, `aria_cell_fast` 1.8) | 6.5 (`cell_iw`) |
+
+VERIFIED (`build/pa-iw`, `build/pa-castle/bigrooms/iw`, `prof05c`). The reader is no faster from IWRAM: its time is
+the data it reads (the cache's words and Aria's room metadata in EWRAM, the collision table in the cartridge), not the
+cartridge's instruction fetches, which Aria's prefetch already makes cheap. 1 to 2 scanlines firing and nothing
+running is not the clear gain asked for. **Not committed; the range 0x03007000-0x030071FF is given back** (so no
+canary check and no `m3-heroes.md` row were added; the measurement of 4.2 stays as evidence for a later use).
+What is left of her collision cost is the number of questions (the bridge probes pixel by pixel: `floor_solid_px`
+about a hundred times an update in 00-05), which only a change of how her feet and walls are found would cut.
+
 ## 5. Not reproduced, not done
 
 - The lead's exact rooms and seed: the seed's code changed with batch 3's data version, so seed 1 here is
@@ -287,4 +312,4 @@ unless the image is built with `SM_CELL_HITS`.
    its end towards the deepest stack seen, 0x03007B00); (b) 192 bytes of EWRAM to grow her cell cache from 16 to 64
    entries; (c) a study narrowing the swap's windows (no resource, but its own lane). Which, if any? (Answered by the
    coordinating session: (b) granted, built and measured, no gain, not kept (4.1); (a) measured and proposed (4.2);
-   (c) later.)
+   (c) later. (a) was then granted, built and measured, no clear gain, given back (4.3).)
