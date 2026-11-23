@@ -3,6 +3,7 @@ SCHEMA below; tools/tests/test_rando.py checks the two are the same).
 """
 import json
 
+from . import compass
 from . import items as I
 from .fill import MUTATION
 from .settings import SWAP_RULE, canonical
@@ -74,6 +75,9 @@ SCHEMA = {
                 "end": {"const": "chaos"}}},
         "chaos_ring": {"type": "boolean"},
         "left_out": {"type": "array", "items": _ITEM},
+        "compass": {"type": "object", "required": ["on", "locations"], "additionalProperties": False,
+                    "properties": {"on": {"type": "boolean"},
+                                   "locations": {"type": "array", "items": {"type": "string"}}}},
         "locations": {"type": "array", "items": {
             "type": "object", "required": ["id", "world", "label", "ref", "item", "foreign"],
             "additionalProperties": False,
@@ -174,6 +178,7 @@ def build(W, cat, placement, settings, seed, code, data_version, facts, goal_sou
                  "point_of_no_return": "destruct", "end": "chaos"},
         "chaos_ring": facts["chaos_ring"],
         "left_out": [item_json(W, it) for it in facts["left_out"]],
+        "compass": compass.section(locs, settings["compass"]),      # lane CP (docs/design/m15-compass.md)
         "locations": locs,
     }
 

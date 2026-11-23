@@ -3644,3 +3644,36 @@ What this fixes:
   book, or one of the listed items (the Missile Launcher to the Power Bombs, and Soma's charged attack), next to each
   hero's HP in each world; it is a setting, on by default.
 - **R2's third batch waits for the lead's word on merging** (the question was asked again).
+
+## 2026-11-22: eight answers on the playtest batch; the playtest batch merged
+
+The questions: the compass's areas (the Underground Cemetery counted with the Reservoir) and its icon, lane SW's two
+Readings (a Fusion ambush counts as a fight; no swap in Chaos's room), the Buer hop in the randomizer, the Winged
+Skeleton, which red souls the logic counts as missiles, the hatch softlock's room and hero, the bosses' immunity to
+Samus's other contact attacks and their touch while she screws, and whether to merge the playtest batch. The lead:
+
+> 1: Split the Cemetery
+> 2: Match Fuse
+> 3: Correct
+> 4: Yes
+> 5: Yes
+> 6: Yes, logically, but all souls should break em
+> 7: Between a save and navigation room I think sector 2, Soma
+> 8: Yes, Yes
+>
+> Merge now
+
+What this fixes:
+
+- **The compass counts the Underground Cemetery as its own area,** apart from the Underground Reservoir (1).
+- **The compass's number has no icon, as Fuse's** (2).
+- **A Fusion ambush (locked hatches) counts as a fight, and Chaos's room is refused for a swap** (3).
+- **The Buer hop stays in the randomizer** (4).
+- **The Winged Skeleton goes into the pool as one more red soul** (5).
+- **In play every red soul breaks missile blocks; the logic counts as missiles only the red souls that reach a block
+  from every side** (6).
+- **The hatch softlock was Soma's, at a hatch between a save room and a navigation room, the lead thinks in Sector 2**
+  (7), to be reproduced there.
+- **Aria's bosses (the same ones as for the Screw Attack) are also immune to the charged spin, the shinespark and the
+  Speed Booster, and a boss's touch hurts Samus while she screws** (8).
+- **The playtest batch (lanes PA, PB, PC, SW, CP; lane I's f144b9c) is merged into m1.**

@@ -428,6 +428,72 @@ u32 sf_plats(volatile s16 *plats, u32 k, u32 max, int hx, int hy, u32 pose, u32 
         return k;
     if ((pose == 0x0A || pose == 0x0B || pose == 0x15 || pose == 0x16 || pose == 0x1D) ? charge >= 64 : boost != 0)
         return k;
+#ifndef SM_MUT_SF_PLATS_OLD
+    /* Lane PA (m15-playtest-castle.md 4): one walk of the records instead of one for each box taken. The nearest
+     * (max - k) are kept in order as they are met, a nearer one before a farther and, at the same distance, the
+     * earlier record first: the order the walk of each box gave (its strict "nearer than the best so far"). Measured
+     * with four frozen enemies in 08-09 this function cost 5.1 scanlines a frame. SM_MUT_SF_PLATS_OLD is the walk of
+     * before (for the speed measurement). */
+    {
+        int bd[4], bb[4][4];
+        u32 m = max - k, nb = 0, j;
+        if (m > 4)
+            m = 4;
+        for (i = 0; i < FZ_RECS; i++) {
+            u32 r = FZ_REC(i), ent;
+            volatile const u8 *b;
+            int ex, ey, x0, y0, x1, y1, w, h, d;
+            if (!F8(r + 5))
+                continue;
+            ent = rec_ent(r);
+            if (F32(ent) != (u32)sm_frozen_update)
+                continue;
+            b = (volatile const u8 *)(HITBOX_TABLE + 8u * F8(ent + 0x73) + 4u);
+            w = b[2];
+            h = b[3];
+            if (w <= 1 || h <= 1)
+                continue;
+            ex = *(volatile s16 *)(ent + 0x42) + CAM_X;
+            ey = *(volatile s16 *)(ent + 0x46) + CAM_Y;
+            if (F8(ent + 0x58) & 0x40) {
+                x1 = ex - (int)(signed char)b[0];
+                x0 = x1 - w + 1;
+            } else {
+                x0 = ex + (int)(signed char)b[0];
+                x1 = x0 + w - 1;
+            }
+            if (F8(ent + 0x58) & 0x80) {
+                y1 = ey - (int)(signed char)b[1];
+                y0 = y1 - h + 1;
+            } else {
+                y0 = ey + (int)(signed char)b[1];
+                y1 = y0 + h - 1;
+            }
+            d = (hx < x0 ? x0 - hx : hx > x1 ? hx - x1 : 0) + (hy < y0 ? y0 - hy : hy > y1 ? hy - y1 : 0);
+            if (d >= 0x7FFF)
+                continue;                              /* never nearer than the walk's starting best */
+            for (j = 0; j < nb && bd[j] <= d; j++)
+                ;
+            if (j >= m)
+                continue;
+            if (nb < m)
+                nb++;
+            for (u32 q = nb - 1; q > j; q--) {
+                bd[q] = bd[q - 1];
+                bb[q][0] = bb[q - 1][0]; bb[q][1] = bb[q - 1][1]; bb[q][2] = bb[q - 1][2]; bb[q][3] = bb[q - 1][3];
+            }
+            bd[j] = d;
+            bb[j][0] = x0; bb[j][1] = y0; bb[j][2] = x1; bb[j][3] = y1;
+        }
+        for (j = 0; j < nb; j++, k++, n++) {
+            plats[k * 4] = (s16)bb[j][0];
+            plats[k * 4 + 1] = (s16)bb[j][1];
+            plats[k * 4 + 2] = (s16)bb[j][2];
+            plats[k * 4 + 3] = (s16)bb[j][3];
+        }
+        (void)used;
+    }
+#else
     while (k < max) {
         int best = 0x7FFF, bx0 = 0, by0 = 0, bx1 = 0, by1 = 0;
         u32 bi = FZ_RECS;
@@ -476,6 +542,7 @@ u32 sf_plats(volatile s16 *plats, u32 k, u32 max, int hx, int hy, u32 pose, u32 
         k++;
         n++;
     }
+#endif
     FZ_PL_N = (u8)n;
     if (n)
         FZ_STOOD++;
