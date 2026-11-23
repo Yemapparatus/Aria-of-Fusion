@@ -59,6 +59,9 @@ def main():
                                     hero_units=True, links=W.LINKS, **opts)
     else:
         img, info = S.image()
+    if os.environ.get("IMG"):           # another image (a seed's), with the build info of the bundle it came from
+        img = os.environ["IMG"]
+        info = json.load(open(os.environ["IMG_INFO"]))
     out = C.out_dir("screw-" + tag)
     s = Session(out, "X", img, info, b"\xff" * T.SRAM_SIZE, P)
     p = s.open()

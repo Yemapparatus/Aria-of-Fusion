@@ -86,6 +86,9 @@ def main():
     P = []
     rule = os.environ.get("RULE", "save-rooms")
     img, info = S.image(rule)
+    if os.environ.get("IMG"):           # another image (a seed's), with the build info of the bundle it came from
+        img = os.environ["IMG"]
+        info = json.load(open(os.environ["IMG_INFO"]))
     out = C.out_dir("statue-twice-%02d-%s-%s" % (room, hero, rule))
     s = Session(out, "X", img, info, b"\xff" * T.SRAM_SIZE, P)
     p = s.open()
