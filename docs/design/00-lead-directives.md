@@ -3712,3 +3712,35 @@ What this fixes:
 - **Round R3 (the web page) starts lean:** two lanes, the page (W1) and Python in the browser (W2); the checks (W3)
   and the release (W4) after the weekly usage reset of 2026-11-25. Pyodide's release files and its Node package are
   downloaded now, pinned and recorded in `THIRD-PARTY.md`, as approved on 2026-11-21.
+
+## 2026-11-23: batch 6 merged; a dev version before publishing; the page's address; the hatch once more
+
+> Merge M6 now, I'll do some playtests after generating from the page myself.
+>
+> 2: Do you have a dev version for me to look at before publishing publicly.
+>
+> It should work offline ideally, but not a huge priority
+>
+> AriaofFusion.pages.dev
+>
+> Expert settings under more options is good
+>
+> 3: Elaborate on this question
+>
+> 4: No, I literally just walked through the right facing door from a Nav room to a save room, and then turned
+> around as soon as I entered the save room, and got stuck
+
+What this fixes:
+
+- **R2's batch 6 (lane I's fd41437: the missile rule, the page, its browser builder) is merged into m1.** The lead
+  will playtest seeds generated from the page.
+- **A dev version comes before the public one:** the lead looks at it first.
+- **Offline use is wanted but not a priority** (W4, if cheap).
+- **The page's address is AriaofFusion.pages.dev** (Cloudflare Pages). **Reading:** this answers where the licence
+  page points for the source; the source is offered from the same site (an archive of the release's commit), which
+  the GPL allows. To confirm.
+- **Expert settings stay under "More options".**
+- **The ROM-scan question is to be explained again** (the lead asked).
+- **The hatch:** Soma walked right through a navigation room's right-hand door into a save room and turned around as
+  soon as he was in it. Not reproduced in 186 tries by lane PB (`m15-playtest-station.md` 3.3); left open until it
+  happens again with a save state from just before.
