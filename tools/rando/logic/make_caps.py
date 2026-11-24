@@ -77,6 +77,9 @@ def soma_on_station():
         "fusion.SpeedBooster.below": G["speed_below"],     # struck from straight below: Hippogryph (SPEED_ROOMS)
         "fusion.SpeedBooster.both": X.all_of(G["speed"], G["speed_below"]),   # a room of both kinds: the safe side
         "fusion.ScrewAttack": G["screw"],                  # Screw Attack blocks and kills: the Giant Ghost
+        # lane PB (the lead, 2026-11-24: "Giant Ghost shouldn't work underwater in the station without Skula"): in a
+        # room of water (world.py _soma_water) the Giant Ghost and Skula
+        "fusion.ScrewAttack.water": X.all_of(G["screw"], skula),
         # 2026-11-23, the lead: "Match the game" (src/soma/life.c, xpar.c soma_blue_x; m16-web-page.md 11.4): Galamoth
         # stops heat and cold damage and lets the Ice-X be absorbed; Galamoth with Skula stops lava damage; Skula is
         # his way under water. The Varia Suit is Galamoth (heat rooms, cold rooms, the Ice-X); the Gravity Suit is

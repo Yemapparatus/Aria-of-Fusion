@@ -402,9 +402,11 @@ static void compass_draw(u32 tile)
     }
 }
 
+extern void soma_lr_frame(void);   /* swapmenu.c (R2 playtest, lane SW): L and R held ask for a swap */
 void sa_hud_draw(void)
 {
     u32 i;
+    soma_lr_frame();
 #ifdef SOMA_PROF                    /* round 5, lane B, test images only: the line Fusion's HudDraw begins on (life.c) */
     ((volatile u8 *)0x03006D70)[2] = (u8)*(volatile u16 *)0x04000006;
 #endif

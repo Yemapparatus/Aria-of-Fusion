@@ -284,4 +284,65 @@ u32 aria_menu_close(void)
     return 1;
 }
 
+/* ---- The lead, 2026-11-24: "Add a feature to swap characters by holding the two triggers" (docs/design/
+ * m15-swap-anywhere.md 13). In play (game mode 4, gEwramData+0x64 = 1), L and R held with nothing else (no direction,
+ * no A, B, SELECT or START) for LR_FRAMES frames in a row ask for the swap; the menu's rules decide (absent: nothing;
+ * refused: Aria's refusal sound once, until L or R is let go); allowed: the open sound, the hero held, the picture
+ * darkened over 16 frames (as the statue's swap), then the menu's swap (crossing.c aria_menu_swap_leave: the spot as
+ * every room entry records it, nobody healed, the facing kept). Called once a frame from the HP display's draw
+ * (doppel.s aria_dg_hud_hook; the frame counter's low byte in aria_swap_state +7, the landing's, guards the draw's
+ * second and third calls). Its count is aria_swap_state +2 (the statue's and the landing's frame count, neither of
+ * which is up then: +0 and +5 zero). ARIA_MUT_LR_SHORT (a check's breakage): 4 frames are enough. */
+extern volatile u8 aria_swap_state[];
+extern volatile u16 aria_input_held;
+extern volatile u8 aria_game_mode;
+extern volatile u16 aria_disp_bldcnt;
+u32 aria_set_player_input(s32 priority, s32 keys);
+#ifdef ARIA_MUT_LR_SHORT
+#define LR_FRAMES 4
+#else
+#define LR_FRAMES 60
+#endif
+#define LR_SPENT 0xFF
+#define LR_KEYS 0x3FF
+#define KEY_LR 0x300
+
+void aria_lr_frame(void)
+{
+    volatile u8 *st = aria_swap_state;
+    u32 c = st[2];
+
+    if (st[0] || st[5] || st[7] == *(volatile u8 *)0x02000000)
+        return;
+    st[7] = *(volatile u8 *)0x02000000;
+    if (c > LR_FRAMES && c != LR_SPENT) {                /* the darkening: the hero held */
+        aria_scene_flags |= 1;
+        aria_set_player_input(1, 0);
+        if (c - LR_FRAMES > 16)
+            aria_menu_swap_leave();
+        aria_disp_bldcnt = 0x00FF;
+        aria_disp_bldy = (u16)(c - LR_FRAMES);
+        st[2] = (u8)(c + 1);
+        return;
+    }
+    if ((aria_input_held & LR_KEYS) != KEY_LR || aria_game_mode != 4 || *(volatile u8 *)0x02000064 != 1) {
+        if (c)
+            st[2] = 0;
+        return;
+    }
+    if (c == LR_SPENT || !swap_entry())
+        return;
+    if (++c < LR_FRAMES) {
+        st[2] = (u8)c;
+        return;
+    }
+    if (swap_refusal() != R_NONE) {
+        aria_play_song(SONG_REFUSED);
+        st[2] = LR_SPENT;
+        return;
+    }
+    aria_play_song(SONG_OPEN);
+    st[2] = LR_FRAMES + 1;
+}
+
 #endif

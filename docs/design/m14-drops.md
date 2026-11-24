@@ -19,6 +19,29 @@ INFERRED or ASSUMED. Addresses are vanilla. Everything ran in mGBA 0.10.5 with i
 
 ## 0. What changed on 2026-11-22 (drops by kind), in short
 
+**The lead's playtest notes of 2026-11-24 (`00-lead-directives.md` 12f7621),** built on m1 at 12f7621:
+
+- **"Found an infant metroid in the castle, it looked kinda pink instead of green":** fixed. MARS draws the infant
+  Metroid's picture (30) with its palette 1 (`tank-majors.s` TankPalettes, read); `tools/samus_pickups.py` mapped it
+  from palette 0 into her castle rows, which made it pink. "Infant Metroid" is now in its PALETTE1 (one-pool images
+  only: no other image holds a Metroid). VERIFIED (`foreign-metroid`, new: a Metroid of ours dropped beside Soma in
+  the castle, its picture's pixels green (16, 255, 132), none pink; the breakage `SAMUS_PICKUPS_MUTATE=metroid-palette0`
+  shows it pink (255, 0, 255) and fails; both pictures looked at).
+- **"Samus picked up a green key and the soul compass didn't decrease":** the compass's table now also counts the
+  keycards and the Infant Metroids at fixed spots, and every one of the castle's ten soul canisters whatever it holds
+  (the Reading recorded in the directives). Done in the table's writer (`tools/rando/patch/compass.py` `counted`), not
+  in `tools/rando/gen/compass.py`: that file is one of the data version's sources, and changing it moved every
+  placement (tried: seed 1's code changed). So placements are unchanged (seed 1: `AOF1-6GGLNtSprtVRSjFIMVKKBQA`,
+  `seedspec.json` SHA-1 86c6bf0fa1f138d71f13b681a8aeadad2e1cb6bf, as at batch 9; VERIFIED), and the SeedSpec's
+  "compass" list stays the generator's (the table adds to it). The ten canisters: the castle locations whose vanilla
+  room entity is a canister (subtype 6-8), VERIFIED by reading each castle location's entity in the user's Aria ROM.
+  `compass` check extended: 00-05's flag-17 pickup is the green keycard (in the castle table and the SeedSpec, not put
+  in the compass list by hand); Soma's and Samus's takes of it lower the number (11 to 10 for Soma, VERIFIED); the
+  breakage `COMPASS_MUTATE=no-keys` (the writer adds nothing, as before) fails it.
+- `make test-unit`: 448 tests OK (1 expected failure). `compass` PASS (its breakage FAILs); the drops-* and foreign-*
+  checks PASS (`foreign-metroid` new) but `foreign-swap`, failing as at the previous batch, for the reason given
+  there.
+
 **Pictures (the lead, 2026-11-23, `00-lead-directives.md` b808056 and 24f22e1),** built on m1 at 24f22e1:
 
 - **"I had an issue where Skula appeared as a missile tank"** (on the station): found and fixed. A swap in place

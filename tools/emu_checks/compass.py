@@ -30,7 +30,14 @@ Sessions (each fresh from New, the tracer's session rules):
   C  New as SOMA, his record written, the probe's hand-over to Sector 4 room 23 with him: the number; his body on the
      tank spot, the touch and box: one less.
 
+The lead (2026-11-24): "Samus picked up a green key and the soul compass didn't decrease". The keycards and Infant
+Metroids count, and every castle canister counts whatever it holds (tools/rando/patch/compass.py counted, a Reading):
+here 00-05's flag-17 pickup is the green keycard (Level 2) in both the castle table (a copy of seeds/samus-pickups.json
+in the check's folder) and the SeedSpec, and it is not put into the compass list by hand: the table counts it by its
+kind, and session A's take of it must lower the number. The worked-out count follows the same rule.
+
 Mutations (COMPASS_MUTATE, each must make the check fail):
+  no-keys        tools/rando/patch/compass.py adds no keycard, Metroid or canister (as before 2026-11-24).
   castle-flags   ARIA_MUT_CP_NO_FLAGS: the castle's count never reads Aria's flags (nothing is ever taken).
   station-flags  SOMA_MUT_CP_NO_FLAGS: the station's count never reads MARS's records.
   table-area     the built image's compass table with castle sectors 0 and 1 and station areas 3 and 4 exchanged in
@@ -62,7 +69,8 @@ import soma_pickups as SP  # noqa: E402
 BASE = "mars"
 MUT_DEFINES = {"castle-flags": "ARIA_MUT_CP_NO_FLAGS", "station-flags": "SOMA_MUT_CP_NO_FLAGS",
                "no-split": "ARIA_MUT_CP_NO_SPLIT"}
-CASTLE_ROOM, CASTLE_FLAG = (0, 5), 17                  # 00-05's Missile Tank of the castle table
+CASTLE_ROOM, CASTLE_FLAG = (0, 5), 17                  # 00-05's Missile Tank of the castle table (a keycard here)
+KEYCARD = {"hero": "world", "kind": "keycard", "name": "Level 2"}     # the lead's "green key"
 # the castle's places the check visits: (room, collected flag) of a room pickup there, and the hero's place in the room
 CASTLE_TAKES = {"castle": ((0, 5), 17), "reservoir": ((7, 3), 27), "cemetery": ((7, 51), 104)}
 PLACES = {"castle": (215, 300), "reservoir": (112, 88), "cemetery": (100, 136)}   # 07-51: beside the item
@@ -145,13 +153,33 @@ def seedspec(out):
             ids["station"] = loc["id"]
     if set(ids) != set(CASTLE_TAKES) | {"station"}:
         raise RuntimeError("seed 1 names no location for some of the check's places: %r" % ids)
-    for lid in ids.values():
-        if lid not in spec["compass"]["locations"]:
+    key = next(l["item"] for l in spec["locations"] if l["item"].get("name") == KEYCARD["name"])
+    for loc in spec["locations"]:
+        if loc["id"] == ids["castle"]:
+            loc["item"] = dict(key)              # the green keycard at 00-05's flag 17 (counted by its kind)
+            loc["foreign"] = False
+    for name, lid in ids.items():
+        if name != "castle" and lid not in spec["compass"]["locations"]:
             spec["compass"]["locations"].append(lid)
     path = os.path.join(out, "seedspec.json")
     with open(path, "w") as f:
         json.dump(spec, f, indent=1)
     return path, spec, ids
+
+
+def castle_seed(out):
+    """seeds/samus-pickups.json with 00-05's Missile Tank of flag 17 (x 208, y 248) the green keycard."""
+    import samus_pickups as SAP  # noqa: E402
+    s = SAP.load("seeds/samus-pickups.json")
+    rows = [r for r in s["pickups"] if r["room"] == "00-05" and (r["x"], r["y"]) == (208, 248)]
+    if len(rows) != 1:
+        raise RuntimeError("the castle seed has no single pickup at 00-05 (208, 248)")
+    rows[0]["gets"] = KEYCARD["name"]
+    s["name"] = "compass-test"
+    path = os.path.join(out, "castle-seed.json")
+    with open(path, "w") as f:
+        json.dump(s, f, indent=1)
+    return path
 
 
 def counted(spec, img_bytes):
@@ -168,7 +196,11 @@ def counted(spec, img_bytes):
         minors.setdefault((e[0], e[1], e[3], e[4]), i)
     locs = {loc["id"]: loc for loc in spec["locations"]}
     castle, station = {}, {}
-    for lid in spec["compass"]["locations"]:
+    base = set(spec["compass"]["locations"])
+    keys_too = True                          # what should count: the lead's rule (the breakage changes only the table)
+    for lid in [loc["id"] for loc in spec["locations"] if loc["id"] in base or (keys_too and (
+            loc["id"] in CW.CASTLE_CANISTERS or (not loc["id"].startswith("aria.drop.")
+                                                 and loc["item"].get("kind") in ("keycard", "metroid"))))]:
         ref = locs[lid]["ref"]
         if "entity" in ref:
             e = int(ref["entity"], 16)
@@ -289,7 +321,7 @@ def compass(check="compass"):
     path, spec, ids = seedspec(out)
     o = dict(C.base_opts(BASE))
     o.update(units="all", front_end=True, hero_screen=True, hero_units=True, test_hooks="hero-probe",
-             samus_pickups="seeds/samus-pickups.json", soma_pickups="seeds/soma-pickups.json", one_pool=True,
+             samus_pickups=castle_seed(out), soma_pickups="seeds/soma-pickups.json", one_pool=True,
              defines=defines, seed_tables=path)
     img, info = C.build_variant("compass" + ("-" + mut if mut else ""), **o)
     lay = layout.load()

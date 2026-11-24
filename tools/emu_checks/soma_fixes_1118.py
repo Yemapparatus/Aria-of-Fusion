@@ -59,6 +59,8 @@ Mutations (SOMA_FIXES_MUTATE, each a define of the unit; each must make the chec
   top       SOMA_MUT_SWING_TOP_ONLY: standing, only the top point acts: swing fails.
   roff      SOMA_MUT_BUER_R_OFF: R in a crouch hops with the wheels out: hop fails.
   wet       SOMA_MUT_WET_SOULS: the bat and the panther work in water: wet fails.
+  ghostwet  SOMA_MUT_GHOST_WET: the Giant Ghost comes out and stays out in water without Skula (lane PB, the lead's
+            2026-11-24 note): wet fails.
   oneline   SOMA_MUT_RECHARGE_ONE_LINE: the recharge text on one line: recharge fails.
   left      SOMA_MUT_RECHARGE_LEFT: the recharge text 8 px from the left, as before round 6's batch: recharge fails.
   pillar    SOMA_MUT_BUER_NO_PILLAR: the wheels leave pillars alone: pillar fails.
@@ -85,7 +87,7 @@ MUT_DEFINES = {"caa": "SOMA_MUT_SWING_CAA_ONCE", "hop": "SOMA_MUT_NO_HOP", "soun
                "wet": "SOMA_MUT_WET_SOULS", "oneline": "SOMA_MUT_RECHARGE_ONE_LINE", "left": "SOMA_MUT_RECHARGE_LEFT",
                "pillar": "SOMA_MUT_BUER_NO_PILLAR", "panther": "SOMA_MUT_PANTHER_SHORT",
                "skula": "SOMA_MUT_PANTHER_NO_SKULA", "menusnd": "SOMA_MUT_MENU_SND_GROUP2",
-               "slide": "SOMA_MUT_SLIDE_NO_BLOCKS", "banner": "SOMA_MUT_BANNER_SLOT"}
+               "slide": "SOMA_MUT_SLIDE_NO_BLOCKS", "banner": "SOMA_MUT_BANNER_SLOT", "ghostwet": "SOMA_MUT_GHOST_WET"}
 BANNER_DOOR = (0, 14)                    # Main Deck door 14: into room 7, type 0x53 (bit 6: its name shown)
 AREA_BANNER = 0x1D                       # mf PSPRITE_AREA_BANNER
 BK = 0x03006D80                          # bonk.c struct Bonk: +0 on, +3 its graphics slot plus one, +0xC made
@@ -227,6 +229,7 @@ MOVE = 0x03006023                        # SomaState +0x23: 0 standing, 1 crouch
 SND_STARTED, SND_LAST = 0x03006360, 0x03006366
 SONG_BUER2 = 0x92
 BAT, PANTHER = 2, 3                      # blue souls: the Giant Bat, Black Panther
+GHOST = 6                                # blue soul: the Giant Ghost (lane PB, 2026-11-24)
 WET = 0x03006392                         # soma.c struct Water +2: his lower probe in a liquid
 WATER_YELLOW = 0x03006390                # soma.c struct Water +0: his yellow soul (combat.c sc_resolve)
 YELLOW = REC + 0x10 + 0x0F               # Aria's player block +0x0F: the yellow soul equipped
@@ -540,6 +543,11 @@ def wet_souls(t, out, want):
     t.keys("none")
     t.run(10)
     r["hop_skula"] = wet_hop(t)             # round 6's batch: and with Skula
+    r["ghost_skula"] = wet_ghost(t)         # lane PB (2026-11-24): the Giant Ghost comes out with Skula ...
+    t.write(WATER_YELLOW, 8, yel)           # ... and goes when Skula is off in the water
+    t.run(20)
+    r["ghost_skula"]["after_off"] = t.read(GUARD, 8)
+    r["ghost"] = wet_ghost(t)               # without Skula: it does not come out
     t.write(YELLOW, 8, yel)
     t.write(WATER_YELLOW, 8, yel)
     t.shot(os.path.join(out, "W-wet.png"))
@@ -558,9 +566,25 @@ def wet_souls(t, out, want):
     # Round 6's batch (the lead, 2026-11-21: "The Buer bounce doesn't work underwater with skula? - it should";
     # m8-soma-engine-r6.md 13): DOWN, then R with Buer: no hop in water without Skula, the hop with it
     want(r["hop"]["hops"] == 0, "wet: Buer's hop came in water without Skula: %r", r["hop"])
+    # Lane PB (the lead, 2026-11-24: "Giant Ghost shouldn't work underwater in the station without Skula")
+    g, gs = r["ghost"], r["ghost_skula"]
+    want(g["on"] == 0 and gs["on"] == 1 and gs["after_off"] == 0, "wet: the Giant Ghost in water: without Skula it "
+         "came out, or with Skula it did not, or it stayed out once Skula was off: %r", {"no": g, "skula": gs})
     want(r["hop_skula"]["hops"] == 1 and r["hop_skula"]["wet"] == 1 and r["hop_skula"]["rise"] >= 30,
          "wet: with Skula Buer's hop did not come in water (one hop, 30 px or more): %r", r["hop_skula"])
     return r
+
+
+def wet_ghost(t):
+    """The Giant Ghost (blue soul 6) equipped, MP 80, off; R: whether it came out (Guard +0)."""
+    t.write(BLUE_OWN + GHOST // 2, 8, t.read(BLUE_OWN + GHOST // 2, 8) | (1 << (4 * (GHOST & 1))))
+    t.write(BLUE, 8, GHOST)
+    t.write(GUARD + 1, 8, GHOST)
+    t.write(GUARD, 8, 0)
+    t.write(SW.SOMA_MP, 16, 80)
+    t.run(5)
+    press(t, "", "R", 20)
+    return {"on": t.read(GUARD, 8), "wet": t.read(WET, 8)}
 
 
 def wet_hop(t):

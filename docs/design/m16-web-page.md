@@ -387,3 +387,12 @@ d0d23c097562b4ce, the pack's self-test seed 1 fcbf7cae):
 
 Test `OfflineUse.test_registered_versioned_no_roms` (the registration, the versioned and scoped cache, the ROM
 pass-through, the pre-cached files).
+
+### 11.8 Switching Samus's abilities off in the castle (the lead, 2026-11-24)
+
+"Include info in the "please read" about how to switch off Samus's abilities in the castle." As built (VERIFIED by
+reading `src/samus/life.c`, the kit page, no build guard; `m4-samus-life.md`, measured there): in the castle START opens
+Aria's status page, where her twelve abilities stand in place of Soma's stats (CHG WID PLA WAV, ICE SUP IMS DIF, VAR
+GRA, SPJ SCR; dashes when off); LEFT and RIGHT move a marker, SELECT switches the marked one, only an ability she owns
+(`KIT_OWNED`); her record carries the choice across a crossing. On `heroes.html` under "Samus in the castle". "Hold L
+and R to swap" waits for lane SW's feature in m1.

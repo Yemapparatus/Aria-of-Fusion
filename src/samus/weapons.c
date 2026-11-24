@@ -800,12 +800,15 @@ static u32 enemy_box(u32 e, s32 *x0, s32 *y0, s32 *x1, s32 *y1)
         return 0;
     /* And a part of a dying body: an Arc Demon's orbs (HP 0, a handler of their own) hand her hit to the demon, which
      * took it at -70 and went to -184 (measured: samus-screw-spree, 07-25). A part names its body at +0x1C (DSVEdit;
-     * freeze.c sf_freezable reads it the same way). */
+     * freeze.c sf_freezable reads it the same way); likewise a part whose body's slot is empty (m15 2.3). */
     if (*(volatile s16 *)(ent + 0x34) == 0) {
         u32 body = *(volatile u32 *)(ent + 0x1C);
         if (body >= 0x020004E4u + 0x1Bu * 0x84u && body < 0x020004E4u + 0xD0u * 0x84u && !((body - 0x020004E4u) % 0x84u)
-            && *(volatile u32 *)body && *(volatile s16 *)(body + 0x34) < 0)
-            return 0;
+            && (!*(volatile u32 *)body || *(volatile s16 *)(body + 0x34) < 0))
+            return 0;                                  /* (and the lead, 2026-11-24: "Creaking Skull's head is still
+                                                        * shootable after death": once the skull's body is gone, its
+                                                        * slot empty, its bones stay, HP 0 and a handler each, their
+                                                        * +0x1C on the empty slot; one of them took her shots) */
     }
 #endif
     if (*(volatile s16 *)(ent + 0x34) <= 0) {
