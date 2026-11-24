@@ -122,6 +122,44 @@ differs), `samus-screw-disc` fails (0 game frames in a try), `samus-screw-bosses
 - Aria's room request into 04-01 at y 700 (camera 600) froze Aria on a black screen; at y 640 it does not. A camera
   past the room's end, which no door gives: an artifact of the probe, INFERRED.
 
+### 2.1 The lead's second report (2026-11-23): not reproduced
+
+The lead, on a seed from the page (m1 as of batch 6, which holds the fix above): "Arc Demon causes a crash when killed
+with Screw Attack" and "Many Screw Attack multi hit kills in the castle causing crashes". Run on m1 at 51266aa merged
+(e84dd9d), on seed 1 of `python3 -m tools.rando patch` (AOF1-4OKLNtSprtVRMk42MFOKBQA) with `tools/spikes/pa-castle/
+screw.py` and `spree.py` (New as Soma, the statue's Swap, her Screw Attack; Aria's room request with the camera on the
+spot):
+
+| Run | Rooms | What | Result |
+|---|---|---|---|
+| `screw.py` | 04-00 | the Arc Demon, its HP as it is, 12 tries | dead in 5 tries; the castle ran on |
+| `spree.py` | 04-00, 08-09, 04-01, 10-05, 07-25, 00-03 | spin jumps right and left, 600 frames a room | 2 Arc Demons and about 15 enemies killed, no stop (at most 2 frames in a row without Aria's frame counter moving) |
+| `spree.py`, Aria's luck at its top | the same, 900 frames a room | kills roll their drops through lane D's code more often | the same, 15 rolls |
+| `spree.py`, the Space Jump | 04-00, 07-19, 07-25, 08-10, 08-09, 00-03, 00-05 | space-jumping Screw Attacks across each room, 900 frames | 3 Arc Demons and about 30 enemies killed, 29 drop rolls, no stop |
+
+Her IWRAM code read as the image's copy after every room, so the charge drop's fault is not back on this path (no
+other writer there since the fix: the watch of section 2). VERIFIED. **Not reproduced.** What differs from the lead's
+game and was not run: a New as Samus that reaches the castle by a crossing (here she comes in by the statue's swap;
+both are a boot of Aria with her create, INFERRED to be the same for her IWRAM), the page's own bundle, her whole kit
+(here only the Screw Attack and the Space Jump), the swap anywhere, and the lead's rooms.
+
+**Seen, not changed:** her contact hits an enemy again while its HP is already 0 or less (the Arc Demon from -70 to
+-298): when an enemy's death changes its update, the hit pass takes it for an object with a hit handler. Each kill
+still rolled its drops once (lane D's roll counter: one roll an Arc Demon), and nothing broke in these runs, so it is
+reported rather than changed.
+
+**Check** `samus-screw-spree` (`tools/emu_checks/samus_spree.py`): lane D's seed image (`drops.seed_build`, seed 1 of
+the generator in its seed tables, the one item pool, both pickup tables, the bare MARS base); New as Soma, the swap,
+her Screw Attack and Space Jump, Aria's luck at its top; 04-00 and 07-25 (an Arc Demon each), 08-09 and 00-03, 300
+frames of space-jumping Screw Attacks each. Judged: no 60 frames in a row standing still and at least a third of
+Aria's frames in each room, both Arc Demons dead, at least 10 contact hits and 4 drop rolls, her IWRAM code as the
+image's copy. Measured: 13 hits, 4 rolls, both Arc Demons dead, the longest stand 2 frames. Breakage
+`AOF_SPREE_MUTATE=castle-drop` (`SOMA_MUT_CHG_DROP_CASTLE`): fails (her IWRAM code differs from the image's copy; in
+these four rooms no frame of hers took the broken path, so it did not freeze). VERIFIED.
+
+**Asked:** the lead's save file from just before a crash, or the seed code, the starting hero and the room, would let
+the crash be replayed exactly.
+
 ## 3. Aria's bosses immune to the Screw Attack, but the first four
 
 Built in `src/samus/weapons.c` (`screw_boss_room`, `screw_immune`, the contact loop of `sw_hit_pass`):
