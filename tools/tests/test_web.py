@@ -247,6 +247,7 @@ class HeroesPage(unittest.TestCase):
 
     def test_exists_and_is_linked(self):
         for anchor in ('id="soma"', 'id="samus"', 'id="also"', "Soma on the station", "Samus in the castle",
+                       "Switching her abilities off",      # the lead, 2026-11-24 (src/samus/life.c, the kit page)
                        "Also good to know", 'href="index.html"'):
             self.assertIn(anchor, self.page)
         index = read("web", "index.html")
