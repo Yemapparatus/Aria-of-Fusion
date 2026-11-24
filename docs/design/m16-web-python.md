@@ -173,7 +173,7 @@ MARS's patcher is called at `patch_mf()`, below its schema validation, as lane P
 | (2) Memory, phone-sized | The same run with the window at 390 x 844 (`MOZ_HEADLESS_WIDTH`, `_HEIGHT`; Firefox made it 500 x 758, its narrowest); the resident memory of Firefox's processes sampled every 0.25 s | VERIFIED: Python's WebAssembly memory 154 MiB after the build; Firefox's 10 processes at most 1,218-1,282 MiB together, the largest (the page's content process, the worker in it) 524-531 MiB. **No phone was available**, so no phone was measured; a phone's browser needs at least the WebAssembly memory plus the page's copies of the ROMs and the image (INFERRED, about 250 MiB) |
 | (3) The release's ROM scan | `make web-release` (section 9): every shipped file, the members of each of our zips (the pack, `source.zip`) unpacked, and the bundle's binaries, against both vanilla ROMs by romscan's rules with the lead's exemptions; our files refused on any window, Pyodide's files (known by the SHA-256s the pin gives) reported only (the lead, 2026-11-23) | VERIFIED: 1,639 blobs, 48.5 MB, about 12 s: no window in our files; Pyodide's wasm reported as in section 4. Mutation `AOF_WEB_RELEASE_MUTATE=plant` (32 of Aria's bytes in `style.css`): "web release refused: ROM bytes in the release: 1 file(s), first style.css (aria at 0x19E0)" |
 | (4) An old data version's code | In Firefox, through the release's own worker and `site.js`: a code with data tag `0000` | VERIFIED: a `version` error naming `0000`, and the page's pointer `../0000/`, that release's folder beside this one. Also under Node (`make web-equal`) |
-| (5) The page's image passes what the command line's passes | The same SHA-1: `make web-equal` (Node, seeds 1-3) and `make web-firefox` (Firefox, seed 1) | VERIFIED at this head (data version `d0d23c097562b4ce`; section 5's table is of 694599f): seeds 1, 2 (from its code) and 3 give `fcbf7cae`, `d25a1c6c`, `1825b636` under Node, the command line's, 11.1-11.6 s a build; seed 1 `fcbf7cae` in Firefox |
+| (5) The page's image passes what the command line's passes | The same SHA-1: `make web-equal` (Node, seeds 1-3) and `make web-firefox` (Firefox, seed 1) | VERIFIED (section 5's table is of 694599f): at data version `d0d23c097562b4ce` seeds 1, 2 (from its code) and 3 gave `fcbf7cae`, `d25a1c6c`, `1825b636` under Node, the command line's, 11.1-11.6 s a build, and seed 1 `fcbf7cae` in Firefox; at `55a9e3cc74197ee9` (the bundle in the version, section 10) `34fab88b`, `cec7237e`, `8cdd1516` under Node, the command line's |
 
 ## 9. W4: the release build
 
@@ -201,7 +201,10 @@ ROMs before it was written (VERIFIED: no window), with their SHA-256s in `MANIFE
 Measured (VERIFIED, the trial run at 24f22e1 plus this lane's tools, data version `d0d23c097562b4ce`): `d0d2/`, 22
 files, 23.2 MB (Pyodide 13.9 MB, `source.zip` 7.7 MB, the pack 1.2 MB); the zip 14.7 MB; largest file
 `pyodide.asm.wasm`, 10.1 MB (Cloudflare Pages takes 25 MiB a file and 20,000 files, ASSUMED from its published limits).
-The clean run, from commit 26d7699: `d0d2/`, 22 files, 23.6 MB; the zip 15.1 MB; 1,722 blobs scanned, no window in our files.
+The clean run, from commit 26d7699: `d0d2/`, 22 files, 23.6 MB; the zip 15.1 MB; 1,722 blobs scanned, no window in our
+files. Rebuilt from commit 21930ee once the data version covered the bundle (section 10): **`55a9/`** (data version
+`55a9e3cc74197ee9`), 22 files, 23.6 MB, the zip 15.1 MB, no window in our files; seed 1 is now
+`AOF1-t9qLNtSprtVRMjVNtFSKBQA`, SHA-1 `34fab88b`. `d0d2/` was never published and is removed.
 
 **The lead's step:** upload `build/web/release/` to Cloudflare Pages (AriaofFusion.pages.dev): its `index.html` and
 every version folder to keep online. Pages publishes one folder whole, so the folders of earlier releases must be
@@ -210,13 +213,15 @@ put back beside the new one before each upload (unzip the earlier releases' zips
 ## 10. Questions for the lead
 
 1. ~~Pyodide's generic tables~~: answered 2026-11-23 (reported, not refused; built in section 8 (3)).
-2. **A seed code names only the generator's data version, which does not cover the code bundle or the patcher**
-   (`gen/data.py` hashes `gen/` and `logic/`, not `src/` or `tools/rando/patch/`). A release that changes the units or
-   the patcher but no placement keeps the same tag, and a shared code would then build another image on it. The
-   release build now refuses to overwrite a folder whose bundle differs, so nothing is lost silently, but such a
-   release has nowhere to go. **Recommendation:** add the bundle's SHA-256 and the patcher's sources to the data
-   version (one line in `gen/data.py`'s sources), so any change to what makes the image gives a new tag and a new
-   folder. It changes every seed code once.
+2. ~~The data version and the code bundle~~: decided by the coordinating session, 2026-11-23 ("yes"). **Built**
+   (commit 21930ee): `gen/data.py` hashes every `.py` file of `tools/rando/patch`, the `tools/` modules the patch path
+   imports (`PATCH_FILES`: `aria_doors`, `bps`, `crossings`, `layout`, `projconfig`, `reloc_aria`, `samus_pickups`,
+   `soma_pickups`, `verify_roms`) and the code bundle's SHA-256 (`load_dir(bundle_sha256=...)`; the command line passes
+   the bundle it patches with, or the default one if it is built; the page the one it ships; without one, the version
+   without it). The page's API is unchanged. Every seed code changed once (seed 1: `AOF1-t9qLNtSprtVRMjVNtFSKBQA`).
+   Unit tests `DataVersionTest` (`tests/test_web_python.py`); mutation `AOF_RANDO_MUTATE=bundle_unhashed` fails
+   `test_bundle_byte_changes_the_version` (VERIFIED, run). Not covered: MARS's patcher, pinned by commit (3a250c8) and
+   copied with a manifest; its base patch is in the bundle's `fusion_base.patch_sha1`, so it is.
 3. **CLAUDE.md still says the MARS base patch is "never committed, no byte of it in any committed file"**; since
    this round `third_party/mars/m4rs.bps` is committed (scanned, on the 2026-11-21 directive and the coordinating
    session's brief). The lead or the coordinating session should update that line; lanes may not edit CLAUDE.md.
