@@ -17,8 +17,8 @@ swap-statue   The demo image (variant heroes-demo, exactly what `make demo` buil
   D  Her death in the castle (her energy written to 0): the restore brings back save 1, the last save before the swap:
      Soma at the statue with his saved HP, the active hero Soma.
   E  Soma to Samus again (HP mark 55), then her energy marks (maximum 150, energy 120); UP, A (Save): save 2. Its
-     committed block names Samus, her record holds 150 of 150 (the statue fills her), and Soma's record holds 55:
-     both heroes.
+     committed block names Samus, her record holds 150 of 150 (the statue fills her), and Soma's record his maximum
+     (the statue's touch fills the other hero too: the lead, 2026-11-24; m15-swap-anywhere.md 12): both heroes.
   F  Samus to Soma. The Samus unit's copy of Soma's player block (what she puts back before every slot write) gets
      HP 1, as if the castle's slot held an older Soma than his record (after a visit to the station). UP, RIGHT, A:
      Soma stands where she stood, with HP 55 from his record (not 1); the active hero Soma; the checkpoint as before
@@ -293,8 +293,9 @@ def swap_statue(rule="save-rooms", base=None):
         shot(t, "E-saved")
         cm = f["committed"] or {}
         want(f["saves"] == 2 and cm.get("active") == "samus" and cm.get("samus_energy") == [E_MAX, E_MAX]
-             and cm.get("soma_hp") == HP_MARK,
-             "E: save 2 does not record both heroes (Samus %r, Soma %d): %r", [E_MAX, E_MAX], HP_MARK, f)
+             and cm.get("soma_hp") == a0["hp_word"],
+             "E: save 2 does not record both heroes (Samus %r, Soma healed to %d): %r", [E_MAX, E_MAX],
+             a0["hp_word"], f)   # the lead, 2026-11-24: a save room heals both heroes (lane SW, m15 12): his 55 filled
         # ---------------- F: Samus -> Soma at the statue she just saved at; his record wins over the slot's block,
         # and the statue heals him: his HP is his maximum (his record holds 55, the castle's copy of his block 1)
         res["F_open"] = d = open_dialogue(p)
