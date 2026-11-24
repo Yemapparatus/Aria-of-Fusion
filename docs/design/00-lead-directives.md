@@ -3903,3 +3903,20 @@ What this fixes:
 
 - **The page's link to the two heroes page reads "Read before playing"** and is a large, prominent call-out a player
   sees before building (lane W1, batch 8).
+
+## 2026-11-23: JonataGuitar's recolour re-encoded
+
+Lane P found 44 literal 32-byte windows of JonataGuitar's BPS file equal to Aria's own bytes (`m14-patcher.md` 13), so
+the file cannot be committed under the no-ROM-bytes rule. Asked whether to ship an equivalent patch of our own
+encoding (every run equal to the ROM a copy from the player's own ROM; the same target, byte for byte) or the original
+with a named exemption, the lead:
+
+> Yes, re-encode it
+
+What this fixes:
+
+- **The recolour ships as our own re-encoding of JonataGuitar's patch:** the same colours and the same resulting image
+  (its target CRC32), with no byte of either ROM in the file; the credit says it is re-encoded from JonataGuitar's
+  v1.0. The no-ROM-bytes rule keeps no exemption for game data.
+- **Reading:** with the option on, Soma's colours on the station follow it too (his station palette is read from
+  Aria's), as in the castle; the lead to say if not.
