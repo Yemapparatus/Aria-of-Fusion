@@ -339,3 +339,14 @@ reading "Read before playing" with a one-line description, linking to `heroes.ht
 footer say "Read before playing" too. `heroes.html` keeps its title, "The two heroes". VERIFIED (run, the pane at 375 x
 812): no horizontal scroll; dark mode dark text on the amber accent, light mode white on the darker accent. Test
 `HeroesPage.test_exists_and_is_linked` (the call-out before step 1, its wording, the How to play link).
+
+### 11.7 Three wording changes (the lead, 2026-11-23, b808056)
+
+- The note that Soma cannot use his red, blue and yellow souls after the SA-X is gone from `heroes.html` ("it will be
+  obvious, and this spoils the surprise"); the plain rules stay (no swap from the SA-X's defeat until the Omega, no
+  save from the destruct sequence until the Omega). `test_no_mimic_on_the_site` refuses the note's words on the site.
+- The credit line on `index.html`, `heroes.html` and `about.html`: "Made with coding assistance from Claude Opus 5.5,
+  and human tested." (`CreditsSection`).
+- Hippogryph: "A seed may require it: a Speed Booster block struck from straight below needs Hippogryph's jump" (the
+  lead's rule; lane D adds it to the logic). The station table has no row for it yet; when lane D's
+  `capabilities.json` gains one, a `data-logic` row added to the table is checked by `test_station_table_is_the_logics`.
