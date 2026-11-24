@@ -3961,3 +3961,14 @@ What this fixes:
 - **The wrecking ball:** as built, Samus's Wave Beam cannot break the Top Floor's dead-end wrecking ball from behind
   (the ball takes a hit only within 80 px of the hero, Aria's rule; behind the wall she stands 84 px away; lane D,
   `m14-drops.md` 0). The game change comes first, after the weekly reset, and only then the logic.
+
+## 2026-11-23: the held work started now
+
+> Do it now, there's enough usage
+
+What this fixes:
+
+- **Everything held for the weekly reset starts now:** the Sector 2 canister picture for Samus and the castle's
+  canisters showing their item (lane D), the wrecking ball's reach for her Wave Beam and then its logic (lane PA), no
+  chain of castle transition rooms in the crossings (lane X2), R3's W3 checks and W4 release build (lane W2), and the
+  page's offline use (lane W1). Publishing stays the lead's step.
