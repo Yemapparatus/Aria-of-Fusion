@@ -1074,3 +1074,33 @@ from batch 10).
 7139e93512246d36, image **ab37e45501f4e174792395e3dd7744a97641f70e** (the worker's under Node and Firefox too),
 `seedspec.json` 7842b14dcb112d02790ab9e0a0d75c4137861e70, `spoiler.txt` 7c852d6be0dd8832edcfbb3c1771e9b4e1829062,
 unsupported 0.
+
+## 16. Batch 12 (2026-11-24): the service worker v2, and a page-only rebuild of release 7139
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` a68dc28 (batch 11 in m1) | 10f8ed8 | none |
+| 2 | Lane W1 (`worktree-agent-a8b37e95efcbd3ba4` 3345e2c): `web/sw.js` v2 (the lead's dev site's links all failed: Pages' pretty-URL 308 redirects were cached and served to page loads, which Chromium refuses); `make web-firefox` with a Pages-like server and a link walk (breakage `WEB_FIREFOX_MUTATE=sw-v1`); a unit test | 5ae22bb | none |
+| - | The integration: `web_release.py`'s rule for a folder already there (below) | 22ff206 | - |
+
+**No game code and no generator:** `git diff --stat 59bfc10` to 5ae22bb touches only `docs/`, `tools/tests/test_web.py`,
+`tools/web_firefox.py` and `web/sw.js` (VERIFIED); no emulator suite (the coordinating session's word).
+
+**The release rule (22ff206).** `make web-release` writes `build/web/release/<data tag>/`; with a release already
+there it refused unless the data version and the code bundle were the same. Now `pack_differs()` compares the
+release.json already in the folder with the new one by the data version, the code bundle's SHA-256 and the packed
+Python (`py/aof-py.zip`, by its SHA-256): when all three are the same the folder is rebuilt and the page's changed
+files are printed; otherwise the release is refused as before, naming what differs. Unit test
+`test_web.ReleaseRule` (page files only: allowed; each of the three changed: refused).
+
+**Checked** (VERIFIED, run at 22ff206): `make test-unit` **459 OK** (one expected failure); `make web-equal` PASS, data
+version 7139e93512246d36 unchanged, seeds 1-3 ab37e455, c5654aeb, 98860c0d as in batch 11; `make web-release` rebuilt
+7139 over the release of 4b5c7a0, "the same pack; the page's files changed: py/pack.json, site.js, source.zip, sw.js";
+`make web-firefox` PASS on it (the link walk under the Pages-like server with the service worker active: 10 steps,
+all followed; seed 1 ab37e455, the command line's).
+
+**The release:** folder `build/web/release/7139` (23 files, 23.6 MB), zip **`build/web/release/aria-of-fusion-web-7139.zip`**,
+15,114,446 bytes (15.1 MB). **After uploading:** open `.../7139/`, wait a few seconds and reload once (the new service
+worker takes over); if a link still fails, clear the site's data once.
+
+Count lines (`CLAUDE.md`, `tools/README.md`) at 459 and 463.

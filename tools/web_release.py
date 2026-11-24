@@ -121,6 +121,22 @@ def scan_release(files, index, pins, roms):
     return ours, pyodide, skipped, len(blobs), sum(len(b) for b in blobs.values())
 
 
+PACK_KEYS = ("dataVersion", "bundle_sha256")    # release.json's keys that name the pack
+PACK_FILE = "py/aof-py.zip"                     # our Python and the release's code bundle, packed
+
+
+def pack_differs(prev, doc):
+    """What of the pack differs between the release.json already in a version folder (prev) and this release's
+    (doc): the data version, the code bundle (its SHA-256) and the packed Python (py/aof-py.zip, by its SHA-256).
+    [] when all three are byte-identical: only the page's own files (html, js, css, the service worker, site.js,
+    source.zip) may differ, and the folder may be rebuilt, since its seed codes still build the same images (the
+    coordinating session, R2 batch 12: a page fix under the same data tag). Anything else is refused."""
+    out = [k for k in PACK_KEYS if prev.get(k) != doc.get(k)]
+    if (prev.get("files") or {}).get(PACK_FILE) != (doc.get("files") or {}).get(PACK_FILE):
+        out.append(PACK_FILE)
+    return out
+
+
 def release(allow_dirty=False):
     t0 = time.time()
     dirty = bool(git("status", "--porcelain", "--untracked-files=no").strip())
@@ -158,14 +174,17 @@ def release(allow_dirty=False):
     files["release.json"] = (json.dumps(doc, indent=1) + "\n").encode()
     vdir = os.path.join(OUT, version)
     old = os.path.join(vdir, "release.json")
+    page_changed = None
     if os.path.isfile(old):            # a release already here under this tag: it must make the same images
         with open(old, encoding="utf-8") as f:
             prev = json.load(f)
-        if (prev["dataVersion"], prev["bundle_sha256"]) != (doc["dataVersion"], doc["bundle_sha256"]):
-            raise ReleaseError("release %s (commit %s) is already in %s with data version %s and another code bundle "
-                               "or data version: its seed codes would build other images here. Old codes must keep "
-                               "their images (m16-web-python.md 10, question 2)" % (
-                                   version, prev["commit"][:7], os.path.relpath(vdir, ROOT), prev["dataVersion"]))
+        differs = pack_differs(prev, doc)
+        if differs:
+            raise ReleaseError("release %s (commit %s) is already in %s, and this one's pack differs (%s): its seed "
+                               "codes would build other images here. Old codes must keep their images "
+                               "(m16-web-python.md 10, question 2); only the page's own files may change under a tag" % (
+                                   version, prev["commit"][:7], os.path.relpath(vdir, ROOT), ", ".join(differs)))
+        page_changed = sorted(k for k, h in doc["files"].items() if prev.get("files", {}).get(k) != h)
     shutil.rmtree(vdir, ignore_errors=True)
     for rel, b in files.items():
         p = os.path.join(vdir, *rel.split("/"))
@@ -179,6 +198,9 @@ def release(allow_dirty=False):
     with open(zpath, "wb") as f:
         f.write(zipped)
     size = sum(len(b) for b in files.values())
+    if page_changed is not None:
+        print("web release %s rebuilt over the release of commit %s: the same pack; the page's files changed: %s" % (
+            version, prev["commit"][:7], ", ".join(page_changed) or "none"))
     print("web release %s (commit %s%s): %s, %d files, %.1f MB; %s, %.1f MB; largest file %s (%.1f MB); no ROM window "
           "in our files (%d blobs, %.1f MB, %.1f s); Pyodide's windows reported; %.1f s in all" % (
               version, commit[:7], ", not committed" if dirty else "", os.path.relpath(vdir, ROOT), len(files),

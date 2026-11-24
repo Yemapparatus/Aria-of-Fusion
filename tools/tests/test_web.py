@@ -207,6 +207,20 @@ class OfflineUse(unittest.TestCase):
         for f in ("index.html", "app.js", "worker/rando-worker.js", "py/pack.json", "pyodide.asm.wasm"):
             self.assertIn(f, self.sw)
 
+    def test_pages_redirects(self):
+        """Version 2 (2026-11-24): Cloudflare Pages' 308s from x.html to x. A page goes to the network first, nothing
+        marked redirected is stored or served, the cache name carries the worker's own version (so version 1's cache
+        is dropped), and make web-firefox follows every link under a Pages-like server (tools/web_firefox.py)."""
+        self.assertIn('SW_VERSION = "v2"', self.sw)
+        self.assertIn("PREFIX + SW_VERSION", self.sw)
+        self.assertIn("if (!r || !r.redirected) return r;", self.sw)
+        self.assertIn('if (!nav && !name.endsWith(":dev"))', self.sw)
+        self.assertIn("self.skipWaiting()", self.sw)
+        self.assertIn("self.clients.claim()", self.sw)
+        ff = read("tools", "web_firefox.py")
+        self.assertIn("def links_check(", ff)
+        self.assertIn('b"if (!r || !r.redirected) return r;"', ff)     # the breakage edits these very lines
+
 
 class CreditsSection(unittest.TestCase):
     """The lead (2026-11-23, bc5a4dd): a credits section at the bottom of the page (index.html and heroes.html) for the
@@ -322,6 +336,36 @@ class HeroesPage(unittest.TestCase):
             # the lead (2026-11-23): no note that Soma's souls are taken after the SA-X ("this spoils the surprise")
             self.assertIsNone(re.search(r"Soma after the SA-X|cannot use his red, blue and yellow", t, re.I))
         self.assertIn("Made with coding assistance from Claude Opus 5.5, and human tested.", read("web", "about.html"))
+
+
+
+class ReleaseRule(unittest.TestCase):
+    """A version folder may be rebuilt when its pack is byte-identical (the data version, the code bundle, the packed
+    Python py/aof-py.zip) and only the page's own files differ; anything else is refused (tools/web_release.py
+    pack_differs; the coordinating session, R2 batch 12)."""
+
+    def setUp(self):
+        import web_release as WR
+        self.WR = WR
+        self.prev = {"dataVersion": "7139e93512246d36", "bundle_sha256": "b" * 64,
+                     "files": {"py/aof-py.zip": "p" * 64, "sw.js": "1" * 64, "index.html": "2" * 64}}
+
+    def doc(self, **kw):
+        d = json.loads(json.dumps(self.prev))
+        for k, v in kw.items():
+            if k in ("sw.js", "index.html", "py/aof-py.zip"):
+                d["files"][k] = v
+            else:
+                d[k] = v
+        return d
+
+    def test_page_files_only(self):
+        self.assertEqual(self.WR.pack_differs(self.prev, self.doc(**{"sw.js": "3" * 64, "index.html": "4" * 64})), [])
+
+    def test_pack_refused(self):
+        self.assertEqual(self.WR.pack_differs(self.prev, self.doc(dataVersion="0" * 16)), ["dataVersion"])
+        self.assertEqual(self.WR.pack_differs(self.prev, self.doc(bundle_sha256="c" * 64)), ["bundle_sha256"])
+        self.assertEqual(self.WR.pack_differs(self.prev, self.doc(**{"py/aof-py.zip": "q" * 64})), ["py/aof-py.zip"])
 
 
 if __name__ == "__main__":
