@@ -3712,3 +3712,156 @@ What this fixes:
 - **Round R3 (the web page) starts lean:** two lanes, the page (W1) and Python in the browser (W2); the checks (W3)
   and the release (W4) after the weekly usage reset of 2026-11-25. Pyodide's release files and its Node package are
   downloaded now, pinned and recorded in `THIRD-PARTY.md`, as approved on 2026-11-21.
+
+## 2026-11-23: batch 6 merged; a dev version before publishing; the page's address; the hatch once more
+
+> Merge M6 now, I'll do some playtests after generating from the page myself.
+>
+> 2: Do you have a dev version for me to look at before publishing publicly.
+>
+> It should work offline ideally, but not a huge priority
+>
+> AriaofFusion.pages.dev
+>
+> Expert settings under more options is good
+>
+> 3: Elaborate on this question
+>
+> 4: No, I literally just walked through the right facing door from a Nav room to a save room, and then turned
+> around as soon as I entered the save room, and got stuck
+
+What this fixes:
+
+- **R2's batch 6 (lane I's fd41437: the missile rule, the page, its browser builder) is merged into m1.** The lead
+  will playtest seeds generated from the page.
+- **A dev version comes before the public one:** the lead looks at it first.
+- **Offline use is wanted but not a priority** (W4, if cheap).
+- **The page's address is AriaofFusion.pages.dev** (Cloudflare Pages). **Reading:** this answers where the licence
+  page points for the source; the source is offered from the same site (an archive of the release's commit), which
+  the GPL allows. To confirm.
+- **Expert settings stay under "More options".**
+- **The ROM-scan question is to be explained again** (the lead asked).
+- **The hatch:** Soma walked right through a navigation room's right-hand door into a save room and turned around as
+  soon as he was in it. Not reproduced in 186 tries by lane PB (`m15-playtest-station.md` 3.3); left open until it
+  happens again with a save state from just before.
+
+## 2026-11-23: the page's section on each hero's equivalent abilities
+
+> The site needs an instruction section that explains the equivalent abilities for each character:
+>
+> Soma in the Station:
+>
+> * Soma gains a ledge-grab ability when on the station, as the station geometry is heavily built towards
+>   ledge-grabbing, and Soma's jump is lower than Samus's.
+> * All red souls break missile blocks. Red souls will also be required to damage Core-X
+> * High strength red souls break Super Missile Gerons (list all red souls that apply)
+> * Cockatrice and Catoblepas serve as Ice Missiles/Beam and freeze enemies as ice does
+> * Soma has his own charged weapon attack that is findable as a progression item. It damages everything that normal
+>   Fusion charge beam can and is required for the Mega-Core-X
+> * Any red soul that phases through walls can serve as Wave Beam and open wave gates
+> * Buer breaks bomb blocks, and the player will also hop into the air when using Buer while crouching (equivalent to
+>   a morph ball bomb bounce)
+> * Slide allows Morph Ball checks, and the player will be able to press A in front of one tile gaps to air slide in
+>   (equivalent to a midair morph)
+> * Black Panther is the Speed Booster Equivalent. It requires no charge, so it only destroys Rippers, no one shot
+>   kills to any other enemies
+> * Mandragora and Bomber Armor serve as Power Bombs, and function exactly as power bombs do on the station
+> * Giant Ghost is the Screw Attack equivalent. It grants the same invulnerability and instant kills as Screw Attack
+>   does (only on the station), and breaks all blocks that Screw Attack does
+> * The Logic will always give the player Dive Kick before BOX or XBOX is required. Dive kick kills both bosses in 10
+>   hits, as BOX was really annoying to fight as Soma otherwise
+> * Skula gives the player Gravity Suit movement and allows for the use of Black Panther and Giant Bat while
+>   underwater
+> * Undine allows Soma to walk on water in the station, but is not known to be needed for any checks at this point.
+>
+> Samus in the Castle:
+>
+> * Ice Beam, Ice missiles, and Diffusion Missiles freeze enemies and allow standing on them, just as in Fusion
+> * Screw Attack does not do damage to Headhunter, Death, Legion, Balore, Graham, Julius, or Chaos
+> * Samus can speed boost and shinespark as in Fusion, and stairs and ledges have been modified to maintain the
+>   boost. Samus will also run on top of the surface of water when speedboosting.
+> * Both Gravity Suit and Speed Booster are required to get through the Waterfall, you must shinespark or speed boost
+>   through with Gravity Suit equipped
+>
+> If I forgot any other important changes, please include them
+
+What this fixes:
+
+- **The page gets a section on each hero's equivalent abilities in the other world,** from the lead's list, with the
+  other important changes added (the swap, the one item pool, the goal and the finale's rules, the compass, the
+  drops). **Reading:** every line is checked against the game as built (code, logic, checks) before it goes on the
+  page; where the lead's line and the build differ, the difference goes back to the lead rather than onto the page
+  (for example the list of bosses immune to the Screw Attack, which as built is set by enemy id, and the red-soul
+  rules decided on 2026-11-23: in play Mandragora and Bomber Armor reveal missile blocks without breaking them).
+
+## 2026-11-23: playtest notes from a seed of the page; the page's instructions
+
+> Playtest notes:
+>
+> * The Sector 2 right tunnel to Arena exit in the test seed had 3 Aria hallway transition rooms in a row
+> * Arc Demon causes a crash when killed with Screw Attack
+> * Many Screw Attack multi hit kills in the castle causing crashes
+> * Soul drops should always be souls, including bosses. I got a potion from Headhunter
+> * I got a Muramasa drop from Lubicant. Is that unrandomizezd or a coincidence?
+> * Merman dropped a missile tank in the water, which sank to the bottom, and moved with Samus when she moved
+> * Can we add an option for the JonataGuitar Recolor to be added? (With credit)
+>
+> Webpage and Instructions notes:
+>
+> * Need to include info about how Galamoth grants temperature resistance in the castle, and Gravity Suit contributes
+>   to lava/acid resistance
+> * Add Accordions on page for all setting segments besides "Preset"
+> * Get rid of the option to choose which character you can start as at new, it should always be one
+> * The guide feels like it's missing red souls, why isn't Skeleton mentioned for example?
+> * Add a note about Catoblepas working in midair
+> * Add a note to the slide bit about how the air slide replaces the midair morph requirement
+> * Include a full list of enemies one-shot by Killer Mantle
+> * Remove any specific mention of the "mimic" or "SO-X". Just call it the SA-X. I want it to be a surprise for the
+>   players
+
+What this fixes:
+
+- **Defects:** the castle's Screw Attack crashes are not gone (an Arc Demon killed by it; many multi-hit kills); a
+  boss's soul drop gave a Potion (Headhunter); a Merman's Missile Tank drop sank in water and then moved with Samus.
+- **Every soul drop is a soul, bosses' included** (as decided on 2026-11-22; Headhunter's broke it).
+- **A question to answer from the seed:** whether Lubicant's Muramasa was the seed's placement or Aria's own drop.
+- **The crossings:** no run of Aria transition hallways in a row (three were linked one after another from Sector 2's
+  right tube toward the Arena). **Reading:** a link may not lead from a castle transition room straight into another
+  one.
+- **One starting hero:** the new/continue screen no longer offers a choice of hero at New. **Reading:** the seed's
+  settings name the starting hero (Samus, Soma or random), and New starts as that one; the lead to confirm the
+  default.
+- **The page:**
+  - accordions for every settings group except the preset;
+  - all the red souls that break missile blocks in play listed, Skeleton's among them, apart from the five the logic
+    counts;
+  - Catoblepas works in midair;
+  - the air slide stands in for the midair morph;
+  - the full list of enemies Killer Mantle kills at once;
+  - how Galamoth gives Samus temperature resistance in the castle and the Gravity Suit lava and acid resistance, once
+    checked against the build;
+  - no mention of the mimic or the SO-X: it is called the SA-X, so that it stays a surprise.
+- **JonataGuitar's recolour as an option, with credit:** wanted; the file, its source and its permission are to be
+  named by the lead before anything is downloaded.
+
+## 2026-11-23: the starting hero stays the player's choice in the game; the recolour; two yeses
+
+> 1: The game itself should give an option to start as either, but the rando page doesn't need to give a choice to
+> change that option
+> 2: Get it from the Diamondsoul workspace, it has it there, there's permission to share yes
+> Yes, yes
+
+What this fixes (and corrects the previous entry's Reading on the starting hero):
+
+- **The game keeps its choice of hero at New** (either hero, on the image's own new/continue screen, as built). **The
+  page has no setting for the starting hero:** it builds seeds that allow either start, as now.
+- **JonataGuitar's recolour is "Symphony of the Colors" v1.0,** a palette mod for Aria of Sorrow (USA), kept in the
+  lead's diamondsoul workspace as a BPS patch (`<diamondsoul>/vendor/palettes/symphony-of-the-colors-v1.0.bps`,
+  141,702 bytes; it changes palette data only, 69,801 colours; its readme credits JonataGuitar as the artist)
+  (VERIFIED by reading `<diamondsoul>/docs/PALETTES.md`). **Permission to share it: yes** (the lead, relaying
+  JonataGuitar's permission, as diamondsoul's `vendor/PERMISSIONS.json` records for its own site). It becomes an
+  option of the randomizer, credited to JonataGuitar on the page, in THIRD-PARTY.md and in the spoiler; its file is
+  copied under `third_party/` after a scan against both ROMs, not relicensed. Masked Dedede's newer version is not
+  part of this (the lead named JonataGuitar's).
+- **The nine differences of the two heroes page keep the build as it is,** and **the release check reports matches in
+  Pyodide's pinned files without refusing them, refusing only on our own files.**
