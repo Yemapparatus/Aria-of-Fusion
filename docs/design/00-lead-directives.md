@@ -4079,3 +4079,19 @@ What this fixes:
 - **R2's batch 11 (lane I's 59bfc10: pad swaps without the jingle, both heroes healed, swapping by L+R, Giant Ghost
   under water, the green Infant Metroid, the compass counting keycards, Metroids and the castle's canisters, Creaking
   Skull's bones, the page's ability toggles) is merged into m1.** Release candidate 7139 is built from it.
+
+## 2026-11-24: the page's links fixed; batch 12 merged
+
+The lead reported that none of the dev site's links worked (an error page on every click). Cause, found by lane W1:
+Cloudflare Pages redirects `x.html` to `x`, and the first service worker cached those redirected answers and served
+them to page loads, which Chromium-based browsers refuse; Firefox accepts them, so the local checks passed. Fixed in
+service worker v2 (pages network-first, nothing redirected stored or served, the old cache replaced), with a
+Pages-like server and a link walk added to `make web-firefox`. Release 7139 was rebuilt in place (the same pack). The
+lead:
+
+> Merge now
+
+What this fixes:
+
+- **R2's batch 12 (lane I's dd138fc: service worker v2, the release rule allowing a page-only rebuild of a folder) is
+  merged into m1.**
