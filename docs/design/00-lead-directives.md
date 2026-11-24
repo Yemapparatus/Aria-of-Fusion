@@ -3972,3 +3972,17 @@ What this fixes:
   canisters showing their item (lane D), the wrecking ball's reach for her Wave Beam and then its logic (lane PA), no
   chain of castle transition rooms in the crossings (lane X2), R3's W3 checks and W4 release build (lane W2), and the
   page's offline use (lane W1). Publishing stays the lead's step.
+
+## 2026-11-23: no difficulty settings for now
+
+The coordinating session explained how seeds' difficulty is set today: each source's default (Randovania's default
+Fusion preset, every trick at 0, damage strictness 1.5 counted per edge against full energy; Fuse's default Aria
+logic, checked completable on 40 of Fuse's own seeds), no trick ever asked of a hero in the other world, and that
+hero's damage not counted except Soma's heat, cold, Ice-X and lava; and asked whether to add difficulty settings. The
+lead:
+
+> Not now
+
+What this fixes:
+
+- **No difficulty or trick settings for now;** the defaults stay until playtests show what is too easy or too hard.
