@@ -318,3 +318,15 @@ link dropped from "How to play": each fails. At 375 px wide the page has no hori
   says New lets you pick Samus or Soma. Test `test_starting_heroes_hidden`. The "Display" group has room for the
   coming recolour option.
 - `make test-unit` (VERIFIED, run at this head): 438 tests OK, one skipped, one expected failure.
+
+### 11.5 The credits section (the lead, 2026-11-23, bc5a4dd)
+
+"Add a credits section on the bottom for MARS/Randovania, Fusecv, JonataGuitar, and a disclaimer that this project was
+made with coding assistance from Claude Opus 5.5, but is heavily human tested." Built: a short "Credits" section at the
+end of `index.html` and of `heroes.html`, above the footer: the MARS Team (the base patch and per-seed patcher, its art
+CC-BY-SA-4.0), Randovania (the Fusion logic), fusecv (Aria of Sorrow Randomizer 2's logic and the relink list),
+JonataGuitar ("Symphony of the Colors" v1.0, the castle's palette option, lane P's), each linked to its entry on
+`about.html` (`#credit-mars`, `#credit-randovania`, `#credit-fusecv`, `#credit-jonataguitar`); "Made with coding
+assistance from Claude Opus 5.5, and heavily tested by people."; and "Not affiliated with Nintendo, Konami or the MARS
+Team", linked to the full credits. `about.html` gains JonataGuitar's entry (shared with JonataGuitar's permission, as
+the lead relayed it; not relicensed) and the same line on Claude Opus 5.5. Test `CreditsSection.test_section_and_names`.

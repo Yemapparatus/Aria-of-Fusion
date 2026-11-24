@@ -186,6 +186,33 @@ class PageFiles(unittest.TestCase):
                 self.assertEqual(bad, [], fn)
 
 
+class CreditsSection(unittest.TestCase):
+    """The lead (2026-11-23, bc5a4dd): a credits section at the bottom of the page (index.html and heroes.html) for the
+    MARS Team, Randovania, fusecv and JonataGuitar, with the line on Claude Opus 5.5, each credit linked to about.html's
+    fuller one; the statement that the project is not affiliated stays."""
+
+    def setUp(self):
+        if not os.path.isdir(WEB):
+            self.skipTest("no web/")
+
+    def test_section_and_names(self):
+        about = read("web", "about.html")
+        for page in ("index.html", "heroes.html"):
+            t = read("web", page)
+            self.assertIn('id="credits"', t, page)
+            sec = t[t.index('id="credits"'):]
+            sec = sec[:sec.index("</section>")]
+            self.assertLess(t.index('id="credits"'), t.index("</main>"), page)
+            for anchor, name in (("credit-mars", "The MARS Team"), ("credit-randovania", "Randovania"),
+                                 ("credit-fusecv", "fusecv"), ("credit-jonataguitar", "JonataGuitar")):
+                self.assertIn('href="about.html#%s"' % anchor, sec, (page, name))
+                self.assertIn(name, sec, (page, name))
+                self.assertIn('id="%s"' % anchor, about, anchor)
+            self.assertIn("CC-BY-SA-4.0", sec, page)
+            self.assertIn("Claude Opus 5.5", sec, page)
+            self.assertIn("Not affiliated with Nintendo, Konami or the MARS Team", sec, page)
+
+
 class HeroesPage(unittest.TestCase):
     """The page on each hero's equivalents in the other world (web/heroes.html; the lead, 2026-11-23;
     docs/design/m16-web-page.md 11): it exists, "How to play" links it, and every soul list in its station table is
