@@ -128,6 +128,8 @@ class World:
         self.cap_tricks, self.cap_damage = caps["tricks"], caps["damage"]
         for iid in caps["soma_items"]:
             self.items.setdefault(iid, {"name": iid, "owner": "soma", "max": 1})
+        self._soma_gravity()
+        self._soma_speed(caps.get("speed_rooms", {}).get("soma@fusion", {}))
         for iid in self.settings["graham_souls"]:
             self.items.setdefault(iid, {"name": iid, "owner": "soma", "max": 1})
         self.values.update(self.settings["resources"])
@@ -210,8 +212,70 @@ class World:
             for it in d.get("items", ()):
                 self.locations["aria.drop.%s.item%d" % (eid, it["slot"])] = dict(
                     common, label="%s's item drop %d (%s)" % (name, it["slot"], where), slot="item%d" % it["slot"],
-                    vanilla=None, drop_rate=it["chance"],
+                    vanilla=it.get("item"), drop_rate=it["chance"],
+                    own_item={"kind": it["kind"], "name": it["name"], "id": it["item"]} if it.get("item") else None,
                     ref={"engine": "aria", "enemy": eid, "slot": it["slot"]})
+
+    def _soma_gravity(self):
+        """The lead (2026-11-23, "Match the game"; src/soma/life.c): Galamoth with Skula stops lava damage, Skula alone
+        none of it, and Skula is his way of moving under water. So where Fusion's database asks the Gravity Suit in a
+        room of water, Soma is asked his table's "fusion.GravitySuit.water" (Skula) instead; everywhere else (a room
+        of lava, or one the database's names and terms cannot tell) the table's "fusion.GravitySuit" (Galamoth with
+        Skula: the safe side). A room is lava when one of its edges takes lava damage or its name says lava or fire;
+        water when one names an underwater trick or template or the lower water level, its name says water, or it is
+        in Sector 4 (AQA). His copy is the edge's "req_by" (edge_req). Counts in self.gravity_split."""
+        tab = self.cap_tables.get("soma@fusion", {})
+        water_need = tab.get("fusion.GravitySuit.water")
+        self.gravity_split = {"lava": 0, "water": 0, "undecided": 0}
+        if water_need is None:
+            return
+        room = lambda n: "/".join(n.split("/")[:2])  # noqa: E731
+        signs = {}
+        for e in self.edges:
+            if e["game"] == "fusion":
+                signs.setdefault(room(e["from"]), set()).update(t for _, t in X.terms(e["req"]))
+        lava_name = ("Lava", "Magma", "Fire")
+        water_name = ("Water", "Reservoir", "Flood", "Aqua", "Oasis", "Pool", "Pump", "Lake")
+        water_terms = {"fusion.trick.UnderwaterWallJump", "fusion.event.LowerWaterLevel",
+                       "fusion.tpl.Can Kill Tough Underwater Beam-Resistant Enemy"}
+        for e in self.edges:
+            if e["game"] != "fusion" or "fusion.GravitySuit" not in {t for _, t in X.terms(e["req"])}:
+                continue
+            r = room(e["from"])
+            sg = signs.get(r, set())
+            if "fusion.dmg.LavaDamage" in sg or any(w in r for w in lava_name):
+                self.gravity_split["lava"] += 1
+            elif sg & water_terms or any(w in r for w in water_name) or "Sector 4 (AQA)" in r:
+                self.gravity_split["water"] += 1
+                if MUTATION != "gravity_all_lava":       # the mutation: every Gravity edge asks the lava side
+                    e["req_by"] = dict(e.get("req_by", {}), soma=_swap_res(e["req"], "fusion.GravitySuit", water_need))
+            else:
+                self.gravity_split["undecided"] += 1
+
+    def _soma_speed(self, rooms):
+        """The lead (2026-11-23): "Hippogryph should be logically required for vertical speed booster blocks". Where
+        Fusion's database asks the Speed Booster in a room whose Speed Booster blocks are all struck from straight
+        below (make_caps.py SPEED_ROOMS, by Fusion area/room), Soma is asked the table's "fusion.SpeedBooster.below"
+        (Hippogryph) instead of Black Panther; in a room with blocks of both kinds "fusion.SpeedBooster.both" (both
+        souls: the safe side); elsewhere (blocks beside him only, or none) the table's row, Black Panther. The room is
+        the edge's start node's (its "rooms" in its area). His copy is the edge's "req_by", over the Gravity split's.
+        Counts in self.speed_split."""
+        tab = self.cap_tables.get("soma@fusion", {})
+        self.speed_split = {"below": 0, "both": 0, "beside": 0, "none": 0}
+        if "fusion.SpeedBooster.below" not in tab:
+            return
+        below, beside = set(rooms.get("below", ())), set(rooms.get("beside", ()))
+        for e in self.edges:
+            if e["game"] != "fusion" or "fusion.SpeedBooster" not in {t for _, t in X.terms(e["req"])}:
+                continue
+            n = self.nodes.get(e["from"], {})
+            here = {"%d/%d" % (n["area_id"], r) for r in n.get("rooms", ())} if "area_id" in n else set()
+            k = ("both" if here & beside else "below") if here & below else "beside" if here & beside else "none"
+            self.speed_split[k] += 1
+            if k in ("below", "both") and MUTATION != "speed_all_beside":   # the mutation: Black Panther everywhere
+                mine = e.get("req_by", {}).get("soma", e["req"])
+                e["req_by"] = dict(e.get("req_by", {}), soma=_swap_res(mine, "fusion.SpeedBooster",
+                                                                      tab["fusion.SpeedBooster." + k]))
 
     def _cut(self, pred):
         self.edges = [e for e in self.edges if not pred(e)]
@@ -557,6 +621,8 @@ class World:
                     else:
                         out.add(i)
                 elif kind == "dmg":
+                    if cap.get(i) not in (None, True, False):   # a damage the table asks of a foreign hero
+                        walk(cap[i])
                     out.add(self.damage["tank"])
                     out.update(self.damage["suits"])
                     out.add("fusion.BothSuits")
@@ -571,7 +637,7 @@ class World:
         """The requirement of edge e for this hero: a boss fight's need replaces the edge's own for a hero whose table
         names that event (capabilities.json "events"); the edge's gate, and its "hero_req" for this hero (what only
         that hero needs there: Soma's climb to the core X, _mimic_route), are added."""
-        req = e["req"]
+        req = e.get("req_by", {}).get(hero, e["req"])     # lane D, 2026-11-23: Soma's copy (_soma_gravity, _speed)
         ev = self.event_node.get(e["to"])
         if ev is not None:
             over = self.cap_events.get("%s@%s" % (hero, e["game"]), {})
@@ -648,8 +714,24 @@ class Ctx:
 
     def damage(self, did, n):
         if self.foreign:
-            return 0
+            # lane D, 2026-11-23 ("Match the game"): a damage his soul stops is asked of him (the table's row: heat,
+            # cold and the Ice-X are Galamoth); any other damage is not counted for a foreign hero
+            need = self.cap.get(did)
+            if need is None or need is True or MUTATION == "damage_free":
+                return 0
+            return 0 if X.cost(need, self) is not None else None
         return self.W.damage_of(did, n, self.inv, self.events)
+
+
+def _swap_res(e, rid, sub):
+    """Expression e with every {"r": rid} term (no count, no "not") replaced by sub."""
+    if isinstance(e, dict):
+        if e.get("r") == rid and e.get("n", 1) == 1 and not e.get("not"):
+            return sub
+        return {k: (_swap_res(v, rid, sub) if k in ("and", "or") else v) for k, v in e.items()}
+    if isinstance(e, list):
+        return [_swap_res(v, rid, sub) for v in e]
+    return e
 
 
 def load_world(settings=None, links=None, docs=None):

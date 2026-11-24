@@ -236,6 +236,17 @@ u32 aria_swap_prompt(void)
         box(OPT_COL[i], O_COLS, 3, OPTS[i], BG_OPTION);
     for (i = 0; i < 0x30 / 4; i++)
         aria_text_state[i] = keep[i];
+#ifndef ARIA_MUT_SWAP_ROOM_WINDOW
+    /* Lane PA (the playtest batch after R2; docs/design/m15-playtest-castle.md 1): leave the text engine's window and
+     * background colour as the statue's own prompt leaves them (sub_08054280: sub_08041304(0), sub_08040748(0, 0,
+     * 0x29, 2)). The statue clears that window (sub_08040FE0) in its save path, its state 3 (Cancel) and its case 99;
+     * with the room's window put back (in a save room the whole screen, 0..40 x 0..20 cells from 0x06005000) those
+     * clears wiped VRAM 0x06005000-0x0600CFFF, the room's BG tiles among it: the lead's "graphics broke" after a save.
+     * VERIFIED (tools/spikes/pa-castle/statue_twice.py: the tracer's watch on 0x06008800 caught sub_08040E90's clear
+     * from sub_08040FE0 in the save's frame). ARIA_MUT_SWAP_ROOM_WINDOW is the check's breakage (the room's window). */
+    aria_text_bg(0);
+    aria_text_window(0, 0, 0x29, 2);
+#endif
     cells(Q_ROW, 1, Q_COL, Q_COLS, PAL_ON);
     highlight();
     return 1;
@@ -250,6 +261,7 @@ u32 aria_swap_prompt(void)
  * ARIA_MUT_SWAP_RETIRE is the check's breakage (vanilla's case always). */
 void aria_obj_palette_load(const void *set, s32 first, s32 count, s32 row);
 void aria_text_clear(void);
+void aria_statue_children(void *statue);
 extern const u8 aria_statue_box_palette[];
 #define ENTITY_BASE 0x020004E4u
 #define ENTITY_SIZE 0x84u
@@ -269,6 +281,24 @@ u32 aria_swap_keep(volatile u8 *statue)
     statue[0xA] = 0;
     statue[0xB] = 0;
     statue[0xD] = 0;
+#ifndef ARIA_MUT_SWAP_STALE_STATUE
+    /* Lane PA (docs/design/m15-playtest-castle.md 1): the statue as Object1CCreate leaves it, so that its "saved"
+     * sequence runs again. That sequence waits on flags its two children set in the statue (+0x31 in state 20, +0x32
+     * and +0x33 in state 21; cvaos sub_08055070) and starts them through +0x24 bit 1; the children end with the first
+     * sequence. Kept with the flags still set, a second save stuck in state 21 with sub-state 0 and the hero held
+     * (SetPlayerInput every frame): the lead's "saved again ... and it crashed". VERIFIED (statue_twice.py: state 21,
+     * the hold 4, no child left). So the glow (+0x1C), the save's flag (+0x24 bit 1), the prompt's (+0x16) and the
+     * children's (+0x30..+0x33) are cleared and the children made again by the create's own sub_08054E38.
+     * ARIA_MUT_SWAP_STALE_STATUE is the check's breakage (none of it). */
+    *(volatile u32 *)(statue + 0x1C) = 0;
+    *(volatile u16 *)(statue + 0x24) &= (u16)~2u;
+    statue[0x16] = 0;
+    statue[0x30] = 0;
+    statue[0x31] = 0;
+    statue[0x32] = 0;
+    statue[0x33] = 0;
+    aria_statue_children((void *)statue);
+#endif
     return 1;
 }
 

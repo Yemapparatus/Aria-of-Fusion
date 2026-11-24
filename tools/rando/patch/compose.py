@@ -244,10 +244,11 @@ def check_starts(spec, model, start_arrival):
                          % ", ".join(spec["starts"]["select"]))
 
 
-def patch_seed(fusion, aria, bundle, relink, base_patch, spec):
+def patch_seed(fusion, aria, bundle, relink, base_patch, spec, palettes=None):
     """The image for a seed from the player's ROMs and the release's bundle: (image, report). MARS's patcher must be
-    importable (mars.py)."""
-    from . import make, mars
+    importable (mars.py). palettes: {castle palette: its patch file's bytes} (palette.read_files), for a seed whose
+    castle_palette setting is not Aria's own (batch 8)."""
+    from . import make, mars, palette
     from . import bundle as bundlelib
     parts, meta = bundlelib.load(bundle)
     make.check_rom("fusion", fusion, meta["layout"])
@@ -260,6 +261,8 @@ def patch_seed(fusion, aria, bundle, relink, base_patch, spec):
     fb = mars.seeded_base(fusion, base_patch, mars.patch_data(spec))
     texts, report, model, writes = sources(spec, meta["layout"], meta["release"]["crossings"], fb, aria)
     check_starts(spec, model, meta["composition"]["start_arrival"])
+    look = palette.recolour(aria, palette.value_of(spec), palettes)
     img = make.make_image(fusion, aria, bundle, relink, base_patch, texts, seedspec=spec, fusion_base=fb,
-                          aria_writes=writes)
+                          aria_writes=writes, aria_look=look)
+    report = dict(report, castle_palette=palette.value_of(spec))
     return img, report

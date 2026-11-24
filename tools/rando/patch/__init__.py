@@ -37,6 +37,8 @@ TABLES = (
     "drops",            # lane D: each Aria enemy's drop and each hero's first record (docs/design/m14-drops.md)
     "castle_goal",      # lane GA: Graham's three souls, the books' text, Arikado's message (m14-goal-castle.md)
     "goal_fusion",      # lane GF: go mode's condition on the station (table station_goal; m14-goal-station.md 2)
+
+    "compass",          # lane CP: the compass's counted locations by area (table compass; m15-compass.md)
 )
 
 IMAGE_KEYS = ("swap_rule", "samus_pickups", "soma_pickups", "one_pool", "hero_units")

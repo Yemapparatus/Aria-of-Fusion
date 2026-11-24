@@ -35,6 +35,7 @@ alone with swaps off about 1.3 s.
 | `goal` | section 4 |
 | `chaos_ring` | whether this seed holds the Chaos Ring (drawn in 1 seed in 32; the lead, 2026-11-21) |
 | `left_out` | items the counts force out of the pool, restoratives first (section 2; empty with the defaults) |
+| `compass` | (the playtest batch after R2, lane CP, `m15-compass.md`) `{"on": the setting, "locations": [ids]}`: the locations the HUD's compass counts, decided from what they hold (`tools/rando/gen/compass.py`); optional in the schema, always written by the generator |
 | `locations` | every location of both worlds, each with its item |
 
 ## 2. Locations and items
@@ -204,6 +205,8 @@ Grave Keeper (a setting).
 | `start_items` | Soma: Grave Keeper | each hero's items from New |
 | `chaos_ring` | `"rare"` (1 in 32) | rare, never, always |
 | `logic` | `{}` | lane L's world options, passed through (`drops` is always on) |
+| `compass` | `true` (a Reading of the lead's 2026-11-22 answer; lane CP) | the number beside each hero's HP; decides nothing of the fill (`m15-compass.md`) |
+| `castle_palette` | `"aria"` (batch 8, lane P) | `"aria"` (Aria's own) or `"symphony"` (JonataGuitar's Symphony of the Colors v1.0, re-encoded); decides nothing of the fill (`m14-patcher.md` 13) |
 
 ### 8.4 Determinism, the seed code, the browser
 
@@ -552,6 +555,25 @@ The JSON Schema (draft 2020-12) of SeedSpec version 1, as `tools/rando/gen/seeds
       "type": "string"
      },
      "mars": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "compass": {
+   "type": "object",
+   "required": [
+    "on",
+    "locations"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "on": {
+     "type": "boolean"
+    },
+    "locations": {
+     "type": "array",
+     "items": {
       "type": "string"
      }
     }

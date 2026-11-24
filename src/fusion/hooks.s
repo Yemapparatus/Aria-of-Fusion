@@ -224,12 +224,17 @@ fusion_hook_roomreset_loading:
 @ lsls r0, r0, #24
 @ On a resumed arrival (fusion_xing_loading_fix == 1, exactly) gIsLoadingFile is set back to 1 first, so the sprite
 @ globals restored from the save are kept and the rest of the first room load runs as for a loaded file.
+@ Lane PC (2026-11-22): fusion_elevator_ride_in() (elevator.c) first: an elevator arrival is moved three blocks back
+@ along its ride here, after RoomLoad has set the camera, as vanilla's RoomLoad tail moves a rider.
 @ Free here: r0-r3 (a void function's entry; the body writes r1 and r2 before reading them, 0x0800F6D0/0x0800F6DA).
+@ lr is pushed first (displaced), so the C call may clobber it; the body's pop {pc} returns to InitAndLoadGenerics.
     .global fusion_hook_spriteload
     .type fusion_hook_spriteload, %function
     .thumb_func
 fusion_hook_spriteload:
     push    {lr}                        @ displaced
+    ldr     r3, =fusion_elevator_ride_in
+    bl      8f
     ldr     r1, =fusion_xing_loading_fix
     ldrb    r0, [r1]
     cmp     r0, #1
@@ -244,6 +249,7 @@ fusion_hook_spriteload:
     lsls    r0, r0, #24                 @ displaced
     ldr     r1, =fusion_spriteload_body
     bx      r1
+8:  bx      r3
     .pool
     .size fusion_hook_spriteload, . - fusion_hook_spriteload
 

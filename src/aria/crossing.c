@@ -179,8 +179,10 @@ static void aria_arrive(unsigned local, const struct AriaArrival *a)
 #endif
         {
             aria_set_event_flag(EVENT_OPENING_SEEN);
+#if !AOF_ONE_POOL || defined(ARIA_MUT_OPENING_SOUL)    /* lane PB: no opening soul in the randomizer (below) */
             aria_soul_counts[0] = (aria_soul_counts[0] & 0xF0) | OPENING_SOUL_COUNT;
             aria_equipped_red_soul = OPENING_RED_SOUL;
+#endif
         }
         /* m5: the image's Soma start (data: tools/build_combined.py --soma-start, the demo images' seeds/
          * soma-demo-100.json; an empty table elsewhere): byte writes on the player block, only when Soma is the hero
@@ -927,6 +929,36 @@ void aria_menu_swap_leave(void)
     kernel_hero_set_active(KERNEL_ENGINE_ARIA, in);
 #endif
     kernel_handover(KERNEL_ARRIVAL(KERNEL_ENGINE_ARIA, left ? KERNEL_LOCAL_RESUME_LEFT : KERNEL_LOCAL_RESUME));
+}
+#endif
+
+#if AOF_ONE_POOL
+/* Lane PB (docs/design/m15-playtest-station.md 2; the lead, 2026-11-22: "Soma shouldn't have a starting red soul
+ * anymore, since red souls act as missiles now"). In the randomizer's images (the one item pool) the opening's first
+ * red soul (soul 0, owned once and worn: the opening scenes in 00-00 grant it, m1-aria-track.md 2.3) is not his. A new
+ * game that starts elsewhere skips it above; at the castle's start the opening plays (its arrival's `opening`) and
+ * grants it itself, inside a step of its script (script 3): mode.c's scene hook takes soul 0's count and the worn red
+ * soul before each such step (n0, w0) and calls this after it, which undoes what that step gave of them. Since the
+ * lead's answer of 2026-11-22 ("Yes": the Winged Skeleton goes into the pool) soul 0 can be a seed's item, given by a
+ * pickup or a drop and never by the scene's script, so only the step's own change is undone. ARIA_MUT_OPENING_SOUL (a
+ * check's breakage): the soul kept, as before. */
+void aria_opening_soul_undo(u32 n0, u32 w0)
+{
+#if defined(ARIA_MUT_OPENING_DROP_ALL)    /* soma-own-moves' breakage: soul 0 dropped whoever gave it (as before) */
+    (void)n0;
+    (void)w0;
+    aria_soul_counts[0] &= 0xF0;
+    if (aria_equipped_red_soul == OPENING_RED_SOUL)
+        aria_equipped_red_soul = 0;
+#elif !defined(ARIA_MUT_OPENING_SOUL)
+    if ((aria_soul_counts[0] & 0x0F) > (n0 & 0x0F))
+        aria_soul_counts[0] = (u8)((aria_soul_counts[0] & 0xF0) | (n0 & 0x0F));
+    if (aria_equipped_red_soul != w0 && aria_equipped_red_soul == OPENING_RED_SOUL)
+        aria_equipped_red_soul = (u8)w0;
+#else
+    (void)n0;
+    (void)w0;
+#endif
 }
 #endif
 

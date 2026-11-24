@@ -83,7 +83,35 @@ BOX_SPRITES = ("PSPRITE_BOX", "PSPRITE_BOX_2")   # B.O.X. (Sector 3 room 23) and
 CHARGED_SWING = ("special", 0)               # the seed's ["special", "Charged Swing"] (src/soma/charge.c)
 
 # What breaks which block kind, by the souls of m8-soma-mode.md 3.1 and 4 (as (kind, index) of Aria's lists).
-GATE_SOULS = {"missile": [("red soul", 31)],            # Slime
+# Lane PB (m15-playtest-station.md 2; the lead, 2026-11-22: "red souls act as missiles now. Make sure missile blocks
+# are weak to all red souls"; then "Yes, logically, but all souls should break em"): in play every red soul with a hit
+# breaks the missile blocks its hit meets (reds.c aria_box and wall_hit; the check soma-reds-missile); the four red
+# souls with no hit at all (Aria's own: Killer Doll's decoy, Nemesis, Kyoma Demon's invincibility, Chronomage's clock;
+# combat.c's "souls with no box") break nothing (HIT_SOULS: the other 51). The logic counts as missiles only the red
+# souls that reach a block from every side (MISSILE_SOULS): measured soul by soul (2026-11-22, the spike
+# tools/spikes/m15-playtest-station/reds_sides.py and the check soma-reds-missile's layouts `ahead`, a two-block wall
+# right before him, `above`, the row right over his head, and `below`, the floor beside him; up to three throws a
+# side, some souls' ways being Aria's chance), the nine that broke a block in all three; then the lead (2026-11-23):
+# "Lets remove Ghost, Needles, and Cockatrice from the \"is missiles\" pool. I don't think they will be reliable
+# enough. Also, Mandragora and Bomber Armor, as \"power bombs\" shouldn't break missile blocks, only reveal them": five.
+# Mandragora and Bomber Armor stay his power bombs (GATE_SOULS "bomb" and "pbomb"); in play they reveal a missile
+# block and break none (reds.c th_pb_box, Fusion's own power bomb: mf block.c), the other red souls with a hit break
+# them (Ghost, Needles and Cockatrice too: the lead's "all souls should break em" of 2026-11-22). The logic's walk passes a missile block from any side for them (as for the Slime before).
+# Before: the Slime only (red soul 31), the gate soul of m8-soma-mode.md 3.1.
+RED_SOUL_COUNT = SP.KINDS["red soul"][1]     # Aria's 55 red souls (indexes 0-54)
+NO_HIT_SOULS = (("red soul", 50), ("red soul", 51), ("red soul", 53), ("red soul", 54))
+HIT_SOULS = [("red soul", i) for i in range(RED_SOUL_COUNT) if ("red soul", i) not in NO_HIT_SOULS]
+MISSILE_SOULS = [("red soul", 1),            # Bat
+                 ("red soul", 11),           # Tiny Devil
+                 ("red soul", 29),           # Disc Armor
+                 ("red soul", 31),           # Slime
+                 ("red soul", 40)]           # Giant Skeleton
+POWER_BOMB_SOULS = (("red soul", 37), ("red soul", 46))     # Mandragora, Bomber Armor: they reveal missile blocks
+# The opening's first red soul (Aria's red soul 0, the Winged Skeleton): Aria's new game's own in the Soma playtest
+# mode; the randomizer's new game undoes the opening's grant (src/aria/crossing.c aria_opening_soul_undo), and since
+# the lead's answer of 2026-11-22 ("Yes") the pool holds it as one more red soul.
+OPENING_SOUL = ("red soul", 0)
+GATE_SOULS = {"missile": MISSILE_SOULS,                 # the red souls that reach a block from every side
               # Buer; Mandragora and Bomber Armor (a power bomb also breaks them: mf block.c, a bomb block's damage
               # types hold the power bomb's). Bomber Armor (red soul 46, equipped byte 47) is a second Mandragora since
               # round 6's playtest batch (the lead, 2026-11-21: "Add it to the logic as another source of Power
@@ -727,10 +755,11 @@ def kit_of(owned, levels=(), wave=frozenset(), kick_breaks=None, slide_breaks=No
     kit["levels"] = frozenset(levels)
     kit["charged"] = CHARGED_SWING in owned           # round 6's playtest batch: the bosses' needs (NEEDS)
     kit["kicker"] = KICKER in owned and MALPHAS in owned
-    # round 6's second small batch (m8-soma-pickups.md 49): the Gerons. A Missile Geron takes any red soul's hit, and
-    # the Winged Skeleton (red soul 0) is Aria's new game's own: always his. A Super Missile Geron the super souls
-    # (combat.c SUPER_SOULS) and Shadow Knight (blue soul 13, the lead's 18th).
-    kit["geron_missile"] = True
+    # round 6's second small batch (m8-soma-pickups.md 49): the Gerons. A Missile Geron takes any red soul's hit. A
+    # Super Missile Geron the super souls (combat.c SUPER_SOULS) and Shadow Knight (blue soul 13, the lead's 18th).
+    # Lane PB (2026-11-22): a red soul owned, no longer always (the opening's Winged Skeleton is the playtest mode's
+    # from New, in `before`'s start, and no randomizer Soma's)
+    kit["geron_missile"] = any(x in owned for x in HIT_SOULS)
     kit["geron_super"] = any(x in owned for x in super_souls() + (SHADOW_KNIGHT,))
     return kit
 
@@ -844,7 +873,8 @@ def before(W, seed, aria, spot, wave=None, kick_breaks=None, slide_breaks=None):
     spots = seed["spots"]
     gets = SP.resolve_gets(seed, aria)
     boss = next(k for k, s in enumerate(spots) if s.get("spot") == spot)
-    return gather(W, spots, gets, SP.resolve_start(seed, aria), start_door(), level_rooms(),
+    # the playtest mode's new game keeps the opening's soul (lane PB: only the randomizer's drops it)
+    return gather(W, spots, gets, SP.resolve_start(seed, aria) + [OPENING_SOUL], start_door(), level_rooms(),
                   wave_souls(aria) if wave is None else wave, skip={boss},
                   stop_rooms={(spots[boss]["area"], spots[boss]["room"])}, kick_breaks=kick_breaks,
                   slide_breaks=slide_breaks), gets

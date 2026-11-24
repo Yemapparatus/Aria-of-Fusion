@@ -786,6 +786,28 @@ static u32 enemy_box(u32 e, s32 *x0, s32 *y0, s32 *x1, s32 *y1)
     if (*(volatile u8 *)(ent + 0x2D) && (u8)(PASS_TICK - *flash_of(e)) < FLASH_FRAMES)
         return 0;
 #endif
+#ifndef SM_MUT_HIT_DYING
+    /* Lane PA (m15-playtest-castle.md 2.2; the lead, 2026-11-23: "Many Screw Attack multi hit kills in the castle
+     * causing crashes"): an entity whose HP is below 0 is dying, and nothing of hers reaches it. Aria's own player
+     * attack reaches an enemy only through the enemy's update calling Aria's collision step (vanilla 0x080421AC, m5 30),
+     * and a death changes the update to the death's own routine, which sets +0x72 bit 2 in its first frame (measured:
+     * a zombie in 00-03, update 0x0887A9ED, +0x72 5). Her pass, which runs before the enemies' updates, saw such a body
+     * in that one frame as an object with a hit handler (its update no longer its table's, so not an enemy by sf_enemy)
+     * and hit it again: its HP -131 and its handler called a second time, a frame after her kill (tools/spikes/
+     * pa-castle/dying.py). A part with no HP of its own holds 0 (nothing takes it lower: its handler passes the hit to
+     * its body), so a part stays reachable. SM_MUT_HIT_DYING is the samus-screw-spree check's breakage. */
+    if (*(volatile s16 *)(ent + 0x34) < 0)
+        return 0;
+    /* And a part of a dying body: an Arc Demon's orbs (HP 0, a handler of their own) hand her hit to the demon, which
+     * took it at -70 and went to -184 (measured: samus-screw-spree, 07-25). A part names its body at +0x1C (DSVEdit;
+     * freeze.c sf_freezable reads it the same way). */
+    if (*(volatile s16 *)(ent + 0x34) == 0) {
+        u32 body = *(volatile u32 *)(ent + 0x1C);
+        if (body >= 0x020004E4u + 0x1Bu * 0x84u && body < 0x020004E4u + 0xD0u * 0x84u && !((body - 0x020004E4u) % 0x84u)
+            && *(volatile u32 *)body && *(volatile s16 *)(body + 0x34) < 0)
+            return 0;
+    }
+#endif
     if (*(volatile s16 *)(ent + 0x34) <= 0) {
 #ifdef SM_MUT_HP_ONLY
         return 0;
@@ -940,6 +962,42 @@ static void burst(volatile u8 *pr)
         n++;
     }
     sf_burst();                                        /* freeze.c counts them */
+}
+
+/* Lane PA (the lead, 2026-11-22: "Make Aria bosses immune to Screw Attack, except for the first 4 mob enemies (Creaking
+ * Skull, Manticore, Great Armor, Big Golem)"; docs/design/m15-playtest-castle.md 3). Aria's bosses are enemy ids
+ * 0x6A-0x70 (Headhunter, Death, Legion, Balore, Julius, Graham, Chaos: the lead's diamondsoul rom-facts.json "bosses"
+ * and the enemy table's last seven); the four the lead exempts are ordinary enemy ids (0x21, 0x36, 0x3C, 0x45) that the
+ * castle also places as foes elsewhere. A boss's parts carry its id (measured: Death's scythe 0x6B, Manticore's parts
+ * 0x36, tools/spikes/pa-castle/scan.py), and a part with no HP of its own passes a hit on to its boss; so while a boss
+ * (an Aria enemy by its id's own update, id 0x6A or more) is in the pass, her Screw Attack (pose 30) reaches neither
+ * an entity with a boss's id nor one with no HP. Her shots, bombs and power bombs are unchanged.
+ * The lead's answer 8 (2026-11-22, "Yes, Yes"; m15-playtest-castle.md 3.1): the same for every contact attack of hers
+ * (the pseudo screw, the shinespark, the Speed Booster: the whole branch below), and a boss's touch hurts her while she
+ * screws: in such a room her contact poses no longer hold Aria's invulnerability counter up (CONTACT_HOLD), so Aria's
+ * own collision step decides each touch, as it does for Soma. SM_MUT_SCREW_BOSSES is the checks' breakage (the bosses
+ * take every contact again and she is held as before); SM_MUT_BOSS_HOLD keeps the immunity but holds her as before. */
+#define BOSS_ID0       0x6Au
+static u32 screw_boss_room(const u8 *live, u32 ne)
+{
+#ifdef SM_MUT_SCREW_BOSSES
+    (void)live;
+    (void)ne;
+    return 0;
+#else
+    u32 j;
+    for (j = 0; j < ne; j++) {
+        u32 ent = 0x020004E4u + live[j] * 0x84u;
+        if (F8(ent + 0x36) >= BOSS_ID0 && sf_enemy(ent))
+            return 1;
+    }
+    return 0;
+#endif
+}
+
+static u32 screw_immune(u32 ent)
+{
+    return F8(ent + 0x36) >= BOSS_ID0 || *(volatile s16 *)(ent + 0x34) <= 0;
 }
 
 void sw_hit_pass(u8 *player)
@@ -1111,6 +1169,12 @@ void sw_hit_pass(u8 *player)
      * (slot 0 +0x1E, kept by samus.c) is held up, so Aria's DamagePlayer does not take the contact. */
     if (contact || pseudo) {
         s32 sx = F16(SB(gSamusData + 0x16)) / 4 - X_OFF, sy = F16(SB(gSamusData + 0x18)) / 4;
+        u32 boss = screw_boss_room(live, ne);
+#ifndef SM_MUT_BOSS_HOLD
+        if (boss)
+            CONTACT_HELD = 0;                           /* lane PA: a boss's touch hurts her (above) */
+        else
+#endif
         if (player[0x1E] <= CONTACT_HOLD) {             /* m5 32: ours alone, and the spikes may look past it */
             CONTACT_HELD = 1;
             player[0x1E] = (u8)CONTACT_HOLD;
@@ -1122,6 +1186,8 @@ void sw_hit_pass(u8 *player)
                 continue;
             if (sx + 12 < x0 || sx - 12 > x1 || sy < y0 || sy - 40 > y1)
                 continue;
+            if (boss && screw_immune(ent))
+                continue;                              /* lane PA: a boss and its parts take no contact of hers */
             if (pseudo) {
                 hit_enemy(ent, pseudo, T_PSEUDO);      /* (Fusion's debris particle, 0x40, on any hit) */
                 particle((u32)(((y0 + y1) / 2) * 4), (u32)((((x0 + x1) / 2) + X_OFF) * 4), 0x40);
