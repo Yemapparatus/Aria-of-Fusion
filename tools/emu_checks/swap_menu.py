@@ -96,7 +96,8 @@ MUTATIONS = {"aria-no-entry": "ARIA_MUT_MENU_NO_SWAP", "aria-no-refusal": "ARIA_
              "soma-no-refusal": "SOMA_MUT_SWAP_NO_REFUSAL", "soma-no-exit": "SOMA_MUT_SWAP_NO_EXIT",
              "room0-ship": "FUSION_MUT_ROOM0_SHIP", "swap-keeps-motion": "FUSION_MUT_SWAP_KEEPS_MOTION",
              "no-heal-other": "ARIA_MUT_NO_HEAL_OTHER",
-             "soma-no-heal-other": "SOMA_MUT_NO_HEAL_OTHER"}
+             "soma-no-heal-other": "SOMA_MUT_NO_HEAL_OTHER", "lr-short-aria": "ARIA_MUT_LR_SHORT",
+             "lr-short-soma": "SOMA_MUT_LR_SHORT"}
 
 
 def _mutation():
@@ -876,5 +877,130 @@ def SS_open(p):
     return SWS.open_dialogue(p)
 
 
-CHECKS = {"swap-heal": swap_heal_check, "swap-menu-castle": swap_menu_castle, "swap-menu-station": swap_menu_station,
+# ---------------------------------------------------------------- the lead, 2026-11-24: L and R held ask for a swap
+
+def lr_hold(p, keys, n, after=60):
+    """Hold keys n frames, let go, run `after` frames: whether a hand-over began (a token)."""
+    p.keys(keys)
+    rows = p.run(n)
+    p.keys("none")
+    rows += p.run(after)
+    return any(r["token"] is not None for r in rows)
+
+
+def lr_swap(p, P, what, engine):
+    """L and R held until the hand-over (at most 200 frames), then the re-entry judged as a crossing."""
+    p.keys("L+R")
+    rows = []
+    for _ in range(200):
+        r = p.run(1)[0]
+        rows.append(r)
+        if r["token"] is not None:
+            break
+    p.keys("none")
+    more, _ = p.until(lambda r: r["lit"] and r["engine"] == engine and (
+        r["a_gs"] == 4 if engine == "aria" else r["f_mode"] == 1), 400)
+    rows += more
+    f = judge_window(rows, engine, engine, what, P)
+    f["held_frames"] = next((i for i, r in enumerate(rows) if r["token"] is not None), None)
+    if engine == "aria":
+        p.aria_ctl(300)
+    else:
+        p.fusion_playing(300)
+    p.run(30)
+    return f
+
+
+def swap_lr():
+    """swap-lr: the lead, 2026-11-24: "Add a feature to swap characters by holding the two triggers".
+      L1 the castle (the demo with rule anywhere), New as SOMA in 00-00: no swap from R held with L tapped four times
+         (his back dash under a held R), from L+R+LEFT held 90 frames, from L+R held 30 frames, nor from L+R held 90
+         frames in a boss fight (the fight bit poked); L+R held: Samus, judged as a crossing; L+R held again: Soma.
+      L2 the station (the MARS demo with rule anywhere), New as SAMUS at 1/41: no swap from L+R+B held 90 frames (her
+         diagonal shots with missiles armed), from L+R+LEFT 90 frames, from L+R 30 frames, nor from L+R 90 frames with
+         the room's hatches locked (poked); L+R held: Soma; L+R held again: Samus.
+    Breakages: lr-short-aria (ARIA_MUT_LR_SHORT, 4 frames enough) fails L1; lr-short-soma (SOMA_MUT_LR_SHORT) fails
+    L2."""
+    name = "swap-lr"
+    na = C.base_unavailable(MARS_DEMO_BASE)
+    if na:
+        return na
+    out = C.out_dir(name)
+    P, res = [], {"mutation": _mutation()}
+
+    def want(c, msg, *a):
+        if not c:
+            P.append(msg % a if a else msg)
+
+    img, info = image("anywhere")
+    s = Session(out, "L1", img, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+    try:
+        wait_screen(p)
+        choose(p, "A", "A", "DOWN")
+        res["L1_new"] = launch(p, "aria", "L1 New as Soma", P)
+        p.aria_ctl(300)
+        p.run(200)
+        p.keys("R")
+        rows = p.run(20)
+        for _ in range(4):
+            p.keys("R+L")
+            rows += p.run(4)
+            p.keys("R")
+            rows += p.run(10)
+        p.keys("none")
+        rows += p.run(60)
+        no = {"dash": any(r["token"] is not None for r in rows)}
+        no["direction"] = lr_hold(p, "L+R+LEFT", 90)
+        no["short"] = lr_hold(p, "L+R", 30)
+        v = t.read(SCENE_FLAGS, 32)
+        t.write(SCENE_FLAGS, 32, v | 2)
+        no["fight"] = lr_hold(p, "L+R", 90)
+        t.write(SCENE_FLAGS, 32, v)
+        p.run(20)
+        res["L1_no"] = no
+        want(not any(no.values()) and not at(t)["samus"], "L1: a swap where none may be: %r", no)
+        res["L1_swap"] = lr_swap(p, P, "L1 Soma -> Samus", "aria")
+        res["L1_samus"] = a = at(t)
+        want(a["samus"], "L1: L+R held did not swap to Samus: %r", a)
+        res["L1_swap2"] = lr_swap(p, P, "L1 Samus -> Soma", "aria")
+        res["L1_soma"] = a = at(t)
+        want(not a["samus"], "L1: L+R held did not swap back to Soma: %r", a)
+    finally:
+        res["L1_session"] = s.close()
+        res["L1_session"].pop("final", None)
+
+    img, info = image("anywhere", MARS_DEMO_BASE, soma_on_station=True)
+    s = Session(out, "L2", img, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+    try:
+        wait_screen(p)
+        choose(p, "A", "A", "UP")
+        res["L2_new"] = launch(p, "fusion", "L2 New as Samus", P)
+        W.ride_in(p, P, "L2")
+        p.run(30)
+        no = {"fire": lr_hold(p, "L+R+B", 90), "direction": lr_hold(p, "L+R+LEFT", 90), "short": lr_hold(p, "L+R", 30)}
+        t.write(LOCKED_HATCHES, 8, 1)
+        t.write(DOOR_UNLOCK_TIMER, 8, 0)
+        no["locked"] = lr_hold(p, "L+R", 90)
+        t.write(LOCKED_HATCHES, 8, 0)
+        p.run(20)
+        res["L2_no"] = no
+        want(not any(no.values()) and not t.read(SOMA_SWITCH, 8), "L2: a swap where none may be: %r", no)
+        res["L2_swap"] = lr_swap(p, P, "L2 Samus -> Soma", "fusion")
+        res["L2_soma"] = w = f_where(t)
+        want(w["soma"], "L2: L+R held did not swap to Soma: %r", w)
+        res["L2_swap2"] = lr_swap(p, P, "L2 Soma -> Samus", "fusion")
+        res["L2_samus"] = w = f_where(t)
+        want(not w["soma"], "L2: L+R held did not swap back to Samus: %r", w)
+    finally:
+        res["L2_session"] = s.close()
+        res["L2_session"].pop("final", None)
+    res["problems"] = P
+    return not P, res
+
+
+CHECKS = {"swap-lr": swap_lr, "swap-heal": swap_heal_check, "swap-menu-castle": swap_menu_castle, "swap-menu-station": swap_menu_station,
           "swap-menu-rules": swap_menu_rules, "swap-menu-window": swap_menu_window, "swap-menu-moving": swap_menu_moving}

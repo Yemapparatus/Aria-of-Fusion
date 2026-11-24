@@ -314,3 +314,29 @@ should heal both Soma and Samus" (`00-lead-directives.md`, 2026-11-24).
     VERIFIED. Not covered by the check: Samus recharging with Soma's record valid on the station (a Soma who has been
     in the castle; the same kernel path as H1's).
 
+## 13. L and R held ask for a swap (the lead, 2026-11-24: "Add a feature to swap characters by holding the two triggers")
+
+- **What the player does:** in play, L and R held together with nothing else (no direction, no A, B, SELECT or START)
+  for 60 frames (one second) in a row ask for a swap, in both worlds, as either hero. The menu's rules decide: absent
+  under the rule "never"; refused (the castle: Aria's refusal sound once; the station: nothing, as Fusion's own refused
+  pause) until L or R is let go; allowed: the castle darkens over 16 frames with the hero held (as the statue's swap)
+  and swaps through the menu's path (`aria_menu_swap_leave`); the station begins the room's black fade with the swap's
+  exit pending (as `fusion_station_swap`), Fusion's own pause rules first (`ProcessPauseButtonPress`: not on a pad,
+  saving, dying, with a power bomb or with the pause disabled).
+- **Where:** the castle: `src/aria/menu_swap.c` `aria_lr_frame`, called once a frame from the HP display's draw
+  (`doppel.s` `aria_dg_hud_hook`, one marked call; the frame counter in `aria_swap_state` +7 guards the draw's repeated
+  calls), its count in `aria_swap_state` +2 while neither the statue's dialogue nor the landing is up. The station:
+  `src/soma/swapmenu.c` `soma_lr_frame`, called from his HUD draw (`hud.c` `sa_hud_draw`, Fusion's HudDraw replaced,
+  every in-game frame for either hero), its count in Fusion EWRAM 0x020334FB (granted 2026-11-24). No new patch site.
+- **Each game's own L and R** (measured by the check's "no swap" steps, VERIFIED): Aria: L is Soma's back dash (a
+  press: a tap does not hold), R his guardian soul; R held with L tapped four times, L+R with a direction, and L+R held
+  30 frames swap nothing. Fusion: R arms missiles, L aims diagonally; L+R with B (her diagonal missile shots) and L+R
+  with a direction swap nothing. What still happens during the second of holding: each game's own response to the
+  presses (a back dash, a guardian soul, her aim and armed missiles); a player who holds L+R alone and still for a
+  second, aiming her missiles without shooting, does swap (**Reading**).
+- **Check** `swap-lr`: L1 the castle (no swap from the back dash under R, L+R+LEFT 90, L+R 30, L+R 90 in a boss fight;
+  L+R held: Soma to Samus, judged as a crossing, 79 frames from the press to the hand-over; again: back to Soma); L2 the
+  station (no swap from L+R+B 90, L+R+LEFT 90, L+R 30, L+R 90 with the hatches locked; L+R held: Samus to Soma, 74
+  frames; again: back to Samus). PASS. Breakages `lr-short-aria` (ARIA_MUT_LR_SHORT) and `lr-short-soma`
+  (SOMA_MUT_LR_SHORT): 4 frames enough: each fails its world's step (the 30-frame hold swaps). VERIFIED.
+
