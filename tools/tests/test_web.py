@@ -209,7 +209,7 @@ class CreditsSection(unittest.TestCase):
                 self.assertIn(name, sec, (page, name))
                 self.assertIn('id="%s"' % anchor, about, anchor)
             self.assertIn("CC-BY-SA-4.0", sec, page)
-            self.assertIn("Claude Opus 5.5", sec, page)
+            self.assertIn("Made with coding assistance from Claude Opus 5.5, and human tested.", sec, page)
             self.assertIn("Not affiliated with Nintendo, Konami or the MARS Team", sec, page)
 
 
@@ -296,6 +296,9 @@ class HeroesPage(unittest.TestCase):
         texts.append(SC.schema_json())
         for t in texts:
             self.assertIsNone(re.search(r"mimic|SO-X", t, re.I))
+            # the lead (2026-11-23): no note that Soma's souls are taken after the SA-X ("this spoils the surprise")
+            self.assertIsNone(re.search(r"Soma after the SA-X|cannot use his red, blue and yellow", t, re.I))
+        self.assertIn("Made with coding assistance from Claude Opus 5.5, and human tested.", read("web", "about.html"))
 
 
 if __name__ == "__main__":
