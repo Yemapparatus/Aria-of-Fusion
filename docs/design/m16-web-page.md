@@ -17,7 +17,8 @@ lanes and the worker interface are the coordinating session's R3 notes; section 
 | `web/art` -> `../art`, `web/LICENSE.txt` -> `../LICENSE` | Symbolic links, so the lead's picture and the licence text have one copy. A release must copy what they point to (`cp -rL`; W4) |
 | `tools/rando/schema.py`, `python3 -m tools.rando schema` | The settings schema (section 3) |
 | `tools/web_serve.py`, `make web-serve` | The local preview (section 6) |
-| `tools/tests/test_web.py` | 11 unit tests (section 8) |
+| `web/heroes.html` | The two heroes: each hero's equivalents in the other world and what else is good to know (section 11) |
+| `tools/tests/test_web.py` | 13 unit tests (sections 8 and 11) |
 
 ## 2. The ROM checks
 
@@ -194,3 +195,93 @@ control is usable; at desktop size the column is 46 rem wide.
 5. **Expert settings on the page:** the door groups, the doors kept as they are, the crossings' seed, the start items
    and the logic options (JSON) sit under "More options". **Recommendation:** keep them there (the CLI's users and
    racers may want them); remove the logic options if they confuse players.
+
+## 11. The two heroes page (`web/heroes.html`, 2026-11-23)
+
+The lead (`00-lead-directives.md`, "2026-11-23: the page's section on each hero's equivalent abilities"): an instruction
+section on each hero's equivalent abilities in the other world, from the lead's list, with any other important change
+added. Built as its own page, linked from "How to play" and the footer: "Soma on the station" (a table of what the
+station asks of Samus and what Soma uses, then his moves), "Samus in the castle" (the same the other way, then her
+moves), and "Also good to know". Every line was checked against the build before it went on the page; where the
+lead's line and the build differ, the page says what the build does and the difference is in 11.2.
+
+### 11.1 Each line and its source (VERIFIED by reading at this lane's head, merged with m1 at 3e83cb5)
+
+| Line on the page | Source |
+|---|---|
+| The station table (Missiles ... Gravity Suit) | `tools/rando/logic/data/capabilities.json` `tables.soma@fusion`, made by `make_caps.py` from `tools/soma_logic.py`; names from `tools/rando/gen/data/pool.json`. `test_station_table_is_the_logics` compares every listed cell with it. Varia, Wide and Plasma are `true` there |
+| Ledge grab | `m8-soma-mode.md` 52; `src/soma/soma.c` `ledge_grab`; check `soma-ledge` |
+| Missile blocks: every red soul with a hit; Mandragora and Bomber Armor reveal only; four with no hit | `tools/soma_logic.py` comment above `NO_HIT_SOULS`, `MISSILE_SOULS`, `POWER_BOMB_SOULS`; `m15-playtest-station.md` 2.2, 2.3; check `soma-reds-missile`; the lead, 2026-11-23 |
+| Super Missiles: 17 red souls and Shadow Knight; power bombs and the Giant Ghost kill those Gerons | `src/soma/combat.c` `SUPER_SOULS` (equipped bytes, index + 1) and the Shadow Knight note (`sc_blue_box`); `capabilities.json` `Can Kill Purple Geron`; `m11-soma-elements.md` 18 (the ghost kills both Gerons) |
+| Core-X: red souls only | `src/soma/combat.c` `boss_core_x_soul` call (not Mandragora's or Bomber Armor's blast, no blue soul, no kick); `m8-soma-bosses.md` 12.2 |
+| Charged Swing: hold B, the Charge Beam's weakness, station only, Mega Core-X takes nothing else, the logic first | `m13-charged-swing.md` 1, 12, 13; `m14-drops.md` (its box: works only on the station); `capabilities.json` `events` `VariaCore-X` needs it |
+| Ice: Catoblepas's clouds, Cockatrice's beam | `tools/soma_logic.py` `GATE_SOULS["freeze"]`; `combat.c` `ON_FREEZE` |
+| Wave gates: any soul, either side, not the power bombs' blast, no weapon through; the logic's twelve | `src/soma/combat.c` comment above `ON_WAVE` and the gate switch branch (`SOMA_MUT_PB_GATE`); `tools/soma_logic.py` `WAVE`, `WAVE_BUILT` |
+| Buer: bomb blocks, DOWN and R hop | `GATE_SOULS["bomb"]`; `m15-playtest-station.md` 1 (check `soma-own-moves`: "DOWN, R with Buer one hop") |
+| Slide only with Skeleton Blaze; DOWN+A in the air before a one-block opening | `m15-playtest-station.md` 1; `src/soma/soma.c` `air_opening` and the DOWN+A branch (`m8-soma-engine-r6.md` 10) |
+| Black Panther: Speed Booster blocks beside him; kills only Rippers | `GATE_SOULS["speed"]`; `combat.c` comment above `screw_touch` |
+| Hippogryph: a Speed Booster block from below | `GATE_SOULS["speed_below"]` |
+| Mandragora, Bomber Armor: the station's own Power Bomb | `tools/soma_logic.py` `GATE_SOULS` comment (lane O's 97931ab) |
+| Giant Ghost: kills on touch what the Screw Attack kills, turns shots away once grown, breaks its blocks | `m11-soma-elements.md` 18; `combat.c` `sc_ghost_late` comment (`blues_ghost_repel`) |
+| B.O.X., X-B.O.X.: the dive kick first, ten kicks | `capabilities.json` `events` (Kicker Skeleton and Malphas); `m8-soma-bosses.md` 12.3 |
+| Killer Mantle: a Powamp at once | `GATE_SOULS["mantle"]` |
+| Skula: water, Panther and the Giant Bat under water | `m8-soma-mode.md` 32; `m8-soma-engine-r5.md` 7; `m8-soma-engine-r6.md` 13 |
+| Undine: the surface; nothing needs it | `m8-soma-mode.md` 32; not in `capabilities.json` |
+| The castle table | `tools/samus_random.py` `EQUIV` (Fuse's codes), which `make_caps.py` reads |
+| Freezing in the castle; bosses do not freeze | `m7-samus-freeze.md` (`src/samus/freeze.c`; check `samus-freeze-mars-demo`) |
+| The seven bosses and every contact of hers; the four that take it | `m15-playtest-castle.md` 3, 3.1 (`src/samus/weapons.c` `BOSS_ID0` 0x6A-0x70; check `samus-screw-bosses`) |
+| Stairs, area doors, the spark at a slope | `00-lead-directives.md` 2026-11-12 (stairs); `m7-sixth-report.md` 32, 33 (check `samus-door-boost-mars-demo`) |
+| Running on water | `m7-sixth-report.md` 26 |
+| The waterfall | `m7-sixth-report.md` 25 (check `samus-waterfall-mars-demo`) |
+| No levels; her kills give Soma experience | `00-lead-directives.md` "No levels for Samus" and 2026-11-22 (experience) |
+| SOUL SET for Graham | `m3-heroes.md` 1 (the pages act on Soma's data); `m14-goal-castle.md` 2 (INFERRED: her menu was not driven) |
+| Swapping and its refusals | `m15-swap-anywhere.md` (the menus, section 5) |
+| One item pool; shared keycards, Metroids, books | `m14-seedspec.md` 10 (answers 3, 8); `test_foreign_items_go_to_their_owner` |
+| Drops | `m14-drops.md` (the lead's decisions, drops by kind) |
+| Compass | `m15-compass.md`; `gen/settings.py` |
+| The goal | `m14-randomizer.md` 6; `m14-goal-castle.md` 1; `m14-goal-station.md` 6 (checks `goal-gomode`, `goal-graham`) |
+| The SO-X | `m14-sox.md` 1; `00-lead-directives.md` 2026-11-22 (the seven answers) |
+| The finale's rules; the point of no return | `00-lead-directives.md` 2026-11-21 (no saving) and 2026-11-22 (no swap); `m14-goal-station.md` (`goal-mimic`, `goal-flight`); `test_point_of_no_return` |
+| One-block passages | `tools/world_links.py` `GROUPS["passage"]` (in preset `all` only); `m14-crossings.md` 8.8 (check `x-passage-stuck`) |
+| Crossings both ways | `m14-crossings.md` 8 (lane X2: every crossing two-way) |
+
+`make test-unit` at this head (VERIFIED, run): 433 tests, one expected failure, one skipped, one failure, `test_mars_seed`'s
+pin test, from this worktree's `.tools/mars-pydeps` link (section 8); with the link removed `test_mars_seed` passes (22 of 22).
+`test_exists_and_is_linked` and `test_station_table_is_the_logics` (`tools/tests/test_web.py` `HeroesPage`); mutations
+(VERIFIED, run in memory): a soul added to the Missiles cell, Shadow Knight dropped from the Super Missiles cell, the
+link dropped from "How to play": each fails. At 375 px wide the page has no horizontal scroll (VERIFIED, the pane).
+
+### 11.2 Where the lead's list and the build differ (not put on the page as the lead wrote them)
+
+1. **"All red souls break missile blocks."** In play every red soul whose hit meets the block breaks it, except
+   Mandragora and Bomber Armor (they reveal it, the lead's rule of 2026-11-23), and Killer Doll, Nemesis, Kyoma Demon
+   and Chronomage, which have no hit at all. The logic counts only Bat, Tiny Devil, Disc Armor, Slime and Giant
+   Skeleton.
+2. **"Any red soul that phases through walls can serve as Wave Beam."** In play any soul of his (blue and yellow too)
+   hits a wave gate's switch from either side, except the power bombs' blast. The logic's Wave Beam is the lead's own
+   list of twelve (2026-11-19), one of them blue (Creaking Skull).
+3. **"High strength red souls break Super Missile Gerons."** The seventeen red souls of `SUPER_SOULS` and the blue
+   Shadow Knight; the logic also lets Mandragora, Bomber Armor and the Giant Ghost kill those Gerons (Fusion's Power
+   Bomb and Screw Attack do).
+4. **"Slide allows Morph Ball checks", "press A in front of one tile gaps".** The slide needs Skeleton Blaze (or the
+   Giant Bat's form, for the logic's Morph Ball); the air slide is DOWN+A, not A, and only before a one-tile-tall
+   opening right ahead at his height.
+5. **"The Logic will always give the player Dive Kick before BOX or XBOX."** The logic asks for Kicker Skeleton and
+   Malphas together (the kick needs his double jump).
+6. **"Giant Ghost grants the same invulnerability as Screw Attack."** Built: it kills on touch what her Screw Attack
+   kills and, once grown, turns shots away; nothing found that makes him immune to what the ghost cannot kill. The page
+   says what is built.
+7. **"Screw Attack does not do damage to Headhunter, Death, Legion, Balore, Graham, Julius, or Chaos."** The same seven
+   (Aria's ids 0x6A-0x70), and wider than the line: they are also immune to her Speed Booster, shinespark and charged
+   spin, and their touch hurts her while she screws (the lead's answer 8 of 2026-11-22).
+8. **"Stairs and ledges have been modified to maintain the boost."** Found for stairs (her feet follow Aria's floor; a
+   stair is no wall to her) and the area doors (a run and a stored spark wait through them); nothing found for ledges,
+   so the page does not mention ledges.
+9. **The charged swing works on the station only** (its box says so): the lead's line does not say where it works.
+
+### 11.3 Questions for the lead
+
+6. **The differences of 11.2:** is each the game as you want it, or should the build change? **Recommendation:** keep
+   the build (each is a decision of yours or a measured rule) and keep the page saying what is built.
+7. **Samus's SOUL SET for Graham** is inferred from the design, not driven by a check. **Recommendation:** a check
+   that equips the three souls through her menu (W3).

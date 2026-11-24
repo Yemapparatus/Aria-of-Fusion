@@ -177,5 +177,44 @@ class PageFiles(unittest.TestCase):
                 self.assertEqual(bad, [], fn)
 
 
+class HeroesPage(unittest.TestCase):
+    """The page on each hero's equivalents in the other world (web/heroes.html; the lead, 2026-11-23;
+    docs/design/m16-web-page.md 11): it exists, "How to play" links it, and every soul list in its station table is
+    the logic's own (tools/rando/logic/data/capabilities.json, made from tools/soma_logic.py)."""
+
+    def setUp(self):
+        if not os.path.exists(os.path.join(WEB, "heroes.html")):
+            self.skipTest("no web/heroes.html")
+        self.page = read("web", "heroes.html")
+
+    def test_exists_and_is_linked(self):
+        for anchor in ('id="soma"', 'id="samus"', 'id="also"', "Soma on the station", "Samus in the castle",
+                       "Also good to know", 'href="index.html"'):
+            self.assertIn(anchor, self.page)
+        index = read("web", "index.html")
+        how = index[index.index('id="how"'):]
+        self.assertIn('href="heroes.html"', how[:how.index("</section>")])
+
+    def test_station_table_is_the_logics(self):
+        caps = json.loads(read("tools", "rando", "logic", "data", "capabilities.json"))["tables"]["soma@fusion"]
+        pool = json.loads(read("tools", "rando", "gen", "data", "pool.json"))["soma"]
+        base = {"red soul": 0x501, "blue soul": 0x600, "yellow soul": 0x701, "ability soul": 0x801}
+        names = {"aria.%x" % (b + i): n for kind, b in base.items() for i, n in pool[kind]}
+        names["aria.charged_swing"] = "Charged Swing"
+
+        def refs(e):
+            if isinstance(e, dict) and "r" in e:
+                return {names[e["r"]]}
+            if isinstance(e, dict):
+                return set().union(*(refs(x) for x in e.get("or", []) + e.get("and", [])))
+            return set()
+        cells = re.findall(r'data-logic="([^"]+)">(.*?)</td>', self.page, re.S)
+        self.assertGreaterEqual(len(cells), 13)
+        for key, text in cells:
+            text = re.sub(r"\([^)]*\)", "", re.sub(r"<[^>]+>", "", text))
+            shown = {" ".join(n.split()) for n in text.split(",") if n.strip()}
+            self.assertEqual(shown, refs(caps[key]), key)
+
+
 if __name__ == "__main__":
     unittest.main()
