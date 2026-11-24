@@ -92,6 +92,13 @@ textarea { min-height: 5rem; font-family: ui-monospace, Menlo, Consolas, monospa
 .field-error { color: var(--bad); font-size: 0.875rem; margin: 0.25rem 0; }
 details { margin: 0.5rem 0 0; }
 details > summary { cursor: pointer; color: var(--link); }
+details.group { border-top: 1px solid var(--panel-edge); margin: 0.5rem 0 0; padding: 0.25rem 0 0; }
+details.group > summary { color: var(--text); font-weight: 600; font-size: 1.05rem; padding: 0.35rem 0;
+  min-height: 44px; display: flex; align-items: center; }
+details.group > summary::before { content: "\25B8"; margin-right: 0.5rem; color: var(--muted); }
+details.group[open] > summary::before { content: "\25BE"; }
+details.group > summary::-webkit-details-marker { display: none; }
+details.group > summary { list-style: none; }
 
 button, .button {
   display: inline-block;
@@ -121,6 +128,17 @@ progress { width: 100%; height: 1rem; accent-color: var(--accent); }
 
 footer { padding-bottom: 24px; text-align: center; }
 footer p { margin: 0.25rem 0; }
+
+/* The two heroes page */
+.toc { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; margin: 0 0 1rem; }
+table.equiv { width: 100%; border-collapse: collapse; margin: 0.5rem 0 1rem; font-size: 0.95rem; }
+table.equiv th, table.equiv td { text-align: left; vertical-align: top; padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--panel-edge); }
+table.equiv th { color: var(--muted); font-weight: 600; }
+table.equiv td:first-child { width: 38%; font-weight: 600; }
+.facts { padding-left: 1.1rem; margin: 0.25rem 0; }
+.facts li { margin: 0.45rem 0; }
+h3 { font-size: 1.05rem; margin: 1rem 0 0.25rem; }
 
 /* The licence and credits page */
 .credits { padding: 0; list-style: none; margin: 0; }
