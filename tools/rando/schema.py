@@ -82,6 +82,11 @@ SWAP_LABELS = {
     "save_rooms": ("In save rooms only", "the ship counts as one"),
     "never": ("Never", "each start is beatable by its own hero alone"),
 }
+PALETTE_LABELS = {      # batch 8, lane P (the lead, 2026-11-23; tools/rando/patch/palette.py)
+    "aria": ("Aria's own", None),
+    "symphony": ("Symphony of the Colors v1.0 by JonataGuitar",
+                 "JonataGuitar's recolour of the castle, re-encoded for this project (the same colours)"),
+}
 CHAOS_LABELS = {
     "rare": ("Rarely", "1 seed in 32 holds it"),
     "never": ("Never", None),
@@ -174,6 +179,11 @@ def fields():
          "advanced": True},
         {"key": "compass", "path": ["compass"], "section": "display", "kind": "bool", "default": d["compass"],
          "label": "Compass", "help": "Beside each hero's HP, the counted locations left in the current area."},
+        {"key": "castle_palette", "path": ["castle_palette"], "section": "display", "kind": "choice",
+         "label": "Castle palette", "choices": _choices(PALETTE_LABELS, list(S.CASTLE_PALETTES)),
+         "default": d["castle_palette"],
+         "help": "The castle's colours. It places nothing. Soma's colours on the station follow it: his palette is "
+                 "Aria's."},
     ]
 
 

@@ -6,7 +6,8 @@
 For each seed, the command line (`python3 -m tools.rando patch --seed N`, a child process, timed, its peak memory
 read) and the page's worker (build/web/site/worker/rando-worker.js with Pyodide, headless under Node: NODE in the
 configuration; tools/web_equal_node.js) make the image. The worker builds the first and last seeds from the seed and
-the default settings, and the middle one from the command line's seed code, as a shared seed is built. Each pair must
+the default settings, and the middle one from the command line's seed code, as a shared seed is built; that one
+with the castle palette Symphony of the Colors (batch 8, lane P: the option on for one seed, its code carrying it). Each pair must
 be equal byte for byte, with the same SHA-1, seed code and spoiler. Also checked through the worker: the schema (its
 fields as tools/rando/schema.py gives them); a seed
 code decoded; a mistyped code (kind "code"); a code of another data version (kind "version", naming it); a wrong ROM
@@ -36,7 +37,8 @@ OUT = os.path.join(ROOT, "build", "web-equal")
 CLI = r"""
 import json, resource, runpy, sys, time
 seed, out = sys.argv[1], sys.argv[2]
-sys.argv = ["tools.rando", "patch", "--seed", seed, "--out", out]
+sys.argv = ["tools.rando", "patch", "--seed", seed, "--out", out] + (["--settings", sys.argv[3]] if len(sys.argv) > 3
+                                                                   else [])
 t = time.time()
 try:
     runpy.run_module("tools.rando", run_name="__main__")
@@ -53,9 +55,18 @@ def _read(p):
         return f.read()
 
 
-def cli(seed, out):
+PALETTE_SETTINGS = {"castle_palette": "symphony"}     # batch 8: the middle seed's settings
+
+
+def cli(seed, out, settings=None):
     os.makedirs(out, exist_ok=True)
-    r = subprocess.run([sys.executable, "-c", CLI, str(seed), out], cwd=ROOT, capture_output=True, text=True,
+    extra = []
+    if settings:
+        sp = os.path.join(out, "settings.json")
+        with open(sp, "w", encoding="utf-8") as f:
+            json.dump(settings, f)
+        extra = [sp]
+    r = subprocess.run([sys.executable, "-c", CLI, str(seed), out] + extra, cwd=ROOT, capture_output=True, text=True,
                        timeout=600)
     m = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {"rc": r.returncode}
     if m["rc"] != 0:
@@ -105,7 +116,8 @@ def main(argv=None):
     cfg = projconfig.load()
     P, res = [], {"seeds": seeds, "pyodide": pack["pyodide"], "dataVersion": pack["dataVersion"]}
 
-    made = {s: cli(s, os.path.join(OUT, "cli", str(s))) for s in seeds}
+    made = {s: cli(s, os.path.join(OUT, "cli", str(s)), PALETTE_SETTINGS if 0 < i < len(seeds) - 1 else None)
+            for i, s in enumerate(seeds)}
     res["cli"] = {s: {k: m[k] for k in ("code", "sha1", "seconds", "max_rss")} for s, m in made.items()}
 
     other_tag = "0000" if pack["dataTag"] != "0000" else "ffff"

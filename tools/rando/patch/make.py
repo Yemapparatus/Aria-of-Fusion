@@ -69,8 +69,11 @@ def relocated_aria(aria, relink, layout):
         raise PatchError("the Aria relocation: %s" % e)
 
 
-def make_image(fusion, aria, bundle, relink, base_patch, sources, seedspec=None, fusion_base=None, aria_writes=()):
-    """aria_writes: [(vanilla Aria address, bytes)], a seed's writes into Aria's data (compose.castle_writes)."""
+def make_image(fusion, aria, bundle, relink, base_patch, sources, seedspec=None, fusion_base=None, aria_writes=(),
+               aria_look=None):
+    """aria_writes: [(vanilla Aria address, bytes)], a seed's writes into Aria's data (compose.castle_writes).
+    aria_look: the clean Aria with the seed's castle palette (palette.recolour; batch 8), relocated in place of the clean
+    one; every guard is still checked against the player's clean bytes."""
     parts, meta = bundlelib.load(bundle)
     L = meta["layout"]
     check_rom("fusion", fusion, L)
@@ -78,7 +81,7 @@ def make_image(fusion, aria, bundle, relink, base_patch, sources, seedspec=None,
     fb = base_rom(fusion, base_patch, meta) if fusion_base is None else bytes(fusion_base)
     if fusion_base is None and seedspec is None and hashlib.sha1(fb).hexdigest() != meta["fusion_base"]["rom_sha1"]:
         raise PatchError("the Fusion base is not the bundle's (SHA-1 %s)" % meta["fusion_base"]["rom_sha1"])
-    img = image.place(parts, fb, relocated_aria(aria, relink, L), aria, L)
+    img = image.place(parts, fb, relocated_aria(aria if aria_look is None else aria_look, relink, L), aria, L)
     image.write_aria(img, aria_writes, L, parts["patches"])
     linked = {s: _int(a) for s, a in meta["seed_symbols"].items()}
     got = {s: a for t in asmtables.symbols(L, sources).values() for s, a in t.items()}
