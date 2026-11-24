@@ -396,7 +396,7 @@ function renderForm() {
   state.groups = [];
   state.basePreset = sc.presets[0];
   for (const sec of sc.sections) {
-    const fs = sc.fields.filter((f) => f.section === sec.id && f.kind !== "const");
+    const fs = sc.fields.filter((f) => f.section === sec.id && f.kind !== "const" && !f.hidden);
     if (!fs.length) continue;
     const set = el("details", { class: "group" }, el("summary", { text: sec.label }));
     if (sec.help) set.append(el("p", { class: "help", text: sec.help }));

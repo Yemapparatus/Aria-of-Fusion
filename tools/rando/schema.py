@@ -18,6 +18,7 @@ below 2^53, so a browser reads each one exactly.
   names    a list of free-text names (comma-separated on the page)
   json     any JSON value, edited as text (for experts)
   const    a fixed value (`value`), never shown
+A field with `hidden` true is not shown; the page leaves its value as the defaults, a preset or a seed code give it.
 `default_by` {"key": another field's key, "values": {that field's value: this field's default}}: the default follows
 another field (a crossing preset decides its groups and pairing).
 
@@ -155,7 +156,9 @@ def fields():
         {"key": "chaos_ring", "path": ["chaos_ring"], "section": "goal", "kind": "choice",
          "label": "The Chaos Ring in the pool", "choices": _choices(CHAOS_LABELS, list(I.CHAOS_CHANCES)),
          "default": d["chaos_ring"]},
-        {"key": "starts", "path": ["starts"], "section": "heroes", "kind": "multi", "min_count": 1,
+        # hidden (the lead, 2026-11-23: "The game itself should give an option to start as either, but the rando page
+        # doesn't need to give a choice to change that option"): the page keeps the default, both heroes
+        {"key": "starts", "path": ["starts"], "section": "heroes", "kind": "multi", "min_count": 1, "hidden": True,
          "label": "Heroes offered at New", "choices": _choices(HERO_LABELS, ["samus", "soma"]),
          "default": d["starts"], "help": "The seed is beatable from each offered start."},
         {"key": "swap", "path": ["swap"], "section": "heroes", "kind": "choice", "label": "Swapping heroes",

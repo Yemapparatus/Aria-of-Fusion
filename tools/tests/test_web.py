@@ -87,6 +87,15 @@ class Schema(unittest.TestCase):
                              WL.resolve_settings({"preset": p})["groups"])
         self.assertEqual(self.fields["metroids"]["max"], S.MAX_METROIDS)
 
+    def test_starting_heroes_hidden(self):
+        """The lead (2026-11-23): the game keeps its choice of hero at New; the page offers no setting for it and keeps
+        the generator's default (both heroes). The page skips hidden fields."""
+        self.assertTrue(self.fields["starts"].get("hidden"))
+        self.assertEqual(self.fields["starts"]["default"], ["samus", "soma"])
+        for p in self.schema["presets"]:
+            self.assertNotIn("starts", p["settings"], p["id"])
+        self.assertIn("!f.hidden", read("web", "app.js"))
+
     def test_numbers_exact_in_a_browser(self):
         """JSON.parse keeps integers exact only below 2^53: max_seed (2^63 - 1) travels as a string, every number
         below that limit."""

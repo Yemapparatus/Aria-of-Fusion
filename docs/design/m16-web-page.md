@@ -285,3 +285,36 @@ link dropped from "How to play": each fails. At 375 px wide the page has no hori
    the build (each is a decision of yours or a measured rule) and keep the page saying what is built.
 7. **Samus's SOUL SET for Graham** is inferred from the design, not driven by a check. **Recommendation:** a check
    that equips the three souls through her menu (W3).
+
+### 11.4 The lead's notes on the page (2026-11-23, `00-lead-directives.md` 51266aa and 714599e)
+
+- **Accordions.** Every settings group but the preset is a `<details>` accordion (`app.js` `syncGroups`), closed by
+  default and opened where a value in it (or in its "More options") differs from the preset last chosen; choosing a
+  preset or loading a code closes the rest; a group the player opened stays open. VERIFIED (run, the stub): all closed
+  at start and after Mixed and Standard; three Metroids opens "Goal and items" alone; a code with preset `all` and the
+  compass off opens Crossings (and its More options) and Display.
+- **What a seed may require, what merely works** (heroes.html). Missile blocks: the 44 red souls beyond the logic's
+  five that break one in play (`tools/soma_logic.py` `HIT_SOULS` less `POWER_BOMB_SOULS` and `MISSILE_SOULS`; Skeleton
+  among them; test `test_missile_blocks_in_play`). Ice: Milican's Sword's stone freezes too (`src/soma/soma.c`, the
+  petrify element; the logic leaves it out, `GATE_SOULS["freeze"]` comment; test `test_freeze_in_play`). Wave gates:
+  any soul attack in play, the twelve in the logic. Hippogryph's strike from below and Killer Mantle's kills are not in
+  the combined logic's table (`capabilities.json`), so they are marked as working, never required. Super Missiles:
+  play and the logic agree (`SUPER_SOULS`).
+- **Catoblepas in mid-air** (`m8-soma-engine-r5.md` 8, check `soma-stone` step `air`). **The air slide stands in for
+  the mid-air morph** (the slide line).
+- **Killer Mantle's list:** Gold Space Pirates, Kagos, Rippers, Namihe, Fune, Gerubus, Powamps, the primary sprites
+  only (`src/soma/sight.c` `MANTLE_IDS` and its comment; test `test_killer_mantle_list`).
+- **Galamoth and the Gravity Suit.** As built (`src/soma/life.c`, the hazard rates; `m8-soma-mode.md` 33): on the
+  station, Soma with Galamoth switched on takes no heat or cold damage and less lava and acid damage (Fusion's Varia
+  rates); with Galamoth and Skula, no lava damage and a quarter of the acid's (Fusion's Gravity rates); Skula alone
+  protects from nothing. This is on the page. **Not as the lead wrote it:** "Galamoth grants temperature resistance in
+  the castle": the protection is on the station, for Soma; nothing in `src/samus/` handles heat, lava or acid in the
+  castle (searched), and in the castle Galamoth's gate is time-stopping, which Samus meets with the Ice Beam. Left off
+  the page.
+- **No mimic, no SO-X** on the site (index, heroes, about, the schema's swap help): the fight is the SA-X; the rules are
+  worded "from the SA-X's defeat" and "Soma after the SA-X". Test `test_no_mimic_on_the_site`.
+- **The starting hero** (the lead, 714599e: the game keeps its choice at New; the page gives none): the schema's
+  `starts` field is `hidden`, the page skips hidden fields and keeps the default (both heroes); "How to play" still
+  says New lets you pick Samus or Soma. Test `test_starting_heroes_hidden`. The "Display" group has room for the
+  coming recolour option.
+- `make test-unit` (VERIFIED, run at this head): 438 tests OK, one skipped, one expected failure.
