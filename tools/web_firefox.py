@@ -189,6 +189,13 @@ async function click(from, sel, expect) {
       if (n >= 12) { out.cached = n; break; }
       await wait(250);
     }
+    // Chromium refuses a redirected response as a navigation's answer (Firefox lets it pass): so no cached response
+    // may be one, whatever this browser does with it
+    const red = [];
+    for (const k of await caches.keys())
+      for (const q of await (await caches.open(k)).keys())
+        if ((await (await caches.open(k)).match(q)).redirected) red.push(new URL(q.url).pathname);
+    out.steps.push({ from: "cache", sel: "no redirected response kept", ok: red.length === 0, error: red.join(" ") });
     await load(() => { f.src = "/r/index.html"; });
     out.steps.push(Object.assign({ from: "address", sel: "/r/index.html" }, look("#read-first")));
     await click("index", "#read-first", "#soma");
@@ -217,7 +224,7 @@ def links_check(site, firefox, timeout, viewport):
     """The site's links under a Pages-like server with the service worker active; returns (problems, result)."""
     page = LINKS_HARNESS.encode()
     mutate = os.environ.get("WEB_FIREFOX_MUTATE")
-    result, done = {}, threading.Event()
+    result, done, served = {}, threading.Event(), []
 
     class Pages(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args, **kw):
@@ -230,6 +237,8 @@ def links_check(site, firefox, timeout, viewport):
             return TYPES.get(os.path.splitext(path)[1], super().guess_type(path))
 
         def _send(self, body, ctype, code=200, extra=()):
+            if self.command == "GET" and not self.path.startswith("/__harness/"):
+                served.append([self.path, code])             # what the server answered: which address, which code
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
@@ -301,8 +310,12 @@ def links_check(site, firefox, timeout, viewport):
         for s in result.get("steps", []):
             if not s.get("ok"):
                 P.append("links: %s -> %s failed (%s)" % (s["from"], s["sel"], s.get("url") or s.get("error")))
-        if len(result.get("steps", [])) < 9:
+        if len(result.get("steps", [])) < 10:
             P.append("links: only %d steps ran" % len(result.get("steps", [])))
+    result["served"] = served
+    bad = [s for s in served if s[1] >= 400 and s[0].startswith("/r/")]   # the site's own addresses
+    if bad:
+        P.append("links: the server answered %s" % ", ".join("%s %d" % (u, c) for u, c in bad))
     return P, result
 
 
