@@ -5,6 +5,7 @@ Each source's own answers are reproduced: Randovania's Fusion test layouts (its 
 placements for 40 seeds (each placement reachable when Fuse made it, each seed completable), samus_random.py's seeds
 (its defs-b check with Samus's equivalents). Each check has a mutation, run here: the same check on a world with one
 requirement broken must fail (it does, VERIFIED by these tests themselves)."""
+import collections
 import copy
 import json
 import os
@@ -488,6 +489,75 @@ class TestForTheGenerator(unittest.TestCase):
         first = set(sp[0])                    # sphere 0: reachable with nothing found
         r0 = sweep(W, {}, start_hero="samus", starting=L["starting"], start_node=L["start"], heroes=["samus"])
         self.assertEqual(first, {l for l in r0.locations_reached if l in L["placement"]})
+
+
+class TestSomaSuits(unittest.TestCase):
+    """The lead (2026-11-23, "Match the game"; src/soma/life.c, xpar.c soma_blue_x): for Soma on the station the Varia
+    Suit is Galamoth (heat rooms, cold rooms, the Ice-X), and the damages it stops are asked of him (heat, cold, the
+    Ice-X); the Gravity Suit is Galamoth with Skula against lava (and where the database cannot tell), Skula alone
+    under water. Mutations (AOF_RANDO_MUTATE): damage_free (no damage asked of him, as before) fails the first;
+    gravity_all_lava (every Gravity edge the lava side) fails the second."""
+    GALAMOTH, SKULA = "aria.806", "aria.702"
+    HIPPOGRYPH, PANTHER = "aria.805", "aria.603"
+
+    def cost(self, W, e, drop=()):
+        from rando.logic.world import Ctx
+        inv = dict(collections.Counter(i for i in everything(W) if i not in drop))
+        return X.cost(W.edge_req(e, "soma"), Ctx(W, "soma", "fusion", inv, set(W.events)))
+
+    def edges(self, W, term, room=""):
+        return [e for e in W.edges if e["game"] == "fusion" and term in {t for _, t in X.terms(e["req"])}
+                and room in e["from"]]
+
+    def test_varia_heat_cold_and_ice_x_ask_galamoth(self):
+        W = load_world()
+        for term, room in (("fusion.VariaSuit", ""), ("fusion.dmg.HeatDamage", ""),
+                           ("fusion.dmg.ColdDamage", "Frozen Tower"), ("fusion.dmg.BlueXDamage", "")):
+            es = self.edges(W, term, room)
+            self.assertTrue(es, term)
+            asked = [e for e in es if self.cost(W, e) is not None and self.cost(W, e, (self.GALAMOTH,)) is None]
+            self.assertTrue(asked, "%s: no edge where Galamoth decides for him" % term)
+        # the damage itself (every such edge also offers the Varia Suit, and its damage run asks a trick): Galamoth
+        # stops it, and without him it is not taken at all (he is never asked a damage run)
+        from rando.logic.world import Ctx
+        inv = dict(collections.Counter(everything(W)))
+        bare = {i: n for i, n in inv.items() if i != self.GALAMOTH}
+        for kind in ("fusion.dmg.HeatDamage", "fusion.dmg.ColdDamage", "fusion.dmg.BlueXDamage"):
+            expr = {"dmg": kind, "n": 80}
+            self.assertIsNotNone(X.cost(expr, Ctx(W, "soma", "fusion", inv, set(W.events))), kind)
+            self.assertIsNone(X.cost(expr, Ctx(W, "soma", "fusion", bare, set(W.events))), kind)
+
+    def test_gravity_by_the_room(self):
+        W = load_world()
+        g = W.gravity_split
+        self.assertEqual(sum(g.values()), 87)
+        self.assertTrue(g["lava"] > 0 and g["water"] > 0, g)
+        water = [e for e in self.edges(W, "fusion.GravitySuit", "Sector 4 (AQA)")
+                 if self.cost(W, e) is not None and self.cost(W, e, (self.SKULA,)) is None]
+        self.assertTrue(water)
+        self.assertTrue(all(self.cost(W, e, (self.GALAMOTH,)) is not None for e in water))   # Skula alone
+        lava = [e for e in self.edges(W, "fusion.GravitySuit", "Lava Lake") if self.cost(W, e) is not None]
+        self.assertTrue(lava)
+        self.assertTrue(any(self.cost(W, e, (self.GALAMOTH,)) is None for e in lava))   # lava: Galamoth too
+
+    def test_speed_blocks_from_below_ask_hippogryph(self):
+        """The lead (2026-11-23): "Hippogryph should be logically required for vertical speed booster blocks". A room
+        whose Speed Booster blocks are struck from below (Cargo Hold) asks Hippogryph and not Black Panther; one whose
+        blocks are beside him (Reservoir East) Black Panther and not Hippogryph. Mutation speed_all_beside (Black
+        Panther everywhere, as before) fails it."""
+        W = load_world()
+        g = W.speed_split
+        self.assertEqual(sum(g.values()), 120)
+        self.assertTrue(g["below"] > 0 and g["both"] > 0 and g["beside"] > 0, g)
+        below = [e for e in self.edges(W, "fusion.SpeedBooster", "Cargo Hold") if self.cost(W, e) is not None]
+        self.assertTrue(below)
+        for e in below:
+            self.assertIsNone(self.cost(W, e, (self.HIPPOGRYPH,)), e["from"])
+            self.assertIsNotNone(self.cost(W, e, (self.PANTHER,)), e["from"])
+        beside = [e for e in self.edges(W, "fusion.SpeedBooster", "Reservoir East") if self.cost(W, e) is not None]
+        self.assertTrue(beside)
+        self.assertTrue(any(self.cost(W, e, (self.PANTHER,)) is None for e in beside))
+        self.assertTrue(all(self.cost(W, e, (self.HIPPOGRYPH,)) is not None for e in beside))
 
 
 class TestVendoredData(unittest.TestCase):

@@ -29,9 +29,15 @@ drops-castle  New as SOMA, in the castle. Sessions:
       entity of it carrying the boss's flag (+0x30 1, +0x0B 2); taken: the boss's bit 1 in 0x0200037E set,
       0x0200042C bit 1 cleared. Headhunter's (flag 4) with nothing: nothing made, the bit 4 set and 0x0200042C bit 1
       cleared at once (the fight ends).
+  H   (2026-11-23, the lead's playtest) a real boss death: 04-11, Headhunter's own death state run by his own code:
+      his own soul with his flag (his soul drop holds nothing, which is his own soul now), no item at any frame.
+  W   (2026-11-23) Samus in 00-05's water, the Killer Fish's Missile Tank dropped beside her: it sinks to the floor,
+      and when she walks and the camera follows, its place in the room stays.
+  (B and K since 2026-11-23: "nothing" at a soul drop is the enemy's own soul, a boss's included.)
 Every session's chip write trace must be clean.
 
 Mutations (DROPS_MUTATE, a build define each), each must make the check fail:
+  on-screen  SM_PK_MUT_DROP_ON_SCREEN: the drop of ours stays on the screen (W)
   repeat     DROPS_MUT_REPEAT: the drops row is never read or set (a taken Samus item drops again)
   certain    DROPS_MUT_CERTAIN: every roll of ours drops (not Aria's rate: R and R2 differ)
   own        the drops-kill patch's C answers "Aria's own" for every enemy (DROPS_MUT_OWN): S drops Aria's things
@@ -54,7 +60,8 @@ from .soma_life import Play
 import layout  # noqa: E402
 import savelayout  # noqa: E402
 
-MUT_DEFINES = {"repeat": "DROPS_MUT_REPEAT", "certain": "DROPS_MUT_CERTAIN", "own": "DROPS_MUT_OWN"}
+MUT_DEFINES = {"repeat": "DROPS_MUT_REPEAT", "certain": "DROPS_MUT_CERTAIN", "own": "DROPS_MUT_OWN",
+               "on-screen": "SM_PK_MUT_DROP_ON_SCREEN"}
 CMD_CALL = 0x30
 CALL_ARGS = 0x0203E980
 FAKE = 0x0203E800                   # the stand-in enemy entity (the probe's buffer; 0x84 bytes)
@@ -68,7 +75,8 @@ PKA = 0x0203DCC0                    # the Samus pickups block; drops.c from +0x3
 # vanilla Aria code (the image's are these + ARIA_DELTA)
 DEATH, BOSS_SOUL, DELETE = 0x080683BC, 0x080D7308, 0x08000E14
 SOUL_UPD, ITEM_UPD = 0x080446D4, 0x08043DD0
-BAT, ZOMBIE, AXE_ARMOR, ROCK_ARMOR, HEADHUNTER, DEATH_ID = 0x00, 0x01, 0x04, 0x12, 0x6A, 0x6B
+BAT, ZOMBIE, AXE_ARMOR, KILLER_FISH, ROCK_ARMOR, HEADHUNTER, DEATH_ID = 0x00, 0x01, 0x04, 0x07, 0x12, 0x6A, 0x6B
+CAM_X, CAM_Y = 0x0200A09A, 0x0200A09E   # Aria's camera (gEwramData + 0xA094 + 6, + 0xA), pixels
 STATES = [0x13579BDF * (i + 1) & 0xFFFFFFFF for i in range(48)]
 FR_MISSILE_TANKS = 0x04
 ENEMY_TABLE = 0x080E9644                # Aria's enemy records (36 B): +0x08/+0x0A item 1 and 2 (global ids)
@@ -98,6 +106,12 @@ def own_item(enemy, slot):
             idx)
 
 
+def own_soul_fields(enemy):
+    """The enemy's own soul as Aria's soul entity holds it: (+0x36 5 + its type, +0x32 its index)."""
+    c = int(own_soul(enemy)[5:], 16)
+    return c >> 8, (c & 0xFF) - 1
+
+
 def own_soul(enemy):
     """The enemy's own soul as the generator's world names it (its vanilla)."""
     from rando.logic import load_world
@@ -118,7 +132,8 @@ def seedspec(out):
             "0x%02X.item1" % AXE_ARMOR: TANK,
             "0x%02X" % ROCK_ARMOR: NOTHING, "0x%02X.item1" % ROCK_ARMOR: OWN,
             "0x%02X.item2" % ROCK_ARMOR: EXCALIBUR,
-            "0x%02X" % DEATH_ID: BAT_SOUL, "0x%02X" % HEADHUNTER: NOTHING}
+            "0x%02X" % DEATH_ID: BAT_SOUL, "0x%02X" % HEADHUNTER: NOTHING,
+            "0x%02X.item2" % KILLER_FISH: TANK}
     for loc in spec["locations"]:
         k = loc["id"][len("aria.drop."):] if loc["id"].startswith("aria.drop.") else None
         if k in want:
@@ -181,7 +196,7 @@ class Session:
             out[e] = (name, d[0x36], d[0x32] | d[0x33] << 8, d[0x0A], d[0x30] | d[0x31] << 8, d[0x0B])
         return out
 
-    def kill(self, enemy, state):
+    def kill(self, enemy, state, dx=0):
         """The enemy's death called on the stand-in at Soma's place with the random number `state`. Returns (new
         pickups {slot: ...}, the random number after)."""
         t = self.t
@@ -189,7 +204,7 @@ class Session:
         for i in range(0, SLOT, 4):
             t.write(FAKE + i, 32, 0)
         t.write(FAKE + 0x36, 8, enemy)
-        t.write(FAKE + 0x42, 16, t.read(P0 + 0x42, 16))
+        t.write(FAKE + 0x42, 16, (t.read(P0 + 0x42, 16) + dx) & 0xFFFF)
         t.write(FAKE + 0x46, 16, (t.read(P0 + 0x46, 16) - 16) & 0xFFFF)
         t.write(RNG, 32, state)
         self.call(self.code(DEATH), FAKE)
@@ -404,7 +419,9 @@ def k_session(img, info, out, want, S, r):
         if slot is not None:
             s.clear([slot])
         r["rock_souls"] = [v for v in seen if v[0] == "soul"]
-        want(not r["rock_souls"], "K: Rock Armor (its soul drop nothing) dropped souls: %r", r["rock_souls"])
+        own = own_soul_fields(ROCK_ARMOR)               # "nothing" is its own soul (2026-11-23: always a soul)
+        want(all((v[1], v[2]) == own for v in r["rock_souls"]), "K: Rock Armor (its soul drop nothing) dropped "
+             "souls other than its own %r: %r", own, r["rock_souls"])
         # the checkpoint: a save and a death
         save(t, want, "K-save")
         r["bit_committed"] = s.bit(S, once, live=False)
@@ -418,6 +435,8 @@ def k_session(img, info, out, want, S, r):
              len(again))
         # B: the bosses' souls
         b_part(s, want, S, r.setdefault("B", {}))
+        h_part(s, want, out, r.setdefault("H", {}))
+        w_part(s, info, want, out, S, r.setdefault("W", {}))
         r["pk"] = bytes(t.mem(PKA + 0x31, 15)).hex()
         own_trace(t, out, "k", info, S, want, r)
     finally:
@@ -427,8 +446,10 @@ def k_session(img, info, out, want, S, r):
 def b_part(s, want, S, r):
     t = s.t
     x, y = t.read(P0 + 0x42, 16) + 60, (t.read(P0 + 0x46, 16) - 16) & 0xFFFF    # away from him: not taken at once
-    # Death: the seed's soul (the Bat's: red, index 1) with the boss's flag; Headhunter: nothing, the fight ends at once
-    for name, enemy, flag, soul in (("death", DEATH_ID, 1, (5, 1)), ("headhunter", HEADHUNTER, 4, None)):
+    # Death: the seed's soul (the Bat's: red, index 1) with the boss's flag; Headhunter: nothing, which is his own
+    # soul since 2026-11-23 ("Soul drops should always be souls, including bosses"), with his flag
+    for name, enemy, flag, soul in (("death", DEATH_ID, 1, (5, 1)), ("headhunter", HEADHUNTER, 4,
+                                                                      own_soul_fields(HEADHUNTER))):
         t.write(BOSS_FLAGS, 16, 0)
         t.write(BOSS_STATE, 32, t.read(BOSS_STATE, 32) | 2)
         before = s.pool()
@@ -443,12 +464,96 @@ def b_part(s, want, S, r):
         hit = [k for k, v in new.items() if v[0] == "soul" and (v[1], v[2]) == soul and v[4] == flag and v[5] == 2]
         want(len(hit) == 1 and len(new) == 1, "B: %s's soul routine made %r, wanted the soul %r with the boss's flag "
              "%d", name, new, soul, flag)
+        if hit and enemy == HEADHUNTER:          # (outside his room it is not absorbed; H takes his real one)
+            s.clear(hit)
+            continue
         if hit:
-            want(s.onto_him(hit[0]), "B: %s's drop was not taken", name)
+            want(s.onto_him(hit[0], 200), "B: %s's drop was not taken", name)
             t.run(2)
             r[name]["flags"] = ("0x%04X" % t.read(BOSS_FLAGS, 16), "0x%08X" % t.read(BOSS_STATE, 32))
             want(t.read(BOSS_FLAGS, 16) >> flag & 1 and not t.read(BOSS_STATE, 32) & 2,
                  "B: after %s's drop the boss's state %r", name, r[name]["flags"])
+
+
+def h_part(s, want, out, r):
+    """H: a real boss death (the lead's playtest, 2026-11-23: "I got a potion from Headhunter"). 04-11 by Aria's room
+    request; Headhunter's body (enemy 0x6A, its HP not 0) put in its own death state (+0x0A 2: its update runs
+    sub_08083860, whose end calls sub_080D7308 with flag 4); its own code runs on for 600 frames. Wanted: a soul
+    with his flag (his own: the seed's soul drop holds nothing) and no Aria item entity at any frame; his flag set
+    once the soul is taken."""
+    from .crossing_progress import aria_room_request
+    t = s.t
+    t.write(BOSS_FLAGS, 16, 0)
+    t.write(BOSS_STATE, 32, t.read(BOSS_STATE, 32) | 2)
+    aria_room_request(t, 4, 11, 60, 120)
+    t.run(90)
+    body = [P0 + e * SLOT for e in range(0x1B, 0xD0) if t.read(P0 + e * SLOT, 32)
+            and t.read(P0 + e * SLOT + 0x36, 8) == HEADHUNTER and t.read(P0 + e * SLOT + 0x34, 16)]
+    r["body"] = len(body)
+    want(len(body) == 1, "H: no single Headhunter body in 04-11: %d", len(body))
+    for a in body:
+        for o, b, v in ((0x34, 16, 0), (0x0A, 8, 2), (0x0B, 8, 0), (0x0C, 8, 0)):
+            t.write(a + o, b, v)
+    items, souls, boss0 = set(), set(), t.read(PKA + 0x3E, 8)
+    for _ in range(600):
+        t.run(1)
+        for k, v in s.pool().items():
+            if v[0] in ("item", "ours"):
+                items.add((k,) + v)
+            if v[0] == "soul" and v[4] == 4:
+                souls.add((v[1], v[2]))
+        t.write(0x0201325C + 0x1E, 16, 320)        # his HP kept
+    t.shot(os.path.join(out, "H-after.png"))
+    r.update({"items": sorted(items), "souls": sorted(souls), "flags": "0x%04X" % t.read(BOSS_FLAGS, 16)})
+    want(not items, "H: Headhunter's death made an item: %r", r["items"])
+    want(souls == {own_soul_fields(HEADHUNTER)}, "H: Headhunter's death made the souls %r with his flag, wanted his "
+         "own %r", r["souls"], own_soul_fields(HEADHUNTER))
+    want(t.read(BOSS_FLAGS, 16) >> 4 & 1, "H: his flag not set after his death: %r", r["flags"])
+    r["pk_boss_drops"] = (boss0, t.read(PKA + 0x3E, 8))
+
+
+def w_part(s, info, want, out, S, r):
+    """W: the lead's playtest (2026-11-23): "Merman dropped a missile tank in the water, which sank to the bottom, and
+    moved with Samus when she moved". Samus the hero in 00-05 (the merman room, in its water); the Killer Fish (a water
+    enemy with an item slot: the Merman has none) killed 60 px left of her with its item slot 2 a Missile Tank: the
+    drop of ours sinks to the floor as Aria's own items fall (Aria's item update has no water case); then she walks
+    right for 40 frames and the camera follows: the drop's place in the room (its screen place plus the camera) does
+    not change. SM_PK_MUT_DROP_ON_SCREEN (the drop without +0x59 bit 1, as before): it moves with the camera."""
+    from .foreign_items import to_room
+    t = s.t
+    ok, box = F.probe(t, 10, V.SAMUS)
+    want(ok and box[4] == 1, "W: the probe could not make Samus active")
+    aid = s.p.exit_to(int(info["heroes"]["start_arrival"]["soma"], 16))
+    want(aid is not None and aria_in_play(t, 60), "W: no castle arrival as Samus (%r)", aid)
+    want(to_room(t, 0, 5, 215, 300), "W: 00-05 was not entered as Samus")
+    t.run(20)
+    slot = None
+    for st in STATES96:
+        s.luck(LUCK_HIGH)
+        new, _ = s.kill(KILLER_FISH, st, dx=-60)
+        hit = [k for k, v in new.items() if ours(v)]
+        s.clear([k for k, v in new.items() if not ours(v)])
+        if hit:
+            slot = hit[0]
+            break
+    want(slot is not None, "W: the Killer Fish's Missile Tank did not drop")
+    if slot is None:
+        return
+    a = P0 + slot * SLOT
+    t.run(90)                                    # it sinks to the floor
+    sx = lambda v: v - 0x10000 if v & 0x8000 else v   # noqa: E731 (screen places are signed)
+    room = lambda: (sx(t.read(a + 0x42, 16)) + t.read(CAM_X, 16), sx(t.read(a + 0x46, 16)) + t.read(CAM_Y, 16))  # noqa
+    cam0, at0 = (t.read(CAM_X, 16), t.read(CAM_Y, 16)), room()
+    t.shot(os.path.join(out, "W-sunk.png"))
+    t.keys("RIGHT")
+    t.run(40)
+    t.keys("none")
+    t.run(10)
+    cam1, at1 = (t.read(CAM_X, 16), t.read(CAM_Y, 16)), room()
+    t.shot(os.path.join(out, "W-moved.png"))
+    r.update({"slot": slot, "alive": t.read(a, 32) != 0, "cam": (cam0, cam1), "room": (at0, at1)})
+    want(cam1 != cam0, "W: the camera did not move: %r", r["cam"])
+    want(r["alive"] and at1 == at0, "W: the drop's place in the room moved with the camera: %r", r)
 
 
 # ---------------------------------------------------------------- drops-first-records

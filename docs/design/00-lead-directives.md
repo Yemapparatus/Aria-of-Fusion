@@ -3843,3 +3843,132 @@ What this fixes:
   - no mention of the mimic or the SO-X: it is called the SA-X, so that it stays a surprise.
 - **JonataGuitar's recolour as an option, with credit:** wanted; the file, its source and its permission are to be
   named by the lead before anything is downloaded.
+
+## 2026-11-23: the starting hero stays the player's choice in the game; the recolour; two yeses
+
+> 1: The game itself should give an option to start as either, but the rando page doesn't need to give a choice to
+> change that option
+> 2: Get it from the Diamondsoul workspace, it has it there, there's permission to share yes
+> Yes, yes
+
+What this fixes (and corrects the previous entry's Reading on the starting hero):
+
+- **The game keeps its choice of hero at New** (either hero, on the image's own new/continue screen, as built). **The
+  page has no setting for the starting hero:** it builds seeds that allow either start, as now.
+- **JonataGuitar's recolour is "Symphony of the Colors" v1.0,** a palette mod for Aria of Sorrow (USA), kept in the
+  lead's diamondsoul workspace as a BPS patch (`<diamondsoul>/vendor/palettes/symphony-of-the-colors-v1.0.bps`,
+  141,702 bytes; it changes palette data only, 69,801 colours; its readme credits JonataGuitar as the artist)
+  (VERIFIED by reading `<diamondsoul>/docs/PALETTES.md`). **Permission to share it: yes** (the lead, relaying
+  JonataGuitar's permission, as diamondsoul's `vendor/PERMISSIONS.json` records for its own site). It becomes an
+  option of the randomizer, credited to JonataGuitar on the page, in THIRD-PARTY.md and in the spoiler; its file is
+  copied under `third_party/` after a scan against both ROMs, not relicensed. Masked Dedede's newer version is not
+  part of this (the lead named JonataGuitar's).
+- **The nine differences of the two heroes page keep the build as it is,** and **the release check reports matches in
+  Pyodide's pinned files without refusing them, refusing only on our own files.**
+
+## 2026-11-23: Soma's heat and lava as the game does; drop-only items in the pool; batch 7 merged; credits
+
+> Match the game
+>
+> Items that are given only as drops should still exist in the item pool like any other
+>
+> Shuffle Aria's drops in
+>
+> I don't have the direct save or seed from that bug, I'll let you know if it is reproduced in future testing.
+>
+> Merge batch 7 with these fixes.
+>
+> Add a credits section on the bottom for MARS/Randovania, Fusecv, JonataGuitar, and a disclaimer that this project
+> was made with coding assistance from Claude Opus 5.5, but is heavily human tested.
+
+What this fixes:
+
+- **The logic asks of Soma on the station what the game asks:** Galamoth for heat (Fusion's Varia Suit), Galamoth
+  with Skula for lava (and acid as the game measures it), Skula for moving under water (Fusion's Gravity Suit there).
+- **Items that Aria gives only as enemy drops (Muramasa and the rest) are in the item pool like any other item,** and
+  **Aria's own enemy drops are shuffled in:** no item slot is left to roll Aria's own item.
+- **The Screw Attack crash stays open** until the lead reproduces it with a save or a seed.
+- **R2's batch 7 (lane I's 28e4b0c) is merged into m1.** **Reading:** "with these fixes" also approves merging the
+  fixes of this entry as batch 8 once its suite is green.
+- **The page ends with a credits section:** the MARS Team and Randovania, fusecv, JonataGuitar, and the statement
+  that the project was made with coding assistance from Claude Opus 5.5 and is heavily tested by people.
+- **JonataGuitar's recolour (Symphony of the Colors v1.0) is built now,** as the credit names it (the lead's earlier
+  entry; it was held for the weekly reset).
+
+## 2026-11-23: "Read before playing"
+
+> Also, make the "The two heroes" link say "Read before playing" and make it bigger and more prominent
+
+What this fixes:
+
+- **The page's link to the two heroes page reads "Read before playing"** and is a large, prominent call-out a player
+  sees before building (lane W1, batch 8).
+
+## 2026-11-23: JonataGuitar's recolour re-encoded
+
+Lane P found 44 literal 32-byte windows of JonataGuitar's BPS file equal to Aria's own bytes (`m14-patcher.md` 13), so
+the file cannot be committed under the no-ROM-bytes rule. Asked whether to ship an equivalent patch of our own
+encoding (every run equal to the ROM a copy from the player's own ROM; the same target, byte for byte) or the original
+with a named exemption, the lead:
+
+> Yes, re-encode it
+
+What this fixes:
+
+- **The recolour ships as our own re-encoding of JonataGuitar's patch:** the same colours and the same resulting image
+  (its target CRC32), with no byte of either ROM in the file; the credit says it is re-encoded from JonataGuitar's
+  v1.0. The no-ROM-bytes rule keeps no exemption for game data.
+- **Reading:** with the option on, Soma's colours on the station follow it too (his station palette is read from
+  Aria's), as in the castle; the lead to say if not.
+
+## 2026-11-23: the Top Floor's wrecking ball, a Sector 2 canister, Hippogryph for vertical speed blocks, the page's wording, castle canisters that look like their item
+
+> Samus wave beam should allow breaking the top floor dead end wrecking ball from behind, ensure the logic accounts
+> for this.
+>
+> The far left check in sector 2 has a broken canister graphic when playing as Samus
+>
+> Hippogrpyh should be logically required for vertical speed booster blocks and this should reflect in the
+> instructions
+>
+> Remove the note about Soma's souls being disabled after the SAX (it will be obvious, and this spoils the surprise)
+>
+> Change the phrasing "and heavily test by people" to "and human tested"
+>
+> Also, the vanilla canisters in the castle shouldn't always look like canisters. They should outwardly reflect
+> whatever item they've become.
+
+What this fixes:
+
+- **Samus's Wave Beam breaks the Top Floor's dead-end wrecking ball from behind, and the logic counts it.**
+- **A defect:** the far-left location of Sector 2 shows a broken canister picture when Samus is the hero.
+- **Soma's Speed Booster blocks struck from below (vertical) need Hippogryph in the logic,** and the page says so.
+- **The page no longer mentions Soma's souls being taken after the SA-X** (it will be obvious in play, and the note
+  spoils it).
+- **The credit line reads "Made with coding assistance from Claude Opus 5.5, and human tested."**
+- **The castle's canisters show the item they hold,** not always a canister.
+- **Order, by the weekly usage (91%, reset 2026-11-25 22:00):** the page's wording and the two logic changes now; the
+  Sector 2 picture and the castle canisters' look after the reset.
+
+## 2026-11-23: batch 9 merged
+
+> Merge now
+
+What this fixes:
+
+- **R2's batch 9 (lane I's 4db13c8: Hippogryph for Speed Booster blocks struck from below, the page's wording) is
+  merged into m1.** No game code changed in it.
+- **The wrecking ball:** as built, Samus's Wave Beam cannot break the Top Floor's dead-end wrecking ball from behind
+  (the ball takes a hit only within 80 px of the hero, Aria's rule; behind the wall she stands 84 px away; lane D,
+  `m14-drops.md` 0). The game change comes first, after the weekly reset, and only then the logic.
+
+## 2026-11-23: the held work started now
+
+> Do it now, there's enough usage
+
+What this fixes:
+
+- **Everything held for the weekly reset starts now:** the Sector 2 canister picture for Samus and the castle's
+  canisters showing their item (lane D), the wrecking ball's reach for her Wave Beam and then its logic (lane PA), no
+  chain of castle transition rooms in the crossings (lane X2), R3's W3 checks and W4 release build (lane W2), and the
+  page's offline use (lane W1). Publishing stays the lead's step.

@@ -19,6 +19,113 @@ INFERRED or ASSUMED. Addresses are vanilla. Everything ran in mGBA 0.10.5 with i
 
 ## 0. What changed on 2026-11-22 (drops by kind), in short
 
+**Two logic changes (the lead, 2026-11-23, `00-lead-directives.md` b808056),** built on m1 at b808056:
+
+- **"Samus wave beam should allow breaking the top floor dead end wrecking ball from behind, ensure the logic accounts
+  for this."** Not as built, so the logic is **not changed**. Fuse's castle logic: `TopFloor/17` gives
+  `aria.event.top_wreck` (the ball broke the wall), and `17` to `Door_3` (the Clock Tower's door) asks it both ways,
+  so arriving by `Door_3` with the wall standing is the dead end. One emulator look (VERIFIED, the MARS demo image of
+  `samus-balls-mars-demo`, New as Samus, room 09-18; her demo kit's beams 0x1F, Wave among them): put behind the wall
+  (room x 156, the wall at x 144, the ball at x 72), facing it, B tapped for 300 frames: her Wave shots pass through
+  the wall (seen), but the swing's speed stayed 0 and the wall stood. The cause (read): the ball takes a hit only while
+  the hero is within 80 px across of it (Aria's own rule, which `src/samus/candles.c` `balls` copies for her shots),
+  and behind the wall she stood at x 156, 84 px from it (LEFT held did not move her: against the wall, INFERRED the
+  nearest she gets). **What it would take:** in `balls`, for her shots, measure the
+  window from the shot that reaches the ball (or widen it to 96 px across); then `ball_hit`'s push from that side (at
+  rest the speed gains 0x300 with the angle left as it is) must be measured to swing the ball into the wall, as Soma
+  never strikes it from there; a check from behind with a breakage; and then the logic's edge `Door_3` to `17` for
+  Samus with `fusion.WaveBeam`. No new RAM or patch site (code in an existing function); not built.
+- **"Hippogryph should be logically required for vertical speed booster blocks".** Randovania's Fusion database names
+  no kind of Speed Booster block: an edge asks `fusion.SpeedBooster` (120 edges in 71 rooms), 73 of them with
+  `fusion.trick.ShinesparkTrick` (never asked of Soma: his trick level is 0). So, as the Gravity split does, by the
+  room: `make_caps.py` `SPEED_ROOMS` lists the station's rooms (Fusion area/room) by their Speed Booster blocks, as
+  `tools/spikes/hero-gates/speed_below.py` classes them from the vanilla ROM (`m8-soma-pickups.md` 26; INFERRED, a
+  block-grid model: 381 blocks in 34 rooms, 234 struck from below in 26 rooms, 103 beside him in 20), and `world.py`
+  `_soma_speed` gives Soma per edge, by its start node's rooms (VERIFIED, counted by `W.speed_split`):
+  - **below only, Hippogryph instead of Black Panther: 18 edges in 11 rooms** (Arctic Containment, Cargo Hold, Charge
+    Core Arena, Entrance Lobby, Fiery Storage, Garbage Chute, Habitation Deck, Namihe's Lair, Restricted Airlock,
+    Serris Speedway, Watering Hole);
+  - **both kinds, the safe side (Black Panther and Hippogryph): 27 edges in 13 rooms** (Arctic Underside, Clogged
+    Cavern, Deserted Runway, Flooded Airlock, Main Elevator Cache, Nightmare Lower Access, Nocturnal Shaft, Pillar
+    Highway, Pump Control Unit, Security Access, Spaceboost Alley, Training Aerie, X-B.O.X. Arena Access);
+  - beside only, Black Panther as before: 23 edges in 7 rooms; no Speed Booster block in the room: 52 edges in 40
+    rooms, Black Panther as before.
+  The table's rows `fusion.SpeedBooster.below` (Hippogryph) and `.both`; `capabilities.json` regenerated with
+  `speed_rooms`. `web/heroes.html`: the station table's Speed Booster row is two (beside him: Black Panther; struck
+  from below: Hippogryph), and Hippogryph's note says a seed may require it.
+- **Unit test** (VERIFIED, run): `test_rando_logic.py` `test_speed_blocks_from_below_ask_hippogryph` (the split sums
+  to 120; a Cargo Hold edge asks Hippogryph and not Black Panther; a Reservoir East edge Black Panther and not
+  Hippogryph); the mutation `AOF_RANDO_MUTATE=speed_all_beside` FAILs it. None for the wrecking ball (no change).
+- **Seed 1**: code `AOF1-6GGLNtSprtVRSjFIMVKKBQA`, data version `d0d23c097562b4ce`, **`seedspec.json` SHA-1
+  86c6bf0fa1f138d71f13b681a8aeadad2e1cb6bf** (spoiler.txt e86e9507cd2ba2b1abbe1d3ef2163e1fdd72c873); beatable from both
+  starts. VERIFIED (run). `make test-unit`: 448 tests OK (1 expected failure; lane P's seeds 1-40 held among
+  them); rando-equal and rando-boot PASS; no other emulator check run.
+
+**Batch 8 (the lead, 2026-11-23, `00-lead-directives.md` bc5a4dd),** built on m1 at 4113479 (merge 9b2edfc):
+
+- **"Items that are given only as drops should still exist in the item pool like any other"; "Shuffle Aria's drops
+  in".** Each of the 96 item slots' own item (41 restoratives, 30 weapons, 25 armour; Lubicant's Muramasa among them)
+  joins the pool (`fill.py` `drop_items`, from the world's `own_item`, which `convert_aria.py` now reads with each slot:
+  Fuse's code, kind and Aria's name). No item slot keeps its own drop: the pool's items that are not souls go to the
+  empty item slots first (`_items_first`), the rest to canisters. The pool now outnumbers the locations (seed 1: by
+  43), so what is left out is a copy of something placed: the restoratives' later copies and the equipment's second
+  copies, never an item's only copy while the locations allow (`_copies_last`; before, any restorative). Seed 1
+  (VERIFIED, run): no item slot with its own drop (21 before); 43 left out (38 restoratives' copies, 5 second copies of
+  armour or weapons); every item of the pool placed at least once; the Muramasa at Dryad's item drop 2; **4 canisters
+  hold the filler Potion** (57 before). So the playtest's Muramasa answer below no longer holds: a Muramasa now comes
+  only from where the seed puts it.
+- **"Match the game"** for Soma on the station, with the clarification "Galamoth is also needed for cold rooms and
+  ice-X rooms". How Randovania's Fusion database names them (VERIFIED, read through lane L's world from
+  `third_party/randovania-fusion/fusion-graph.json`): the item `fusion.VariaSuit` (95 edges, 31 rooms); the damages
+  `fusion.dmg.HeatDamage` (23 edges, 8 rooms), `fusion.dmg.ColdDamage` (40 edges, 11 rooms) and
+  `fusion.dmg.BlueXDamage`, the Ice-X (14 edges, 7 rooms); no trick, template or event names heat, cold or the Ice-X
+  (the damage runs ask the general tricks `fusion.trick.DamageRuns` and `DamageBoosts`, and Soma's trick level is 0).
+  Every heat and Ice-X edge and all but one cold edge also offer the Varia Suit. The capability table
+  (`make_caps.py`, `capabilities.json`) now gives him: the Varia Suit = Galamoth (`aria.806`; `True` before); heat, cold
+  and Ice-X damage = Galamoth (`world.py` `Ctx.damage` asks a foreign hero the table's row for a damage: with Galamoth
+  none, without him not passable; any other damage still not counted, lava and acid among them); the Gravity Suit =
+  Galamoth with Skula (`aria.702`; Skula alone before), Skula alone where the database asks it for moving under water.
+  The Gravity Suit's 87 edges in 37 rooms, by the room (`world.py` `_soma_gravity`): **water 67 edges in 27 rooms**
+  (Sector 4 (AQA), a water name, or an underwater trick, template or the lower water level in the room), **lava 15
+  edges in 6 rooms** (lava damage or a lava or fire name: Lava Lake, Lava Lake Annex, Lava Maze, Sova Processing,
+  Monkey Bars of Fire, Garbage Chute), **undecided 5 edges in 4 rooms, taken on the safe side** (Galamoth with Skula):
+  Nettori Arena, Namihe's Lair, Nightmare Lower Access (2), X-B.O.X. Arena. Galamoth decides 86 of the 95 Varia edges
+  for him (VERIFIED: each edge's cost with everything held, then without `aria.806`). `web/heroes.html`'s station table
+  says the same (its test reads the table).
+- **Unit tests** (VERIFIED, run): `test_rando_logic.py` `TestSomaSuits` (a heat, a cold (Frozen Tower), an Ice-X and a
+  Varia edge that Galamoth decides for him, and each damage asked of him; an AQA water edge that asks Skula and not
+  Galamoth, a Lava Lake edge that asks Galamoth; mutations `AOF_RANDO_MUTATE=damage_free` and `gravity_all_lava` FAIL
+  them), `test_rando.py` `test_drop_items_in_the_pool` (96 drop items in the pool, no own drop left, the Muramasa
+  placed, only copies left out; mutations `own_drops_kept` and `copies_any` FAIL it), `test_pool_and_placement`
+  updated. `make test-unit`: 441 tests OK (1 expected failure; lane P's seeds 1-40 held among them). The drops-*,
+  foreign-* and rando-* emulator checks (14): all PASS. The full suite was not run for batch 8.
+- **Seed 1** (`python3 -m tools.rando generate --seed 1`): code `AOF1-ZpmLNtSprtVRMjAxM1KKBQA`, data version
+  `04625b3216651f99`, **`seedspec.json` SHA-1 1e2e439a85a160315e1dfbc673c248f1842e0a73** (spoiler.txt
+  120190bac0d3fc4d8d817141fc1a25c90b39fcfd); beatable from both starts. VERIFIED (run).
+
+**The lead's playtest of a page seed (2026-11-23, `00-lead-directives.md` 51266aa),** built on m1 at 51266aa:
+
+- **"I got a potion from Headhunter":** not reproduced. VERIFIED: the generator puts a soul at every soul drop,
+  the four bosses' included, in seeds 1-40 (no other kind at any); Headhunter's own code (cvaos `EnemyHeadhunterUpdate`
+  state 2, `sub_08083860`) calls `sub_080D7308(x, y, 0x6A, 4)` and nothing else that drops; his record names no item
+  (items 0, 0), so neither our item roll nor Aria's can give one; his real death run by his own code on a seeded image
+  (`drops-castle` H) makes his soul with his flag and no item at any frame. Made sure anyway: "nothing" (kind 4) at
+  a soul drop is now the enemy's own soul (`drops.c`), a boss's included, so no soul drop can give no soul. The seed
+  code of the playtest would settle the rest (asked).
+- **"I got a Muramasa drop from Lubicant. Is that unrandomized or a coincidence?":** unrandomized: Aria's own item.
+  VERIFIED (read from the ROM): Lubicant's (0x63) item slot 2 is the Muramasa (chance 40; slot 1 empty); the pool
+  holds no Muramasa at all, so no seed places one. The fill leaves an item slot it has nothing for with **its own
+  drop** (`aria.own_drop`, section 2.5), and Aria's own roll then gives the vanilla item: Lubicant's slot 2 is its
+  own drop in 13 of seeds 1-40 (the spoiler says "Lubicant's item drop 2 ... Its own drop"); 21 of seed 1's 96 item
+  slots are.
+- **"Merman dropped a missile tank in the water, which sank to the bottom, and moved with Samus when she moved":**
+  fixed. Our drop (`pickups.c` `sm_pk_drop`) lacked `+0x59` bit 1, which Aria tests to move an entity with the camera
+  (cvaos `sub_08000F60`): it kept its place on the screen and so followed her. Now set, as Aria's create sets it for
+  its own pickups. The sinking is Aria's own: its item update (`sub_08043DD0`) falls the same in water. The Merman
+  (0x03) has no item slot; the Killer Fish (0x07, slot 2) does. VERIFIED (`drops-castle` W: Samus in 00-05's water,
+  the Killer Fish's Missile Tank dropped, the camera 78 px on, its room place unchanged; with the breakage
+  `DROPS_MUTATE=on-screen` it moved 78 px with the camera).
+
 **Batch 3** (the lead's answers to section 9's questions, `00-lead-directives.md` 2c4d5cd): "All Aria enemies need to
 have a soul drop. Excess can go in canisters": the fill puts the surplus souls at soul drops first, and every soul drop
 holds a soul (section 2.5); the Potion filler stays ("Fine for now"); the station's "Soma: <name>" and "Samus: <name>"
@@ -175,7 +282,8 @@ K).
   empty location that takes its kind: an item slot an item (Aria's or Samus's), a canister anything. A restorative is placed last, so only one can be left out. Then the empty ones: a
   canister the filler (Potion), an item slot `aria.own_drop` (the enemy's own item), a soul drop `aria.no_soul`
   (nothing). **Reading** (marked in `fill.py`): the enemy's own items are not pool items; they stay where the fill
-  puts nothing, or are replaced.
+  puts nothing, or are replaced. *Batch 8 (section 0) replaces this: they are pool items, and every item slot holds a
+  placed item.*
 - **Seed 1** (VERIFIED, run; batch 3 on lane I's batch-2 tree): every one of the 110 soul drops holds a soul, 77
   different ones, 33 of them twice (no needed soul twice); **57 of the 244 canisters hold a Potion** (the pool's own 4
   Potions are among the places it can be, so at least 53 are the filler); nothing left out; beatable from both starts.

@@ -255,12 +255,46 @@
    "fusion.SpeedBooster": {
     "r": "aria.603"
    },
+   "fusion.SpeedBooster.below": {
+    "r": "aria.805"
+   },
+   "fusion.SpeedBooster.both": {
+    "and": [
+     {
+      "r": "aria.603"
+     },
+     {
+      "r": "aria.805"
+     }
+    ]
+   },
    "fusion.ScrewAttack": {
     "r": "aria.606"
    },
-   "fusion.VariaSuit": true,
+   "fusion.VariaSuit": {
+    "r": "aria.806"
+   },
    "fusion.GravitySuit": {
+    "and": [
+     {
+      "r": "aria.806"
+     },
+     {
+      "r": "aria.702"
+     }
+    ]
+   },
+   "fusion.GravitySuit.water": {
     "r": "aria.702"
+   },
+   "fusion.dmg.HeatDamage": {
+    "r": "aria.806"
+   },
+   "fusion.dmg.ColdDamage": {
+    "r": "aria.806"
+   },
+   "fusion.dmg.BlueXDamage": {
+    "r": "aria.806"
    },
    "fusion.EnergyTank": true,
    "fusion.tpl.Can Use Bombs": {
@@ -776,7 +810,7 @@
   "samus@aria": 0
  },
  "damage": {
-  "soma@fusion": "ignored",
+  "soma@fusion": "ignored but the kinds the table names",
   "samus@aria": "ignored"
  },
  "soma_items": [
@@ -843,6 +877,61 @@
   "aria.803",
   "aria.804",
   "aria.805",
+  "aria.806",
   "aria.charged_swing"
- ]
+ ],
+ "speed_rooms": {
+  "soma@fusion": {
+   "below": [
+    "0/17",
+    "0/69",
+    "0/73",
+    "0/77",
+    "1/40",
+    "1/47",
+    "3/0",
+    "3/3",
+    "3/9",
+    "3/28",
+    "3/30",
+    "3/35",
+    "4/9",
+    "4/23",
+    "4/33",
+    "5/4",
+    "5/7",
+    "5/15",
+    "5/27",
+    "5/42",
+    "5/50",
+    "6/5",
+    "6/9",
+    "6/14",
+    "6/38",
+    "6/39"
+   ],
+   "beside": [
+    "0/7",
+    "0/23",
+    "0/73",
+    "2/55",
+    "3/3",
+    "3/9",
+    "4/6",
+    "4/19",
+    "4/20",
+    "4/33",
+    "4/38",
+    "5/4",
+    "5/27",
+    "5/42",
+    "5/50",
+    "6/5",
+    "6/9",
+    "6/14",
+    "6/38",
+    "6/39"
+   ]
+  }
+ }
 }

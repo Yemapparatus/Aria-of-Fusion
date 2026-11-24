@@ -18,6 +18,7 @@ below 2^53, so a browser reads each one exactly.
   names    a list of free-text names (comma-separated on the page)
   json     any JSON value, edited as text (for experts)
   const    a fixed value (`value`), never shown
+A field with `hidden` true is not shown; the page leaves its value as the defaults, a preset or a seed code give it.
 `default_by` {"key": another field's key, "values": {that field's value: this field's default}}: the default follows
 another field (a crossing preset decides its groups and pairing).
 
@@ -77,9 +78,14 @@ PAIRING_LABELS = {
 }
 SWAP_LABELS = {
     "anywhere": ("Anywhere, from the pause menu",
-                 "except from the mimic's defeat to the Omega Metroid's, in a boss fight or in a scene"),
+                 "except from the SA-X's defeat until the Omega Metroid's, in a boss fight or in a scene"),
     "save_rooms": ("In save rooms only", "the ship counts as one"),
     "never": ("Never", "each start is beatable by its own hero alone"),
+}
+PALETTE_LABELS = {      # batch 8, lane P (the lead, 2026-11-23; tools/rando/patch/palette.py)
+    "aria": ("Aria's own", None),
+    "symphony": ("Symphony of the Colors v1.0 by JonataGuitar",
+                 "JonataGuitar's recolour of the castle, re-encoded for this project (the same colours)"),
 }
 CHAOS_LABELS = {
     "rare": ("Rarely", "1 seed in 32 holds it"),
@@ -155,7 +161,9 @@ def fields():
         {"key": "chaos_ring", "path": ["chaos_ring"], "section": "goal", "kind": "choice",
          "label": "The Chaos Ring in the pool", "choices": _choices(CHAOS_LABELS, list(I.CHAOS_CHANCES)),
          "default": d["chaos_ring"]},
-        {"key": "starts", "path": ["starts"], "section": "heroes", "kind": "multi", "min_count": 1,
+        # hidden (the lead, 2026-11-23: "The game itself should give an option to start as either, but the rando page
+        # doesn't need to give a choice to change that option"): the page keeps the default, both heroes
+        {"key": "starts", "path": ["starts"], "section": "heroes", "kind": "multi", "min_count": 1, "hidden": True,
          "label": "Heroes offered at New", "choices": _choices(HERO_LABELS, ["samus", "soma"]),
          "default": d["starts"], "help": "The seed is beatable from each offered start."},
         {"key": "swap", "path": ["swap"], "section": "heroes", "kind": "choice", "label": "Swapping heroes",
@@ -171,6 +179,11 @@ def fields():
          "advanced": True},
         {"key": "compass", "path": ["compass"], "section": "display", "kind": "bool", "default": d["compass"],
          "label": "Compass", "help": "Beside each hero's HP, the counted locations left in the current area."},
+        {"key": "castle_palette", "path": ["castle_palette"], "section": "display", "kind": "choice",
+         "label": "Castle palette", "choices": _choices(PALETTE_LABELS, list(S.CASTLE_PALETTES)),
+         "default": d["castle_palette"],
+         "help": "The castle's colours. It places nothing. Soma's colours on the station follow it: his palette is "
+                 "Aria's."},
     ]
 
 

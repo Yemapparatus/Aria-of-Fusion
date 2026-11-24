@@ -206,6 +206,7 @@ Grave Keeper (a setting).
 | `chaos_ring` | `"rare"` (1 in 32) | rare, never, always |
 | `logic` | `{}` | lane L's world options, passed through (`drops` is always on) |
 | `compass` | `true` (a Reading of the lead's 2026-11-22 answer; lane CP) | the number beside each hero's HP; decides nothing of the fill (`m15-compass.md`) |
+| `castle_palette` | `"aria"` (batch 8, lane P) | `"aria"` (Aria's own) or `"symphony"` (JonataGuitar's Symphony of the Colors v1.0, re-encoded); decides nothing of the fill (`m14-patcher.md` 13) |
 
 ### 8.4 Determinism, the seed code, the browser
 
