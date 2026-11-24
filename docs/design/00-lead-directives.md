@@ -4037,3 +4037,19 @@ What this fixes:
 - **The station swap is faster:** no save room's loading jingle.
 - **A swap can also be asked by holding both triggers (L and R),** besides the pause menu, with the same refusals.
 - **Giant Ghost does not work under water on the station without Skula,** in play and in the logic.
+
+## 2026-11-24: batch 10 merged; recharge rooms and Aria's save rooms heal both heroes
+
+> Merge now
+>
+> Recharge rooms and Aria save rooms should heal both Soma and Samus
+
+What this fixes:
+
+- **R2's batch 10 (lane I's 4e61f67: the hallway rule, offline use, the wrecking ball, the swap's still start, the
+  castle canisters showing their item, the release build with MARS's files) is merged into m1.** Release candidate
+  49a8 is built from it.
+- **Fusion's recharge rooms and Aria's save rooms heal both heroes,** the one standing there and the other, whose
+  state is kept in the kernel's hero record. This replaces "a save room heals whoever stands there" (2026-11-21).
+  **Reading:** healing is each hero's own (Samus's energy, and in a recharge room her missiles and power bombs as
+  Fusion refills them; Soma's HP and MP); Fusion's save stations still do not heal, as in vanilla.
