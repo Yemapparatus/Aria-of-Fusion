@@ -3843,3 +3843,54 @@ What this fixes:
   - no mention of the mimic or the SO-X: it is called the SA-X, so that it stays a surprise.
 - **JonataGuitar's recolour as an option, with credit:** wanted; the file, its source and its permission are to be
   named by the lead before anything is downloaded.
+
+## 2026-11-23: the starting hero stays the player's choice in the game; the recolour; two yeses
+
+> 1: The game itself should give an option to start as either, but the rando page doesn't need to give a choice to
+> change that option
+> 2: Get it from the Diamondsoul workspace, it has it there, there's permission to share yes
+> Yes, yes
+
+What this fixes (and corrects the previous entry's Reading on the starting hero):
+
+- **The game keeps its choice of hero at New** (either hero, on the image's own new/continue screen, as built). **The
+  page has no setting for the starting hero:** it builds seeds that allow either start, as now.
+- **JonataGuitar's recolour is "Symphony of the Colors" v1.0,** a palette mod for Aria of Sorrow (USA), kept in the
+  lead's diamondsoul workspace as a BPS patch (`<diamondsoul>/vendor/palettes/symphony-of-the-colors-v1.0.bps`,
+  141,702 bytes; it changes palette data only, 69,801 colours; its readme credits JonataGuitar as the artist)
+  (VERIFIED by reading `<diamondsoul>/docs/PALETTES.md`). **Permission to share it: yes** (the lead, relaying
+  JonataGuitar's permission, as diamondsoul's `vendor/PERMISSIONS.json` records for its own site). It becomes an
+  option of the randomizer, credited to JonataGuitar on the page, in THIRD-PARTY.md and in the spoiler; its file is
+  copied under `third_party/` after a scan against both ROMs, not relicensed. Masked Dedede's newer version is not
+  part of this (the lead named JonataGuitar's).
+- **The nine differences of the two heroes page keep the build as it is,** and **the release check reports matches in
+  Pyodide's pinned files without refusing them, refusing only on our own files.**
+
+## 2026-11-23: Soma's heat and lava as the game does; drop-only items in the pool; batch 7 merged; credits
+
+> Match the game
+>
+> Items that are given only as drops should still exist in the item pool like any other
+>
+> Shuffle Aria's drops in
+>
+> I don't have the direct save or seed from that bug, I'll let you know if it is reproduced in future testing.
+>
+> Merge batch 7 with these fixes.
+>
+> Add a credits section on the bottom for MARS/Randovania, Fusecv, JonataGuitar, and a disclaimer that this project
+> was made with coding assistance from Claude Opus 5.5, but is heavily human tested.
+
+What this fixes:
+
+- **The logic asks of Soma on the station what the game asks:** Galamoth for heat (Fusion's Varia Suit), Galamoth
+  with Skula for lava (and acid as the game measures it), Skula for moving under water (Fusion's Gravity Suit there).
+- **Items that Aria gives only as enemy drops (Muramasa and the rest) are in the item pool like any other item,** and
+  **Aria's own enemy drops are shuffled in:** no item slot is left to roll Aria's own item.
+- **The Screw Attack crash stays open** until the lead reproduces it with a save or a seed.
+- **R2's batch 7 (lane I's 28e4b0c) is merged into m1.** **Reading:** "with these fixes" also approves merging the
+  fixes of this entry as batch 8 once its suite is green.
+- **The page ends with a credits section:** the MARS Team and Randovania, fusecv, JonataGuitar, and the statement
+  that the project was made with coding assistance from Claude Opus 5.5 and is heavily tested by people.
+- **JonataGuitar's recolour (Symphony of the Colors v1.0) is built now,** as the credit names it (the lead's earlier
+  entry; it was held for the weekly reset).

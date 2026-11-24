@@ -879,3 +879,39 @@ of Fusion Randomizer AOF1-4OKLNtSprtVRMk42MFOKBQA.gba`), the same as the suite's
 worker's under Node (10.1); `seedspec.json` 1c7c6213ad2097825c670d609ff2ff8c96428927 (a second `generate --seed 1`
 gives the same bytes), `spoiler.txt` 16cc575d457184fc3a68c3049c22c68cca7c29d9. `patch-report.json`: **unsupported 0**;
 88 links, 82 station spots, 68 castle pickups written, the three candles keep Aria's own thing.
+
+## 11. Batch 7 (2026-11-23): the lead's latest playtest and page notes
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` 714599e (batch 6 in m1; the lead's directives) | cd915f6 | none |
+| 2 | Lane W1 (`worktree-agent-a8b37e95efcbd3ba4` 7a4bb13): the page's accordions, `heroes.html` (what each hero needs and what works: Killer Mantle, Catoblepas, the air slide, Galamoth and Skula on the station), no mimic or SO-X names, the starting-hero setting hidden; `web/` and tests only | b3df08d | none |
+| 3 | Lane D (`worktree-agent-ab4125d36f52451be` aba1b3a): a soul drop left empty gives the enemy's own soul; dropped items get Aria's camera flag, so they no longer follow Samus; `drops-castle` parts H and W, breakage `on-screen` | f070b00 | none |
+| 4 | Lane PA (`worktree-agent-aff513efa0be0b8e3` d06650e, `src/samus/weapons.c`): her hits never reach a dying entity or a dying body's part; check `samus-screw-spree` (six rooms), breakages `castle-drop` and `hit-dying` | 67ae705 | none |
+
+No `patches.json`, `layout.json` or RAM row changed (VERIFIED, the diff read). `make guards` 406 of 406.
+
+**The suite** (`make test JOBS=10` at 67ae705, VERIFIED): **438 unit tests OK (one expected failure, 2.6); 456 of 456
+emulator checks PASS** in one run (24 min 27 s), judged against `--list` (456 names, each named once by a PASS line,
+compared name by name). 456 = 455 + `samus-screw-spree`. `samus-speed-mars-demo` 80.9 (budget 84), hit pass 6.5;
+`soma-cost-mars-demo` 9.05, 10.17. About 18 GB of images deleted. Count lines (`CLAUDE.md`, `tools/README.md`) at 438
+and 456.
+
+**The page** (VERIFIED): `make web-equal` rebuilt the bundle by itself (its inputs were newer: 10.1's file target) and
+PASSED, seeds 1-3 equal under Node and the command line (8956c3f6, a1f9481f, a2775d5b); the pack has no ROM window in
+its 298 blobs.
+
+**The images** (VERIFIED, built at 67ae705 after the suite):
+
+| Target | SHA-1 | Against batch 6 (10.2) |
+|---|---|---|
+| `make samus-mode` | **9a4b4e6575eab07c4f8e2ee27910f51931659f7f** | changed (41882f82) |
+| `make demo` | 96569c7aa3878ab1aa7a3fa7e40cf121a2d362ef | changed (eb5f9928) |
+| `make demo-mars` | 6ec38b3f0656564c7bc88aed4b7650aa16e0cf3b | changed (e1ce13a2) |
+
+**Seed 1** (`make rando SEED=1` at 67ae705, which used the bundle the page had just rebuilt; VERIFIED): code
+**`AOF1-4OKLNtSprtVRMk42MFOKBQA`** and `seedspec.json` 1c7c6213ad2097825c670d609ff2ff8c96428927, both unchanged from
+batch 6 (no hashed source changed: D's and PA's changes are the units' and the writer's, W1's the page's); **image
+8956c3f6e47145e29abe85a4c133008cf652386e**, the same as `rando-equal` both ways and the worker's; `spoiler.txt`
+16cc575d457184fc3a68c3049c22c68cca7c29d9; `patch-report.json` unsupported 0. The image changed with the code (D's drops,
+PA's hits), not the placements.
