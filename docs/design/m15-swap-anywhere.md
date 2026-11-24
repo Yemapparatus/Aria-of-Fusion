@@ -251,4 +251,5 @@ The lead (through the coordinating session): it was on the station.
   at camera 0) to 60 frames in play with no key held: unchanged. PASS. Its breakage `swap-keeps-motion`
   (FUSION_MUT_SWAP_KEEPS_MOTION, the saved motion kept) fails M2 (in play 518 to 461, 1263: the slide and the fall).
   VERIFIED.
-
+- **Run at 322610c** (m1 fa69a7d merged): the thirteen swap and ship checks (with `swap-menu-moving`) PASS; the breakage
+  fails M2 only; `make test-unit`: 448 tests OK. VERIFIED. The full suite was not run (lane I's).
