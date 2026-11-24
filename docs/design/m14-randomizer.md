@@ -250,3 +250,13 @@ after batch 7 `make samus-mode` 9a4b4e65, `make demo` 96569c7a, `make demo-mars`
 batch 7: AOF1-4OKLNtSprtVRMk42MFOKBQA, image 8956c3f6. Batch 8 (the lead's 2026-11-23 answers: drop-only items and
 Aria's drops in the pool, Soma's heat, cold, Ice-X and lava as the game does, the page's credits, JonataGuitar's
 palette option) is being built.
+
+**Batch 8 merged into m1 (2026-11-23, 037b65c; the lead: "Merge batch 7 with these fixes").** Lane D's pool (drop-only
+items and Aria's own drops shuffled in) and Soma's suits as the game does them (Galamoth for heat, cold and the Ice-X;
+Skula under water; Galamoth with Skula in lava), lane W1's credits section and "Read before playing", lane P's castle
+palette (JonataGuitar's Symphony of the Colors v1.0, re-encoded), as lane I's batch 8 (tested 236edef): 447 unit tests
+and 456 of 456 emulator checks, `make web-equal` with the palette on for one seed. m1's tree equals the tested one;
+on m1 `make test-unit` passes (447, one expected failure) and the images rebuild identical (`make samus-mode`
+9a4b4e65, `make demo` 96569c7a, `make demo-mars` 6ec38b3f: batch 8 changed no game code) (VERIFIED). Seed 1:
+AOF1-qyiLNtSprtVRSjYyM1KKBQA, image 329ce5b5. Waiting for the weekly reset (2026-11-25): R3's W3 and W4, the hallway
+rule for crossings; open: the lead's Screw Attack crash (not reproduced).
