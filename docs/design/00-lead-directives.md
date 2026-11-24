@@ -4013,3 +4013,59 @@ What this fixes:
 
 - **CLAUDE.md's Fusion-bases rule now says the base patch comes from the local file or the committed copy under
   `third_party/mars/`, scanned and credited.** The no-ROM-bytes rule is unchanged.
+
+## 2026-11-24: playtest notes (Metroid colour, compass, Creaking Skull, swap door, faster swap, swap by L+R, Giant Ghost)
+
+> * Found an infant metroid in the castle, it looked kinda pink instead of green, is that intentional?
+> * Samus picked up a green key and the soul compass didn't decrease
+> * Creaking Skull's head is still shootable after death
+> * Include info in the "please read" about how to switch off Samus's abilities in the castle
+> * I swapped characters next to an open boss door in the castle, when I finished the swap, the door had closed, and
+>   wouldn't open
+> * Make the station swap faster, that whole save room loading jingle is too long
+> * Add a feature to swap characters by holding the two triggers
+> * Giant Ghost shouldn't work underwater in the station without Skula
+
+What this fixes:
+
+- **Defects:** an Infant Metroid in the castle drawn pink (it should be green); Creaking Skull's head still shot after
+  its death; a swap next to an open boss door in the castle leaves the door closed for good.
+- **The compass counts keycards too** (a Samus keycard taken in the castle did not lower it). **Reading:** keycards
+  and Infant Metroids join the compass's items, and every castle canister counts whatever it holds, as Fuse counts
+  canisters.
+- **The page explains how Samus switches her abilities off in the castle.**
+- **The station swap is faster:** no save room's loading jingle.
+- **A swap can also be asked by holding both triggers (L and R),** besides the pause menu, with the same refusals.
+- **Giant Ghost does not work under water on the station without Skula,** in play and in the logic.
+
+## 2026-11-24: batch 10 merged; recharge rooms and Aria's save rooms heal both heroes
+
+> Merge now
+>
+> Recharge rooms and Aria save rooms should heal both Soma and Samus
+
+What this fixes:
+
+- **R2's batch 10 (lane I's 4e61f67: the hallway rule, offline use, the wrecking ball, the swap's still start, the
+  castle canisters showing their item, the release build with MARS's files) is merged into m1.** Release candidate
+  49a8 is built from it.
+- **Fusion's recharge rooms and Aria's save rooms heal both heroes,** the one standing there and the other, whose
+  state is kept in the kernel's hero record. This replaces "a save room heals whoever stands there" (2026-11-21).
+  **Reading:** healing is each hero's own (Samus's energy, and in a recharge room her missiles and power bombs as
+  Fusion refills them; Soma's HP and MP); Fusion's save stations still do not heal, as in vanilla.
+
+## 2026-11-24: pad swaps skip the jingle; go on regardless of usage
+
+Lane SW measured that a swap from the station's pause menu already skips the save-loading jingle (31 frames), while
+a swap at a save pad keeps Fusion's loading pose and jingle (the ship needs that pose). Asked whether pad swaps should
+skip it too, the lead:
+
+> Yes, skip it, disregard the usage limit
+
+What this fixes:
+
+- **A swap at a station save pad skips the save-loading jingle and its wait,** as the menu's does; the ship keeps
+  Fusion's own pose, which it needs.
+- **The remaining work goes on without waiting for the weekly reset:** swapping by L+R, both heroes healed at
+  recharge rooms and Aria's save rooms, then the next batch. (If the weekly limit is reached, work stops until it
+  resets; nothing can be done about that.)
