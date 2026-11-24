@@ -9,10 +9,14 @@ foreign-boxes     Samus in the castle (New as SOMA, then Samus made the hero and
                   made beside her: it flies to her and is absorbed into his block (its banner Aria's own). R2's two
                   box sites are Aria's own bytes in the image. Pictures of both. No mutation: no code of ours is left
                   on that path; the sites are compared with the vanilla ROM.
-foreign-canister  Soma in 00-05 (New as SOMA): the soul canister the castle table names (flag 1, the table's
-                  Missiles) broken by his weapon: the table's Fusion item comes out (an entity of ours from the
-                  canister), not Aria's soul; taken: the foreign record holds Samus's Missiles (MARS upgrade 2).
-                  Mutation SM_PK_MUT_CAN_SOUL (Aria's own soul, as before R2): fails.
+foreign-canister  The castle's canisters show the item they hold (the lead, 2026-11-23: "the vanilla canisters in the
+                  castle shouldn't always look like canisters. They should outwardly reflect whatever item they've
+                  become"). New as SOMA, 00-05: the soul canister the castle table names (flag 1, the table's
+                  Missiles) is no Aria canister but the table's Fusion item of ours from the room's load (it came out
+                  of the canister: state bit 7), standing where the canister stood; his touch takes it: the foreign
+                  record holds Samus's Missiles (MARS upgrade 2). Then Samus made the hero by the probe, in 04-10
+                  (Bombs) and 02-05 (Hi-Jump): the same. Pictures of the three.
+                  Mutation SM_PK_MUT_CAN_LOOK (the canister stands until broken, as before): fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -24,7 +28,7 @@ from . import samus_breakables as SB_
 from . import samus_pickups as SPK
 from . import soma_visitor as V
 from .drops import Session, image, P0, SLOT
-from .foreign_items import BASE, CASTLE_SEED as CASTLE, foreign, own_trace, aria_in_play, to_room, save
+from .foreign_items import BASE, CASTLE_SEED as CASTLE, STATION_SEED, foreign, own_trace, aria_in_play, to_room, save
 
 import layout  # noqa: E402
 import savelayout  # noqa: E402
@@ -139,7 +143,7 @@ def foreign_canister(check="foreign-canister"):
     if C.base_unavailable(BASE):
         return C.base_unavailable(BASE)
     out = C.out_dir(check)
-    mut, defs = mutation({"aria-soul": "SM_PK_MUT_CAN_SOUL"})
+    mut, defs = mutation({"can-look": "SM_PK_MUT_CAN_LOOK"})
     img, info = image(check + ("-mut-" + mut if defs else ""), out, defines=defs)
     res, problems = {"mutation": mut or None, "base": BASE}, []
 
@@ -152,32 +156,43 @@ def foreign_canister(check="foreign-canister"):
     s = Session(img, info, out, "tmp-can")
     t = s.t
     r = res
+
+    def shows_item(tag, flag):
+        """No Aria canister with the flag; one item of ours with it, out of the canister, set up (drawn)."""
+        pl = SPK.pool(t, delta, s.ours)
+        can = [e["slot"] for e in pl if e["flag"] == flag and e["upd"] == "0x%08X" % ARIA_CANISTER]
+        items = {k: v for k, v in s.pool().items() if v[0] == "ours" and v[4] == flag}
+        r[tag] = {"canisters": can, "items": {k: list(v) for k, v in items.items()}}
+        want(not can and len(items) == 1 and all(v[3] & 0x81 == 0x81 for v in items.values()),
+             "%s: the canister of flag %d does not show its item (canisters %r, items of ours %r)", tag, flag, can,
+             items)
+        t.shot(os.path.join(out, tag + ".png"))
+        return next(iter(items), None)
+
     try:
         aid = s.p.new(soma=True)
         want(aid is not None and aria_in_play(t), "New as Soma did not reach the castle (%r)", aid)
         want(to_room(t, 0, 5, 215, 300), "00-05 was not entered")
         t.run(10)
-        pl = SPK.pool(t, delta, s.ours)
-        can = next((e for e in pl if e["flag"] == 1 and e["upd"] == "0x%08X" % ARIA_CANISTER), None)
-        r["canister"] = can and can["slot"]
-        want(can is not None, "00-05's canister (flag 1) is not Aria's canister: %r", pl)
-        if can:
-            before = s.pool()
-            k = SB_.hit_one(t, P0 + can["slot"] * SLOT, False, 160)
-            t.keys("none")
-            t.run(6)
-            new = {k2: v for k2, v in s.pool().items() if k2 not in before}
-            r["broken_after"] = k
-            r["made"] = new
-            ours = [k2 for k2, v in new.items() if v[0] == "ours" and v[3] & 0x80 and v[4] == 1]
-            want(len(ours) == 1, "the broken canister gave %r, not the table's Fusion item", new)
-            t.shot(os.path.join(out, "canister.png"))
-            if ours:
-                want(s.onto_him(ours[0], 60), "the canister's item was not taken")
-                t.run(2)
-                v, fr = foreign(S, t.sram())
-                r["foreign"] = fr and fr.hex()
-                want(v and fr[FR_MAJORS] & 0x04, "the foreign record lacks Samus's Missiles: %r", r["foreign"])
+        k = shows_item("soma-00-05", 1)
+        if k is not None:
+            want(s.onto_him(k, 60), "00-05: the canister's item was not taken by his touch")
+            t.run(2)
+            v, fr = foreign(S, t.sram())
+            r["foreign"] = fr and fr.hex()
+            want(v and fr[FR_MAJORS] & 0x04, "the foreign record lacks Samus's Missiles: %r", r["foreign"])
+        as_samus_in_castle(s, info, want, "samus")
+        for tag, room, x, y in (("samus-04-10", (4, 10), 620, 184), ("samus-02-05", (2, 5), 60, 112)):
+            sector, rm = (0, room) if isinstance(room, int) else room
+            want(to_room(t, sector, rm, x, y), "%s was not entered", tag)
+            t.run(10)
+            flag = next((e["flag"] for e in SPK.pool(t, delta, s.ours) if e["upd"] == "0x%08X" % ARIA_CANISTER),
+                        None)
+            r[tag + "-aria-canister"] = flag
+            ours = [v[4] for v in s.pool().values() if v[0] == "ours" and v[3] & 0x80]
+            want(flag is None and len(ours) == 1, "%s: an Aria canister (%r) or not one item of ours out of a "
+                 "canister (%r)", tag, flag, ours)
+            t.shot(os.path.join(out, tag + ".png"))
         own_trace(t, out, "can", info, S, want, r)
     finally:
         s.close()
@@ -792,6 +807,96 @@ def foreign_swing(check="foreign-swing"):
     return not problems, res
 
 
+# ---------------------------------------------------------------- foreign-pictures-swap
+
+def foreign_pictures_swap(check="foreign-pictures-swap"):
+    """The lead (2026-11-23): "I had an issue where Skula appeared as a missile tank". A swap in place re-enters Fusion
+    and loads the room before Soma's unit is on, and the station's pictures were set up only for Samus or a Soma
+    unit already on: after Samus -> Soma the spot showed MARS's tank (its vanilla sprite, a Missile Tank) until the
+    next room. The foreign checks' image with the swap rule "anywhere" and the station's table with Sector 2 room 9's
+    spot (Zig-Zag-Zone, the far-left one) holding room 33's four souls (a canister). New as SAMUS, Fusion's own load
+    of room 9; then L, Swap (Soma in place); then his menu, Swap (Samus again). Each time the spot is drawn by the
+    table: its tank slot's bit and a canister's picture code (struct Px), RoomTanks' sprite 1 (not MARS's tank), no
+    MARS frame of any item in its tiles, the canister drawn whole (struct Cn on). Pictures of it after each swap.
+    Mutation SOMA_MUT_PK_PIC_SWAP (the unit's own gate, as before): fails after Samus -> Soma."""
+    from . import soma_quarantine_bay as Q
+    from . import swap_menu as SM
+    from .adventure_play import Session as Play2, choose, launch, wait_screen
+    from .drops import seedspec, seed_build
+    from .playtest_seed import ANIM_POOL_TILES, MARS_SPRITES
+    import sram_trace as T  # noqa: E402
+    import struct
+    if C.base_unavailable(BASE):
+        return C.base_unavailable(BASE)
+    out = C.out_dir(check)
+    mut, defs = mutation({"swap": "SOMA_MUT_PK_PIC_SWAP"})
+    seed = json.load(open(os.path.join(C.projconfig.ROOT, STATION_SEED)))
+    a = next(sp for sp in seed["spots"] if sp["area"] == 2 and sp["room"] == 9)
+    b = next(sp for sp in seed["spots"] if sp["area"] == 2 and sp["room"] == 33)
+    a["gets"], b["gets"] = b["gets"], a["gets"]
+    station = os.path.join(out, "soma-pickups.json")
+    with open(station, "w") as f:
+        json.dump(seed, f, indent=1)
+    img, info = seed_build(check + ("-mut-" + mut if defs else ""), seedspec(out), defs, test_hooks="hero-probe",
+                           samus_pickups=CASTLE, swap_rule="anywhere", soma_pickups=station)
+    rom = open(img, "rb").read()
+    tiles = struct.unpack_from("<I", rom, ANIM_POOL_TILES - 0x08000000)[0] - 0x08000000
+    frames = [rom[tiles + 0x200 * spr + 0x80 * n:tiles + 0x200 * spr + 0x80 * (n + 1)]
+              for spr in range(1, len(MARS_SPRITES)) for n in range(4)]
+    P, res = [], {"base": BASE, "mutation": mut or None}
+
+    def want(c, msg, *a_):
+        if not c:
+            P.append(msg % a_ if a_ else msg)
+
+    s = Play2(out, "S", img, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+
+    def spot(tag):
+        tanks = [tuple(t.mem(ROOM_TANKS + 4 * k, 4)) for k in range(3)]
+        k = next((k for k in range(3) if tanks[k][0] != 0xFF and tanks[k][2] != 0xFF), None)
+        px = [t.read(PX + i, 8) for i in range(4)]
+        r = res[tag] = {"room": [t.read(Q.F_AREA, 8), t.read(Q.F_ROOM, 8)], "slot": k, "tanks": tanks, "px": px,
+                        "cn_on": t.read(CN_, 8), "soma": bool(t.read(0x03006000, 8))}
+        if k is not None:
+            r["mars_frame"] = bytes(t.mem(TANK_VRAM + 0x80 * k, 0x80)) in frames
+        want(r["room"] == [2, 9] and k is not None and px[0] >> k & 1 and px[1 + k] >= 0xF0 and tanks[k][3] == 1
+             and not r.get("mars_frame") and r["cn_on"],
+             "%s: the far-left spot is not the table's canister: %r", tag, r)
+        t.write(Q.F_X, 16, 16 * 64 + 32)                 # three blocks right of the spot (13, 4), to see it
+        t.write(Q.F_Y, 16, 5 * 64 - 1)
+        t.run(60)
+        t.shot(os.path.join(out, tag + ".png"))
+
+    try:
+        wait_screen(p)
+        choose(p, "A", "A", "UP")
+        res["new"] = launch(p, "fusion", "New as Samus", P)
+        p.fusion_playing(600)
+        p.run(60)
+        res["loaded"] = Q.load_room_from(t, 2, 20)
+        p.fusion_playing(300)
+        p.run(30)
+        spot("samus")
+        SM.open_l(p)
+        p.press("LEFT", 2, 8)
+        res["swap1"] = SM.press_a_swap(p, P, "Samus -> Soma", "fusion")
+        p.run(30)
+        spot("soma")
+        SM.soma_menu_onto_swap(p)
+        res["swap2"] = SM.press_a_swap(p, P, "Soma -> Samus", "fusion")
+        p.run(30)
+        spot("samus-again")
+    finally:
+        s.close()
+    res["problems"] = [x for x in P if "frames emulated but" not in x]
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not res["problems"], res
+
+
 CHECKS = {"foreign-boxes": foreign_boxes, "foreign-canister": foreign_canister, "foreign-keycards": foreign_keycards,
           "foreign-drains": foreign_drains, "foreign-swap": foreign_swap, "foreign-pictures": foreign_pictures,
-          "foreign-canister-break": foreign_canister_break, "foreign-swing": foreign_swing}
+          "foreign-canister-break": foreign_canister_break, "foreign-swing": foreign_swing,
+          "foreign-pictures-swap": foreign_pictures_swap}

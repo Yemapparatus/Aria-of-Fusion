@@ -1132,8 +1132,14 @@ void soma_pk_room_pictures(void)
      * picture she takes by touch, as every station item; a canister (2026-11-22) is drawn whole for her too and
      * broken by her hit, with the break and its souls flying to her, as his (soma_pk_step_her, soma_pk_draw_her) */
     her = kernel_hero_active() == KERNEL_HERO_SAMUS;
+#ifdef SOMA_MUT_PK_PIC_SWAP             /* the foreign-pictures check's breakage (swap): his unit's own gate, as before */
     if (!her && (!SOMA_ON || !SH_RECVALID))
         return;
+#endif
+    /* (lane D, 2026-11-23, the lead: "I had an issue where Skula appeared as a missile tank"): a swap in place (or a
+     * Continue) re-enters Fusion and loads the room before his unit is on (SOMA_ON, IWRAM, is clear until his first
+     * update), so his gate kept MARS's tank there (the spot's vanilla sprite: a Missile Tank) until the next room.
+     * In the one pool the pictures are the seed's whoever plays: no gate on the hero */
 #else
     if (!SOMA_ON || !SH_RECVALID)
         return;
