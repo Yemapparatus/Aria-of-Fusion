@@ -3949,3 +3949,67 @@ What this fixes:
 - **The castle's canisters show the item they hold,** not always a canister.
 - **Order, by the weekly usage (91%, reset 2026-11-25 22:00):** the page's wording and the two logic changes now; the
   Sector 2 picture and the castle canisters' look after the reset.
+
+## 2026-11-23: batch 9 merged
+
+> Merge now
+
+What this fixes:
+
+- **R2's batch 9 (lane I's 4db13c8: Hippogryph for Speed Booster blocks struck from below, the page's wording) is
+  merged into m1.** No game code changed in it.
+- **The wrecking ball:** as built, Samus's Wave Beam cannot break the Top Floor's dead-end wrecking ball from behind
+  (the ball takes a hit only within 80 px of the hero, Aria's rule; behind the wall she stands 84 px away; lane D,
+  `m14-drops.md` 0). The game change comes first, after the weekly reset, and only then the logic.
+
+## 2026-11-23: the held work started now
+
+> Do it now, there's enough usage
+
+What this fixes:
+
+- **Everything held for the weekly reset starts now:** the Sector 2 canister picture for Samus and the castle's
+  canisters showing their item (lane D), the wrecking ball's reach for her Wave Beam and then its logic (lane PA), no
+  chain of castle transition rooms in the crossings (lane X2), R3's W3 checks and W4 release build (lane W2), and the
+  page's offline use (lane W1). Publishing stays the lead's step.
+
+## 2026-11-23: no difficulty settings for now
+
+The coordinating session explained how seeds' difficulty is set today: each source's default (Randovania's default
+Fusion preset, every trick at 0, damage strictness 1.5 counted per edge against full energy; Fuse's default Aria
+logic, checked completable on 40 of Fuse's own seeds), no trick ever asked of a hero in the other world, and that
+hero's damage not counted except Soma's heat, cold, Ice-X and lava; and asked whether to add difficulty settings. The
+lead:
+
+> Not now
+
+What this fixes:
+
+- **No difficulty or trick settings for now;** the defaults stay until playtests show what is too easy or too hard.
+
+## 2026-11-23: a serious swap bug; Skula shown as a Missile Tank
+
+> Serious bug: If I pause when actively walking, and then use the swap feature, the character continues moving during
+> the loading animation, phasing through walls and breaking the game. Also I had an issue where Skula appeared as a
+> missile tank
+
+What this fixes:
+
+- **Defect (serious):** a swap chosen from the pause menu while the hero was walking lets the hero keep moving during
+  the fade, through walls. The hero must stand still from the choice until the incoming hero is in place (lane SW,
+  every menu, both worlds).
+- **Defect:** a soul (Skula) shown with a Missile Tank's picture. A soul looks like a soul wherever it sits (lane D,
+  with the canister pictures).
+
+## 2026-11-23: CLAUDE.md's MARS line brought in line
+
+Lane W2 committed MARS's patcher and base patch under `third_party/mars/` for the release (each scanned against both
+ROMs, credited), as the lead's 2026-11-21 decision allows; one line of CLAUDE.md still said the base patch is never
+committed. Asked whether to update it, the lead:
+
+> Yes, update it
+
+What this fixes:
+
+- **CLAUDE.md's Fusion-bases rule now says the base patch comes from the local file or the committed copy under
+  `third_party/mars/`, scanned and credited.** The no-ROM-bytes rule is unchanged.
