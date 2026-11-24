@@ -68,6 +68,8 @@ def init(root, bundle=None, base_patch=None, site_packages=None):
         STATE["base_patch"] = f.read()
     with open(os.path.join(root, "third_party", "fusecv-relink", "relink-data.json"), "rb") as f:
         STATE["relink"] = f.read()
+    from tools.rando.patch import palette          # batch 8: the castle palettes' files, as packed
+    STATE["palettes"] = palette.read_files(root)
     STATE["root"] = root
     data = D.load_dir(root)
     STATE["data_version"], STATE["data_tag"] = data.version, data.tag
@@ -187,7 +189,8 @@ def _build(fusion, aria, code, settings_json, seed, progress):
     spec = json.loads(r.spec_json())                # as patch_cli.patch(): what a SeedSpec file holds
     with stages:
         try:
-            img, report = compose.patch_seed(fusion, aria, bundle, STATE["relink"], STATE["base_patch"], spec)
+            img, report = compose.patch_seed(fusion, aria, bundle, STATE["relink"], STATE["base_patch"], spec,
+                                             STATE.get("palettes"))
         except PatchError as e:
             raise WebError("internal", "The image could not be made: %s." % e)
     stages.report("done", 1.0, "Done")

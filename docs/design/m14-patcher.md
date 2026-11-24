@@ -445,7 +445,7 @@ image could not hold them. Each kind, and what was done:
   pickup's Armor of Water in its entity, a station spot's Morph Ball in MARS's table, a station spot's Eversing in the
   station's table). The full suite was not run here: lane I runs it for batch 2.
 
-## 13. JonataGuitar's recolour as an option (batch 8, 2026-11-23): stopped at the scan
+## 13. JonataGuitar's recolour as an option (batch 8, 2026-11-23)
 
 The coordinating session's brief: "Symphony of the Colors" v1.0 by JonataGuitar (`<diamondsoul>/vendor/palettes/
 symphony-of-the-colors-v1.0.bps`, 141,702 bytes, SHA-256 03de3b16..., the lead relaying JonataGuitar's permission),
@@ -475,13 +475,36 @@ byte for byte, SHA-256 as above, then removed again: nothing of it is committed)
   the release; `make web-pack` refuses them in our own files), the file cannot be committed or packed as it is.
   Section 11, question 4.
 
-Not built, waiting for the answer: the copy under `third_party/symphony-of-the-colors/`, the setting, the schema's
-Display field, the spoiler's credit, the patch path, the pack, the checks.
+**Question 4, answered** (the lead, 2026-11-23: "Yes, re-encode it"). Built:
 
-**Question 4 (for the lead).** May we ship JonataGuitar's recolour as an equivalent patch of our own encoding instead
-of the byte-identical file? It would be a BPS that gives the same result from the clean Aria (the same target CRC32,
-checked by `bps.apply`), in which every run that equals the ROM is a SourceCopy from the player's own ROM instead of
-literal bytes. JonataGuitar's colours would be unchanged, and the credit would say it is re-encoded. The scan then
-finds nothing in it. **Recommendation: yes.** It keeps the no-ROM-bytes rule exactly as it is, and the image is the
-same byte for byte as with the original file. The alternative is to ship the original file with these 44 windows
-named as an exemption (as the sine table is), which would be the first exemption for literal game colours.
+- **The file:** `third_party/symphony-of-the-colors/symphony-of-the-colors-v1.0-aof.bps` (140,799 bytes, SHA-256
+  0a3f74fc...), our re-encoding, made by `tools/palette_reencode.py` from JonataGuitar's original (read from
+  `<diamondsoul>` at the maker's run, never committed). Every run of the target equal to the source at the same place
+  is a SourceRead, every changed run of 8 bytes or more that the source holds elsewhere a SourceCopy from the player's
+  own ROM, the rest literal. The tool checks the original's SHA-256 and target CRC32 (00d0fddf), that the new patch
+  gives exactly the original's target, and that no 32-byte window of either ROM is in it (VERIFIED, run: about 6
+  minutes). README: "Symphony of the Colors v1.0 by JonataGuitar, re-encoded for this project (the same colours)",
+  the readme's thanks (LagoLunatic, sorrow, Pehtronos), the permission as the lead relayed it, not relicensed; a
+  THIRD-PARTY.md row.
+- **The setting** `castle_palette`: `aria` (Aria's own, the default) or `symphony`. It is cosmetic
+  (`settings.COSMETIC`, as the compass): out of the fill's random streams, and the data version does not include it,
+  so it changes no placement; the seed code carries it. The page gets it under Display as "Castle palette"
+  (`tools/rando/schema.py`), with the help text saying Soma's station colours follow it. The spoiler names it with the
+  credit.
+- **The patch path:** `tools/rando/patch/palette.py` `recolour()` applies it to the clean Aria (`tools/bps.py`, its
+  CRC32s, then the target CRC32 again) and `make.make_image(aria_look=)` relocates the recoloured Aria in place of
+  the clean one. Every guard is still checked on the clean bytes; the compose step reads the clean Aria. The callers:
+  `compose.patch_seed(palettes=)`, the command line and the page's worker (`palette.read_files`), and the build with a
+  SeedSpec (`build_combined.py`, the same recolour before its relocation).
+- **The pack:** `tools/web_pack.py` packs the re-encoded file and its README (`DATA`).
+- **`make test-unit`** at this head: 443 OK plus the one expected failure.
+- **Reading, as recorded:** Soma's colours on the station follow it, since the Soma unit reads his palette from
+  Aria's (`sa_aria_soma_palette`, 0x082097D8).
+
+**Checks:**
+
+| Check | What | Mutation (VERIFIED, run) |
+|---|---|---|
+| `CastlePaletteTest` (unit tests) | The setting is cosmetic and under Display. Seed 1 with the palette on has the same locations, links, goal, starts, swap rule, compass and data version as without, another code, and the credit in its spoiler. The encoder copies what the source holds (a synthetic case). `make_image` with a look differs from the plain image exactly where the look does. With the ROMs: the committed file gives 69,801 changed colours in 0x080E5382-0x0860AD6A, none at a guarded patch site, and no ROM window | `palette-places` (the setting not cosmetic) fails `test_no_placement_changes`; `palette-look-ignored` fails `test_only_the_look_changes_the_image` |
+| `tools/spikes/patcher/palette_look.py` (emulator, one look) | Seed 1 built both ways, New as Soma, the castle's 00-00. 114,220 of 115,200 screen bytes differ. The images differ in 134,688 bytes inside Aria's region (0x088E5382-0x08E0AD6A, the recolour moved by ARIA_DELTA), besides the seed's code (the seed region's header and MARS's seed hash at 0x0874xxxx). Screenshots `build/patcher/palette-look/aria-00-00.png` and `symphony-00-00.png`, looked at: the corridor's pale blue-grey stone becomes dark brown and black, with green statues; Soma is drawn in both | |
+| `make web-equal` (VERIFIED, run at this head) | The middle seed is now built with the palette on (`tools/web_equal.py` `PALETTE_SETTINGS`: the command line from settings, the worker from the code). Seeds 1-3: the worker's images equal the command line's (bf40d4a6, ecf4a72c with the palette, `AOF1-pzOLNtKpVkpOLC7JSY0vSMxJLSlJVbJSKq7MLcjIz6tUqtVRMjM1MFGKBQA`, its spoiler naming the palette and the credit, 22666a5f). `make web-pack`: no ROM window in its 301 blobs, the re-encoded file included | (W2's `--mutate table-byte`) |

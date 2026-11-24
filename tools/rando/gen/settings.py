@@ -19,6 +19,8 @@ Settings are JSON. Every key has a default (DEFAULTS); a settings file gives onl
                aria_pairs, ship_to_castle, castle_to_ship (docs/design/m14-logic.md)
   compass      the number beside each hero's HP: the counted locations left in the current area (true, the default;
                lane CP, docs/design/m15-compass.md). It decides nothing of the fill
+  castle_palette  the castle's colours: "aria" (Aria's own, the default) or "symphony" (JonataGuitar's Symphony of the
+               Colors v1.0, re-encoded; tools/rando/patch/palette.py, docs/design/m14-patcher.md 13). Cosmetic too
 
 The seed code: "AOF1-" and base64url of a raw deflate of the JSON [seed, the settings that differ from the
 defaults, the data tag], with a 16-bit check. Decoding it gives back the seed and the full settings.
@@ -42,10 +44,12 @@ DEFAULTS = {
     "chaos_ring": "rare",
     "logic": {},
     "compass": True,
+    "castle_palette": "aria",    # batch 8, lane P (the lead, 2026-11-23): JonataGuitar's recolour as an option
 }
 if os.environ.get("AOF_RANDO_MUTATE") == "kicker_start":     # a unit test's mutation: the old playtest start
     DEFAULTS["start_items"]["soma"].append("Kicker Skeleton")
-COSMETIC = ("compass",)     # settings that place nothing: left out of the fill's random streams (core._stream)
+COSMETIC = ("compass", "castle_palette")     # settings that place nothing: left out of the fill's random streams (core._stream)
+CASTLE_PALETTES = ("aria", "symphony")      # tools/rando/patch/palette.py PALETTES (tests/test_patch.py: the same)
 CROSSING_KEYS = ("version", "preset", "groups", "pairing", "keep_vanilla", "seed")
 LOGIC_KEYS = ("resources", "energy", "fusion_damage", "ammo", "aria_pairs", "ship_to_castle", "castle_to_ship")
 CODE_PREFIX = "AOF1-"
@@ -102,6 +106,8 @@ def check(s):
         raise SettingsError("logic: a dict of %s" % ", ".join(LOGIC_KEYS))
     if not isinstance(s["compass"], bool):
         raise SettingsError("compass: true or false")
+    if s["castle_palette"] not in CASTLE_PALETTES:
+        raise SettingsError("castle_palette: one of %s" % ", ".join(CASTLE_PALETTES))
 
 
 def canonical(s):
