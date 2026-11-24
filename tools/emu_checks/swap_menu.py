@@ -53,6 +53,9 @@ Deliberate breakage (AOF_SWAP_MENU_MUTATE=NAME; results in m15-swap-anywhere.md 
   soma-no-refusal   SOMA_MUT_SWAP_NO_REFUSAL: his SWAP never refused                -> station B
   soma-no-exit      SOMA_MUT_SWAP_NO_EXIT: his menu closes, no swap                 -> station B
   room0-ship        FUSION_MUT_ROOM0_SHIP: in Main Deck room 0 the resume puts the hero at the ship -> station E
+  swap-keeps-motion FUSION_MUT_SWAP_KEEPS_MOTION: the incoming hero keeps the live copy's motion -> moving M2
+swap-menu-moving   the lead's 2026-11-23 report: the hero walks, the pause opens mid-step, Swap; the hero stands still
+                   from the choice to 60 frames in play, in each menu (swap_menu_moving's docstring).
 """
 import hashlib
 import os
@@ -62,7 +65,7 @@ from . import demo_world as W
 from . import fusion_save as FS
 from . import goal_station as G
 from .adventure_play import MARS_DEMO_BASE, Session, choose, judge_window, launch, wait_screen
-from .heroes_play import A_HP_WORD, EQ_SWAP, HOOK, SOMA_SWITCH, image as heroes_image
+from .heroes_play import A_HP_WORD, EQ_FUSION, EQ_SWAP, HOOK, SOMA_SWITCH, image as heroes_image
 from .swap_statue import at, facts, image as statue_image
 
 import sram_trace as T  # noqa: E402
@@ -91,7 +94,10 @@ MUTATIONS = {"aria-no-entry": "ARIA_MUT_MENU_NO_SWAP", "aria-no-refusal": "ARIA_
              "fusion-no-entry": "FUSION_MUT_MENU_NO_SWAP", "fusion-no-refusal": "FUSION_MUT_MENU_NO_REFUSAL",
              "loading-pose": "FUSION_MUT_MENU_LOADING_POSE", "soma-no-entry": "SOMA_MUT_SWAP_NO_ENTRY",
              "soma-no-refusal": "SOMA_MUT_SWAP_NO_REFUSAL", "soma-no-exit": "SOMA_MUT_SWAP_NO_EXIT",
-             "room0-ship": "FUSION_MUT_ROOM0_SHIP"}
+             "room0-ship": "FUSION_MUT_ROOM0_SHIP", "swap-keeps-motion": "FUSION_MUT_SWAP_KEEPS_MOTION",
+             "no-heal-other": "ARIA_MUT_NO_HEAL_OTHER",
+             "soma-no-heal-other": "SOMA_MUT_NO_HEAL_OTHER", "lr-short-aria": "ARIA_MUT_LR_SHORT",
+             "lr-short-soma": "SOMA_MUT_LR_SHORT"}
 
 
 def _mutation():
@@ -607,5 +613,394 @@ def swap_menu_window():
     return not P, res
 
 
-CHECKS = {"swap-menu-castle": swap_menu_castle, "swap-menu-station": swap_menu_station,
-          "swap-menu-rules": swap_menu_rules, "swap-menu-window": swap_menu_window}
+# ---------------------------------------------------------------- the lead, 2026-11-23: still through the swap
+
+def _still(p, P, what, engine, read, stand, x0=None):
+    """A was just pressed (keys none from here): every frame to the incoming hero in play and 60 frames more, the place
+    read (x, y); judged: through the fade and the re-entry no place but the one at the choice (frames whose read is
+    the black screen's zero excepted; in the castle none is judged there: Aria's menu shows its art at camera 0 and the
+    room is not loaded yet, so x0 is read in play as the pause opens), and in play the same x and y for 60 frames with
+    no key held (the hero stands in open space: nothing moves him, he does not fall)."""
+    t = p.t
+    x0 = x0 or read(t)
+    seen, rows = [], []
+    rows += p.run(2)
+    p.keys("none")
+    ok_play = (lambda r: r["lit"] and r["engine"] == "aria" and r["a_gs"] == 4) if engine == "aria" else \
+        (lambda r: r["lit"] and r["engine"] == "fusion" and r["f_mode"] == 1 and t.read(G.F_SUB, 16) == G.SUB_PLAYING)
+    for _ in range(500):
+        r = p.run(1)[0]
+        rows.append(r)
+        if engine == "fusion":
+            seen.append(read(t))
+        if r["token"] is None and ok_play(r) and len(rows) > 20:
+            break
+    if engine == "aria":
+        p.aria_ctl(300)
+    after = []
+    for _ in range(60):
+        p.run(1)
+        after.append(read(t))
+    moved = sorted({tuple(v) for v in seen if v != x0 and v != [0, 0] and v[0] != 0})
+    res = {"choice": x0, "places_during": [list(v) for v in moved][:8], "in_play": after[0], "after_60": after[-1],
+           "still_in_play": all(v == after[0] for v in after), "who": stand(t)}
+    if moved or after[0] != x0 or not res["still_in_play"]:
+        P.append("%s: the hero moved after Swap (at the choice %r; during the fade %r; in play %r to %r)" % (
+            what, x0, res["places_during"], after[0], after[-1]))
+    return res
+
+
+def swap_menu_moving():
+    """swap-menu-moving: the lead's 2026-11-23 report ("If I pause when actively walking, and then use the swap feature,
+    the character continues moving during the loading animation, phasing through walls"). In each menu the hero walks,
+    the pause opens with the direction still held (mid-step), the keys are let go, Swap is chosen; from the choice to 60
+    frames after the incoming hero is in play the place may not change:
+      M1 the castle's START menu: Soma walking left in 00-00 -> Samus;
+      M2 Soma's menu on the station: Soma walking left at 1/41 -> Samus (measured before the fix: she slid on at -48 a
+         frame from the first frame of play, off the platform and down the shaft);
+      M3 Samus's L dialogue on the station: Samus walking left at 1/41 -> Soma.
+    Breakage: swap-keeps-motion (FUSION_MUT_SWAP_KEEPS_MOTION, the live copy's motion kept) fails M2."""
+    name = "swap-menu-moving"
+    na = C.base_unavailable(MARS_DEMO_BASE)
+    if na:
+        return na
+    out = C.out_dir(name)
+    P, res = [], {"mutation": _mutation()}
+
+    def aread(t):
+        return [W.a_x(t), t.read(0x020004E4 + 0x46, 16)]
+
+    def fread(t):
+        return [t.read(W.F_X, 16), t.read(W.F_Y, 16)]
+
+    def walk_and_pause(p, d="LEFT", n=20, read=None):
+        """Walk n frames, then START with the direction still held, frame by frame until the pause takes over; the
+        place read on the last frame in play."""
+        t = p.t
+        p.keys(d)
+        p.run(n)
+        last = read(t) if read else None
+        p.keys(d + "+START")
+        for i in range(6):
+            p.run(1)
+            if read and t.read(MENU_MODE, 8) == 1:
+                last = read(t)
+        p.keys("none")
+        return last
+
+    # M1: the castle
+    img, info = image("anywhere")
+    s = Session(out, "M1", img, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+    try:
+        wait_screen(p)
+        choose(p, "A", "A", "DOWN")
+        res["M1_new"] = launch(p, "aria", "M1 New as Soma", P)
+        p.aria_ctl(300)
+        p.run(200)
+        x0 = walk_and_pause(p, read=aread)
+        p.run(50)
+        p.press("UP", 3, 12)
+        p.keys("A")
+        res["M1"] = _still(p, P, "M1 castle Soma -> Samus", "aria", aread, lambda t: at(t)["samus"], x0)
+        t.shot(os.path.join(out, "M1-end.png"))
+        if not res["M1"]["who"]:
+            P.append("M1: no swap")
+    finally:
+        res["M1_session"] = s.close()
+        res["M1_session"].pop("final", None)
+    # M2, M3: the station
+    img, info = image("anywhere", MARS_DEMO_BASE, soma_on_station=True)
+    for tag, down, what in (("M2", "DOWN", "Soma's menu"), ("M3", "UP", "Samus's L dialogue")):
+        s = Session(out, tag, img, info, b"\xff" * T.SRAM_SIZE, P)
+        p = s.open()
+        t = p.t
+        try:
+            wait_screen(p)
+            choose(p, "A", "A", down)
+            res[tag + "_new"] = launch(p, "fusion", tag + " New", P)
+            W.ride_in(p, P, tag)
+            p.run(30)
+            soma0 = bool(t.read(SOMA_SWITCH, 8))
+            walk_and_pause(p)
+            p.run(60)
+            if tag == "M2":
+                p.press("UP", 3, 12)
+            else:
+                p.press("L", 3, 60)
+                p.press("LEFT", 2, 8)
+            p.keys("A")
+            res[tag] = _still(p, P, "%s %s" % (tag, what), "fusion", fread, lambda t: bool(t.read(SOMA_SWITCH, 8)))
+            t.shot(os.path.join(out, tag + "-end.png"))
+            if res[tag]["who"] == soma0:
+                P.append("%s: no swap" % tag)
+        finally:
+            res[tag + "_session"] = s.close()
+            res[tag + "_session"].pop("final", None)
+    res["problems"] = P
+    return not P, res
+
+
+# ---------------------------------------------------------------- the lead, 2026-11-24: save rooms heal both heroes
+
+DOOR_TABLE_LIT = 0x080693F0            # the literal holding sAreaDoorPointers (Fusion; MARS may move the table)
+DOOR_STRIDE = 12
+RECHARGE_PADS = (0x28, 0x29, 0x2A)     # PSPRITE_ENERGY_RECHARGE_PAD, _AMMO_, _ENERGY_AMMO_ (mf constants/sprite.h)
+S1_RECHARGE = (1, 11)                  # Sector 1's Entrance Recharge Room (Randovania's room 11)
+
+
+def door_into(t, area, room):
+    """The index of the first door of `area` that lies in `room` (Fusion's door list, read in the image)."""
+    d = t.read(t.read(DOOR_TABLE_LIT) + 4 * area)
+    for i in range(255):
+        b = t.mem(d + i * DOOR_STRIDE, 2)
+        if b[0] == 0:
+            return None
+        if b[1] == room:
+            return i
+    return None
+
+
+def pad_x(t):
+    for i in range(24):
+        e = 0x03000140 + 0x38 * i
+        if t.read(e, 16) & 1 and t.read(e + 0x1D, 8) in RECHARGE_PADS and not t.read(e + 0x34, 8) & 0x80:
+            return t.read(e + 4, 16)
+    return None
+
+
+def swap_heal_check():
+    """swap-heal: the lead, 2026-11-24: "Recharge rooms and Aria save rooms should heal both Soma and Samus".
+      H1 the castle (the demo with rule anywhere): New as SOMA, his HP set to 55, the menu's Swap: Samus, his record at
+         55. Aria's room request into the save room 00-14, her walk to the statue, UP: the statue's touch: his record's
+         HP is his maximum again (the other hero healed); B.
+      H2 the station (the MARS demo with rule anywhere): New as SAMUS, her energy set to 30 and her missiles to 1, L's
+         Swap: Soma. Sector 1's recharge room (1/11) loaded through its door, his walk onto the pad, its fill: her
+         figures (Fusion's gEquipment while he is the hero) at their maxima.
+    Breakages: no-heal-other (ARIA_MUT_NO_HEAL_OTHER) fails H1; soma-no-heal-other (SOMA_MUT_NO_HEAL_OTHER) fails H2."""
+    from . import statue_twice as ST
+    from .crossing_progress import aria_room_request
+    name = "swap-heal"
+    na = C.base_unavailable(MARS_DEMO_BASE)
+    if na:
+        return na
+    out = C.out_dir(name)
+    P, res = [], {"mutation": _mutation()}
+
+    def want(c, msg, *a):
+        if not c:
+            P.append(msg % a if a else msg)
+
+    img, info = image("anywhere")
+    s = Session(out, "H1", img, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+    try:
+        wait_screen(p)
+        choose(p, "A", "A", "DOWN")
+        res["H1_new"] = launch(p, "aria", "H1 New as Soma", P)
+        p.aria_ctl(300)
+        p.run(200)
+        full = t.read(A_HP_WORD, 16)
+        t.write(A_HP_WORD, 16, HP_MARK)
+        aria_menu_onto_swap(p)
+        press_a_swap(p, P, "H1 Soma -> Samus", "aria")
+        res["H1_before"] = f = facts(t.sram())
+        want(f["live"] and f["live"]["active"] == "samus" and f["live"]["soma_hp"] == HP_MARK,
+             "H1: his record is not at %d after the swap: %r", HP_MARK, f)
+        ptr = aria_room_request(t, 0, 14, 0x60, 0x80)
+        p.until(lambda r: r["a_room"] == ptr, 600)
+        p.aria_ctl(1200)
+        p.run(30)
+        ST.walk_to_statue(p)
+        res["H1_open"] = d = SS_open(p)
+        res["H1_after"] = f = facts(t.sram())
+        t.shot(os.path.join(out, "H1-statue.png"))
+        want(f["live"] and f["live"]["soma_hp"] == full,
+             "H1: the statue's touch did not fill his record (HP %d expected): %r %r", full, f, d)
+        p.press("B", 3, 30)
+    finally:
+        res["H1_session"] = s.close()
+        res["H1_session"].pop("final", None)
+
+    img, info = image("anywhere", MARS_DEMO_BASE, soma_on_station=True)
+    s = Session(out, "H2", img, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+    try:
+        wait_screen(p)
+        choose(p, "A", "A", "UP")
+        res["H2_new"] = launch(p, "fusion", "H2 New as Samus", P)
+        W.ride_in(p, P, "H2")
+        p.run(30)
+        t.write(EQ_FUSION, 16, 30)
+        t.write(EQ_FUSION + 4, 16, 1)
+        p.run(4)
+        open_l(p)
+        p.press("LEFT", 2, 8)
+        press_a_swap(p, P, "H2 Samus -> Soma", "fusion")
+        res["H2_before"] = b = {"energy": t.read(EQ_FUSION, 16), "missiles": t.read(EQ_FUSION + 4, 16),
+                                "soma": bool(t.read(SOMA_SWITCH, 8))}
+        want(b["soma"] and b["energy"] == 30, "H2: not Soma with her energy at 30: %r", b)
+        door = door_into(t, *S1_RECHARGE)
+        res["H2_room"] = warp(p, S1_RECHARGE[0], door)
+        p.fusion_playing(300)
+        p.run(30)
+        px = pad_x(t)
+        res["H2_pad_x"] = px
+        if px is not None:
+            for _ in range(300):
+                x = t.read(W.F_X, 16)
+                if abs(x - px) <= 8:
+                    break
+                p.keys("RIGHT" if x < px else "LEFT")
+                p.run(1)
+            p.keys("none")
+        p.run(600)
+        res["H2_after"] = a = {"energy": [t.read(EQ_FUSION, 16), t.read(EQ_FUSION + 2, 16)],
+                               "missiles": [t.read(EQ_FUSION + 4, 16), t.read(EQ_FUSION + 6, 16)],
+                               "pb": [t.read(EQ_FUSION + 8, 8), t.read(EQ_FUSION + 9, 8)], "x": t.read(W.F_X, 16)}
+        t.shot(os.path.join(out, "H2-recharge.png"))
+        want(res["H2_room"] == list(S1_RECHARGE) and px is not None, "H2: not in the recharge room with a pad: %r", res)
+        want(a["energy"][0] == a["energy"][1] and a["energy"][1] > 30,
+             "H2: his recharge did not fill her energy: %r", a)
+    finally:
+        res["H2_session"] = s.close()
+        res["H2_session"].pop("final", None)
+    res["problems"] = P
+    return not P, res
+
+
+def SS_open(p):
+    from . import swap_statue as SWS
+    return SWS.open_dialogue(p)
+
+
+# ---------------------------------------------------------------- the lead, 2026-11-24: L and R held ask for a swap
+
+def lr_hold(p, keys, n, after=60):
+    """Hold keys n frames, let go, run `after` frames: whether a hand-over began (a token)."""
+    p.keys(keys)
+    rows = p.run(n)
+    p.keys("none")
+    rows += p.run(after)
+    return any(r["token"] is not None for r in rows)
+
+
+def lr_swap(p, P, what, engine):
+    """L and R held until the hand-over (at most 200 frames), then the re-entry judged as a crossing."""
+    p.keys("L+R")
+    rows = []
+    for _ in range(200):
+        r = p.run(1)[0]
+        rows.append(r)
+        if r["token"] is not None:
+            break
+    p.keys("none")
+    more, _ = p.until(lambda r: r["lit"] and r["engine"] == engine and (
+        r["a_gs"] == 4 if engine == "aria" else r["f_mode"] == 1), 400)
+    rows += more
+    f = judge_window(rows, engine, engine, what, P)
+    f["held_frames"] = next((i for i, r in enumerate(rows) if r["token"] is not None), None)
+    if engine == "aria":
+        p.aria_ctl(300)
+    else:
+        p.fusion_playing(300)
+    p.run(30)
+    return f
+
+
+def swap_lr():
+    """swap-lr: the lead, 2026-11-24: "Add a feature to swap characters by holding the two triggers".
+      L1 the castle (the demo with rule anywhere), New as SOMA in 00-00: no swap from R held with L tapped four times
+         (his back dash under a held R), from L+R+LEFT held 90 frames, from L+R held 30 frames, nor from L+R held 90
+         frames in a boss fight (the fight bit poked); L+R held: Samus, judged as a crossing; L+R held again: Soma.
+      L2 the station (the MARS demo with rule anywhere), New as SAMUS at 1/41: no swap from L+R+B held 90 frames (her
+         diagonal shots with missiles armed), from L+R+LEFT 90 frames, from L+R 30 frames, nor from L+R 90 frames with
+         the room's hatches locked (poked); L+R held: Soma; L+R held again: Samus.
+    Breakages: lr-short-aria (ARIA_MUT_LR_SHORT, 4 frames enough) fails L1; lr-short-soma (SOMA_MUT_LR_SHORT) fails
+    L2."""
+    name = "swap-lr"
+    na = C.base_unavailable(MARS_DEMO_BASE)
+    if na:
+        return na
+    out = C.out_dir(name)
+    P, res = [], {"mutation": _mutation()}
+
+    def want(c, msg, *a):
+        if not c:
+            P.append(msg % a if a else msg)
+
+    img, info = image("anywhere")
+    s = Session(out, "L1", img, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+    try:
+        wait_screen(p)
+        choose(p, "A", "A", "DOWN")
+        res["L1_new"] = launch(p, "aria", "L1 New as Soma", P)
+        p.aria_ctl(300)
+        p.run(200)
+        p.keys("R")
+        rows = p.run(20)
+        for _ in range(4):
+            p.keys("R+L")
+            rows += p.run(4)
+            p.keys("R")
+            rows += p.run(10)
+        p.keys("none")
+        rows += p.run(60)
+        no = {"dash": any(r["token"] is not None for r in rows)}
+        no["direction"] = lr_hold(p, "L+R+LEFT", 90)
+        no["short"] = lr_hold(p, "L+R", 30)
+        v = t.read(SCENE_FLAGS, 32)
+        t.write(SCENE_FLAGS, 32, v | 2)
+        no["fight"] = lr_hold(p, "L+R", 90)
+        t.write(SCENE_FLAGS, 32, v)
+        p.run(20)
+        res["L1_no"] = no
+        want(not any(no.values()) and not at(t)["samus"], "L1: a swap where none may be: %r", no)
+        res["L1_swap"] = lr_swap(p, P, "L1 Soma -> Samus", "aria")
+        res["L1_samus"] = a = at(t)
+        want(a["samus"], "L1: L+R held did not swap to Samus: %r", a)
+        res["L1_swap2"] = lr_swap(p, P, "L1 Samus -> Soma", "aria")
+        res["L1_soma"] = a = at(t)
+        want(not a["samus"], "L1: L+R held did not swap back to Soma: %r", a)
+    finally:
+        res["L1_session"] = s.close()
+        res["L1_session"].pop("final", None)
+
+    img, info = image("anywhere", MARS_DEMO_BASE, soma_on_station=True)
+    s = Session(out, "L2", img, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+    try:
+        wait_screen(p)
+        choose(p, "A", "A", "UP")
+        res["L2_new"] = launch(p, "fusion", "L2 New as Samus", P)
+        W.ride_in(p, P, "L2")
+        p.run(30)
+        no = {"fire": lr_hold(p, "L+R+B", 90), "direction": lr_hold(p, "L+R+LEFT", 90), "short": lr_hold(p, "L+R", 30)}
+        t.write(LOCKED_HATCHES, 8, 1)
+        t.write(DOOR_UNLOCK_TIMER, 8, 0)
+        no["locked"] = lr_hold(p, "L+R", 90)
+        t.write(LOCKED_HATCHES, 8, 0)
+        p.run(20)
+        res["L2_no"] = no
+        want(not any(no.values()) and not t.read(SOMA_SWITCH, 8), "L2: a swap where none may be: %r", no)
+        res["L2_swap"] = lr_swap(p, P, "L2 Samus -> Soma", "fusion")
+        res["L2_soma"] = w = f_where(t)
+        want(w["soma"], "L2: L+R held did not swap to Soma: %r", w)
+        res["L2_swap2"] = lr_swap(p, P, "L2 Soma -> Samus", "fusion")
+        res["L2_samus"] = w = f_where(t)
+        want(not w["soma"], "L2: L+R held did not swap back to Samus: %r", w)
+    finally:
+        res["L2_session"] = s.close()
+        res["L2_session"].pop("final", None)
+    res["problems"] = P
+    return not P, res
+
+
+CHECKS = {"swap-lr": swap_lr, "swap-heal": swap_heal_check, "swap-menu-castle": swap_menu_castle, "swap-menu-station": swap_menu_station,
+          "swap-menu-rules": swap_menu_rules, "swap-menu-window": swap_menu_window, "swap-menu-moving": swap_menu_moving}

@@ -577,6 +577,26 @@ class TestSomaSuits(unittest.TestCase):
         self.assertTrue(all(self.cost(W, e, (self.HIPPOGRYPH,)) is not None for e in beside))
 
 
+class TestSamusWaveWreck(unittest.TestCase):
+    """The lead (2026-11-23): "Samus wave beam should allow breaking the top floor dead end wrecking ball from behind,
+    ensure the logic accounts for this". From the Top Floor's door to the Clock Tower (Door_3) to the ball's side (17),
+    with the wall standing (no aria.event.top_wreck): Samus passes with the Wave Beam and not without it; Soma does
+    not pass with it. Mutation wave_wreck_off (no copy for her, as before) fails it."""
+
+    def cost(self, W, e, hero, inv):
+        from rando.logic.world import Ctx
+        return X.cost(W.edge_req(e, hero), Ctx(W, hero, "aria", inv, set()))
+
+    def test_wave_beam_breaks_the_wall_from_behind(self):
+        W = load_world()
+        e = next(e for e in W.edges if (e["from"], e["to"]) == ("aria:TopFloor/Door_3", "aria:TopFloor/17"))
+        self.assertIsNotNone(self.cost(W, e, "samus", {"fusion.WaveBeam": 1}))
+        self.assertIsNone(self.cost(W, e, "samus", {}))
+        self.assertIsNone(self.cost(W, e, "soma", {"fusion.WaveBeam": 1}))
+        back = next(e for e in W.edges if (e["from"], e["to"]) == ("aria:TopFloor/17", "aria:TopFloor/Door_3"))
+        self.assertIsNone(self.cost(W, back, "samus", {"fusion.WaveBeam": 1}))   # from the ball's side: the event
+
+
 class TestVendoredData(unittest.TestCase):
     """The committed JSON is what the converters make, and the runtime is standard library only (the browser)."""
 

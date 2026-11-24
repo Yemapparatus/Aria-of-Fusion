@@ -221,3 +221,130 @@ their own), which PASS when run again alone.
 breakage fails E only); the swap checks (`swap-statue`, `-never`, `-mars`, `swap-station`, `-mars`,
 `swap-first-station-mars`, the four `swap-menu-*`) and `make test-unit` at 579af8e (the code of the fix): the twelve swap and ship checks (with `ship-prompt`, `ship-landing`)
 PASS; 402 unit tests OK. VERIFIED. The full suite was not run again (lane I's).
+
+## 10. The lead's 2026-11-23 report: the hero kept moving through a swap (fixed)
+
+> If I pause when actively walking, and then use the swap feature, the character continues moving during the loading
+> animation, phasing through walls and breaking the game.
+
+The lead (through the coordinating session): it was on the station.
+
+- **Reproduced** (`tools/spikes/swap-anywhere/moving_probe.py`, the hero's place every frame from Swap's choice; the
+  demo images with the rule "anywhere", Soma's New on the station; VERIFIED):
+  - **station, Soma's menu**: Soma walking left at 1/41, the pause opened mid-step, Swap: Samus came in standing with
+    the live copy's xVelocity (-48), slid left 6 px a frame from the first frame of play with no key held, off the
+    platform and down the shaft;
+  - **station, Samus's L dialogue** (Samus walking, then Soma) and **the castle's START menu** (Soma walking, then
+    Samus): the incoming hero stood still from the choice until play.
+- **Why.** Fusion's live copy is its save file, which keeps gSamusData whole: the velocities, the forced movement, the
+  Speed Booster's counter. Before this lane every resume put the hero in the loading-save pose, which stands still;
+  section 2's pose (standing, crouching, a ball) let the saved velocity run on. Neither the menu (the game is paused)
+  nor a held key moved the hero: the motion was the saved one.
+- **Fixed** (`src/fusion/crossing.c` `fusion_resume_swap`, marked): a swap's incoming hero starts still: xVelocity and
+  yVelocity 0, the turn, the forced movement, the wall jump's timer and the Speed Booster's counter cleared. Measured
+  after: Soma's walk then Samus: 524 for 524, still; his jump then Samus: x 488 kept, she falls straight down; his
+  slide (a jump at the measurement, DOWN + A) then Samus: x 481 kept, she falls straight down. VERIFIED. The Speed
+  Booster was not tried (the demo's Samus does not own it): its counter is cleared with the rest (INFERRED to stop it).
+- **Check** `swap-menu-moving` (`tools/emu_checks/swap_menu.py`): M1 the castle's START menu, M2 Soma's station menu, M3
+  Samus's L dialogue; each walks, opens the pause with the direction held, lets go, chooses Swap, and judges the place
+  from the choice (Fusion: every frame of the fade and the re-entry; the castle: in play only, its menu showing its art
+  at camera 0) to 60 frames in play with no key held: unchanged. PASS. Its breakage `swap-keeps-motion`
+  (FUSION_MUT_SWAP_KEEPS_MOTION, the saved motion kept) fails M2 (in play 518 to 461, 1263: the slide and the fall).
+  VERIFIED.
+- **Run at 322610c** (m1 fa69a7d merged): the thirteen swap and ship checks (with `swap-menu-moving`) PASS; the breakage
+  fails M2 only; `make test-unit`: 448 tests OK. VERIFIED. The full suite was not run (lane I's).
+
+## 11. The lead's 2026-11-24 notes (lane SW, stopped at the coordinating session's usage limit)
+
+**1. "I swapped characters next to an open boss door in the castle, when I finished the swap, the door had closed, and
+wouldn't open": not reproduced.** Read (cvaos asm `code_08040A38.s`): a castle boss door (special object 0x02) is
+deleted at its create when its boss's beaten bit is set (gEwramData+0x37E, bit = its var B; var A <= 1), and in its
+closed state (20) it opens only when that bit is set (then state 21, 22). Measured (`tools/spikes/swap-anywhere/
+door_probe.py`, Creaking Skull's room 00-10, the demo with rule "anywhere"; VERIFIED):
+- entered with the bit clear: the door (var A 1, var B 11) in state 20 and the fight bit set: the menu's Swap is refused;
+- the fight won by poking (the boss's entity removed, bit 11 set, the fight bit cleared): the door opens (state 22); Swap
+  from the menu there: after the re-entry the room has no boss door at all (the bit is in the live copy, so the create
+  deletes it), as on a normal entry after the boss is beaten;
+- entered with bit 11 set: no door before or after a swap.
+So with this door the swap cannot leave a closed door. Not tried: the other boss door kind (special object 0x04), a
+door whose var A is above 1, the bosses after Creaking Skull, and a real fight. **Open:** which boss and door the lead
+saw (a room name, or the hero's place, would let it be measured).
+
+**2. "Make the station swap faster": already so for a swap away from a pad.** Fusion plays the save-loading jingle only
+for a loaded file whose hero is in the loading-save pose (mf `sound_event.c`: `unk_38a8(17, 0)` when gSamusData.pose is
+SPOSE_LOADING_SAVE), and since section 2 a swap away from a pad gives the incoming hero the saved pose (standing), so
+neither the jingle nor the pose's animation runs. Measured (`moving_probe.py`, Soma's menu at 1/41): from Swap's A to
+the incoming hero in play, 31 frames, still. A swap at a station's pad or at the ship keeps Fusion's own loading pose
+and jingle (the coordinating session: "a pad swap may keep Fusion's own"; the ship needs the pose, or it takes the
+incoming hero aboard again). VERIFIED by reading and the probe's frames; the jingle itself was not listened to.
+
+**3. L+R, and 4. the recharge rooms and statues healing both heroes: not started** (usage). Design notes for the next
+lane: L+R needs a frame counter in each engine's play (a byte; the castle's HUD hook and the Soma unit's update already
+run each frame, Samus on the station needs a hook or the Fusion unit's existing per-frame code) and a measurement of
+each game's own L+R (Aria: the back dash on L and R; Fusion: R arms missiles, L aims), then the menu swap's own path and
+refusals. Healing both: the statue's own path already heals the incoming hero's record at a swap (`swap_heal`,
+`crossing.c`); a save or a recharge would heal the other hero's record the same way through `kernel_hero_write`.
+
+## 12. The lead's 2026-11-24 answers: pad swaps without the jingle; both heroes healed (built)
+
+The lead: "Yes, skip it, disregard the usage limit"; pad swaps skip the jingle; "Recharge rooms and Aria save rooms
+should heal both Soma and Samus" (`00-lead-directives.md`, 2026-11-24).
+
+- **Pad swaps skip the jingle** (`src/fusion/crossing.c` `resume_pose`, marked): a swap made on a station's save pad
+  (the saved pose 32, outside Main Deck room 0) now gives the incoming hero the standing pose, so Fusion's
+  save-loading jingle and its animation do not run (mf `sound_event.c` plays the jingle only for the loading pose);
+  SavePadInit's loaded-file branch leaves the pad idle after its prompt, so the hero stands on it and walks off. The
+  ship (Main Deck room 0, the same pose 32 at its prompt) keeps the loading pose: GunshipInit takes a loaded file's
+  hero aboard again unless she is in it. Measured (`tools/spikes/swap-anywhere/pad_probe.py`, Soma -> Samus at 1/1's
+  pad, from Swap's A to Samus in play and free): **315 frames before, 44 after**. VERIFIED. The swap and ship checks
+  pass with it (`swap-station`, `swap-station-mars`, `ship-prompt`, `ship-landing`). Its define FUSION_MUT_PAD_JINGLE
+  brings the old pose back; no check judges the frames (the probe is the measurement).
+- **Both heroes healed** (the coordinating session's Reading: each hero's own healing):
+  - **the castle's save rooms** (`crossing.c` `aria_heal_other`, called at the statue's touch from `swap.c`
+    `aria_swap_prompt`, one marked line, every rule): the other hero's record is healed as `swap_heal` heals the
+    incoming hero's (Soma's HP and MP, Samus's energy, missiles and power bombs), written only when it changes;
+  - **the station's recharge rooms and the ship** (`src/soma/life.c`, the existing refill hooks): once the pad's own
+    figure is full, Samus recharging fills Soma's record (HP at an energy step, MP at a missile step); Soma recharging
+    fills Samus's figures where they live while he is the hero, Fusion's gEquipment (energy; missiles and power bombs),
+    which `soma_life_store` writes into her record at his exit or save. Fusion's save stations still do not heal.
+  - **Check** `swap-heal`: H1 the castle: Soma's record at 55 after a menu swap to Samus; her touch of 00-14's statue:
+    his record 320 (his maximum). H2 the station: Samus at energy 30, missiles 1, swapped to Soma; Sector 1's recharge
+    room (1/11) loaded through its door, his walk onto the pad: her energy 99 of 99, missiles 10 of 10. PASS. Breakages:
+    `no-heal-other` (ARIA_MUT_NO_HEAL_OTHER) fails H1 (55); `soma-no-heal-other` (SOMA_MUT_NO_HEAL_OTHER) fails H2 (30).
+    VERIFIED. Not covered by the check: Samus recharging with Soma's record valid on the station (a Soma who has been
+    in the castle; the same kernel path as H1's).
+
+## 13. L and R held ask for a swap (the lead, 2026-11-24: "Add a feature to swap characters by holding the two triggers")
+
+- **What the player does:** in play, L and R held together with nothing else (no direction, no A, B, SELECT or START)
+  for 60 frames (one second) in a row ask for a swap, in both worlds, as either hero. The menu's rules decide: absent
+  under the rule "never"; refused (the castle: Aria's refusal sound once; the station: nothing, as Fusion's own refused
+  pause) until L or R is let go; allowed: the castle darkens over 16 frames with the hero held (as the statue's swap)
+  and swaps through the menu's path (`aria_menu_swap_leave`); the station begins the room's black fade with the swap's
+  exit pending (as `fusion_station_swap`), Fusion's own pause rules first (`ProcessPauseButtonPress`: not on a pad,
+  saving, dying, with a power bomb or with the pause disabled).
+- **Where:** the castle: `src/aria/menu_swap.c` `aria_lr_frame`, called once a frame from the HP display's draw
+  (`doppel.s` `aria_dg_hud_hook`, one marked call; the frame counter in `aria_swap_state` +7 guards the draw's repeated
+  calls), its count in `aria_swap_state` +2 while neither the statue's dialogue nor the landing is up. The station:
+  `src/soma/swapmenu.c` `soma_lr_frame`, called from his HUD draw (`hud.c` `sa_hud_draw`, Fusion's HudDraw replaced,
+  every in-game frame for either hero), its count in Fusion EWRAM 0x020334FB (granted 2026-11-24). No new patch site.
+- **Each game's own L and R** (measured by the check's "no swap" steps, VERIFIED): Aria: L is Soma's back dash (a
+  press: a tap does not hold), R his guardian soul; R held with L tapped four times, L+R with a direction, and L+R held
+  30 frames swap nothing. Fusion: R arms missiles, L aims diagonally; L+R with B (her diagonal missile shots) and L+R
+  with a direction swap nothing. What still happens during the second of holding: each game's own response to the
+  presses (a back dash, a guardian soul, her aim and armed missiles); a player who holds L+R alone and still for a
+  second, aiming her missiles without shooting, does swap (**Reading**).
+- **Check** `swap-lr`: L1 the castle (no swap from the back dash under R, L+R+LEFT 90, L+R 30, L+R 90 in a boss fight;
+  L+R held: Soma to Samus, judged as a crossing, 79 frames from the press to the hand-over; again: back to Soma); L2 the
+  station (no swap from L+R+B 90, L+R+LEFT 90, L+R 30, L+R 90 with the hatches locked; L+R held: Samus to Soma, 74
+  frames; again: back to Samus). PASS. Breakages `lr-short-aria` (ARIA_MUT_LR_SHORT) and `lr-short-soma`
+  (SOMA_MUT_LR_SHORT): 4 frames enough: each fails its world's step (the 30-frame hold swaps). VERIFIED.
+
+**Runs at 5c36f28** (m1 5e8f972 merged; VERIFIED): the swap and ship checks (`swap-statue`, `-never`, `-mars`,
+`swap-station`, `-mars`, `swap-first-station-mars`, `ship-prompt`, `ship-landing`, the five `swap-menu-*`, `swap-heal`,
+`swap-lr`) PASS, with `statue-twice-samus`, `statue-twice-soma`, `soma-cost`, `soma-cost-mars-demo`, `soma-weapon-gfx`,
+`soma-weapon-gfx-mars-demo`, `heroes`, `heroes-mars`, `doppel-castle`, `soma-life`, `-mars`, `-mars-demo`, `soma-pads`,
+`soma-carried`, `-mars-demo`, `soma-fixes-1118`, `samus-mode`, `soma-mode`, `adventure`, `adventure-mars`. `swap-statue`'s
+step E was changed: Soma's record is now filled at the statue (section 12), where it expected his 55. `make test-unit`:
+OK. The full suite was not run (lane I's).
+

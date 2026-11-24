@@ -25,6 +25,7 @@ FILES = {"fusion": os.path.join(ROOT, "third_party", "randovania-fusion", "fusio
          "crossings_fusion": os.path.join(ROOT, "crossings", "fusion.json"),
          "crossings_aria": os.path.join(ROOT, "crossings", "aria.json")}
 HEROES = ("samus", "soma")
+WRECK_BEHIND, WRECK_BALL = "aria:TopFloor/Door_3", "aria:TopFloor/17"   # _samus_wave_wreck
 MUTATION = os.environ.get("AOF_RANDO_MUTATE", "")     # unit tests' mutations (tools/tests/test_rando_logic.py)
 # R2 (lane GF; lane SX's SO-X ending): the souls the SO-X takes from Soma at the end of the mimic fight, until the
 # Omega: his red, blue and yellow ones (Fuse's codes 0x5nn, 0x6nn, 0x7nn; items.py ARIA_BASE); his ability souls stay
@@ -130,6 +131,7 @@ class World:
             self.items.setdefault(iid, {"name": iid, "owner": "soma", "max": 1})
         self._soma_gravity()
         self._soma_speed(caps.get("speed_rooms", {}).get("soma@fusion", {}))
+        self._samus_wave_wreck()
         for iid in self.settings["graham_souls"]:
             self.items.setdefault(iid, {"name": iid, "owner": "soma", "max": 1})
         self.values.update(self.settings["resources"])
@@ -306,6 +308,23 @@ class World:
                 mine = e.get("req_by", {}).get("soma", e["req"])
                 e["req_by"] = dict(e.get("req_by", {}), soma=_swap_res(mine, "fusion.SpeedBooster",
                                                                       tab["fusion.SpeedBooster." + k]))
+
+    def _samus_wave_wreck(self):
+        """The lead (2026-11-23): "Samus wave beam should allow breaking the top floor dead end wrecking ball from
+        behind, ensure the logic accounts for this". Fuse's Top Floor: the wall the wrecking ball breaks stands between
+        its door to the Clock Tower (Door_3) and the ball's side (17), and both ways ask aria.event.top_wreck (the ball
+        broke it), so arriving by Door_3 with the wall standing is a dead end. Samus's Wave Beam goes through the wall
+        to the ball and swings it into the wall from there (lane PA, src/samus/candles.c BALL_WIN; the emulator check
+        samus-balls-behind-mars-demo; m15-playtest-castle.md 4a), so for her the way from Door_3 to 17 asks the event
+        or fusion.WaveBeam (her copy, the edge's "req_by"). Mutation wave_wreck_off: no such copy."""
+        if MUTATION == "wave_wreck_off":
+            return
+        for e in self.edges:
+            if (e["from"], e["to"]) == (WRECK_BEHIND, WRECK_BALL):
+                mine = e.get("req_by", {}).get("samus", e["req"])
+                e["req_by"] = dict(e.get("req_by", {}), samus=X.any_of(mine, X.res("fusion.WaveBeam")))
+                return
+        raise WorldError("the Top Floor has no edge %s -> %s" % (WRECK_BEHIND, WRECK_BALL))
 
     def _cut(self, pred):
         self.edges = [e for e in self.edges if not pred(e)]

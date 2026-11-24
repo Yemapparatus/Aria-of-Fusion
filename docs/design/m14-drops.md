@@ -19,6 +19,69 @@ INFERRED or ASSUMED. Addresses are vanilla. Everything ran in mGBA 0.10.5 with i
 
 ## 0. What changed on 2026-11-22 (drops by kind), in short
 
+**The lead's playtest notes of 2026-11-24 (`00-lead-directives.md` 12f7621),** built on m1 at 12f7621:
+
+- **"Found an infant metroid in the castle, it looked kinda pink instead of green":** fixed. MARS draws the infant
+  Metroid's picture (30) with its palette 1 (`tank-majors.s` TankPalettes, read); `tools/samus_pickups.py` mapped it
+  from palette 0 into her castle rows, which made it pink. "Infant Metroid" is now in its PALETTE1 (one-pool images
+  only: no other image holds a Metroid). VERIFIED (`foreign-metroid`, new: a Metroid of ours dropped beside Soma in
+  the castle, its picture's pixels green (16, 255, 132), none pink; the breakage `SAMUS_PICKUPS_MUTATE=metroid-palette0`
+  shows it pink (255, 0, 255) and fails; both pictures looked at).
+- **"Samus picked up a green key and the soul compass didn't decrease":** the compass's table now also counts the
+  keycards and the Infant Metroids at fixed spots, and every one of the castle's ten soul canisters whatever it holds
+  (the Reading recorded in the directives). Done in the table's writer (`tools/rando/patch/compass.py` `counted`), not
+  in `tools/rando/gen/compass.py`: that file is one of the data version's sources, and changing it moved every
+  placement (tried: seed 1's code changed). So placements are unchanged (seed 1: `AOF1-6GGLNtSprtVRSjFIMVKKBQA`,
+  `seedspec.json` SHA-1 86c6bf0fa1f138d71f13b681a8aeadad2e1cb6bf, as at batch 9; VERIFIED), and the SeedSpec's
+  "compass" list stays the generator's (the table adds to it). The ten canisters: the castle locations whose vanilla
+  room entity is a canister (subtype 6-8), VERIFIED by reading each castle location's entity in the user's Aria ROM.
+  `compass` check extended: 00-05's flag-17 pickup is the green keycard (in the castle table and the SeedSpec, not put
+  in the compass list by hand); Soma's and Samus's takes of it lower the number (11 to 10 for Soma, VERIFIED); the
+  breakage `COMPASS_MUTATE=no-keys` (the writer adds nothing, as before) fails it.
+- `make test-unit`: 448 tests OK (1 expected failure). `compass` PASS (its breakage FAILs); the drops-* and foreign-*
+  checks PASS (`foreign-metroid` new) but `foreign-swap`, failing as at the previous batch, for the reason given
+  there.
+
+**Pictures (the lead, 2026-11-23, `00-lead-directives.md` b808056 and 24f22e1),** built on m1 at 24f22e1:
+
+- **"I had an issue where Skula appeared as a missile tank"** (on the station): found and fixed. A swap in place
+  re-enters Fusion and loads the room before Soma's unit is on (`SOMA_ON`, IWRAM 0x03006000, is clear until his first
+  update), and `src/soma/pickups.c` `soma_pk_room_pictures` set the station's pictures only for Samus or a Soma unit
+  already on; so after Samus -> Soma every spot of his in that room showed MARS's tank, the sprite MARS's minor table
+  keeps for his spots (the spot's vanilla Missile, Energy or Power Bomb Tank), until the next room. VERIFIED
+  (`foreign-pictures-swap`, new, with its breakage `SOMA_MUT_PK_PIC_SWAP`: after the swap the far-left spot's
+  RoomTanks sprite 24, MARS's Missile Tank, and no picture of his). Now, in the one pool, the pictures are set
+  whoever plays. INFERRED: a Continue as Soma loads its room the same way (not run). A room's own load was right
+  already: each of the 103 minor spots, holding one of his things in one of seeds 1-5, showed his picture and no
+  frame of MARS's as Samus (VERIFIED, a probe; `seed-station-pictures` now judges seed 1's 64).
+- **"The far left check in sector 2 has a broken canister graphic when playing as Samus":** not reproduced. Sector 2's
+  far-left spot is Zig-Zag-Zone's (room 9, block (13, 4), map x 0: VERIFIED from the ROM's room map positions). As
+  Samus a canister there (room 33's four souls moved there) is drawn whole and right at the room's load, with the
+  room's sprites after Nettori's or Yakuza's major item too (MARS's event 0x47: spriteset 68, the canister in slot 6),
+  and after swaps both ways; a weapon there shows its icon; seed 1's Charge Beam (hers) MARS's own picture. Pictures
+  looked at. The swap defect above is the nearest found: after a swap his canister there showed MARS's Missile Tank.
+  The lead's seed code and what came before (a swap, a Continue) would settle it. Found on the way, not changed:
+  Main Deck room 46's first sprite set leaves no sprite slot and holds no message box, so a canister there shows P6's
+  half picture (the "broken graphic" of round 6's playtest; a static count of every tank room's sprite sets).
+- **"The vanilla canisters in the castle shouldn't always look like canisters. They should outwardly reflect whatever
+  item they've become":** built. In the one pool a castle canister the castle table names (a Samus item, a keycard, a
+  Metroid, the Charged Swing) is that item from its first update, whoever plays: the item stands where the canister
+  stood, drawn as her items are drawn in the castle, and is **taken by touch** (my choice: every Fusion item of the
+  castle is taken so); the canister and its glow go. One of Aria's things at a canister spot is Aria's own pickup
+  already (lane P writes the room entity's subtype), and a soul keeps its canister, a soul's own look.
+  `src/samus/candles.c` `sm_canister_hit`, from the existing gate on the canister's update (`samus-aria-canister`): no
+  new site, RAM, OBJ tiles or palette row. VERIFIED (`foreign-canister`, rewritten): 00-05 as Soma (the Missiles,
+  taken by his touch into the foreign record), 04-10 (the Bombs) and 02-05 (the Hi-Jump) as Samus, no Aria canister
+  left in any; pictures looked at; the breakage `SM_PK_MUT_CAN_LOOK` (the canister stands) fails it.
+- **Checks:** `seed-station-pictures` judges his and the world's spots (the slot drawn by the station's table, a
+  soul's and the Charged Swing's a canister, RoomTanks sprite 1, no frame of MARS's; breakage
+  `AOF_TEST_MUTATE=check:soma-pic` fails at all 64); `foreign-pictures-swap` new; `foreign-canister` rewritten.
+  `make test-unit`: 448 tests OK (1 expected failure). The drops-*, foreign-*, samus-pickups-mars-demo and
+  seed-station-pictures checks: all PASS but `foreign-swap`, which FAILs the same way with the castle change switched
+  off (`SM_PK_MUT_CAN_LOOK`): its walk from 00-00 to 00-36's statue stops in 00-05 at x 215 (a walk by frame counts,
+  through seed 1's drops, which batch 9 changed; it passed at batch 8; the merges since changed only pages and
+  documents). Not looked into further (usage).
+
 **Two logic changes (the lead, 2026-11-23, `00-lead-directives.md` b808056),** built on m1 at b808056:
 
 - **"Samus wave beam should allow breaking the top floor dead end wrecking ball from behind, ensure the logic accounts

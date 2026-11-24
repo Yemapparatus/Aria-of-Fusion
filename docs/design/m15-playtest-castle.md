@@ -185,6 +185,16 @@ entity loses HP while its HP is already below 0. Measured: none (14 contact hits
 killed). Breakage `AOF_SPREE_MUTATE=hit-dying` (`SM_MUT_HIT_DYING`: both rules off): it fails (the 07-25 Arc Demon
 from -70 to -184). VERIFIED.
 
+### 2.3 The Creaking Skull's bones after its death (the lead, 2026-11-24)
+
+The lead: "Creaking Skull's head is still shootable after death". Measured (`tools/spikes/pa-castle/skull.py`, the
+demo image, 00-10, the body left 1 HP and shot): the body (slot 30, enemy 0x21) dies and its slot is emptied (update
+0); its thirteen bones stay, each enemy 0x21 with HP 0, a hit handler and +0x1C on the body's emptied slot, and one of
+them (+0x72 1, reachable) took 15 of her shots after the death. Section 2.2's rule followed a part to a body below 0
+HP, not to an empty slot. **Fixed** (`weapons.c` `enemy_box`): a part whose body's slot is empty is not reached
+either. **Check** `samus-skull-bones` (`tools/emu_checks/samus_spree.py`): the body dies to her shots and none hits
+anything after; breakage `AOF_SPREE_MUTATE=hit-dying` fails it (12 shots on the bone). VERIFIED.
+
 ## 3. Aria's bosses immune to the Screw Attack, but the first four
 
 Built in `src/samus/weapons.c` (`screw_boss_room`, `screw_immune`, the contact loop of `sw_hit_pass`):
@@ -377,6 +387,30 @@ running is not the clear gain asked for. **Not committed; the range 0x03007000-0
 canary check and no `m3-heroes.md` row were added; the measurement of 4.2 stays as evidence for a later use).
 What is left of her collision cost is the number of questions (the bridge probes pixel by pixel: `floor_solid_px`
 about a hundred times an update in 00-05), which only a change of how her feet and walls are found would cut.
+
+## 4a. The Top Floor's wrecking ball from behind, with the Wave Beam (2026-11-23)
+
+The lead: "Samus wave beam should allow breaking the top floor dead end wrecking ball from behind, ensure the logic
+accounts for this." Lane D found it did not work (`m14-drops.md` 0): the ball takes a hit only while the hero is
+within 80 px across of it (Aria's rule, which `src/samus/candles.c` `balls` copied for her shots), and behind the wall
+of 09-18 she stands 84 px from it.
+
+- **Built** (`candles.c`, `BALL_WIN`): for her shots the window is 96 px each way across (Soma's weapon is in his
+  hand; her Wave Beam goes through the wall). Nothing else changes: Aria's own push (`ball_hit`) from that side adds
+  0x300 on every other hit (by the side the ball is on, Aria's three cases) and takes 0x60 on the others, so the swing
+  builds more slowly than from the front.
+- **Measured** (`samus-balls-behind-mars-demo`, the MARS demo, her kit's beams 0x1F; 09-18 at x 156 against the wall,
+  facing left, B every 12 frames): the swing's speed rises (756 after the first hit, about 7000 by frame 260), and the
+  wall breaks at frame 352. From the front (`samus-balls-mars-demo`) it still breaks as before. VERIFIED.
+- **Breakage** `SAMUS_BALLS_MUTATE=window80` (`SM_MUT_BALL_WINDOW_80`, Aria's 80 px): the swing never moves and the wall
+  stands. VERIFIED.
+- **Logic** (`tools/rando/logic/world.py` `_samus_wave_wreck`): the edge from `aria:TopFloor/Door_3` (the door to the
+  Clock Tower, behind the wall) to `aria:TopFloor/17` (the ball's side) asks, for Samus, `aria.event.top_wreck` or
+  `fusion.WaveBeam` (her copy, the edge's `req_by`); the way back and Soma are as before. Unit test
+  `TestSamusWaveWreck` (her with the Wave Beam passes, without it not, Soma not); mutation `wave_wreck_off` fails it.
+  The logic's sources change the data version, so seed 1's code is now AOF1-06OLNtSprtVRSjQzSlWKBQA (beatable by
+  both heroes, `python3 -m tools.rando generate --seed 1`); seeds 1-40 hold every location (`EveryLocationHeldTest`,
+  run again on the final sources).
 
 ## 5. Not reproduced, not done
 

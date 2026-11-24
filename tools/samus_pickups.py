@@ -85,7 +85,13 @@ def upgrades(one_pool=False):
 
 # TankPalettes (tank-majors.s): the items MARS draws with its own second palette; every other one uses palette 0.
 PALETTE1 = {"Speed Booster", "Super Missiles", "Plasma Beam", "Diffusion Missiles", "Level 0", "Level 1", "Level 2",
-            "Level 3", "Level 4"}
+            "Level 3", "Level 4",
+            # lane D, 2026-11-24 (the lead: "Found an infant metroid in the castle, it looked kinda pink instead of
+            # green"): TankPalettes gives the infant Metroid's picture (30) palette 1 too; with palette 0 it was pink.
+            # The breakage SAMUS_PICKUPS_MUTATE=metroid-palette0 (foreign-boxes) leaves it out, as before.
+            "Infant Metroid"}
+if os.environ.get("SAMUS_PICKUPS_MUTATE") == "metroid-palette0":
+    PALETTE1 = PALETTE1 - {"Infant Metroid"}
 
 # Addresses in a MARS-patched Fusion ROM (MARS addresses; the Fusion half of the image is not relocated).
 MARS_TANK_ANIM = 0x08069A98       # UpdateTankAnimation, .org in tank-majors.s (area 0x6C): its pool names @TankTiles

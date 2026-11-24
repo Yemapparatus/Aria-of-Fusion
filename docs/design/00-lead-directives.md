@@ -4037,3 +4037,89 @@ What this fixes:
 - **The station swap is faster:** no save room's loading jingle.
 - **A swap can also be asked by holding both triggers (L and R),** besides the pause menu, with the same refusals.
 - **Giant Ghost does not work under water on the station without Skula,** in play and in the logic.
+
+## 2026-11-24: batch 10 merged; recharge rooms and Aria's save rooms heal both heroes
+
+> Merge now
+>
+> Recharge rooms and Aria save rooms should heal both Soma and Samus
+
+What this fixes:
+
+- **R2's batch 10 (lane I's 4e61f67: the hallway rule, offline use, the wrecking ball, the swap's still start, the
+  castle canisters showing their item, the release build with MARS's files) is merged into m1.** Release candidate
+  49a8 is built from it.
+- **Fusion's recharge rooms and Aria's save rooms heal both heroes,** the one standing there and the other, whose
+  state is kept in the kernel's hero record. This replaces "a save room heals whoever stands there" (2026-11-21).
+  **Reading:** healing is each hero's own (Samus's energy, and in a recharge room her missiles and power bombs as
+  Fusion refills them; Soma's HP and MP); Fusion's save stations still do not heal, as in vanilla.
+
+## 2026-11-24: pad swaps skip the jingle; go on regardless of usage
+
+Lane SW measured that a swap from the station's pause menu already skips the save-loading jingle (31 frames), while
+a swap at a save pad keeps Fusion's loading pose and jingle (the ship needs that pose). Asked whether pad swaps should
+skip it too, the lead:
+
+> Yes, skip it, disregard the usage limit
+
+What this fixes:
+
+- **A swap at a station save pad skips the save-loading jingle and its wait,** as the menu's does; the ship keeps
+  Fusion's own pose, which it needs.
+- **The remaining work goes on without waiting for the weekly reset:** swapping by L+R, both heroes healed at
+  recharge rooms and Aria's save rooms, then the next batch. (If the weekly limit is reached, work stops until it
+  resets; nothing can be done about that.)
+
+## 2026-11-24: batch 11 merged
+
+> Merge now
+
+What this fixes:
+
+- **R2's batch 11 (lane I's 59bfc10: pad swaps without the jingle, both heroes healed, swapping by L+R, Giant Ghost
+  under water, the green Infant Metroid, the compass counting keycards, Metroids and the castle's canisters, Creaking
+  Skull's bones, the page's ability toggles) is merged into m1.** Release candidate 7139 is built from it.
+
+## 2026-11-24: the page's links fixed; batch 12 merged
+
+The lead reported that none of the dev site's links worked (an error page on every click). Cause, found by lane W1:
+Cloudflare Pages redirects `x.html` to `x`, and the first service worker cached those redirected answers and served
+them to page loads, which Chromium-based browsers refuse; Firefox accepts them, so the local checks passed. Fixed in
+service worker v2 (pages network-first, nothing redirected stored or served, the old cache replaced), with a
+Pages-like server and a link walk added to `make web-firefox`. Release 7139 was rebuilt in place (the same pack). The
+lead:
+
+> Merge now
+
+What this fixes:
+
+- **R2's batch 12 (lane I's dd138fc: service worker v2, the release rule allowing a page-only rebuild of a folder) is
+  merged into m1.**
+
+## 2026-11-24: the dev site works
+
+> Good to go now, thank you
+
+What this fixes:
+
+- **Release 7139 with service worker v2 works on the lead's Cloudflare Pages dev deployment** (the links included),
+  as the lead reports. Publishing it at AriaofFusion.pages.dev stays the lead's step.
+
+## 2026-11-24: Soma's jump height on the station (a logic gap)
+
+The coordinating session explained the spoiler of seed AOF1-ZseLN... (swap anywhere: both heroes counted as available;
+the early game on Soma's souls). The lead:
+
+> Ok but Soma can't reach Arachnus as he can't jump high enough to make it through the first half of his room
+
+What this fixes:
+
+- **A logic defect:** Fusion's database assumes Samus's base jump, so a height it asks nothing for is counted free for
+  Soma too. Every station edge whose height Soma's base jump and ledge grab cannot climb must ask him for his height
+  (Malphas, Hippogryph or the Giant Bat, as the room needs); Arachnus's approach first (lane PB).
+
+> And Samus can't defeat him
+
+- **A second logic defect, the same seed:** with sphere 0's kit (no Missile Launcher; its spot holds a Missile Tank)
+  Samus cannot defeat Arachnus, yet the logic opens his arena's pickup at sphere 1. Lane PB checks what the logic asks
+  for Arachnus, measures what the game needs, and audits every Fusion boss's requirement against Randovania's.

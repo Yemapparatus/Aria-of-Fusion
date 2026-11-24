@@ -265,3 +265,27 @@ rule for crossings; open: the lead's Screw Attack crash (not reproduced).
 struck from below and lane W1's wording, as lane I's batch 9 (tested 4f9d9e1): 448 unit tests, `rando-equal`,
 `rando-boot`, `make web-equal`; no file under `src/` changed since batch 8, so its images stand. On m1 `make test-unit`
 passes (448, one expected failure) (VERIFIED). Seed 1: AOF1-6GGLNtSprtVRSjFIMVKKBQA, image fcbf7cae.
+
+**Batch 10 merged into m1 (2026-11-24, 692732a; the lead: "Merge now").** The hallway rule, offline use, the wrecking
+ball from behind, the swap's still start, castle canisters showing their item and station pictures after a swap, and
+the release build with MARS's files under `third_party/mars/` (lane I's batch 10, code 018479f): 455 unit tests and
+459 of 459 emulator checks, `make web-equal`, `make web-firefox`; release candidate 49a8 (23 files, 23.6 MB). m1's
+tree differs from the tested one only in `00-lead-directives.md`; on m1 `make test-unit` passes (455, one expected
+failure) and the images rebuild identical: `make samus-mode` 1f787b88, `make demo` 7c5cede7, `make demo-mars` f648676d
+(VERIFIED). Seed 1 on the release's
+bundle: AOF1-PcmLNtSprtVRMrFMtFCKBQA, image 7028d270.
+
+**Batch 11 merged into m1 (2026-11-24, bfc837a; the lead: "Merge now").** The lead's 2026-11-24 notes (lane I's batch
+11, tested 4b5c7a0): 456 unit tests and 463 of 463 emulator checks, `make web-equal`, `make web-firefox`; release
+candidate 7139 (23 files, 23.6 MB). m1's tree differs from the tested one only in `00-lead-directives.md`; on m1
+`make test-unit` passes and the images rebuild identical: `make samus-mode` 7e940a39, `make demo` 8d38176c,
+`make demo-mars` ec7eabfc (VERIFIED). Seed 1: AOF1-qZqLNtSprtVRMjc0tlSKBQA, image ab37e455. Open: the boss door after a
+castle swap, the hatch softlock and Sector 2's canister picture (none reproduced; each waits for the lead's next
+sighting).
+
+**Batch 12 merged into m1 (2026-11-24, 808f081; the lead: "Merge now").** Service worker v2 (the dev site's links
+failed on Cloudflare Pages: redirected answers cached by v1) and the release rule allowing a page-only rebuild (lane
+I's batch 12, code 22ff206): 459 unit tests, `make web-equal`, `make web-firefox` with a Pages-like link walk; release
+7139 rebuilt in place, seeds and images unchanged. No file under `src/` or `tools/rando` changed; on m1
+`make test-unit` passes (459, one expected failure) (VERIFIED). Not tried: real Cloudflare Pages and a Chromium-based
+browser (none on this machine).
