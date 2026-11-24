@@ -3894,3 +3894,12 @@ What this fixes:
   that the project was made with coding assistance from Claude Opus 5.5 and is heavily tested by people.
 - **JonataGuitar's recolour (Symphony of the Colors v1.0) is built now,** as the credit names it (the lead's earlier
   entry; it was held for the weekly reset).
+
+## 2026-11-23: "Read before playing"
+
+> Also, make the "The two heroes" link say "Read before playing" and make it bigger and more prominent
+
+What this fixes:
+
+- **The page's link to the two heroes page reads "Read before playing"** and is a large, prominent call-out a player
+  sees before building (lane W1, batch 8).
