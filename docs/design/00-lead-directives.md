@@ -4013,3 +4013,27 @@ What this fixes:
 
 - **CLAUDE.md's Fusion-bases rule now says the base patch comes from the local file or the committed copy under
   `third_party/mars/`, scanned and credited.** The no-ROM-bytes rule is unchanged.
+
+## 2026-11-24: playtest notes (Metroid colour, compass, Creaking Skull, swap door, faster swap, swap by L+R, Giant Ghost)
+
+> * Found an infant metroid in the castle, it looked kinda pink instead of green, is that intentional?
+> * Samus picked up a green key and the soul compass didn't decrease
+> * Creaking Skull's head is still shootable after death
+> * Include info in the "please read" about how to switch off Samus's abilities in the castle
+> * I swapped characters next to an open boss door in the castle, when I finished the swap, the door had closed, and
+>   wouldn't open
+> * Make the station swap faster, that whole save room loading jingle is too long
+> * Add a feature to swap characters by holding the two triggers
+> * Giant Ghost shouldn't work underwater in the station without Skula
+
+What this fixes:
+
+- **Defects:** an Infant Metroid in the castle drawn pink (it should be green); Creaking Skull's head still shot after
+  its death; a swap next to an open boss door in the castle leaves the door closed for good.
+- **The compass counts keycards too** (a Samus keycard taken in the castle did not lower it). **Reading:** keycards
+  and Infant Metroids join the compass's items, and every castle canister counts whatever it holds, as Fuse counts
+  canisters.
+- **The page explains how Samus switches her abilities off in the castle.**
+- **The station swap is faster:** no save room's loading jingle.
+- **A swap can also be asked by holding both triggers (L and R),** besides the pause menu, with the same refusals.
+- **Giant Ghost does not work under water on the station without Skula,** in play and in the logic.
