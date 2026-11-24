@@ -976,3 +976,67 @@ blobs); `make guards` 406 of 406. The three images are batch 8's (no `src/` chan
 **fcbf7cae5f8f0ee0e8a6a0bf1c064abad46c15ec** (the same as `rando-equal` both ways and the worker's), `seedspec.json`
 86c6bf0fa1f138d71f13b681a8aeadad2e1cb6bf, `spoiler.txt` e86e9507cd2ba2b1abbe1d3ef2163e1fdd72c873, unsupported 0.
 Count lines (`CLAUDE.md`, `tools/README.md`) at 448 and 456.
+
+## 14. Batch 10 (2026-11-23 and 24): the held work, and the release build
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` d10bd2f (batch 9 in m1; MARS's base patch may be the committed copy) | d732160 | none |
+| 2 | Lane X2 (`worktree-agent-a8ea39af334b77c6d` e19952d): W9, no transition-to-transition link (`world_links.py`; `HallwayTest`) | 69533b6 | none |
+| 3 | Lane W1 (`worktree-agent-a8b37e95efcbd3ba4` dfd6ead): `web/sw.js`, the page's offline cache, one line in `app.js`; `OfflineUse` | 3590be0 | none |
+| 4 | Lane PA (`worktree-agent-aff513efa0be0b8e3` 3873b44): the wrecking ball's 96 px window for her shots (`candles.c`), check `samus-balls-behind-mars-demo`, the logic edge Door_3 to 17 with the Wave Beam | 713e2bf | none |
+| 5 | Lane SW (`worktree-agent-a61b940308ff80946` 586e9f9): the swap starts the incoming hero still (`crossing.c` `fusion_resume_swap`); check `swap-menu-moving` | 8cb1e17 | none |
+| 6 | Lane D (`worktree-agent-ab4125d36f52451be` b747b9c): station pictures set whoever plays (`pickups.c`); castle canisters show their item, taken by touch (`candles.c` `sm_canister_hit`); `foreign-pictures-swap`, `seed-station-pictures` extended, `foreign-canister` rewritten | 2a7d4b6 | none (`candles.c` with PA's merged by itself) |
+| 7 | Lane W2 (`worktree-agent-aaa440554e9e37f48` a491fa4): the release build (`make web-release`, `make web-firefox`), MARS's patcher and base patch committed in `third_party/mars/`, the data version hashing the patcher and the bundle | e415919 | none |
+| - | The integration: `foreign-swap` on fixed inputs (14.1) | fdd0cac | - |
+| - | The integration: `goal-mimic`'s castle table off the walk (14.1) | 018479f | - |
+
+### 14.1 `foreign-swap` and `goal-mimic`: the cause and the fix
+
+- **The cause is lane D's castle canisters, not batch 9's logic** (VERIFIED, run): `foreign-swap` passes at batch 9's
+  4db13c8 and at 8cb1e17 (the merges before D's), and fails from 2a7d4b6 (D's merge) on: Soma's scripted walk from
+  00-00 to 00-36 (`demo_world.soma_start_to_statue`) stops in 00-05 at x 215. A run with seed 1's drop locations
+  removed from its SeedSpec still failed, so the seed's drops are not it. Since D's change a canister the castle table
+  names is its item, taken by touch, and the playtest castle table (`seeds/samus-pickups.json`) puts Missiles in
+  00-05's Gravekeeper canister on the walk's lower floor (INFERRED from that and the bisect; the stall itself was not
+  traced frame by frame).
+- **The fix:** `demo_world.castle_table_off_walk(out)` writes the castle table with every row of the walk's rooms
+  (00-00, 00-03, 00-05, 00-36) given back to Aria. `foreign-swap` (`swap_inputs`) uses it and, as asked, **a SeedSpec
+  of its own instead of generated seed 1**: no location (every enemy drops Aria's own), the default starts (Level 0;
+  Grave Keeper for Soma), swap rule 2, so the first records of New are fixed whatever the generator makes of seed 1.
+  VERIFIED: it passes, and `FOREIGN_R2_MUTATE=no-first` fails it (3 problems, as `m14-drops.md` records).
+- **`goal-mimic` failed the same way in the suite** (its statue walk, the same table): `goal_station.image` takes a
+  castle table, and `goal-mimic` uses the off-walk one. VERIFIED: it passes, `GOAL_MIMIC_MUTATE=statue` still fails
+  it at its A1 step after the walk, and all 12 goal checks pass after the change.
+
+### 14.2 The suite and the page (VERIFIED, run)
+
+- **`make test JOBS=10` at fdd0cac: 455 unit tests OK (one expected failure, 2.6); 458 of 459 emulator checks PASS**
+  (24 min 7 s), judged against `--list` (459 names, each named once): the one failure was `goal-mimic` (14.1). After
+  018479f: `goal-mimic` and `foreign-swap` PASS, and the 12 goal checks PASS (the only checks whose code changed).
+  So every one of the 459 has passed on this tree or on fdd0cac with no change to it since. 459 = 456 +
+  `samus-balls-behind-mars-demo`, `swap-menu-moving`, `foreign-pictures-swap`. `samus-speed-mars-demo` 80.9 (budget
+  84), hit pass 6.5; `soma-cost-mars-demo` 9.05, 10.17. About 18 GB of images deleted. Count lines (`CLAUDE.md`,
+  `tools/README.md`) at 455 and 459.
+- `make guards` 406 of 406. `make web-equal` PASS (seeds 1-3: 7028d270, d8c591eb with the palette, f5cfa973). **`make
+  web-firefox` PASS**: Firefox 160 headless builds seed 1 in 12.7 s, SHA-1 7028d270, the command line's.
+- **The release (`make web-release` at 018479f, a clean tree):** folder **`build/web/release/49a8`** (the data tag),
+  23 files, **23.6 MB**; zip **`build/web/release/aria-of-fusion-web-49a8.zip`**, 15.1 MB; the largest file
+  `pyodide/pyodide.asm.wasm` (10.1 MB); no ROM window in our files (1725 blobs), Pyodide's windows reported.
+- **`rando-equal`'s seed code is not the release's**, by W2's design: the data version now hashes the bundle file,
+  and the check's own bundle differs from `build/rando/bundle/bundle.json` only in its `romscan` marker ("not scanned
+  (a check's bundle: never ship it)"; VERIFIED, the two compared), so the suite's seed 1 is AOF1-BLuLN... (8ec25e19)
+  and the release's AOF1-PcmLN... (7028d270). Both are equal across their own two ways.
+
+### 14.3 The images and seed 1 (VERIFIED, built at 018479f)
+
+| Target | SHA-1 | Against batch 8 (12) |
+|---|---|---|
+| `make samus-mode` | **1f787b887960a84b6560b99c3005fac26ee71512** | changed (9a4b4e65) |
+| `make demo` | 7c5cede7f0918b07aa25964c1f97408bb8bf6024 | changed (96569c7a) |
+| `make demo-mars` | f648676d772a31771888e9e91835a44eb4f49805 | changed (6ec38b3f) |
+
+Seed 1 (`make rando SEED=1`, on the scanned bundle the release ships): code **`AOF1-PcmLNtSprtVRMrFMtFCKBQA`**, data
+version 49a8622bdfdb97d2, image **7028d2705d0102e8f354aff8e3672f1dbd54c76c** (the worker's under Node and Firefox
+too), `seedspec.json` c972131fc533dfa81fc5f1009a38605cdc839454, `spoiler.txt` ea00ec802065a681d38abea59c2d0f635d58b242,
+unsupported 0.
