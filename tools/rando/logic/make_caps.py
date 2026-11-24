@@ -23,6 +23,16 @@ from rando.logic import expr as X  # noqa: E402
 CHARGED_SWING = "aria.charged_swing"         # the Soma mode's charged swing (soma_pickups SPECIAL 0), his item
 GALAMOTH = ("ability soul", 5)              # src/soma/life.c (Aria's name for ability soul 5, read from the ROM)
 SKULA = ("yellow soul", 1)                  # yellow soul 1 (aria.702)
+# 2026-11-23, the lead: "Hippogryph should be logically required for vertical speed booster blocks". The station's
+# rooms (Fusion area/room) by their Speed Booster blocks, as tools/spikes/hero-gates/speed_below.py classes them from
+# the user's vanilla ROM (m8-soma-pickups.md 26; INFERRED, a block-grid model; room numbers only): blocks struck from
+# straight below (Hippogryph's strike) and blocks beside a place he stands (Black Panther's dash). world.py
+# _soma_speed asks Hippogryph where a room has only the first, both souls where it has both (the safe side).
+SPEED_ROOMS = {
+    "below": ["0/17", "0/69", "0/73", "0/77", "1/40", "1/47", "3/0", "3/3", "3/9", "3/28", "3/30", "3/35", "4/9",
+              "4/23", "4/33", "5/4", "5/7", "5/15", "5/27", "5/42", "5/50", "6/5", "6/9", "6/14", "6/38", "6/39"],
+    "beside": ["0/7", "0/23", "0/73", "2/55", "3/3", "3/9", "4/6", "4/19", "4/20", "4/33", "4/38", "5/4", "5/27",
+               "5/42", "5/50", "6/5", "6/9", "6/14", "6/38", "6/39"]}
 
 
 def code(kind, i):
@@ -64,6 +74,8 @@ def soma_on_station():
         "fusion.Hi-Jump": hi_jump,                         # higher ledges: Malphas (6 blocks), or flight
         "fusion.SpaceJump": G["fly"],                      # flight: the Giant Bat, Hippogryph
         "fusion.SpeedBooster": G["speed"],                 # Speed Booster blocks beside him: Black Panther
+        "fusion.SpeedBooster.below": G["speed_below"],     # struck from straight below: Hippogryph (SPEED_ROOMS)
+        "fusion.SpeedBooster.both": X.all_of(G["speed"], G["speed_below"]),   # a room of both kinds: the safe side
         "fusion.ScrewAttack": G["screw"],                  # Screw Attack blocks and kills: the Giant Ghost
         # 2026-11-23, the lead: "Match the game" (src/soma/life.c, xpar.c soma_blue_x; m16-web-page.md 11.4): Galamoth
         # stops heat and cold damage and lets the Ice-X be absorbed; Galamoth with Skula stops lava damage; Skula is
@@ -124,7 +136,8 @@ def main(argv):
            "events": {"soma@fusion": soma_bosses},
            "tricks": {"soma@fusion": 0, "samus@aria": 0},
            "damage": {"soma@fusion": "ignored but the kinds the table names", "samus@aria": "ignored"},
-           "soma_items": soma_items}
+           "soma_items": soma_items,
+           "speed_rooms": {"soma@fusion": SPEED_ROOMS}}
     path = os.path.join(HERE, "data", "capabilities.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=1)

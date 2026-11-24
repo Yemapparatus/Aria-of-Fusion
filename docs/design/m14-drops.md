@@ -19,6 +19,48 @@ INFERRED or ASSUMED. Addresses are vanilla. Everything ran in mGBA 0.10.5 with i
 
 ## 0. What changed on 2026-11-22 (drops by kind), in short
 
+**Two logic changes (the lead, 2026-11-23, `00-lead-directives.md` b808056),** built on m1 at b808056:
+
+- **"Samus wave beam should allow breaking the top floor dead end wrecking ball from behind, ensure the logic accounts
+  for this."** Not as built, so the logic is **not changed**. Fuse's castle logic: `TopFloor/17` gives
+  `aria.event.top_wreck` (the ball broke the wall), and `17` to `Door_3` (the Clock Tower's door) asks it both ways,
+  so arriving by `Door_3` with the wall standing is the dead end. One emulator look (VERIFIED, the MARS demo image of
+  `samus-balls-mars-demo`, New as Samus, room 09-18; her demo kit's beams 0x1F, Wave among them): put behind the wall
+  (room x 156, the wall at x 144, the ball at x 72), facing it, B tapped for 300 frames: her Wave shots pass through
+  the wall (seen), but the swing's speed stayed 0 and the wall stood. The cause (read): the ball takes a hit only while
+  the hero is within 80 px across of it (Aria's own rule, which `src/samus/candles.c` `balls` copies for her shots),
+  and behind the wall she stood at x 156, 84 px from it (LEFT held did not move her: against the wall, INFERRED the
+  nearest she gets). **What it would take:** in `balls`, for her shots, measure the
+  window from the shot that reaches the ball (or widen it to 96 px across); then `ball_hit`'s push from that side (at
+  rest the speed gains 0x300 with the angle left as it is) must be measured to swing the ball into the wall, as Soma
+  never strikes it from there; a check from behind with a breakage; and then the logic's edge `Door_3` to `17` for
+  Samus with `fusion.WaveBeam`. No new RAM or patch site (code in an existing function); not built.
+- **"Hippogryph should be logically required for vertical speed booster blocks".** Randovania's Fusion database names
+  no kind of Speed Booster block: an edge asks `fusion.SpeedBooster` (120 edges in 71 rooms), 73 of them with
+  `fusion.trick.ShinesparkTrick` (never asked of Soma: his trick level is 0). So, as the Gravity split does, by the
+  room: `make_caps.py` `SPEED_ROOMS` lists the station's rooms (Fusion area/room) by their Speed Booster blocks, as
+  `tools/spikes/hero-gates/speed_below.py` classes them from the vanilla ROM (`m8-soma-pickups.md` 26; INFERRED, a
+  block-grid model: 381 blocks in 34 rooms, 234 struck from below in 26 rooms, 103 beside him in 20), and `world.py`
+  `_soma_speed` gives Soma per edge, by its start node's rooms (VERIFIED, counted by `W.speed_split`):
+  - **below only, Hippogryph instead of Black Panther: 18 edges in 11 rooms** (Arctic Containment, Cargo Hold, Charge
+    Core Arena, Entrance Lobby, Fiery Storage, Garbage Chute, Habitation Deck, Namihe's Lair, Restricted Airlock,
+    Serris Speedway, Watering Hole);
+  - **both kinds, the safe side (Black Panther and Hippogryph): 27 edges in 13 rooms** (Arctic Underside, Clogged
+    Cavern, Deserted Runway, Flooded Airlock, Main Elevator Cache, Nightmare Lower Access, Nocturnal Shaft, Pillar
+    Highway, Pump Control Unit, Security Access, Spaceboost Alley, Training Aerie, X-B.O.X. Arena Access);
+  - beside only, Black Panther as before: 23 edges in 7 rooms; no Speed Booster block in the room: 52 edges in 40
+    rooms, Black Panther as before.
+  The table's rows `fusion.SpeedBooster.below` (Hippogryph) and `.both`; `capabilities.json` regenerated with
+  `speed_rooms`. `web/heroes.html`: the station table's Speed Booster row is two (beside him: Black Panther; struck
+  from below: Hippogryph), and Hippogryph's note says a seed may require it.
+- **Unit test** (VERIFIED, run): `test_rando_logic.py` `test_speed_blocks_from_below_ask_hippogryph` (the split sums
+  to 120; a Cargo Hold edge asks Hippogryph and not Black Panther; a Reservoir East edge Black Panther and not
+  Hippogryph); the mutation `AOF_RANDO_MUTATE=speed_all_beside` FAILs it. None for the wrecking ball (no change).
+- **Seed 1**: code `AOF1-6GGLNtSprtVRSjFIMVKKBQA`, data version `d0d23c097562b4ce`, **`seedspec.json` SHA-1
+  86c6bf0fa1f138d71f13b681a8aeadad2e1cb6bf** (spoiler.txt e86e9507cd2ba2b1abbe1d3ef2163e1fdd72c873); beatable from both
+  starts. VERIFIED (run). `make test-unit`: 448 tests OK (1 expected failure; lane P's seeds 1-40 held among
+  them); rando-equal and rando-boot PASS; no other emulator check run.
+
 **Batch 8 (the lead, 2026-11-23, `00-lead-directives.md` bc5a4dd),** built on m1 at 4113479 (merge 9b2edfc):
 
 - **"Items that are given only as drops should still exist in the item pool like any other"; "Shuffle Aria's drops

@@ -955,3 +955,24 @@ page and a patch-time writer, none of the units' code).
   **b020245f663b1ed9ce802da3cc379c7f09655c1e** (`build/rando-pal/1/`), `seedspec.json` fb01849b, `spoiler.txt` 327fa424,
   unsupported 0. Its locations and links are the same as the palette-off seed's (VERIFIED, compared): the setting
   places nothing.
+
+## 13. Batch 9 (2026-11-23): W1's wording, D's Hippogryph for struck Speed Booster blocks
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` b808056 (batch 8 in m1; the lead's directives) | 78a6045 | none |
+| 2 | Lane W1 (`worktree-agent-a8b37e95efcbd3ba4` 09224cb): the souls-after-the-SA-X note removed, the credit line "and human tested", the Hippogryph line | 79a0ad0 | none |
+| 3 | Lane D (`worktree-agent-ab4125d36f52451be` 877ae71): Hippogryph for Speed Booster blocks struck from below (`make_caps.py` `SPEED_ROOMS`, `world.py` `_soma_speed`, `capabilities.json` regenerated); `heroes.html`'s station table with two Speed Booster rows | 4f9d9e1 | `web/heroes.html`'s Hippogryph item: W1's wording with D's "where the station's Speed Booster blocks are above him" and "Black Panther keeps the ones beside him"; D's table rows kept |
+
+**No game code changed:** `git diff --stat` from batch 8 (28cf5b5) to 4f9d9e1 touches no file of `src/` (13 files:
+documents, `tools/rando/logic`, tests, `web/`). No full emulator suite (the coordinating session's word).
+
+**Checked at 4f9d9e1** (VERIFIED, run): `make test-unit` **448 OK** (one expected failure; `test_web`'s HeroesPage tests
+among them, the station table equal to the logic's); `rando-equal` and `rando-boot` PASS; `make web-equal` PASS
+(the bundle rebuilt by its file target; seeds 1-3 fcbf7cae, d25a1c6c with the palette, 1825b636; no ROM window in 301
+blobs); `make guards` 406 of 406. The three images are batch 8's (no `src/` change; not rebuilt).
+
+**Seed 1** (`make rando SEED=1` at 4f9d9e1, VERIFIED): code **`AOF1-6GGLNtSprtVRSjFIMVKKBQA`** (lane D's), image
+**fcbf7cae5f8f0ee0e8a6a0bf1c064abad46c15ec** (the same as `rando-equal` both ways and the worker's), `seedspec.json`
+86c6bf0fa1f138d71f13b681a8aeadad2e1cb6bf, `spoiler.txt` e86e9507cd2ba2b1abbe1d3ef2163e1fdd72c873, unsupported 0.
+Count lines (`CLAUDE.md`, `tools/README.md`) at 448 and 456.
