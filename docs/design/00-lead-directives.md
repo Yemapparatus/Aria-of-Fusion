@@ -4104,3 +4104,16 @@ What this fixes:
 
 - **Release 7139 with service worker v2 works on the lead's Cloudflare Pages dev deployment** (the links included),
   as the lead reports. Publishing it at AriaofFusion.pages.dev stays the lead's step.
+
+## 2026-11-24: Soma's jump height on the station (a logic gap)
+
+The coordinating session explained the spoiler of seed AOF1-ZseLN... (swap anywhere: both heroes counted as available;
+the early game on Soma's souls). The lead:
+
+> Ok but Soma can't reach Arachnus as he can't jump high enough to make it through the first half of his room
+
+What this fixes:
+
+- **A logic defect:** Fusion's database assumes Samus's base jump, so a height it asks nothing for is counted free for
+  Soma too. Every station edge whose height Soma's base jump and ledge grab cannot climb must ask him for his height
+  (Malphas, Hippogryph or the Giant Bat, as the room needs); Arachnus's approach first (lane PB).
