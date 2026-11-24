@@ -229,7 +229,13 @@ class HeroesPage(unittest.TestCase):
             self.assertIn(anchor, self.page)
         index = read("web", "index.html")
         how = index[index.index('id="how"'):]
-        self.assertIn('href="heroes.html"', how[:how.index("</section>")])
+        self.assertIn('<a href="heroes.html">Read before playing</a>', how[:how.index("</section>")])
+        # the lead (2026-11-23): "make the \"The two heroes\" link say \"Read before playing\" and make it bigger and
+        # more prominent": a call-out before the steps
+        m = re.search(r'<a class="callout"[^>]*href="heroes.html"[^>]*>\s*Read before playing', index)
+        self.assertIsNotNone(m)
+        self.assertLess(m.start(), index.index('id="roms"'))
+        self.assertIn(".callout {", read("web", "style.css"))
 
     def test_station_table_is_the_logics(self):
         caps = json.loads(read("tools", "rando", "logic", "data", "capabilities.json"))["tables"]["soma@fusion"]

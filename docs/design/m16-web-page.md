@@ -330,3 +330,12 @@ JonataGuitar ("Symphony of the Colors" v1.0, the castle's palette option, lane P
 assistance from Claude Opus 5.5, and heavily tested by people."; and "Not affiliated with Nintendo, Konami or the MARS
 Team", linked to the full credits. `about.html` gains JonataGuitar's entry (shared with JonataGuitar's permission, as
 the lead relayed it; not relicensed) and the same line on Claude Opus 5.5. Test `CreditsSection.test_section_and_names`.
+
+### 11.6 "Read before playing" (the lead, 2026-11-23)
+
+"make the "The two heroes" link say "Read before playing" and make it bigger and more prominent". Built: a call-out
+(`.callout`, the accent colour, 1.35 rem bold, full width) at the top of the page, under the title and above step 1,
+reading "Read before playing" with a one-line description, linking to `heroes.html`; the links in "How to play" and the
+footer say "Read before playing" too. `heroes.html` keeps its title, "The two heroes". VERIFIED (run, the pane at 375 x
+812): no horizontal scroll; dark mode dark text on the amber accent, light mode white on the darker accent. Test
+`HeroesPage.test_exists_and_is_linked` (the call-out before step 1, its wording, the How to play link).
