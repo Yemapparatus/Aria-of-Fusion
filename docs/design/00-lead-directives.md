@@ -3949,3 +3949,15 @@ What this fixes:
 - **The castle's canisters show the item they hold,** not always a canister.
 - **Order, by the weekly usage (91%, reset 2026-11-25 22:00):** the page's wording and the two logic changes now; the
   Sector 2 picture and the castle canisters' look after the reset.
+
+## 2026-11-23: batch 9 merged
+
+> Merge now
+
+What this fixes:
+
+- **R2's batch 9 (lane I's 4db13c8: Hippogryph for Speed Booster blocks struck from below, the page's wording) is
+  merged into m1.** No game code changed in it.
+- **The wrecking ball:** as built, Samus's Wave Beam cannot break the Top Floor's dead-end wrecking ball from behind
+  (the ball takes a hit only within 80 px of the hero, Aria's rule; behind the wall she stands 84 px away; lane D,
+  `m14-drops.md` 0). The game change comes first, after the weekly reset, and only then the logic.
