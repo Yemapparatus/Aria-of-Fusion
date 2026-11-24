@@ -340,3 +340,11 @@ should heal both Soma and Samus" (`00-lead-directives.md`, 2026-11-24).
   frames; again: back to Samus). PASS. Breakages `lr-short-aria` (ARIA_MUT_LR_SHORT) and `lr-short-soma`
   (SOMA_MUT_LR_SHORT): 4 frames enough: each fails its world's step (the 30-frame hold swaps). VERIFIED.
 
+**Runs at 5c36f28** (m1 5e8f972 merged; VERIFIED): the swap and ship checks (`swap-statue`, `-never`, `-mars`,
+`swap-station`, `-mars`, `swap-first-station-mars`, `ship-prompt`, `ship-landing`, the five `swap-menu-*`, `swap-heal`,
+`swap-lr`) PASS, with `statue-twice-samus`, `statue-twice-soma`, `soma-cost`, `soma-cost-mars-demo`, `soma-weapon-gfx`,
+`soma-weapon-gfx-mars-demo`, `heroes`, `heroes-mars`, `doppel-castle`, `soma-life`, `-mars`, `-mars-demo`, `soma-pads`,
+`soma-carried`, `-mars-demo`, `soma-fixes-1118`, `samus-mode`, `soma-mode`, `adventure`, `adventure-mars`. `swap-statue`'s
+step E was changed: Soma's record is now filled at the statue (section 12), where it expected his 55. `make test-unit`:
+OK. The full suite was not run (lane I's).
+
