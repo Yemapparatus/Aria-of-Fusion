@@ -68,7 +68,9 @@ def patch(a, result, seed, cfg=None):
     keep = sys.dont_write_bytecode
     sys.dont_write_bytecode = True                 # nothing written beside MARS's sources
     try:
-        img, report = compose.patch_seed(fusion, aria, bundle, relink, base_patch, spec)
+        from .patch import palette
+        img, report = compose.patch_seed(fusion, aria, bundle, relink, base_patch, spec,
+                                         palette.read_files(projconfig.ROOT))
     finally:
         sys.dont_write_bytecode = keep
     out = a.out or os.path.join(projconfig.ROOT, "build", "rando", str(seed))

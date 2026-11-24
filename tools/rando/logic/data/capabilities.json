@@ -258,9 +258,30 @@
    "fusion.ScrewAttack": {
     "r": "aria.606"
    },
-   "fusion.VariaSuit": true,
+   "fusion.VariaSuit": {
+    "r": "aria.806"
+   },
    "fusion.GravitySuit": {
+    "and": [
+     {
+      "r": "aria.806"
+     },
+     {
+      "r": "aria.702"
+     }
+    ]
+   },
+   "fusion.GravitySuit.water": {
     "r": "aria.702"
+   },
+   "fusion.dmg.HeatDamage": {
+    "r": "aria.806"
+   },
+   "fusion.dmg.ColdDamage": {
+    "r": "aria.806"
+   },
+   "fusion.dmg.BlueXDamage": {
+    "r": "aria.806"
    },
    "fusion.EnergyTank": true,
    "fusion.tpl.Can Use Bombs": {
@@ -776,7 +797,7 @@
   "samus@aria": 0
  },
  "damage": {
-  "soma@fusion": "ignored",
+  "soma@fusion": "ignored but the kinds the table names",
   "samus@aria": "ignored"
  },
  "soma_items": [
@@ -843,6 +864,7 @@
   "aria.803",
   "aria.804",
   "aria.805",
+  "aria.806",
   "aria.charged_swing"
  ]
 }

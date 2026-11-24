@@ -1,5 +1,5 @@
 {
- "comment": "Aria's enemies that drop a soul or an item (the enemy table at 0x080E9644, DSVEdit's field names: the soul type and soul at +0x17/+0x18, its rarity at +0x12; the item slots 1 and 2 at +0x08/+0x0A, each kept only when it names an item, with its chance at +0x15/+0x16, not the item), keyed by enemy id, with the rooms that place them (room entity lists, type 1) and the Fuse node each room is attached to as the save rooms are (INFERRED). Read from the user's Aria ROM by tools/rando/logic/convert_aria.py; numbers only. An enemy with no places is spawned some other way (a boss's, a swarm's): no drop location.",
+ "comment": "Aria's enemies that drop a soul or an item (the enemy table at 0x080E9644, DSVEdit's field names: the soul type and soul at +0x17/+0x18, its rarity at +0x12; the item slots 1 and 2 at +0x08/+0x0A, each kept only when it names an item, with its chance at +0x15/+0x16 and the item (Fuse's code, its kind, Aria's name: the pool holds it, 2026-11-23)), keyed by enemy id, with the rooms that place them (room entity lists, type 1) and the Fuse node each room is attached to as the save rooms are (INFERRED). Read from the user's Aria ROM by tools/rando/logic/convert_aria.py; numbers only. An enemy with no places is spawned some other way (a boss's, a swarm's): no drop location.",
  "drops": {
   "0x00": {
    "soul": "aria.502",
@@ -69,11 +69,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.401",
+     "kind": "armor",
+     "name": "Cloth Tunic"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.301",
+     "kind": "weapon",
+     "name": "Baselard"
     }
    ],
    "areas": [
@@ -176,7 +182,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.409",
+     "kind": "armor",
+     "name": "Leather Plate"
     }
    ],
    "areas": [
@@ -283,7 +292,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.204",
+     "kind": "item",
+     "name": "Tasty Meat"
     }
    ],
    "areas": [
@@ -325,7 +337,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.205",
+     "kind": "item",
+     "name": "Mind Up"
     }
    ],
    "areas": [
@@ -440,11 +455,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 10
+     "chance": 10,
+     "item": "aria.217",
+     "kind": "item",
+     "name": "Rotten Meat"
     },
     {
      "slot": 2,
-     "chance": 15
+     "chance": 15,
+     "item": "aria.302",
+     "kind": "weapon",
+     "name": "Combat Knife"
     }
    ],
    "areas": [
@@ -479,7 +500,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.328",
+     "kind": "weapon",
+     "name": "Rapier"
     }
    ],
    "areas": [
@@ -583,7 +607,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.205",
+     "kind": "item",
+     "name": "Mind Up"
     }
    ],
    "areas": [
@@ -631,11 +658,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.402",
+     "kind": "armor",
+     "name": "Gym Clothes"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.210",
+     "kind": "item",
+     "name": "Coffee"
     }
    ],
    "areas": [
@@ -683,11 +716,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 15
+     "chance": 15,
+     "item": "aria.322",
+     "kind": "weapon",
+     "name": "Hammer"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.40a",
+     "kind": "armor",
+     "name": "Copper Plate"
     }
    ],
    "areas": [
@@ -755,7 +794,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.32b",
+     "kind": "weapon",
+     "name": "Spear"
     }
    ],
    "areas": [
@@ -793,11 +835,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 25
+     "chance": 25,
+     "item": "aria.326",
+     "kind": "weapon",
+     "name": "Battle Axe"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.203",
+     "kind": "item",
+     "name": "Meat Strip"
     }
    ],
    "areas": [
@@ -838,11 +886,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 25
+     "chance": 25,
+     "item": "aria.205",
+     "kind": "item",
+     "name": "Mind Up"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.20d",
+     "kind": "item",
+     "name": "Cream Soda"
     }
    ],
    "areas": [
@@ -883,7 +937,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.200",
+     "kind": "item",
+     "name": "Potion"
     }
    ],
    "areas": [
@@ -903,7 +960,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.401",
+     "kind": "armor",
+     "name": "Cloth Tunic"
     }
    ],
    "areas": [
@@ -945,11 +1005,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.301",
+     "kind": "weapon",
+     "name": "Baselard"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.218",
+     "kind": "item",
+     "name": "Spoiled Milk"
     }
    ],
    "areas": [
@@ -985,7 +1051,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.420",
+     "kind": "armor",
+     "name": "Ancient Belt"
     }
    ],
    "areas": [
@@ -1015,7 +1084,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 15
+     "chance": 15,
+     "item": "aria.209",
+     "kind": "item",
+     "name": "Uncurse Potion"
     }
    ],
    "areas": [
@@ -1045,7 +1117,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.20f",
+     "kind": "item",
+     "name": "Milk"
     }
    ],
    "areas": [
@@ -1097,7 +1172,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.211",
+     "kind": "item",
+     "name": "Tea"
     }
    ],
    "areas": [
@@ -1123,7 +1201,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.20b",
+     "kind": "item",
+     "name": "Beef Curry"
     }
    ],
    "areas": [
@@ -1215,11 +1296,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 15
+     "chance": 15,
+     "item": "aria.302",
+     "kind": "weapon",
+     "name": "Combat Knife"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.418",
+     "kind": "armor",
+     "name": "Army Jacket"
     }
    ],
    "areas": [
@@ -1312,7 +1399,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.215",
+     "kind": "item",
+     "name": "Grapes"
     }
    ],
    "areas": [
@@ -1352,11 +1442,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.41e",
+     "kind": "armor",
+     "name": "Scarf"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.213",
+     "kind": "item",
+     "name": "Strawberry"
     }
    ],
    "areas": [
@@ -1406,7 +1502,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.41c",
+     "kind": "armor",
+     "name": "Pendant"
     }
    ],
    "areas": [
@@ -1483,7 +1582,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.212",
+     "kind": "item",
+     "name": "Pudding"
     }
    ],
    "areas": [
@@ -1503,11 +1605,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.32e",
+     "kind": "weapon",
+     "name": "Partizan"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.40b",
+     "kind": "armor",
+     "name": "Iron Plate"
     }
    ],
    "areas": [
@@ -1563,11 +1671,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.214",
+     "kind": "item",
+     "name": "Melon"
     },
     {
      "slot": 2,
-     "chance": 35
+     "chance": 35,
+     "item": "aria.32f",
+     "kind": "weapon",
+     "name": "Gabolg"
     }
    ],
    "areas": [
@@ -1592,11 +1706,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.422",
+     "kind": "armor",
+     "name": "Skull Necklace"
     },
     {
      "slot": 2,
-     "chance": 35
+     "chance": 35,
+     "item": "aria.423",
+     "kind": "armor",
+     "name": "Flame Necklace"
     }
    ],
    "areas": [
@@ -1676,7 +1796,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.200",
+     "kind": "item",
+     "name": "Potion"
     }
    ],
    "areas": [
@@ -1701,7 +1824,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 25
+     "chance": 25,
+     "item": "aria.410",
+     "kind": "armor",
+     "name": "Samurai Armor"
     }
    ],
    "areas": [
@@ -1731,11 +1857,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.422",
+     "kind": "armor",
+     "name": "Skull Necklace"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.206",
+     "kind": "item",
+     "name": "High Mind Up"
     }
    ],
    "areas": [
@@ -1766,7 +1898,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.205",
+     "kind": "item",
+     "name": "Mind Up"
     }
    ],
    "areas": [
@@ -1803,11 +1938,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.421",
+     "kind": "armor",
+     "name": "Black Belt"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.20f",
+     "kind": "item",
+     "name": "Milk"
     }
    ],
    "areas": [
@@ -1832,11 +1973,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.203",
+     "kind": "item",
+     "name": "Meat Strip"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.20f",
+     "kind": "item",
+     "name": "Milk"
     }
    ],
    "areas": [
@@ -1867,7 +2014,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 15
+     "chance": 15,
+     "item": "aria.40b",
+     "kind": "armor",
+     "name": "Iron Plate"
     }
    ],
    "areas": [
@@ -1904,7 +2054,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.201",
+     "kind": "item",
+     "name": "High Potion"
     }
    ],
    "areas": [
@@ -1930,7 +2083,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.306",
+     "kind": "weapon",
+     "name": "Gladius"
     }
    ],
    "areas": [
@@ -2095,7 +2251,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.40c",
+     "kind": "armor",
+     "name": "Steel Plate"
     }
    ],
    "areas": [
@@ -2212,11 +2371,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 15
+     "chance": 15,
+     "item": "aria.40b",
+     "kind": "armor",
+     "name": "Iron Plate"
     },
     {
      "slot": 2,
-     "chance": 25
+     "chance": 25,
+     "item": "aria.315",
+     "kind": "weapon",
+     "name": "Great Sword"
     }
    ],
    "areas": [
@@ -2273,7 +2438,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.20e",
+     "kind": "item",
+     "name": "Cream Puff"
     }
    ],
    "areas": [
@@ -2303,7 +2471,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.204",
+     "kind": "item",
+     "name": "Tasty Meat"
     }
    ],
    "areas": [
@@ -2354,7 +2525,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.30b",
+     "kind": "weapon",
+     "name": "Rahab's Sword"
     }
    ],
    "areas": [
@@ -2426,7 +2600,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.32d",
+     "kind": "weapon",
+     "name": "Lance"
     }
    ],
    "areas": [
@@ -2451,11 +2628,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 15
+     "chance": 15,
+     "item": "aria.32c",
+     "kind": "weapon",
+     "name": "Trident"
     },
     {
      "slot": 2,
-     "chance": 25
+     "chance": 25,
+     "item": "aria.20a",
+     "kind": "item",
+     "name": "Potato Pancake"
     }
    ],
    "areas": [
@@ -2542,7 +2725,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.308",
+     "kind": "weapon",
+     "name": "Milican's Sword"
     }
    ],
    "areas": [
@@ -2568,11 +2754,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.30a",
+     "kind": "weapon",
+     "name": "Mystletain"
     },
     {
      "slot": 2,
-     "chance": 35
+     "chance": 35,
+     "item": "aria.216",
+     "kind": "item",
+     "name": "Persimmon"
     }
    ],
    "areas": [
@@ -2603,7 +2795,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.208",
+     "kind": "item",
+     "name": "Anti-Venom"
     }
    ],
    "areas": [
@@ -2634,7 +2829,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 35
+     "chance": 35,
+     "item": "aria.206",
+     "kind": "item",
+     "name": "High Mind Up"
     }
    ],
    "areas": [
@@ -2671,11 +2869,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.209",
+     "kind": "item",
+     "name": "Uncurse Potion"
     },
     {
      "slot": 2,
-     "chance": 35
+     "chance": 35,
+     "item": "aria.31e",
+     "kind": "weapon",
+     "name": "Onikiri"
     }
    ],
    "areas": [
@@ -2706,7 +2910,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 25
+     "chance": 25,
+     "item": "aria.41a",
+     "kind": "armor",
+     "name": "Crimson Cloak"
     }
    ],
    "areas": [
@@ -2726,7 +2933,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 25
+     "chance": 25,
+     "item": "aria.334",
+     "kind": "weapon",
+     "name": "Mach Punch"
     }
    ],
    "areas": [
@@ -2782,7 +2992,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.214",
+     "kind": "item",
+     "name": "Melon"
     }
    ],
    "areas": [
@@ -2843,11 +3056,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 15
+     "chance": 15,
+     "item": "aria.217",
+     "kind": "item",
+     "name": "Rotten Meat"
     },
     {
      "slot": 2,
-     "chance": 25
+     "chance": 25,
+     "item": "aria.218",
+     "kind": "item",
+     "name": "Spoiled Milk"
     }
    ],
    "areas": [
@@ -2892,11 +3111,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.329",
+     "kind": "weapon",
+     "name": "Estoc"
     },
     {
      "slot": 2,
-     "chance": 35
+     "chance": 35,
+     "item": "aria.417",
+     "kind": "armor",
+     "name": "Blocking Mail"
     }
    ],
    "areas": [
@@ -2948,11 +3173,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.41f",
+     "kind": "armor",
+     "name": "Red Scarf"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.420",
+     "kind": "armor",
+     "name": "Ancient Belt"
     }
    ],
    "areas": [
@@ -2972,7 +3203,10 @@
    "items": [
     {
      "slot": 1,
-     "chance": 25
+     "chance": 25,
+     "item": "aria.335",
+     "kind": "weapon",
+     "name": "Whip Knuckle"
     }
    ],
    "areas": [
@@ -3002,7 +3236,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.20c",
+     "kind": "item",
+     "name": "Ramen"
     }
    ],
    "areas": [
@@ -3130,11 +3367,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.326",
+     "kind": "weapon",
+     "name": "Battle Axe"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.204",
+     "kind": "item",
+     "name": "Tasty Meat"
     }
    ],
    "areas": [
@@ -3236,11 +3479,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 15
+     "chance": 15,
+     "item": "aria.31f",
+     "kind": "weapon",
+     "name": "Kunitsuna"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.336",
+     "kind": "weapon",
+     "name": "Poison Fist"
     }
    ],
    "areas": [
@@ -3265,7 +3514,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.30c",
+     "kind": "weapon",
+     "name": "Durandal"
     }
    ],
    "areas": [
@@ -3333,11 +3585,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 20
+     "chance": 20,
+     "item": "aria.41d",
+     "kind": "armor",
+     "name": "Heart Pendant"
     },
     {
      "slot": 2,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.212",
+     "kind": "item",
+     "name": "Pudding"
     }
    ],
    "areas": [
@@ -3416,7 +3674,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 35
+     "chance": 35,
+     "item": "aria.201",
+     "kind": "item",
+     "name": "High Potion"
     }
    ],
    "areas": [
@@ -3442,7 +3703,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 35
+     "chance": 35,
+     "item": "aria.331",
+     "kind": "weapon",
+     "name": "Ronginus' Spear"
     }
    ],
    "areas": [
@@ -3504,7 +3768,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 40
+     "chance": 40,
+     "item": "aria.321",
+     "kind": "weapon",
+     "name": "Muramasa"
     }
    ],
    "areas": [
@@ -3541,7 +3808,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 35
+     "chance": 35,
+     "item": "aria.308",
+     "kind": "weapon",
+     "name": "Milican's Sword"
     }
    ],
    "areas": [
@@ -3598,11 +3868,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 35
+     "chance": 35,
+     "item": "aria.207",
+     "kind": "item",
+     "name": "Mana Prism"
     },
     {
      "slot": 2,
-     "chance": 45
+     "chance": 45,
+     "item": "aria.414",
+     "kind": "armor",
+     "name": "Demon's Mail"
     }
    ],
    "areas": [
@@ -3627,11 +3903,17 @@
    "items": [
     {
      "slot": 1,
-     "chance": 30
+     "chance": 30,
+     "item": "aria.40e",
+     "kind": "armor",
+     "name": "Gold Plate"
     },
     {
      "slot": 2,
-     "chance": 50
+     "chance": 50,
+     "item": "aria.31a",
+     "kind": "weapon",
+     "name": "Final Sword"
     }
    ],
    "areas": [
@@ -3667,7 +3949,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 35
+     "chance": 35,
+     "item": "aria.30d",
+     "kind": "weapon",
+     "name": "Laevatain"
     }
    ],
    "areas": [
@@ -3698,7 +3983,10 @@
    "items": [
     {
      "slot": 2,
-     "chance": 35
+     "chance": 35,
+     "item": "aria.202",
+     "kind": "item",
+     "name": "Super Potion"
     }
    ],
    "areas": [
