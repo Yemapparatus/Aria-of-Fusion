@@ -4123,3 +4123,10 @@ What this fixes:
 - **A second logic defect, the same seed:** with sphere 0's kit (no Missile Launcher; its spot holds a Missile Tank)
   Samus cannot defeat Arachnus, yet the logic opens his arena's pickup at sphere 1. Lane PB checks what the logic asks
   for Arachnus, measures what the game needs, and audits every Fusion boss's requirement against Randovania's.
+
+> I can confirm that missile tanks without missile launcher, and pb tanks without power bombs, do not let you fire the
+> weapon
+
+- **In the game, tanks only add capacity:** firing missiles needs the Missile Launcher (Missiles), firing power bombs
+  needs Power Bombs (the lead, confirmed in play). The logic must ask exactly that; no requirement may be met by a
+  tank alone (lane PB checks the converted logic and the fill).
