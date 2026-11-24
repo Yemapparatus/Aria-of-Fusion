@@ -129,6 +129,7 @@ class World:
         for iid in caps["soma_items"]:
             self.items.setdefault(iid, {"name": iid, "owner": "soma", "max": 1})
         self._soma_gravity()
+        self._soma_speed(caps.get("speed_rooms", {}).get("soma@fusion", {}))
         for iid in self.settings["graham_souls"]:
             self.items.setdefault(iid, {"name": iid, "owner": "soma", "max": 1})
         self.values.update(self.settings["resources"])
@@ -250,6 +251,31 @@ class World:
                     e["req_by"] = dict(e.get("req_by", {}), soma=_swap_res(e["req"], "fusion.GravitySuit", water_need))
             else:
                 self.gravity_split["undecided"] += 1
+
+    def _soma_speed(self, rooms):
+        """The lead (2026-11-23): "Hippogryph should be logically required for vertical speed booster blocks". Where
+        Fusion's database asks the Speed Booster in a room whose Speed Booster blocks are all struck from straight
+        below (make_caps.py SPEED_ROOMS, by Fusion area/room), Soma is asked the table's "fusion.SpeedBooster.below"
+        (Hippogryph) instead of Black Panther; in a room with blocks of both kinds "fusion.SpeedBooster.both" (both
+        souls: the safe side); elsewhere (blocks beside him only, or none) the table's row, Black Panther. The room is
+        the edge's start node's (its "rooms" in its area). His copy is the edge's "req_by", over the Gravity split's.
+        Counts in self.speed_split."""
+        tab = self.cap_tables.get("soma@fusion", {})
+        self.speed_split = {"below": 0, "both": 0, "beside": 0, "none": 0}
+        if "fusion.SpeedBooster.below" not in tab:
+            return
+        below, beside = set(rooms.get("below", ())), set(rooms.get("beside", ()))
+        for e in self.edges:
+            if e["game"] != "fusion" or "fusion.SpeedBooster" not in {t for _, t in X.terms(e["req"])}:
+                continue
+            n = self.nodes.get(e["from"], {})
+            here = {"%d/%d" % (n["area_id"], r) for r in n.get("rooms", ())} if "area_id" in n else set()
+            k = ("both" if here & beside else "below") if here & below else "beside" if here & beside else "none"
+            self.speed_split[k] += 1
+            if k in ("below", "both") and MUTATION != "speed_all_beside":   # the mutation: Black Panther everywhere
+                mine = e.get("req_by", {}).get("soma", e["req"])
+                e["req_by"] = dict(e.get("req_by", {}), soma=_swap_res(mine, "fusion.SpeedBooster",
+                                                                      tab["fusion.SpeedBooster." + k]))
 
     def _cut(self, pred):
         self.edges = [e for e in self.edges if not pred(e)]
@@ -611,7 +637,7 @@ class World:
         """The requirement of edge e for this hero: a boss fight's need replaces the edge's own for a hero whose table
         names that event (capabilities.json "events"); the edge's gate, and its "hero_req" for this hero (what only
         that hero needs there: Soma's climb to the core X, _mimic_route), are added."""
-        req = e.get("req_by", {}).get(hero, e["req"])     # lane D, 2026-11-23: Soma's water copy (_soma_gravity)
+        req = e.get("req_by", {}).get(hero, e["req"])     # lane D, 2026-11-23: Soma's copy (_soma_gravity, _speed)
         ev = self.event_node.get(e["to"])
         if ev is not None:
             over = self.cap_events.get("%s@%s" % (hero, e["game"]), {})
