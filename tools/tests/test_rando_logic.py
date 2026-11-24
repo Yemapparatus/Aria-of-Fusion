@@ -498,6 +498,7 @@ class TestSomaSuits(unittest.TestCase):
     under water. Mutations (AOF_RANDO_MUTATE): damage_free (no damage asked of him, as before) fails the first;
     gravity_all_lava (every Gravity edge the lava side) fails the second."""
     GALAMOTH, SKULA = "aria.806", "aria.702"
+    HIPPOGRYPH, PANTHER = "aria.805", "aria.603"
 
     def cost(self, W, e, drop=()):
         from rando.logic.world import Ctx
@@ -538,6 +539,25 @@ class TestSomaSuits(unittest.TestCase):
         lava = [e for e in self.edges(W, "fusion.GravitySuit", "Lava Lake") if self.cost(W, e) is not None]
         self.assertTrue(lava)
         self.assertTrue(any(self.cost(W, e, (self.GALAMOTH,)) is None for e in lava))   # lava: Galamoth too
+
+    def test_speed_blocks_from_below_ask_hippogryph(self):
+        """The lead (2026-11-23): "Hippogryph should be logically required for vertical speed booster blocks". A room
+        whose Speed Booster blocks are struck from below (Cargo Hold) asks Hippogryph and not Black Panther; one whose
+        blocks are beside him (Reservoir East) Black Panther and not Hippogryph. Mutation speed_all_beside (Black
+        Panther everywhere, as before) fails it."""
+        W = load_world()
+        g = W.speed_split
+        self.assertEqual(sum(g.values()), 120)
+        self.assertTrue(g["below"] > 0 and g["both"] > 0 and g["beside"] > 0, g)
+        below = [e for e in self.edges(W, "fusion.SpeedBooster", "Cargo Hold") if self.cost(W, e) is not None]
+        self.assertTrue(below)
+        for e in below:
+            self.assertIsNone(self.cost(W, e, (self.HIPPOGRYPH,)), e["from"])
+            self.assertIsNotNone(self.cost(W, e, (self.PANTHER,)), e["from"])
+        beside = [e for e in self.edges(W, "fusion.SpeedBooster", "Reservoir East") if self.cost(W, e) is not None]
+        self.assertTrue(beside)
+        self.assertTrue(any(self.cost(W, e, (self.PANTHER,)) is None for e in beside))
+        self.assertTrue(all(self.cost(W, e, (self.HIPPOGRYPH,)) is not None for e in beside))
 
 
 class TestVendoredData(unittest.TestCase):
