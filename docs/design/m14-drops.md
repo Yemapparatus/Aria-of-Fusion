@@ -19,6 +19,29 @@ INFERRED or ASSUMED. Addresses are vanilla. Everything ran in mGBA 0.10.5 with i
 
 ## 0. What changed on 2026-11-22 (drops by kind), in short
 
+**The lead's playtest of a page seed (2026-11-23, `00-lead-directives.md` 51266aa),** built on m1 at 51266aa:
+
+- **"I got a potion from Headhunter":** not reproduced. VERIFIED: the generator puts a soul at every soul drop,
+  the four bosses' included, in seeds 1-40 (no other kind at any); Headhunter's own code (cvaos `EnemyHeadhunterUpdate`
+  state 2, `sub_08083860`) calls `sub_080D7308(x, y, 0x6A, 4)` and nothing else that drops; his record names no item
+  (items 0, 0), so neither our item roll nor Aria's can give one; his real death run by his own code on a seeded image
+  (`drops-castle` H) makes his soul with his flag and no item at any frame. Made sure anyway: "nothing" (kind 4) at
+  a soul drop is now the enemy's own soul (`drops.c`), a boss's included, so no soul drop can give no soul. The seed
+  code of the playtest would settle the rest (asked).
+- **"I got a Muramasa drop from Lubicant. Is that unrandomized or a coincidence?":** unrandomized: Aria's own item.
+  VERIFIED (read from the ROM): Lubicant's (0x63) item slot 2 is the Muramasa (chance 40; slot 1 empty); the pool
+  holds no Muramasa at all, so no seed places one. The fill leaves an item slot it has nothing for with **its own
+  drop** (`aria.own_drop`, section 2.5), and Aria's own roll then gives the vanilla item: Lubicant's slot 2 is its
+  own drop in 13 of seeds 1-40 (the spoiler says "Lubicant's item drop 2 ... Its own drop"); 21 of seed 1's 96 item
+  slots are.
+- **"Merman dropped a missile tank in the water, which sank to the bottom, and moved with Samus when she moved":**
+  fixed. Our drop (`pickups.c` `sm_pk_drop`) lacked `+0x59` bit 1, which Aria tests to move an entity with the camera
+  (cvaos `sub_08000F60`): it kept its place on the screen and so followed her. Now set, as Aria's create sets it for
+  its own pickups. The sinking is Aria's own: its item update (`sub_08043DD0`) falls the same in water. The Merman
+  (0x03) has no item slot; the Killer Fish (0x07, slot 2) does. VERIFIED (`drops-castle` W: Samus in 00-05's water,
+  the Killer Fish's Missile Tank dropped, the camera 78 px on, its room place unchanged; with the breakage
+  `DROPS_MUTATE=on-screen` it moved 78 px with the camera).
+
 **Batch 3** (the lead's answers to section 9's questions, `00-lead-directives.md` 2c4d5cd): "All Aria enemies need to
 have a soul drop. Excess can go in canisters": the fill puts the surplus souls at soul drops first, and every soul drop
 holds a soul (section 2.5); the Potion filler stays ("Fine for now"); the station's "Soma: <name>" and "Samus: <name>"
