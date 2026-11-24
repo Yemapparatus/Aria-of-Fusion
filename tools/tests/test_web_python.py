@@ -94,6 +94,14 @@ class PinTest(unittest.TestCase):
         with open(os.path.join(ROOT, "THIRD-PARTY.md"), encoding="utf-8") as f:
             self.assertIn("Pyodide %s" % m["version"], f.read())
 
+    def test_mars_copy(self):
+        """third_party/mars/ is what its manifest says (each file scanned when it was copied: tools/mars_vendor.py)."""
+        import mars_vendor
+        files = mars_vendor.files()
+        self.assertIn(mars_vendor.BASE_PATCH, files)
+        self.assertIn("mars_patcher/mf/patcher.py", files)
+        self.assertTrue(all(k.endswith((".py", ".json")) for k in files if k.startswith("mars_patcher/")))
+
 
 class WebModuleTest(unittest.TestCase):
     """web/py/aof_web.py on this Python, the repository as its root, with a stand-in bundle (only its layout) and no

@@ -204,6 +204,17 @@ web-pack: web-pyodide $(RANDO_BUNDLE)
 web-equal: web-pack
 	$(PYTHON) tools/web_equal.py
 
+# The release (R3, W4; m16-web-python.md 9): the bundle rebuilt, the site packed, then build/web/release/<version>/
+# (the data tag) with site.js filled in and source.zip (git archive of HEAD; refused if the tree has changes), every
+# shipped file scanned (ours refused on any ROM window, Pyodide's pinned files reported), and a zip to upload.
+# web-firefox: that release's worker in headless Firefox (/usr/bin/firefox), seed 1 against the command line's.
+.PHONY: web-release web-firefox
+web-release: rando-bundle web-pyodide
+	$(PYTHON) tools/web_release.py
+
+web-firefox:
+	$(PYTHON) tools/web_firefox.py
+
 # The randomizer's web page served from web/ on 127.0.0.1 (Python's http.server; tools/web_serve.py). Add ?worker=stub
 # to the address for the stand-in builder, web/dev/stub-worker.js.
 WEB_PORT ?= 8000
