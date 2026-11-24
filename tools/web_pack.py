@@ -54,7 +54,10 @@ TOOLS = ("aria_doors", "bps", "crossings", "layout", "projconfig", "reloc_aria",
          "verify_roms", "world_links")
 # Other data our Python reads (besides tools/rando/gen/data.py FILES), and the README files that credit what we pack
 DATA = ("third_party/fusecv-relink/relink-data.json", "third_party/fusecv-relink/README.md",
-        "third_party/fuse-logic/README.md", "third_party/randovania-fusion/README.md")
+        "third_party/fuse-logic/README.md", "third_party/randovania-fusion/README.md",
+        # batch 8: the castle palette (our re-encoding of JonataGuitar's recolour; tools/rando/patch/palette.py)
+        "third_party/symphony-of-the-colors/symphony-of-the-colors-v1.0-aof.bps",
+        "third_party/symphony-of-the-colors/README.md")
 MARS_KEEP = (".py", ".json")    # MARS's patcher: its code and the data it reads (not its pictures, palettes, binaries)
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 SELFTEST_SEED = 1

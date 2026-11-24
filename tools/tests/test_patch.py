@@ -589,5 +589,84 @@ class CompassTableTest(unittest.TestCase):
                 self.lists(self.spec(ids))
 
 
+class CastlePaletteTest(unittest.TestCase):
+    """Batch 8 (the lead, 2026-11-23: JonataGuitar's recolour, re-encoded): the castle palette changes only palette
+    bytes and no seed's placement (docs/design/m14-patcher.md 13)."""
+
+    def test_setting_is_cosmetic(self):
+        from rando.gen import settings as S
+        from rando.patch import palette
+        from rando import schema as SCH
+        self.assertEqual(S.DEFAULTS["castle_palette"], "aria")
+        self.assertIn("castle_palette", S.COSMETIC)
+        self.assertEqual(set(S.CASTLE_PALETTES), set(palette.PALETTES))
+        f = [x for x in SCH.fields() if x["key"] == "castle_palette"][0]
+        self.assertEqual((f["section"], f["kind"], f["default"]), ("display", "choice", "aria"))
+        self.assertIn("Soma", f["help"])
+
+    def test_no_placement_changes(self):
+        from rando.gen import core, data
+        d = data.load_dir()
+        plain = seed1()
+        r = core.generate({"castle_palette": "symphony"}, 1, d)
+        sym = json.loads(r.spec_json())
+        for k in ("locations", "links", "goal", "starts", "swap_rule", "compass", "data_version"):
+            self.assertEqual(sym.get(k), plain.get(k), k)
+        self.assertNotEqual(sym["seed_code"], plain["seed_code"])          # the code carries the setting
+        self.assertIn("Symphony of the Colors v1.0 by JonataGuitar, re-encoded", r.spoiler)
+
+    def test_encoder_copies_what_the_source_holds(self):
+        import palette_reencode as PR
+        import bps
+        rnd = __import__("random").Random(5)
+        src = bytes(rnd.randrange(256) for _ in range(4096))
+        tgt = bytearray(src)
+        tgt[100:164] = src[2000:2064]           # a changed run the source holds elsewhere: a SourceCopy
+        tgt[300:310] = bytes(range(10))         # one it does not: literal
+        new = PR.encode(src, bytes(tgt))
+        self.assertEqual(bytes(bps.apply(new, src)), bytes(tgt))
+        self.assertEqual(new.find(src[2000:2032]), -1)       # the copied bytes are not in the file
+        self.assertLess(len(new), 80)
+
+    def test_only_the_look_changes_the_image(self):
+        """make_image with aria_look: the image differs from the plain one exactly where the look differs from the
+        clean Aria (moved by ARIA_DELTA); guards still checked on the clean bytes."""
+        from rando.patch import make as MK
+        fusion, aria, relink, bundle, sources, L = tiny_world()
+        look = bytearray(aria)
+        look[0x5000:0x5010] = b"\x1f\x7c" * 8                 # colours somewhere no patch or site lies
+        a = MK.make_image(fusion, aria, bundle, relink, None, sources)
+        b = MK.make_image(fusion, aria, bundle, relink, None, sources, aria_look=bytes(look))
+        diff = [i for i in range(len(a)) if a[i] != b[i]]
+        self.assertEqual(diff, list(range(0x15000, 0x15010)))
+
+    @unittest.skipUnless(os.path.isfile(os.path.join(TOOLS, "..", "roms", "aria-of-sorrow-usa",
+                                                     "Castlevania - Aria of Sorrow (USA).gba")), "no Aria ROM here")
+    def test_the_real_recolour(self):
+        """With the ROMs: the committed re-encoding gives JonataGuitar's target (CRC32 00d0fddf), changes only 16-bit
+        colours in 0x080E5382-0x0860AD6A (69,801), touches no guarded patch site, and holds no ROM window."""
+        import projconfig
+        import units
+        import patchspec
+        import verify_roms
+        from rando.patch import palette, romscan
+        cfg, L = projconfig.load(), layout.load()
+        aria = verify_roms.verified_rom("aria", cfg, L)
+        fusion = verify_roms.verified_rom("fusion", cfg, L)
+        files = palette.read_files(os.path.join(TOOLS, ".."))
+        out = palette.recolour(aria, "symphony", files)
+        words = [o for o in range(0, len(aria), 2) if aria[o:o + 2] != out[o:o + 2]]
+        self.assertEqual(len(words), 69801)
+        self.assertEqual((0x08000000 + words[0], 0x08000000 + words[-1] + 2), (0x080E5382, 0x0860AD6A))
+        changed = set(words)
+        for u in units.discover(L).values():
+            for p in patchspec.load(u.file("patches.json"), u):
+                if p["engine"] == "aria":
+                    n = (p.get("guard") or next(iter(p["guards"].values())))["len"]
+                    hit = [o for o in range(p["at"] - 0x08000000 - 1, p["at"] - 0x08000000 + n) if o in changed]
+                    self.assertEqual(hit, [], p.get("name"))
+        self.assertEqual(romscan.scan({"bps": files["symphony"]}, {"aria": aria, "fusion": fusion}), {})
+
+
 if __name__ == "__main__":
     unittest.main()

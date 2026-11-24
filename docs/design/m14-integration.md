@@ -915,3 +915,43 @@ batch 6 (no hashed source changed: D's and PA's changes are the units' and the w
 8956c3f6e47145e29abe85a4c133008cf652386e**, the same as `rando-equal` both ways and the worker's; `spoiler.txt`
 16cc575d457184fc3a68c3049c22c68cca7c29d9; `patch-report.json` unsupported 0. The image changed with the code (D's drops,
 PA's hits), not the placements.
+
+## 12. Batch 8 (2026-11-23): W1's credits, D's pool and suits, P's castle recolour
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` 743d87b (batch 7 in m1; the lead's directives) | 7281043 | none |
+| 2 | Lane W1 (`worktree-agent-a8b37e95efcbd3ba4` 743a1e8): the credits section on `index.html` and `heroes.html`, `about.html`'s JonataGuitar entry, the "Read before playing" call-out | a47d811 | none |
+| 3 | Lane D (`worktree-agent-ab4125d36f52451be` 7d1fb3d): drop-only items and Aria's own drops in the pool (no "its own drop" left; `_items_first`, `_copies_last`; `aria-drops.json` regenerated); Soma's Varia, heat, cold and Ice-X as Galamoth, Gravity split by room into water (Skula) and lava (Galamoth with Skula), the safe side for 4 rooms; `capabilities.json` regenerated; D's rows of `web/heroes.html`'s station table | 47da9fa | none (`heroes.html` merged by itself: W1's page with D's rows; `test_web` passes on it) |
+| 4 | Lane P (`worktree-agent-ac8c69628d8c7bf1a` 6551577): `tools/palette_reencode.py` (needs `DIAMONDSOUL_DIR`, about 6 min, not in the suite), the committed re-encoded `third_party/symphony-of-the-colors/symphony-of-the-colors-v1.0-aof.bps` with its README and a `THIRD-PARTY.md` row, `tools/rando/patch/palette.py` and the cosmetic setting `castle_palette` (carried by the seed code, no placement change), the worker, build and pack wiring, `web_equal.py` building seed 2 with the palette, `CastlePaletteTest` | 236edef | none |
+
+No `patches.json`, `layout.json` or RAM row changed (VERIFIED, the diff read). `make guards` 406 of 406.
+
+**Checked before P** (VERIFIED, at 47da9fa): `make test-unit` 442 OK (one expected failure; `test_web` among them),
+the drops, foreign and rando checks 14 of 14, `make web-equal` PASS (seed 1 75a8b341, the code
+AOF1-ZpmLNtSprtVRMjAxM1KKBQA, D's).
+
+**The suite** (`make test JOBS=10` at 236edef, VERIFIED): **447 unit tests OK (one expected failure, 2.6); 456 of 456
+emulator checks PASS** in one run (25 min), judged against `--list` (456 names, each named once by a PASS line,
+compared name by name). `samus-speed-mars-demo` 80.9 (budget 84), hit pass 6.5; `soma-cost-mars-demo` 9.05, 10.17.
+About 18 GB of images deleted. Count lines (`CLAUDE.md`, `tools/README.md`) at 447 and 456.
+
+**The page** (VERIFIED): `make web-equal` PASS, seeds 1-3 equal under Node and the command line (329ce5b5; seed 2
+80ca7c68 with the palette on, built from its code; seed 3 34bb1158), the pack (154 files) with no ROM window in its
+301 blobs.
+
+**The images** (VERIFIED, built at 236edef after the suite): `make samus-mode`
+**9a4b4e6575eab07c4f8e2ee27910f51931659f7f**, `make demo` 96569c7aa3878ab1aa7a3fa7e40cf121a2d362ef, `make demo-mars`
+6ec38b3f0656564c7bc88aed4b7650aa16e0cf3b: **unchanged from batch 7** (the batch changed the generator, the logic, the
+page and a patch-time writer, none of the units' code).
+
+**Seed 1** (VERIFIED, at 236edef; the bundle the page rebuilt):
+- Palette off (`make rando SEED=1`): code **`AOF1-qyiLNtSprtVRSjYyM1KKBQA`** (D's and P's generator changes are in the
+  hashed sources), image **329ce5b5f89eb446c14d401cf78b27a4350c9b89** (the same as `rando-equal` both ways and the
+  worker's), `seedspec.json` ffacac63de42ac1e00a55e361277ec32007184f1, `spoiler.txt`
+  9147b5acbbacdcaac7f6f8b2cb1d86ebb61bf41b, unsupported 0.
+- Palette on (`python3 -m tools.rando patch --seed 1 --settings` with `{"castle_palette": "symphony"}`): code
+  `AOF1-hieLNtSpVkpOLC7JSY0vSMxJLSlJVbJSKq7MLcjIz6tUqtVRSjYyM1KKBQA`, image
+  **b020245f663b1ed9ce802da3cc379c7f09655c1e** (`build/rando-pal/1/`), `seedspec.json` fb01849b, `spoiler.txt` 327fa424,
+  unsupported 0. Its locations and links are the same as the palette-off seed's (VERIFIED, compared): the setting
+  places nothing.

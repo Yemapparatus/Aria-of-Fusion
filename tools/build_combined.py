@@ -433,6 +433,19 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         rel = f.read()
     if len(rel) != len(roms["aria"]):
         raise BuildError("%s has the wrong size" % rel_path)
+    if seedspec is not None:
+        # batch 8 (lane P): the seed's castle palette, applied to the clean Aria before the relocation, as the patcher
+        # does (tools/rando/patch/palette.py); every guard is still checked against the clean bytes
+        from rando.patch import palette
+        import reloc_aria
+        value = palette.value_of(seedspec)
+        if value != palette.DEFAULT:
+            try:
+                look = palette.recolour(roms["aria"], value, palette.read_files(projconfig.ROOT))
+                sites = reloc_aria.read_relink(projconfig.require(cfg, "ARIA_RELINK_DATA"), L.relink)
+                rel = bytes(reloc_aria.relocate(look, sites, L.aria_delta))
+            except (seedpatch.PatchError, reloc_aria.RelinkError) as e:
+                raise BuildError("the castle palette: %s" % e)
     hook_units = parse_units(units) if isinstance(units, str) or units is None else tuple(units)
     test_hooks = tuple(t for t in (test_hooks.split(",") if isinstance(test_hooks, str) else test_hooks) if t)
 
