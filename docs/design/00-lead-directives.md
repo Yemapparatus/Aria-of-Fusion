@@ -3920,3 +3920,32 @@ What this fixes:
   v1.0. The no-ROM-bytes rule keeps no exemption for game data.
 - **Reading:** with the option on, Soma's colours on the station follow it too (his station palette is read from
   Aria's), as in the castle; the lead to say if not.
+
+## 2026-11-23: the Top Floor's wrecking ball, a Sector 2 canister, Hippogryph for vertical speed blocks, the page's wording, castle canisters that look like their item
+
+> Samus wave beam should allow breaking the top floor dead end wrecking ball from behind, ensure the logic accounts
+> for this.
+>
+> The far left check in sector 2 has a broken canister graphic when playing as Samus
+>
+> Hippogrpyh should be logically required for vertical speed booster blocks and this should reflect in the
+> instructions
+>
+> Remove the note about Soma's souls being disabled after the SAX (it will be obvious, and this spoils the surprise)
+>
+> Change the phrasing "and heavily test by people" to "and human tested"
+>
+> Also, the vanilla canisters in the castle shouldn't always look like canisters. They should outwardly reflect
+> whatever item they've become.
+
+What this fixes:
+
+- **Samus's Wave Beam breaks the Top Floor's dead-end wrecking ball from behind, and the logic counts it.**
+- **A defect:** the far-left location of Sector 2 shows a broken canister picture when Samus is the hero.
+- **Soma's Speed Booster blocks struck from below (vertical) need Hippogryph in the logic,** and the page says so.
+- **The page no longer mentions Soma's souls being taken after the SA-X** (it will be obvious in play, and the note
+  spoils it).
+- **The credit line reads "Made with coding assistance from Claude Opus 5.5, and human tested."**
+- **The castle's canisters show the item they hold,** not always a canister.
+- **Order, by the weekly usage (91%, reset 2026-11-25 22:00):** the page's wording and the two logic changes now; the
+  Sector 2 picture and the castle canisters' look after the reset.
