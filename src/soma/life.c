@@ -332,21 +332,72 @@ void soma_refill_samus(u32 energy, u32 missiles, u32 powerBombs)
     gain((energy & 0xFFFF) * SOMA_X_HP_NUM, (missiles & 0xFFFF) * SOMA_REFILL_MP_NUM / SOMA_REFILL_MP_DEN);
 }
 
+/* R2 playtest, lane SW (the lead, 2026-11-24: "Recharge rooms and Aria save rooms should heal both Soma and Samus";
+ * docs/design/m15-swap-anywhere.md 12): a recharge pad (and the ship, a recharge room too) also fills the other hero,
+ * the figure the pad fills, once its own figure is full:
+ *  - Samus recharging: Soma's record (his HP at an energy step, his MP at a missile step), through the kernel, written
+ *    only when it changes and only when it is valid (a Soma never met is fresh, full);
+ *  - Soma recharging: Samus's figures where they live while he is the hero, Fusion's own gEquipment (energy, missiles,
+ *    power bombs to their maxima), which soma_life_store writes into her record at his exit or save.
+ * SOMA_MUT_NO_HEAL_OTHER (a check's breakage): the other hero is left as he or she is. */
+#define HEAL_HP 0
+#define HEAL_MP 1
+static u32 life_crc16(const u8 *p, u32 n);
+static void heal_other(u32 what)
+{
+#ifdef SOMA_MUT_NO_HEAL_OTHER
+    return;
+#endif
+    if (SOMA_ON) {
+        volatile u8 *e = sa_gEquipment;
+        if (what == HEAL_HP) {
+            e[0] = e[2];
+            e[1] = e[3];
+        } else {
+            e[4] = e[6];
+            e[5] = e[7];
+            e[8] = e[9];
+        }
+        return;
+    }
+    {
+        u32 r[KERNEL_HERO_SOMA_SIZE / 4];
+        u8 *b = (u8 *)r, *p = b + 0x10;              /* hero.c's record: a 16-byte header, his block */
+        u32 o = what == HEAL_HP ? 0x1E : 0x20, c;
+
+        if (!kernel_hero_read(KERNEL_HERO_SOMA, r) || b[0] != 2 || b[1] != 1 || (b[2] | (u32)b[3] << 8) != 0x1A0
+            || (b[4] | (u32)b[5] << 8) != life_crc16(p, 0x1A0))
+            return;
+        if (p[o] == p[o + 4] && p[o + 1] == p[o + 5])
+            return;
+        p[o] = p[o + 4];
+        p[o + 1] = p[o + 5];
+        c = life_crc16(p, 0x1A0);
+        b[4] = (u8)c;
+        b[5] = (u8)(c >> 8);
+        kernel_hero_write(KERNEL_ENGINE_FUSION, KERNEL_HERO_SOMA, b);
+    }
+}
+
 /* A recharge pad's steps (mf recharge_pad.c, gunship.c): each returns 1 while it is still filling, and the pad goes
  * on to the next figure when it returns 0. Fusion's step is 10; his is 10 by the same rule as an X. An energy pad
  * fills his HP, an ammunition pad his MP, a pad for both fills both. */
 u32 soma_refill_energy(void)
 {
-    if (!SOMA_ON)
-        return sa_RefillEnergy_orig();
-    return gain(10 * SOMA_REFILL_HP_NUM / SOMA_REFILL_HP_DEN, 0);
+    u32 r = SOMA_ON ? gain(10 * SOMA_REFILL_HP_NUM / SOMA_REFILL_HP_DEN, 0) : sa_RefillEnergy_orig();
+
+    if (!r)
+        heal_other(HEAL_HP);
+    return r;
 }
 
 u32 soma_refill_missiles(void)
 {
-    if (!SOMA_ON)
-        return sa_RefillMissiles_orig();
-    return gain(0, 10 * SOMA_REFILL_MP_NUM / SOMA_REFILL_MP_DEN);
+    u32 r = SOMA_ON ? gain(0, 10 * SOMA_REFILL_MP_NUM / SOMA_REFILL_MP_DEN) : sa_RefillMissiles_orig();
+
+    if (!r)
+        heal_other(HEAL_MP);
+    return r;
 }
 
 u32 soma_refill_power_bombs(void)

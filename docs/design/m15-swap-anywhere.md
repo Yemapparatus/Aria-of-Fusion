@@ -285,3 +285,32 @@ each game's own L+R (Aria: the back dash on L and R; Fusion: R arms missiles, L 
 refusals. Healing both: the statue's own path already heals the incoming hero's record at a swap (`swap_heal`,
 `crossing.c`); a save or a recharge would heal the other hero's record the same way through `kernel_hero_write`.
 
+## 12. The lead's 2026-11-24 answers: pad swaps without the jingle; both heroes healed (built)
+
+The lead: "Yes, skip it, disregard the usage limit"; pad swaps skip the jingle; "Recharge rooms and Aria save rooms
+should heal both Soma and Samus" (`00-lead-directives.md`, 2026-11-24).
+
+- **Pad swaps skip the jingle** (`src/fusion/crossing.c` `resume_pose`, marked): a swap made on a station's save pad
+  (the saved pose 32, outside Main Deck room 0) now gives the incoming hero the standing pose, so Fusion's
+  save-loading jingle and its animation do not run (mf `sound_event.c` plays the jingle only for the loading pose);
+  SavePadInit's loaded-file branch leaves the pad idle after its prompt, so the hero stands on it and walks off. The
+  ship (Main Deck room 0, the same pose 32 at its prompt) keeps the loading pose: GunshipInit takes a loaded file's
+  hero aboard again unless she is in it. Measured (`tools/spikes/swap-anywhere/pad_probe.py`, Soma -> Samus at 1/1's
+  pad, from Swap's A to Samus in play and free): **315 frames before, 44 after**. VERIFIED. The swap and ship checks
+  pass with it (`swap-station`, `swap-station-mars`, `ship-prompt`, `ship-landing`). Its define FUSION_MUT_PAD_JINGLE
+  brings the old pose back; no check judges the frames (the probe is the measurement).
+- **Both heroes healed** (the coordinating session's Reading: each hero's own healing):
+  - **the castle's save rooms** (`crossing.c` `aria_heal_other`, called at the statue's touch from `swap.c`
+    `aria_swap_prompt`, one marked line, every rule): the other hero's record is healed as `swap_heal` heals the
+    incoming hero's (Soma's HP and MP, Samus's energy, missiles and power bombs), written only when it changes;
+  - **the station's recharge rooms and the ship** (`src/soma/life.c`, the existing refill hooks): once the pad's own
+    figure is full, Samus recharging fills Soma's record (HP at an energy step, MP at a missile step); Soma recharging
+    fills Samus's figures where they live while he is the hero, Fusion's gEquipment (energy; missiles and power bombs),
+    which `soma_life_store` writes into her record at his exit or save. Fusion's save stations still do not heal.
+  - **Check** `swap-heal`: H1 the castle: Soma's record at 55 after a menu swap to Samus; her touch of 00-14's statue:
+    his record 320 (his maximum). H2 the station: Samus at energy 30, missiles 1, swapped to Soma; Sector 1's recharge
+    room (1/11) loaded through its door, his walk onto the pad: her energy 99 of 99, missiles 10 of 10. PASS. Breakages:
+    `no-heal-other` (ARIA_MUT_NO_HEAL_OTHER) fails H1 (55); `soma-no-heal-other` (SOMA_MUT_NO_HEAL_OTHER) fails H2 (30).
+    VERIFIED. Not covered by the check: Samus recharging with Soma's record valid on the station (a Soma who has been
+    in the castle; the same kernel path as H1's).
+

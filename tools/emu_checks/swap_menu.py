@@ -65,7 +65,7 @@ from . import demo_world as W
 from . import fusion_save as FS
 from . import goal_station as G
 from .adventure_play import MARS_DEMO_BASE, Session, choose, judge_window, launch, wait_screen
-from .heroes_play import A_HP_WORD, EQ_SWAP, HOOK, SOMA_SWITCH, image as heroes_image
+from .heroes_play import A_HP_WORD, EQ_FUSION, EQ_SWAP, HOOK, SOMA_SWITCH, image as heroes_image
 from .swap_statue import at, facts, image as statue_image
 
 import sram_trace as T  # noqa: E402
@@ -94,7 +94,9 @@ MUTATIONS = {"aria-no-entry": "ARIA_MUT_MENU_NO_SWAP", "aria-no-refusal": "ARIA_
              "fusion-no-entry": "FUSION_MUT_MENU_NO_SWAP", "fusion-no-refusal": "FUSION_MUT_MENU_NO_REFUSAL",
              "loading-pose": "FUSION_MUT_MENU_LOADING_POSE", "soma-no-entry": "SOMA_MUT_SWAP_NO_ENTRY",
              "soma-no-refusal": "SOMA_MUT_SWAP_NO_REFUSAL", "soma-no-exit": "SOMA_MUT_SWAP_NO_EXIT",
-             "room0-ship": "FUSION_MUT_ROOM0_SHIP", "swap-keeps-motion": "FUSION_MUT_SWAP_KEEPS_MOTION"}
+             "room0-ship": "FUSION_MUT_ROOM0_SHIP", "swap-keeps-motion": "FUSION_MUT_SWAP_KEEPS_MOTION",
+             "no-heal-other": "ARIA_MUT_NO_HEAL_OTHER",
+             "soma-no-heal-other": "SOMA_MUT_NO_HEAL_OTHER"}
 
 
 def _mutation():
@@ -739,5 +741,140 @@ def swap_menu_moving():
     return not P, res
 
 
-CHECKS = {"swap-menu-castle": swap_menu_castle, "swap-menu-station": swap_menu_station,
+# ---------------------------------------------------------------- the lead, 2026-11-24: save rooms heal both heroes
+
+DOOR_TABLE_LIT = 0x080693F0            # the literal holding sAreaDoorPointers (Fusion; MARS may move the table)
+DOOR_STRIDE = 12
+RECHARGE_PADS = (0x28, 0x29, 0x2A)     # PSPRITE_ENERGY_RECHARGE_PAD, _AMMO_, _ENERGY_AMMO_ (mf constants/sprite.h)
+S1_RECHARGE = (1, 11)                  # Sector 1's Entrance Recharge Room (Randovania's room 11)
+
+
+def door_into(t, area, room):
+    """The index of the first door of `area` that lies in `room` (Fusion's door list, read in the image)."""
+    d = t.read(t.read(DOOR_TABLE_LIT) + 4 * area)
+    for i in range(255):
+        b = t.mem(d + i * DOOR_STRIDE, 2)
+        if b[0] == 0:
+            return None
+        if b[1] == room:
+            return i
+    return None
+
+
+def pad_x(t):
+    for i in range(24):
+        e = 0x03000140 + 0x38 * i
+        if t.read(e, 16) & 1 and t.read(e + 0x1D, 8) in RECHARGE_PADS and not t.read(e + 0x34, 8) & 0x80:
+            return t.read(e + 4, 16)
+    return None
+
+
+def swap_heal_check():
+    """swap-heal: the lead, 2026-11-24: "Recharge rooms and Aria save rooms should heal both Soma and Samus".
+      H1 the castle (the demo with rule anywhere): New as SOMA, his HP set to 55, the menu's Swap: Samus, his record at
+         55. Aria's room request into the save room 00-14, her walk to the statue, UP: the statue's touch: his record's
+         HP is his maximum again (the other hero healed); B.
+      H2 the station (the MARS demo with rule anywhere): New as SAMUS, her energy set to 30 and her missiles to 1, L's
+         Swap: Soma. Sector 1's recharge room (1/11) loaded through its door, his walk onto the pad, its fill: her
+         figures (Fusion's gEquipment while he is the hero) at their maxima.
+    Breakages: no-heal-other (ARIA_MUT_NO_HEAL_OTHER) fails H1; soma-no-heal-other (SOMA_MUT_NO_HEAL_OTHER) fails H2."""
+    from . import statue_twice as ST
+    from .crossing_progress import aria_room_request
+    name = "swap-heal"
+    na = C.base_unavailable(MARS_DEMO_BASE)
+    if na:
+        return na
+    out = C.out_dir(name)
+    P, res = [], {"mutation": _mutation()}
+
+    def want(c, msg, *a):
+        if not c:
+            P.append(msg % a if a else msg)
+
+    img, info = image("anywhere")
+    s = Session(out, "H1", img, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+    try:
+        wait_screen(p)
+        choose(p, "A", "A", "DOWN")
+        res["H1_new"] = launch(p, "aria", "H1 New as Soma", P)
+        p.aria_ctl(300)
+        p.run(200)
+        full = t.read(A_HP_WORD, 16)
+        t.write(A_HP_WORD, 16, HP_MARK)
+        aria_menu_onto_swap(p)
+        press_a_swap(p, P, "H1 Soma -> Samus", "aria")
+        res["H1_before"] = f = facts(t.sram())
+        want(f["live"] and f["live"]["active"] == "samus" and f["live"]["soma_hp"] == HP_MARK,
+             "H1: his record is not at %d after the swap: %r", HP_MARK, f)
+        ptr = aria_room_request(t, 0, 14, 0x60, 0x80)
+        p.until(lambda r: r["a_room"] == ptr, 600)
+        p.aria_ctl(1200)
+        p.run(30)
+        ST.walk_to_statue(p)
+        res["H1_open"] = d = SS_open(p)
+        res["H1_after"] = f = facts(t.sram())
+        t.shot(os.path.join(out, "H1-statue.png"))
+        want(f["live"] and f["live"]["soma_hp"] == full,
+             "H1: the statue's touch did not fill his record (HP %d expected): %r %r", full, f, d)
+        p.press("B", 3, 30)
+    finally:
+        res["H1_session"] = s.close()
+        res["H1_session"].pop("final", None)
+
+    img, info = image("anywhere", MARS_DEMO_BASE, soma_on_station=True)
+    s = Session(out, "H2", img, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+    try:
+        wait_screen(p)
+        choose(p, "A", "A", "UP")
+        res["H2_new"] = launch(p, "fusion", "H2 New as Samus", P)
+        W.ride_in(p, P, "H2")
+        p.run(30)
+        t.write(EQ_FUSION, 16, 30)
+        t.write(EQ_FUSION + 4, 16, 1)
+        p.run(4)
+        open_l(p)
+        p.press("LEFT", 2, 8)
+        press_a_swap(p, P, "H2 Samus -> Soma", "fusion")
+        res["H2_before"] = b = {"energy": t.read(EQ_FUSION, 16), "missiles": t.read(EQ_FUSION + 4, 16),
+                                "soma": bool(t.read(SOMA_SWITCH, 8))}
+        want(b["soma"] and b["energy"] == 30, "H2: not Soma with her energy at 30: %r", b)
+        door = door_into(t, *S1_RECHARGE)
+        res["H2_room"] = warp(p, S1_RECHARGE[0], door)
+        p.fusion_playing(300)
+        p.run(30)
+        px = pad_x(t)
+        res["H2_pad_x"] = px
+        if px is not None:
+            for _ in range(300):
+                x = t.read(W.F_X, 16)
+                if abs(x - px) <= 8:
+                    break
+                p.keys("RIGHT" if x < px else "LEFT")
+                p.run(1)
+            p.keys("none")
+        p.run(600)
+        res["H2_after"] = a = {"energy": [t.read(EQ_FUSION, 16), t.read(EQ_FUSION + 2, 16)],
+                               "missiles": [t.read(EQ_FUSION + 4, 16), t.read(EQ_FUSION + 6, 16)],
+                               "pb": [t.read(EQ_FUSION + 8, 8), t.read(EQ_FUSION + 9, 8)], "x": t.read(W.F_X, 16)}
+        t.shot(os.path.join(out, "H2-recharge.png"))
+        want(res["H2_room"] == list(S1_RECHARGE) and px is not None, "H2: not in the recharge room with a pad: %r", res)
+        want(a["energy"][0] == a["energy"][1] and a["energy"][1] > 30,
+             "H2: his recharge did not fill her energy: %r", a)
+    finally:
+        res["H2_session"] = s.close()
+        res["H2_session"].pop("final", None)
+    res["problems"] = P
+    return not P, res
+
+
+def SS_open(p):
+    from . import swap_statue as SWS
+    return SWS.open_dialogue(p)
+
+
+CHECKS = {"swap-heal": swap_heal_check, "swap-menu-castle": swap_menu_castle, "swap-menu-station": swap_menu_station,
           "swap-menu-rules": swap_menu_rules, "swap-menu-window": swap_menu_window, "swap-menu-moving": swap_menu_moving}
