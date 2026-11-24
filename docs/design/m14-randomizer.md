@@ -260,3 +260,8 @@ on m1 `make test-unit` passes (447, one expected failure) and the images rebuild
 9a4b4e65, `make demo` 96569c7a, `make demo-mars` 6ec38b3f: batch 8 changed no game code) (VERIFIED). Seed 1:
 AOF1-qyiLNtSprtVRSjYyM1KKBQA, image 329ce5b5. Waiting for the weekly reset (2026-11-25): R3's W3 and W4, the hallway
 rule for crossings; open: the lead's Screw Attack crash (not reproduced).
+
+**Batch 9 merged into m1 (2026-11-23, 4c98521; the lead: "Merge now").** Lane D's Hippogryph for Speed Booster blocks
+struck from below and lane W1's wording, as lane I's batch 9 (tested 4f9d9e1): 448 unit tests, `rando-equal`,
+`rando-boot`, `make web-equal`; no file under `src/` changed since batch 8, so its images stand. On m1 `make test-unit`
+passes (448, one expected failure) (VERIFIED). Seed 1: AOF1-6GGLNtSprtVRSjFIMVKKBQA, image fcbf7cae.
