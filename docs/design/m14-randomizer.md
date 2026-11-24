@@ -241,3 +241,12 @@ batch 5 (tested 4418730): 410 unit tests and 455 of 455 emulator checks. m1's me
 `make samus-mode` fc0ecc7c, `make demo` 24e573d6, `make demo-mars` 4610a27e (VERIFIED). Seed 1:
 AOF1-4K2LNtSprtVRMko1NFaKBQA, image 5cf55388. Still open: the hatch softlock (lane PB) and the lead's missile and
 power-bomb rule of 2026-11-23 (lane PB).
+
+**Batches 6 and 7 merged into m1 (2026-11-23, 9aab24d and 4113479; the lead: "Merge M6 now", "Merge batch 7").** Batch 6:
+lane PB's missile rule and R3's page and browser builder; batch 7: the page's notes, lane D's drop fixes, lane PA's
+dying-enemy rule (`m14-integration.md` 10, 11). After each merge m1's tree differed from the tested one only in
+documents; on m1 `make test-unit` passes (431, then 438; one expected failure) and the images rebuild identical:
+after batch 7 `make samus-mode` 9a4b4e65, `make demo` 96569c7a, `make demo-mars` 6ec38b3f (VERIFIED). Seed 1 after
+batch 7: AOF1-4OKLNtSprtVRMk42MFOKBQA, image 8956c3f6. Batch 8 (the lead's 2026-11-23 answers: drop-only items and
+Aria's drops in the pool, Soma's heat, cold, Ice-X and lava as the game does, the page's credits, JonataGuitar's
+palette option) is being built.

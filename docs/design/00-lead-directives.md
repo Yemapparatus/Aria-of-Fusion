@@ -3865,3 +3865,58 @@ What this fixes (and corrects the previous entry's Reading on the starting hero)
   part of this (the lead named JonataGuitar's).
 - **The nine differences of the two heroes page keep the build as it is,** and **the release check reports matches in
   Pyodide's pinned files without refusing them, refusing only on our own files.**
+
+## 2026-11-23: Soma's heat and lava as the game does; drop-only items in the pool; batch 7 merged; credits
+
+> Match the game
+>
+> Items that are given only as drops should still exist in the item pool like any other
+>
+> Shuffle Aria's drops in
+>
+> I don't have the direct save or seed from that bug, I'll let you know if it is reproduced in future testing.
+>
+> Merge batch 7 with these fixes.
+>
+> Add a credits section on the bottom for MARS/Randovania, Fusecv, JonataGuitar, and a disclaimer that this project
+> was made with coding assistance from Claude Opus 5.5, but is heavily human tested.
+
+What this fixes:
+
+- **The logic asks of Soma on the station what the game asks:** Galamoth for heat (Fusion's Varia Suit), Galamoth
+  with Skula for lava (and acid as the game measures it), Skula for moving under water (Fusion's Gravity Suit there).
+- **Items that Aria gives only as enemy drops (Muramasa and the rest) are in the item pool like any other item,** and
+  **Aria's own enemy drops are shuffled in:** no item slot is left to roll Aria's own item.
+- **The Screw Attack crash stays open** until the lead reproduces it with a save or a seed.
+- **R2's batch 7 (lane I's 28e4b0c) is merged into m1.** **Reading:** "with these fixes" also approves merging the
+  fixes of this entry as batch 8 once its suite is green.
+- **The page ends with a credits section:** the MARS Team and Randovania, fusecv, JonataGuitar, and the statement
+  that the project was made with coding assistance from Claude Opus 5.5 and is heavily tested by people.
+- **JonataGuitar's recolour (Symphony of the Colors v1.0) is built now,** as the credit names it (the lead's earlier
+  entry; it was held for the weekly reset).
+
+## 2026-11-23: "Read before playing"
+
+> Also, make the "The two heroes" link say "Read before playing" and make it bigger and more prominent
+
+What this fixes:
+
+- **The page's link to the two heroes page reads "Read before playing"** and is a large, prominent call-out a player
+  sees before building (lane W1, batch 8).
+
+## 2026-11-23: JonataGuitar's recolour re-encoded
+
+Lane P found 44 literal 32-byte windows of JonataGuitar's BPS file equal to Aria's own bytes (`m14-patcher.md` 13), so
+the file cannot be committed under the no-ROM-bytes rule. Asked whether to ship an equivalent patch of our own
+encoding (every run equal to the ROM a copy from the player's own ROM; the same target, byte for byte) or the original
+with a named exemption, the lead:
+
+> Yes, re-encode it
+
+What this fixes:
+
+- **The recolour ships as our own re-encoding of JonataGuitar's patch:** the same colours and the same resulting image
+  (its target CRC32), with no byte of either ROM in the file; the credit says it is re-encoded from JonataGuitar's
+  v1.0. The no-ROM-bytes rule keeps no exemption for game data.
+- **Reading:** with the option on, Soma's colours on the station follow it too (his station palette is read from
+  Aria's), as in the castle; the lead to say if not.
