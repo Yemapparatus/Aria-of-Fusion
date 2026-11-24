@@ -467,6 +467,11 @@ u8 *sm_pk_drop(s32 x, s32 y, u32 up, u32 once)
     *(volatile u16 *)(e + 0x30) = 0;
     e[0x0B] = 0;
     e[0x36] = (u8)up;
+#ifndef SM_PK_MUT_DROP_ON_SCREEN         /* the drops check's breakage: it stays on the screen, as before 2026-11-23 */
+    e[0x59] |= 2;                        /* placed in the room: Aria moves it with the camera (cvaos sub_08000F60), as
+                                          * its own create marks its pickups; without it the drop kept its place on
+                                          * the screen and followed Samus (the lead's playtest, 2026-11-23) */
+#endif
     e[0x0A] = PK_DROP;
     e[0x0C] = 0xFF;
     PK16(4)++;

@@ -818,3 +818,161 @@ sources), data version 2e13375b40925b09; **image 5cf55388248915fafbb138e1ecb52e1
 `rando-equal` both ways; `seedspec.json` a2c23738ce519964f7eb1566857055c9ec154c78 (a second `generate --seed 1` gives the
 same bytes), `spoiler.txt` 68b72d6d351d8faba2e115aab72d9e94dbe2097d. `patch-report.json`: **unsupported 0**; 88 links,
 71 station spots, 80 castle pickups written, the three candles keep Aria's own thing.
+
+## 10. Batch 6 (2026-11-23): PB's missile rule, R3's W1 and W2
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` 1744ff6 (batch 5 in m1; R3 started lean, W1 and W2) | fe6c940 | none |
+| 2 | Lane PB (`worktree-agent-abd2eb6204be6d267` 5d62f2b), the lead's missile rule: the logic's missiles only Bat, Tiny Devil, Disc Armor, Slime and Giant Skeleton; Bomber Armor's bomb acts as a power bomb (reveals missile blocks, breaks none in flight); `soma-reds-missile` tells a revealed block from a broken one (breakage `pbmissile`). The hatch is not reproduced and no fix is in | 5b766ef | none |
+| 3 | R3's W1 and W2 (`worktree-agent-a8b37e95efcbd3ba4` 3271ed9, which holds W2's 6170fb3; `m16-web-page.md`, `m16-web-python.md`): `web/` (the page, `about.html` with the credits, the worker `web/worker/rando-worker.js`, `web/py/aof_web.py`), `tools/rando/schema.py` (`python3 -m tools.rando schema`; outside `gen/`, so outside the hashed sources), `tools/web_serve.py`, Pyodide 0.27.8 pinned in `third_party/pyodide/manifest.json` (fetched by `make web-pyodide` into `build/`, not committed), `make web-pack`, `make web-equal`, Makefile targets and `THIRD-PARTY.md` rows | 4c41d63 | none |
+
+No `patches.json`, `layout.json` or RAM row changed (VERIFIED, the diff read). `make guards` 406 of 406.
+
+### 10.1 The suite and the page (VERIFIED, run at 4c41d63)
+
+- **`make test JOBS=10`: 431 unit tests OK (one expected failure, 2.6); 455 of 455 emulator checks PASS** in one run
+  (23 min 9 s), judged against `--list` (455 names, each named once by a PASS line, compared name by name; none
+  failed, skipped or missing). 431 = 410 + W1's and W2's unit tests. `test_mars_seed`'s pins test, which failed on
+  W2's worktree with a linked `.tools/`, passes here, where `.tools` is also a link to the main checkout's (its
+  `realpath` comparison resolves both sides alike).
+- `seeds_held.py 1 40` with the ROMs: **0 of 40 refused**.
+- **`make web-pyodide`:** W2's two downloads (`pyodide-0.27.8.tgz`, `typing_extensions-4.11.0-py3-none-any.whl`) were
+  copied from W1/W2's worktree, their SHA-256 equal to the manifest's; `make web-pyodide` then checked the 7 files
+  (13,903,999 bytes) and downloaded nothing (0.2 s).
+- **`make web-equal`:** **PASS**, seeds 1-3, the worker under Node and the command line give the same images
+  (seed 1 c8fcb996, seed 2 5a65d98b, seed 3 761edf5f; seed 2 built from its code); the pack (151 files, zip
+  1,054,538 bytes) has no ROM window in its 297 blobs; Python 3.12.7, no native extension; the worker's seed 1 in
+  10.9 s (the command line 4.4 s), Node's peak 496 MiB.
+- **A trap found:** `make web-pack` (and so `make web-equal`) packed whatever `build/rando/bundle/bundle.json` held;
+  it did not rebuild it. The first `make web-equal` here ran on batch 5's bundle and passed with seed 1 11b05a61 on
+  both sides, an image of the old code; after `make rando-bundle` it gave c8fcb996, the tree's.
+  **Fixed after the batch** (the coordinating session's decision; a Makefile-only commit on 544ffdb): the bundle is a
+  file target, `$(RANDO_BUNDLE)` (`build/rando/bundle/bundle.json`), whose prerequisites are its inputs: every file
+  of `src`, `tools` (but `tools/spikes`, `tools/tests`, `tools/emu_checks`), `crossings`, `seeds`, `art` and
+  `third_party`, `layout.json`, the Makefile and `config.local.env`. Its recipe runs `reloc_aria.py` and the bundle
+  build, and removes `bundle.json` if the build fails. `web-pack` and `rando` depend on it, so a bundle is rebuilt only
+  when one of its inputs is newer, and never used stale; `rando-bundle` still always rebuilds. VERIFIED (run):
+  `make web-equal` rebuilt the bundle once (the Makefile was newer) and PASSED with seed 1 still c8fcb996 (seeds 2 and
+  3 5a65d98b, 761edf5f, as before; 1 min 58 s with the rebuild); then `make -n web-pack` lists no rebuild, `make -n -W
+  src/kernel/save.c web-pack` lists the rebuild, `make -n -W tools/tests/test_patch.py web-pack` does not, and `make -n
+  rando SEED=1` lists none. Not covered: a change outside those inputs (the toolchain, the ROMs, which are checked by
+  SHA-1, the MARS base patch, checked by SHA-1) does not rebuild it.
+- **Frame time:** `samus-speed-mars-demo` 80.9 (budget 84), hit pass 6.5; `soma-cost-mars-demo` 9.05, 10.17;
+  `soma-cost` 8.95, 10.27; 60 of 60 game frames each.
+- About 18 GB of images deleted after the run. Count lines (`CLAUDE.md`, `tools/README.md`) at 431 and 455.
+
+### 10.2 The images (VERIFIED, built at 4c41d63 after the suite)
+
+| Target | SHA-1 | Against batch 5 (9.2) |
+|---|---|---|
+| `make samus-mode` | **41882f825a15d0b5b0d38eaef25849a50befee7f** | changed (fc0ecc7c) |
+| `make demo` | eb5f99284e52762d083840b450c0e94d32690bc4 | changed (24e573d6) |
+| `make demo-mars` | e1ce13a2629f8488507e86f5c437d620ee441237 | changed (4610a27e) |
+
+### 10.3 Seed 1
+
+`make rando-bundle`, then `python3 -m tools.rando patch --seed 1` at 4c41d63 (VERIFIED, run): code
+**`AOF1-4OKLNtSprtVRMk42MFOKBQA`** (lane PB's branch gave the same; W1's and W2's code is outside the hashed sources),
+data version 3c06e835a98f8bc6; **image c8fcb99672df7e6e59ed7d6fa0c1cde792e5602d** (`build/rando/1/Metroidvania - Aria
+of Fusion Randomizer AOF1-4OKLNtSprtVRMk42MFOKBQA.gba`), the same as the suite's `rando-equal` both ways and as the
+worker's under Node (10.1); `seedspec.json` 1c7c6213ad2097825c670d609ff2ff8c96428927 (a second `generate --seed 1`
+gives the same bytes), `spoiler.txt` 16cc575d457184fc3a68c3049c22c68cca7c29d9. `patch-report.json`: **unsupported 0**;
+88 links, 82 station spots, 68 castle pickups written, the three candles keep Aria's own thing.
+
+## 11. Batch 7 (2026-11-23): the lead's latest playtest and page notes
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` 714599e (batch 6 in m1; the lead's directives) | cd915f6 | none |
+| 2 | Lane W1 (`worktree-agent-a8b37e95efcbd3ba4` 7a4bb13): the page's accordions, `heroes.html` (what each hero needs and what works: Killer Mantle, Catoblepas, the air slide, Galamoth and Skula on the station), no mimic or SO-X names, the starting-hero setting hidden; `web/` and tests only | b3df08d | none |
+| 3 | Lane D (`worktree-agent-ab4125d36f52451be` aba1b3a): a soul drop left empty gives the enemy's own soul; dropped items get Aria's camera flag, so they no longer follow Samus; `drops-castle` parts H and W, breakage `on-screen` | f070b00 | none |
+| 4 | Lane PA (`worktree-agent-aff513efa0be0b8e3` d06650e, `src/samus/weapons.c`): her hits never reach a dying entity or a dying body's part; check `samus-screw-spree` (six rooms), breakages `castle-drop` and `hit-dying` | 67ae705 | none |
+
+No `patches.json`, `layout.json` or RAM row changed (VERIFIED, the diff read). `make guards` 406 of 406.
+
+**The suite** (`make test JOBS=10` at 67ae705, VERIFIED): **438 unit tests OK (one expected failure, 2.6); 456 of 456
+emulator checks PASS** in one run (24 min 27 s), judged against `--list` (456 names, each named once by a PASS line,
+compared name by name). 456 = 455 + `samus-screw-spree`. `samus-speed-mars-demo` 80.9 (budget 84), hit pass 6.5;
+`soma-cost-mars-demo` 9.05, 10.17. About 18 GB of images deleted. Count lines (`CLAUDE.md`, `tools/README.md`) at 438
+and 456.
+
+**The page** (VERIFIED): `make web-equal` rebuilt the bundle by itself (its inputs were newer: 10.1's file target) and
+PASSED, seeds 1-3 equal under Node and the command line (8956c3f6, a1f9481f, a2775d5b); the pack has no ROM window in
+its 298 blobs.
+
+**The images** (VERIFIED, built at 67ae705 after the suite):
+
+| Target | SHA-1 | Against batch 6 (10.2) |
+|---|---|---|
+| `make samus-mode` | **9a4b4e6575eab07c4f8e2ee27910f51931659f7f** | changed (41882f82) |
+| `make demo` | 96569c7aa3878ab1aa7a3fa7e40cf121a2d362ef | changed (eb5f9928) |
+| `make demo-mars` | 6ec38b3f0656564c7bc88aed4b7650aa16e0cf3b | changed (e1ce13a2) |
+
+**Seed 1** (`make rando SEED=1` at 67ae705, which used the bundle the page had just rebuilt; VERIFIED): code
+**`AOF1-4OKLNtSprtVRMk42MFOKBQA`** and `seedspec.json` 1c7c6213ad2097825c670d609ff2ff8c96428927, both unchanged from
+batch 6 (no hashed source changed: D's and PA's changes are the units' and the writer's, W1's the page's); **image
+8956c3f6e47145e29abe85a4c133008cf652386e**, the same as `rando-equal` both ways and the worker's; `spoiler.txt`
+16cc575d457184fc3a68c3049c22c68cca7c29d9; `patch-report.json` unsupported 0. The image changed with the code (D's drops,
+PA's hits), not the placements.
+
+## 12. Batch 8 (2026-11-23): W1's credits, D's pool and suits, P's castle recolour
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` 743d87b (batch 7 in m1; the lead's directives) | 7281043 | none |
+| 2 | Lane W1 (`worktree-agent-a8b37e95efcbd3ba4` 743a1e8): the credits section on `index.html` and `heroes.html`, `about.html`'s JonataGuitar entry, the "Read before playing" call-out | a47d811 | none |
+| 3 | Lane D (`worktree-agent-ab4125d36f52451be` 7d1fb3d): drop-only items and Aria's own drops in the pool (no "its own drop" left; `_items_first`, `_copies_last`; `aria-drops.json` regenerated); Soma's Varia, heat, cold and Ice-X as Galamoth, Gravity split by room into water (Skula) and lava (Galamoth with Skula), the safe side for 4 rooms; `capabilities.json` regenerated; D's rows of `web/heroes.html`'s station table | 47da9fa | none (`heroes.html` merged by itself: W1's page with D's rows; `test_web` passes on it) |
+| 4 | Lane P (`worktree-agent-ac8c69628d8c7bf1a` 6551577): `tools/palette_reencode.py` (needs `DIAMONDSOUL_DIR`, about 6 min, not in the suite), the committed re-encoded `third_party/symphony-of-the-colors/symphony-of-the-colors-v1.0-aof.bps` with its README and a `THIRD-PARTY.md` row, `tools/rando/patch/palette.py` and the cosmetic setting `castle_palette` (carried by the seed code, no placement change), the worker, build and pack wiring, `web_equal.py` building seed 2 with the palette, `CastlePaletteTest` | 236edef | none |
+
+No `patches.json`, `layout.json` or RAM row changed (VERIFIED, the diff read). `make guards` 406 of 406.
+
+**Checked before P** (VERIFIED, at 47da9fa): `make test-unit` 442 OK (one expected failure; `test_web` among them),
+the drops, foreign and rando checks 14 of 14, `make web-equal` PASS (seed 1 75a8b341, the code
+AOF1-ZpmLNtSprtVRMjAxM1KKBQA, D's).
+
+**The suite** (`make test JOBS=10` at 236edef, VERIFIED): **447 unit tests OK (one expected failure, 2.6); 456 of 456
+emulator checks PASS** in one run (25 min), judged against `--list` (456 names, each named once by a PASS line,
+compared name by name). `samus-speed-mars-demo` 80.9 (budget 84), hit pass 6.5; `soma-cost-mars-demo` 9.05, 10.17.
+About 18 GB of images deleted. Count lines (`CLAUDE.md`, `tools/README.md`) at 447 and 456.
+
+**The page** (VERIFIED): `make web-equal` PASS, seeds 1-3 equal under Node and the command line (329ce5b5; seed 2
+80ca7c68 with the palette on, built from its code; seed 3 34bb1158), the pack (154 files) with no ROM window in its
+301 blobs.
+
+**The images** (VERIFIED, built at 236edef after the suite): `make samus-mode`
+**9a4b4e6575eab07c4f8e2ee27910f51931659f7f**, `make demo` 96569c7aa3878ab1aa7a3fa7e40cf121a2d362ef, `make demo-mars`
+6ec38b3f0656564c7bc88aed4b7650aa16e0cf3b: **unchanged from batch 7** (the batch changed the generator, the logic, the
+page and a patch-time writer, none of the units' code).
+
+**Seed 1** (VERIFIED, at 236edef; the bundle the page rebuilt):
+- Palette off (`make rando SEED=1`): code **`AOF1-qyiLNtSprtVRSjYyM1KKBQA`** (D's and P's generator changes are in the
+  hashed sources), image **329ce5b5f89eb446c14d401cf78b27a4350c9b89** (the same as `rando-equal` both ways and the
+  worker's), `seedspec.json` ffacac63de42ac1e00a55e361277ec32007184f1, `spoiler.txt`
+  9147b5acbbacdcaac7f6f8b2cb1d86ebb61bf41b, unsupported 0.
+- Palette on (`python3 -m tools.rando patch --seed 1 --settings` with `{"castle_palette": "symphony"}`): code
+  `AOF1-hieLNtSpVkpOLC7JSY0vSMxJLSlJVbJSKq7MLcjIz6tUqtVRSjYyM1KKBQA`, image
+  **b020245f663b1ed9ce802da3cc379c7f09655c1e** (`build/rando-pal/1/`), `seedspec.json` fb01849b, `spoiler.txt` 327fa424,
+  unsupported 0. Its locations and links are the same as the palette-off seed's (VERIFIED, compared): the setting
+  places nothing.
+
+## 13. Batch 9 (2026-11-23): W1's wording, D's Hippogryph for struck Speed Booster blocks
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` b808056 (batch 8 in m1; the lead's directives) | 78a6045 | none |
+| 2 | Lane W1 (`worktree-agent-a8b37e95efcbd3ba4` 09224cb): the souls-after-the-SA-X note removed, the credit line "and human tested", the Hippogryph line | 79a0ad0 | none |
+| 3 | Lane D (`worktree-agent-ab4125d36f52451be` 877ae71): Hippogryph for Speed Booster blocks struck from below (`make_caps.py` `SPEED_ROOMS`, `world.py` `_soma_speed`, `capabilities.json` regenerated); `heroes.html`'s station table with two Speed Booster rows | 4f9d9e1 | `web/heroes.html`'s Hippogryph item: W1's wording with D's "where the station's Speed Booster blocks are above him" and "Black Panther keeps the ones beside him"; D's table rows kept |
+
+**No game code changed:** `git diff --stat` from batch 8 (28cf5b5) to 4f9d9e1 touches no file of `src/` (13 files:
+documents, `tools/rando/logic`, tests, `web/`). No full emulator suite (the coordinating session's word).
+
+**Checked at 4f9d9e1** (VERIFIED, run): `make test-unit` **448 OK** (one expected failure; `test_web`'s HeroesPage tests
+among them, the station table equal to the logic's); `rando-equal` and `rando-boot` PASS; `make web-equal` PASS
+(the bundle rebuilt by its file target; seeds 1-3 fcbf7cae, d25a1c6c with the palette, 1825b636; no ROM window in 301
+blobs); `make guards` 406 of 406. The three images are batch 8's (no `src/` change; not rebuilt).
+
+**Seed 1** (`make rando SEED=1` at 4f9d9e1, VERIFIED): code **`AOF1-6GGLNtSprtVRSjFIMVKKBQA`** (lane D's), image
+**fcbf7cae5f8f0ee0e8a6a0bf1c064abad46c15ec** (the same as `rando-equal` both ways and the worker's), `seedspec.json`
+86c6bf0fa1f138d71f13b681a8aeadad2e1cb6bf, `spoiler.txt` e86e9507cd2ba2b1abbe1d3ef2163e1fdd72c873, unsupported 0.
+Count lines (`CLAUDE.md`, `tools/README.md`) at 448 and 456.
