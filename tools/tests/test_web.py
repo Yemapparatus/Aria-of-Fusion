@@ -186,6 +186,28 @@ class PageFiles(unittest.TestCase):
                 self.assertEqual(bad, [], fn)
 
 
+class OfflineUse(unittest.TestCase):
+    """web/sw.js (m16-web-page.md 12): registered by the page, one cache per scope and data version (the pack's), the
+    older caches of its own scope removed, never a ROM: no request for a ROM-like file is answered from or put in it,
+    and the page never fetches a ROM (it reads the player's files)."""
+
+    def setUp(self):
+        if not os.path.exists(os.path.join(WEB, "sw.js")):
+            self.skipTest("no web/sw.js")
+        self.sw = read("web", "sw.js")
+
+    def test_registered_versioned_no_roms(self):
+        app = read("web", "app.js")
+        self.assertIn('navigator.serviceWorker.register("sw.js")', app)
+        self.assertIn("dataVersion", self.sw)
+        self.assertIn("registration.scope", self.sw)
+        self.assertIn("key.startsWith(PREFIX) && key !== name", self.sw)
+        self.assertRegex(self.sw, r"gba\|agb")
+        self.assertNotRegex(app, r"fetch\([^)]*\.gba")
+        for f in ("index.html", "app.js", "worker/rando-worker.js", "py/pack.json", "pyodide.asm.wasm"):
+            self.assertIn(f, self.sw)
+
+
 class CreditsSection(unittest.TestCase):
     """The lead (2026-11-23, bc5a4dd): a credits section at the bottom of the page (index.html and heroes.html) for the
     MARS Team, Randovania, fusecv and JonataGuitar, with the line on Claude Opus 5.5, each credit linked to about.html's
