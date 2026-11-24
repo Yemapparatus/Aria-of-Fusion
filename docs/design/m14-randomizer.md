@@ -265,3 +265,12 @@ rule for crossings; open: the lead's Screw Attack crash (not reproduced).
 struck from below and lane W1's wording, as lane I's batch 9 (tested 4f9d9e1): 448 unit tests, `rando-equal`,
 `rando-boot`, `make web-equal`; no file under `src/` changed since batch 8, so its images stand. On m1 `make test-unit`
 passes (448, one expected failure) (VERIFIED). Seed 1: AOF1-6GGLNtSprtVRSjFIMVKKBQA, image fcbf7cae.
+
+**Batch 10 merged into m1 (2026-11-24, 692732a; the lead: "Merge now").** The hallway rule, offline use, the wrecking
+ball from behind, the swap's still start, castle canisters showing their item and station pictures after a swap, and
+the release build with MARS's files under `third_party/mars/` (lane I's batch 10, code 018479f): 455 unit tests and
+459 of 459 emulator checks, `make web-equal`, `make web-firefox`; release candidate 49a8 (23 files, 23.6 MB). m1's
+tree differs from the tested one only in `00-lead-directives.md`; on m1 `make test-unit` passes (455, one expected
+failure) and the images rebuild identical: `make samus-mode` 1f787b88, `make demo` 7c5cede7, `make demo-mars` f648676d
+(VERIFIED). Seed 1 on the release's
+bundle: AOF1-PcmLNtSprtVRMrFMtFCKBQA, image 7028d270.
