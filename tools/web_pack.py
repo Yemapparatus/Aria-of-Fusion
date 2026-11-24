@@ -90,11 +90,13 @@ def _tree(src, dest, keep):
 
 
 def data_of(files):
-    """The generator's data version of the packed files (tools/rando/gen/data.py: the data files and the
-    placement-deciding sources, every .py file directly in SOURCE_DIRS and SOURCE_FILES)."""
+    """The generator's data version of the packed files (tools/rando/gen/data.py: the data files, the sources, every
+    .py file directly in SOURCE_DIRS and SOURCE_FILES, and the code bundle's SHA-256)."""
     src = {p: b for p, b in files.items() if p in gen_data.SOURCE_FILES or
            (p.endswith(".py") and p.rsplit("/", 1)[0] in gen_data.SOURCE_DIRS)}
-    return gen_data.Data({k: files[rel].decode("utf-8") for k, rel in gen_data.FILES.items()}, src)
+    b = files.get("release/bundle.json")
+    return gen_data.Data({k: files[rel].decode("utf-8") for k, rel in gen_data.FILES.items()}, src,
+                         hashlib.sha256(b).hexdigest() if b is not None else None)
 
 
 def gather(bundle_path, cfg):
