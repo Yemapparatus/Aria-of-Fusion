@@ -240,19 +240,49 @@ class World:
         water_name = ("Water", "Reservoir", "Flood", "Aqua", "Oasis", "Pool", "Pump", "Lake")
         water_terms = {"fusion.trick.UnderwaterWallJump", "fusion.event.LowerWaterLevel",
                        "fusion.tpl.Can Kill Tough Underwater Beam-Resistant Enemy"}
+        def kind(r):
+            sg = signs.get(r, set())
+            if "fusion.dmg.LavaDamage" in sg or any(w in r for w in lava_name):
+                return "lava"
+            if sg & water_terms or any(w in r for w in water_name) or "Sector 4 (AQA)" in r:
+                return "water"
+            return "undecided"
+
+        self._soma_water(tab, room, kind)
         for e in self.edges:
             if e["game"] != "fusion" or "fusion.GravitySuit" not in {t for _, t in X.terms(e["req"])}:
                 continue
             r = room(e["from"])
-            sg = signs.get(r, set())
-            if "fusion.dmg.LavaDamage" in sg or any(w in r for w in lava_name):
+            k = kind(r)
+            if k == "lava":
                 self.gravity_split["lava"] += 1
-            elif sg & water_terms or any(w in r for w in water_name) or "Sector 4 (AQA)" in r:
+            elif k == "water":
                 self.gravity_split["water"] += 1
                 if MUTATION != "gravity_all_lava":       # the mutation: every Gravity edge asks the lava side
-                    e["req_by"] = dict(e.get("req_by", {}), soma=_swap_res(e["req"], "fusion.GravitySuit", water_need))
+                    base = e.get("req_by", {}).get("soma", e["req"])    # (over _soma_water's copy)
+                    e["req_by"] = dict(e.get("req_by", {}), soma=_swap_res(base, "fusion.GravitySuit", water_need))
             else:
                 self.gravity_split["undecided"] += 1
+
+    def _soma_water(self, tab, room, kind):
+        """Lane PB (the lead, 2026-11-24: "Giant Ghost shouldn't work underwater in the station without Skula"): where
+        Fusion's database asks the Screw Attack in a room of water (_soma_gravity's rule: a room is water when one of
+        its edges names an underwater trick or template or the lower water level, its name says water, or it is in
+        Sector 4, and not lava), Soma is asked his table's "fusion.ScrewAttack.water" (the Giant Ghost and Skula). His
+        copy is the edge's "req_by", under the Gravity split's. Counts in self.screw_split."""
+        need = tab.get("fusion.ScrewAttack.water")
+        self.screw_split = {"water": 0, "dry": 0}
+        if need is None:
+            return
+        for e in self.edges:
+            if e["game"] != "fusion" or "fusion.ScrewAttack" not in {t for _, t in X.terms(e["req"])}:
+                continue
+            if kind(room(e["from"])) == "water" and MUTATION != "screw_water_dry":   # the mutation: no water rule
+                self.screw_split["water"] += 1
+                base = e.get("req_by", {}).get("soma", e["req"])
+                e["req_by"] = dict(e.get("req_by", {}), soma=_swap_res(base, "fusion.ScrewAttack", need))
+            else:
+                self.screw_split["dry"] += 1
 
     def _soma_speed(self, rooms):
         """The lead (2026-11-23): "Hippogryph should be logically required for vertical speed booster blocks". Where
