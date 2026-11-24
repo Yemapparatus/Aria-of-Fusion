@@ -383,23 +383,43 @@ function renderForm() {
     const p = sc.presets.find((x) => x.id === preset.value);
     if (!p) return;
     state.settings = presetSettings(p);
+    state.basePreset = p;
     clearFieldErrors();
     settingsChanged();
+    syncGroups(true);
   };
   const box = $("fields");
   box.textContent = "";
   state.controls = [];
+  // The lead (2026-11-23): an accordion for every settings group but the preset; closed by default, open where a value
+  // differs from the preset's.
+  state.groups = [];
+  state.basePreset = sc.presets[0];
   for (const sec of sc.sections) {
     const fs = sc.fields.filter((f) => f.section === sec.id && f.kind !== "const");
     if (!fs.length) continue;
-    const set = el("fieldset", {}, el("legend", { text: sec.label }));
+    const set = el("details", { class: "group" }, el("summary", { text: sec.label }));
     if (sec.help) set.append(el("p", { class: "help", text: sec.help }));
-    const more = el("details", {}, el("summary", { text: "More options" }));
+    const more = el("details", { class: "more" }, el("summary", { text: "More options" }));
     for (const f of fs) (f.advanced ? more : set).append(makeControl(f));
     if (more.children.length > 1) set.append(more);
     box.append(set);
+    state.groups.push({ details: set, more, fields: fs, advanced: fs.filter((f) => f.advanced) });
   }
   refreshForm();
+  syncGroups(true);
+}
+
+// Open a group (and its "More options") where a value differs from the preset last chosen; `force` also closes the
+// others (a preset chosen, a code loaded). A group the player opened stays open otherwise.
+function syncGroups(force) {
+  const base = presetSettings(state.basePreset || state.schema.presets[0]);
+  const differs = (fs) => fs.some((f) => !same(effective(state.settings, f.key), effective(base, f.key)));
+  for (const g of state.groups || []) {
+    const d = differs(g.fields), m = differs(g.advanced);
+    if (force || d) g.details.open = d;
+    if (force || m) g.more.open = m;
+  }
 }
 
 function makeControl(f) {
@@ -520,6 +540,7 @@ function refreshForm() {
 
 function settingsChanged() {
   refreshForm();
+  syncGroups(false);
   checkFromCode();
   updateBuild();
 }
@@ -591,6 +612,9 @@ async function loadCode(code) {
       link = releaseAddress(d.dataVersion);
     }
     fromCodeNotice(text, link);
+    const norm = normalise(state.settings);
+    state.basePreset = state.schema.presets.find((x) => same(presetSettings(x), norm)) || state.schema.presets[0];
+    syncGroups(true);
   } catch (err) {
     showError(err, "That seed code could not be used: ");
   } finally {

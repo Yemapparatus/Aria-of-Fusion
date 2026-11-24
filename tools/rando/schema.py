@@ -77,7 +77,7 @@ PAIRING_LABELS = {
 }
 SWAP_LABELS = {
     "anywhere": ("Anywhere, from the pause menu",
-                 "except from the mimic's defeat to the Omega Metroid's, in a boss fight or in a scene"),
+                 "except from the SA-X's defeat until the Omega Metroid's, in a boss fight or in a scene"),
     "save_rooms": ("In save rooms only", "the ship counts as one"),
     "never": ("Never", "each start is beatable by its own hero alone"),
 }

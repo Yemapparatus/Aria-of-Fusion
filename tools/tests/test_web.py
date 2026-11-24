@@ -211,9 +211,49 @@ class HeroesPage(unittest.TestCase):
         cells = re.findall(r'data-logic="([^"]+)">(.*?)</td>', self.page, re.S)
         self.assertGreaterEqual(len(cells), 13)
         for key, text in cells:
-            text = re.sub(r"\([^)]*\)", "", re.sub(r"<[^>]+>", "", text))
-            shown = {" ".join(n.split()) for n in text.split(",") if n.strip()}
-            self.assertEqual(shown, refs(caps[key]), key)
+            self.assertEqual(self.names(text), refs(caps[key]), key)
+
+    @staticmethod
+    def names(html):
+        text = re.sub(r"\([^)]*\)", "", re.sub(r"<[^>]+>", "", html))
+        return {" ".join(n.split()) for n in text.split(",") if n.strip()}
+
+    def play(self, key):
+        m = re.search(r'data-play="%s">(.*?)</span>' % key, self.page, re.S)
+        self.assertIsNotNone(m, key)
+        return self.names(m.group(1))
+
+    def test_missile_blocks_in_play(self):
+        """Every red soul that breaks a missile block in play (a hit, not a power bomb), beyond the logic's five
+        (tools/soma_logic.py HIT_SOULS, POWER_BOMB_SOULS, MISSILE_SOULS; the lead: "why isn't Skeleton mentioned")."""
+        import soma_logic as SL
+        reds = dict(json.loads(read("tools", "rando", "gen", "data", "pool.json"))["soma"]["red soul"])
+        want = {reds[i] for k, i in SL.HIT_SOULS
+                if (k, i) not in SL.POWER_BOMB_SOULS and (k, i) not in SL.MISSILE_SOULS}
+        self.assertEqual(self.play("missile-blocks"), want)
+        self.assertIn("Skeleton", want)
+
+    def test_freeze_in_play(self):
+        """Milican's Sword's stone freezes in play (src/soma/soma.c), beside the logic's Catoblepas and Cockatrice."""
+        self.assertEqual(self.play("freeze"), {"Milican's Sword"})
+        self.assertIn("Milican's Sword (the petrify element", read("src", "soma", "soma.c"))
+
+    def test_killer_mantle_list(self):
+        """The enemies Killer Mantle kills at once: src/soma/sight.c MANTLE_IDS and the names its comment gives."""
+        src = read("src", "soma", "sight.c")
+        ids = re.search(r"MANTLE_IDS\[\]\s*=\s*\{([^}]*)\}", src).group(1).split(",")
+        shown = self.play("mantle")
+        self.assertEqual(len(shown), len([i for i in ids if i.strip()]))
+        comment = " ".join(src[src.index("/* Killer Mantle's list"):src.index("MANTLE_IDS[]")].split())
+        for name in shown:
+            self.assertIn(name, comment)
+
+    def test_no_mimic_on_the_site(self):
+        """The lead (2026-11-23): no mention of the mimic or the SO-X; the fight is the SA-X."""
+        texts = [read("web", fn) for fn in os.listdir(WEB) if fn.endswith((".html", ".js"))]
+        texts.append(SC.schema_json())
+        for t in texts:
+            self.assertIsNone(re.search(r"mimic|SO-X", t, re.I))
 
 
 if __name__ == "__main__":
