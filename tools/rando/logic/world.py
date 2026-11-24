@@ -29,11 +29,12 @@ MUTATION = os.environ.get("AOF_RANDO_MUTATE", "")     # unit tests' mutations (t
 # R2 (lane GF; lane SX's SO-X ending): the souls the SO-X takes from Soma at the end of the mimic fight, until the
 # Omega: his red, blue and yellow ones (Fuse's codes 0x5nn, 0x6nn, 0x7nn; items.py ARIA_BASE); his ability souls stay
 SOULS_TAKEN = (0x500, 0x800)
-# R2 (lane GF; lane SX, m14-sox.md 10.4, check sox-reach): at the end of the mimic fight the blue core X rests on a
+# R2 (lane GF; lane SX, m14-sox.md 10.4, check sox-reach): at the end of the mimic fight the blue core X rested on a
 # middle platform of the Operations Deck (Fusion's own place, 1056, 896), and the room's doors stay locked until it
-# flees. Soma reaches it only by climbing from the floor onto a platform: what his capability table counts as a higher
-# ledge, Fusion's Hi-Jump (Malphas's double jump, or flight), with the souls the SO-X has just taken not held (the
-# Giant Bat's flight is a blue soul). Samus needs nothing more there.
+# flees, so Soma needed a climb (Fusion's Hi-Jump in his table: Malphas's double jump, or flight). Since lane SX's batch
+# 3 (the lead's answer 11, m14-sox.md 12.1, check sox-rest) the core rests low when he owns neither Malphas nor
+# Hippogryph, so he reaches it with nothing: the logic asks him nothing for the climb (the integration, R2 batch 3, on
+# the coordinating session's word). SOMA_CORE_X_CLIMB is kept only for the mutation core_x_climb (the old rule).
 SOMA_CORE_X_CLIMB = "fusion.Hi-Jump"
 
 # Graham's three souls when the seed rolls none: Aria's own (Flame Demon red 43, Giant Bat blue 2, Succubus yellow 6;
@@ -41,7 +42,8 @@ SOMA_CORE_X_CLIMB = "fusion.Hi-Jump"
 VANILLA_GRAHAM_SOULS = ["aria.52c", "aria.602", "aria.707"]
 DEFAULTS = {
     "goal": "combined",          # "combined" (m14-randomizer.md 6), "fusion" (Randovania's victory), "aria" (Fuse's)
-    "swap": "save_rooms",        # where the other hero may take over: "save_rooms" (the lead's), "anywhere", "never"
+    "swap": "save_rooms",        # where the other hero may take over: "save_rooms", "anywhere" (the generator's default
+                                 # since 2026-11-22; swap_ok's windows refused), "never"
     "graham_souls": VANILLA_GRAHAM_SOULS,
     "metroids": 5,               # Infant Metroids 1..N to find before go mode (Randovania's default: 5)
     "ship_to_castle": True,      # the ship's dialogue: return to the castle (the lead, 2026-11-21)
@@ -275,9 +277,9 @@ class World:
         hero who fights the mimic is the hero at the Omega. The sweep's phase after the point of no return walks only
         the finale's nodes, whose first save is the ship after the Omega (goal:ship), so no swap is counted between
         the two fights (unit test test_mimic_fighter_fights_the_omega; mutation mimic_swap: a swap at the fight).
-        Soma must also climb to the core X the fight leaves on a platform before the room's doors open: that edge asks
-        him for SOMA_CORE_X_CLIMB ("hero_req", edge_req), passed with the souls taken (unit test
-        test_soma_climbs_to_the_core_x; mutation core_x_floor: not asked)."""
+        The core X the fight leaves rests low when Soma cannot climb (lane SX, sox-rest), so the edge asks him nothing
+        for it (unit test test_soma_reaches_the_core_x; mutation core_x_climb: the old climb rule, SOMA_CORE_X_CLIMB as
+        his "hero_req", asked again)."""
         chain = []
         for a, b in ((SAX, SAX_HATCH), (SAX_HATCH, SAX_DOOR), (SAX_DOOR, CONTROLS_DOOR), (CONTROLS_DOOR, CONTROLS)):
             e = next((e for e in self.edges if e["from"] == a and e["to"] == b), None)
@@ -291,7 +293,7 @@ class World:
                 e["ponr"] = True
         route = {"from": SAX, "to": CONTROLS, "req": X.all_of(*chain), "game": "fusion", "kind": "goal",
                  "souls_taken": ("soma",)}
-        if MUTATION != "core_x_floor":        # the mutation: Soma's climb to the core X not asked
+        if MUTATION == "core_x_climb":        # the mutation: Soma's climb to the core X asked again (before SX's rest)
             route["hero_req"] = {"soma": X.res(SOMA_CORE_X_CLIMB)}
         self.edges.append(route)
         if MUTATION == "mimic_swap":          # the mutation: the other hero may take over at the mimic's fight
@@ -450,6 +452,46 @@ class World:
             self.loc_at.setdefault(L["node"], []).append(lid)
         self._deps = {}
         self._gated = {}
+        self._swap_windows()
+
+    def _swap_windows(self):
+        """R2 playtest, lane SW (docs/design/m15-swap-anywhere.md 5; the lead, 2026-11-22: "swap anywhere", asked for
+        from the pause menu; the refusals confirmed the same day): with the rule "anywhere" the other hero may take over
+        at any node a hero has reached, except
+          - from the mimic's defeat to the Omega's (the lead: "You shouldn't be able to swap characters between the
+            SA-X/SO-X and Omega fights"): the mimic's node, the Flight Controls and the escape (no_swap);
+          - in a boss fight: a node of a Fusion boss's arena while that boss's event is not set (boss_room: node ->
+            event; the game refuses the swap while the arena's hatches are locked). The bosses are the events a hero's
+            table overrides (capabilities.json "events", soma@fusion). The castle's bosses are their rooms' trigger
+            nodes, reached only by the fight, so a castle boss's room asks nothing more here.
+        Scenes and room transitions are moments, not places: the logic has nothing to refuse for them.
+        Mutations: window_swap (the first refusal left out), boss_swap (the second)."""
+        self.no_swap = set() if MUTATION == "window_swap" else \
+            {n for n in (SAX, CONTROLS, "goal:escape") if n in self.nodes}
+        self.boss_room = {}
+        if MUTATION == "boss_swap":
+            return
+        bosses = set()
+        for k, ev in self.cap_events.items():
+            if k.endswith("@fusion"):
+                bosses.update(ev)
+        bosses.discard("fusion.event.SA-X")     # the mimic: its window above; its room, a hub, locks only at the fight
+        rooms = {}
+        for n, ev in self.event_node.items():
+            if ev in bosses and n.startswith("fusion:") and n.count("/") == 2:
+                rooms[n.rsplit("/", 1)[0] + "/"] = ev
+        for n in self.nodes:
+            if n.startswith("fusion:") and n.count("/") == 2:
+                ev = rooms.get(n.rsplit("/", 1)[0] + "/")
+                if ev is not None:
+                    self.boss_room[n] = ev
+
+    def swap_ok(self, n, events):
+        """Whether the other hero may take over at node n with the rule "anywhere" (_swap_windows)."""
+        if n in self.no_swap:
+            return False
+        ev = self.boss_room.get(n)
+        return ev is None or ev in events
 
     # ------------------------------------------------------------ queries
     def owner(self, rid):

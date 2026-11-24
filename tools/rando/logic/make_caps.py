@@ -44,12 +44,14 @@ def soma_on_station():
     dj = X.res(code(*L.MALPHAS))
     kicker = X.all_of(X.res(code(*L.KICKER)), dj)
     charged = X.res(CHARGED_SWING)
+    hit = any_code(L.HIT_SOULS)                    # lane PB: every red soul with a hit (a Geron is a sprite)
     hi_jump = X.any_of(dj, G["fly"])
     t = {
         "fusion.MorphBall": G["slide"],                    # one-block passages: Skeleton Blaze, the Giant Bat's form
         "fusion.MorphBallBombData": G["bomb"],             # bomb blocks: Buer, Mandragora, Bomber Armor
         "fusion.PowerBombData": G["pbomb"], "fusion.PowerBombs": G["pbomb"],   # Mandragora, Bomber Armor
-        "fusion.MissileData": G["missile"], "fusion.Missiles": G["missile"],   # missile blocks: Slime
+        "fusion.MissileData": G["missile"], "fusion.Missiles": G["missile"],   # missile blocks: the red souls
+        #                                                  that reach one from every side (soma_logic MISSILE_SOULS)
         "fusion.SuperMissileData": sup,                    # Super Missile Gerons: the super souls, Shadow Knight
         "fusion.IceMissileData": G["freeze"], "fusion.IceBeam": G["freeze"],   # freezing: Catoblepas, Cockatrice
         "fusion.DiffusionMissileData": G["missile"],       # ASSUMED: as a missile (no soul is his diffusion yet)
@@ -67,10 +69,10 @@ def soma_on_station():
         "fusion.tpl.Can Use Bombs": G["bomb"],             # his bombs need no slide first
         "fusion.tpl.Can Use Power Bombs": G["pbomb"],
         "fusion.tpl.Can Use Springball": False,            # ASSUMED: no jump from the slide
-        "fusion.tpl.Can Kill Geron": True,                 # a Missile Geron: any red soul (Winged Skeleton is his)
+        "fusion.tpl.Can Kill Geron": hit,                  # a Missile Geron: any red soul with a hit (none from New)
         "fusion.tpl.Can Kill Purple Geron": X.any_of(sup, G["pbomb"], G["screw"]),   # lane R's rule, round 6
         "fusion.tpl.Can Kill PB Geron": X.any_of(G["pbomb"], G["screw"]),
-        "fusion.tpl.Can Kill Stabilizer Geron": True,      # ASSUMED: a missile-weak Geron
+        "fusion.tpl.Can Kill Stabilizer Geron": hit,       # ASSUMED: a missile-weak Geron (any red soul with a hit)
         "fusion.tpl.Can Freeze Enemies With Any Weapon": G["freeze"],
         "fusion.tpl.Can Kill Tough Beam-Weak Enemy": True,         # ASSUMED: his weapons
         "fusion.tpl.Can Kill Tough Beam-Resistant Enemy": True,    # ASSUMED

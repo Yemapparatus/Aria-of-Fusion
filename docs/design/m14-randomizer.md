@@ -204,3 +204,40 @@ New shared resources: a 64 KiB **seed region** at 0x097E0000-0x097F0000 (taken f
 where every per-seed table lives with a pure-Python writer; and the shared block's version 3 on `--one-pool` images
 (used 0x2C0: drops taken once, and world flags for Graham's defeat, the destruct sequence and the ship's flight). The
 ledger is the coordinating session's shared notes, `R2-ram.md`.
+
+**Batch 1 merged into m1 (2026-11-22, e8dfbc9; the lead: "Merge now").** Lanes D, P, GF and X2 as lane I's batch 1
+(`m14-integration.md` 5): 385 unit tests and 423 of 423 emulator checks at the tested code abec917. m1's merged tree
+differs from it only in `00-lead-directives.md`; on m1 `make test-unit` passes (385, one expected failure) and the
+images rebuild identical: `make samus-mode` 2d11cdce, `make demo` da7ff46f, `make demo-mars` ce11ee8d (VERIFIED).
+Batch 2 (GA, SX, D's drops by kind, P's follow-ups) is on lane I's branch; batch 3 holds the lead's latest answers.
+
+**Batch 2 merged into m1 (2026-11-22, 552148d; the lead: "3: Yes").** Lanes GA, SX, D's drops by kind and P's
+follow-ups as lane I's batch 2 (`m14-integration.md` 6): 398 unit tests and 436 of 436 emulator checks at the tested
+tree f9542a9. m1's merged tree differs from it only in documents; on m1 `make test-unit` passes (398, one expected
+failure) and the images rebuild identical: `make samus-mode` 54a9d842, `make demo` 6fff0bdb, `make demo-mars`
+3299228c (VERIFIED). Seed 1 at that tree: AOF1-Q3qLNtSprtVRMjewNFKKBQA, image 00b57066, every location held.
+
+**Batch 3 merged into m1 (2026-11-22, 8ee230b; the lead: "Merge now").** Lane D's every-enemy soul and the prefixes
+gone, lane GA's barrier smoke and the room check, lane SX's fixes (the core's low rest, the monster's head, the Omega
+hurt by every soul), and the data version over the generator's code, as lane I's batch 3 (tested 99d3853): 400 unit
+tests and 439 of 439 emulator checks. m1's merged tree differs from it only in documents; on m1 `make test-unit`
+passes (400, one expected failure) and the images rebuild identical: `make samus-mode` 19bcde52, `make demo` 86ca9165,
+`make demo-mars` 7c4f5ffe (VERIFIED). Seed 1: AOF1-8C6LNtSprtVRMrawSFSKBQA, image 1892b125. The playtest batch
+(lanes PA, PB, PC, SW, CP; the lead's notes of 2026-11-22) runs on top of it.
+
+**The playtest batch merged into m1 (2026-11-22, 5fe7640; the lead: "Merge now").** The lead's notes on seed 1
+(`00-lead-directives.md`, "three answers, the R2 seed's playtest notes, swap anywhere" and after), as lane I's batch 4
+(tested e3b87de; pages `m15-playtest-castle.md`, `m15-playtest-station.md`, `m15-playtest-seed.md`,
+`m15-swap-anywhere.md`, `m15-compass.md`): 409 unit tests and 455 of 455 emulator checks. m1's merged tree differs from
+it only in `00-lead-directives.md`; on m1 `make test-unit` passes (409, one expected failure) and the images rebuild
+identical: `make samus-mode` 6cf83e98, `make demo` f0d209ed, `make demo-mars` 2a302810 (VERIFIED). Seed 1:
+AOF1-VX6LNtSprtVRSrVINlGKBQA, image aac8d5c8, swap anywhere. The lead's eight answers on it go to lanes PA, PB and CP.
+
+**Batch 5 merged into m1 (2026-11-23, 0f6c32e; the lead: "Merge it now").** Lanes PA's, PB's and CP's follow-ups to
+the lead's eight answers (bosses immune to every contact attack and their touch hurting her while she screws; the
+Winged Skeleton in the pool and the every-side missile souls; the Cemetery as its own compass area), as lane I's
+batch 5 (tested 4418730): 410 unit tests and 455 of 455 emulator checks. m1's merged tree differs from it only in
+`00-lead-directives.md`; on m1 `make test-unit` passes (410, one expected failure) and the images rebuild identical:
+`make samus-mode` fc0ecc7c, `make demo` 24e573d6, `make demo-mars` 4610a27e (VERIFIED). Seed 1:
+AOF1-4K2LNtSprtVRMko1NFaKBQA, image 5cf55388. Still open: the hatch softlock (lane PB) and the lead's missile and
+power-bomb rule of 2026-11-23 (lane PB).

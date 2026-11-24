@@ -28,7 +28,8 @@ class Result:
 
 
 def _stream(seed, settings, data, label):
-    h = hashlib.sha256(("%d|%s|%s|%s" % (seed, S.canonical(settings), data.version, label)).encode()).digest()
+    placing = {k: v for k, v in settings.items() if k not in S.COSMETIC}     # lane CP: the compass places nothing
+    h = hashlib.sha256(("%d|%s|%s|%s" % (seed, S.canonical(placing), data.version, label)).encode()).digest()
     if F.MUTATION == "nondeterministic" and label == "fill":
         return random.Random()
     return random.Random(int.from_bytes(h[:16], "big"))

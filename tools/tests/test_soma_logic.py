@@ -395,7 +395,24 @@ class TestGerons(unittest.TestCase):
                 self.assertNotIn((8, 6), L.walk(rm, {k: True}, {(1, 6)}, gerons=g), (kind, k))
 
     def test_kit(self):
-        self.assertTrue(L.kit_of(set())["geron_missile"])                         # the Winged Skeleton, from New
+        # lane PB (2026-11-22): a Missile Geron needs a red soul owned; none is his from New in the randomizer, the
+        # opening's Winged Skeleton is the playtest mode's (before()'s start)
+        self.assertFalse(L.kit_of(set())["geron_missile"])
+        self.assertTrue(L.kit_of({L.OPENING_SOUL})["geron_missile"])
+        self.assertTrue(L.kit_of({("red soul", 40)})["geron_missile"])          # Giant Skeleton (byte 41)
+        for s in L.NO_HIT_SOULS:                                                  # no hit: no missile, no Geron
+            self.assertFalse(L.kit_of({s})["missile"] or L.kit_of({s})["geron_missile"])
+        self.assertTrue(all(L.kit_of({s})["geron_missile"] for s in L.HIT_SOULS))  # a Geron: every other red soul
+        # missile blocks (the lead, 2026-11-22: "Yes, logically"): only the souls that reach one from every side
+        self.assertEqual({s for s in L.HIT_SOULS if L.kit_of({s})["missile"]}, set(L.MISSILE_SOULS))
+        self.assertFalse(L.kit_of({("red soul", 0)})["missile"])                  # the Winged Skeleton: ahead only
+        self.assertTrue(L.kit_of({("red soul", 31)})["missile"])                  # the Slime
+        # the lead, 2026-11-23: five; Ghost, Needles and Cockatrice out; the power bombs never missiles
+        self.assertEqual(len(L.MISSILE_SOULS), 5)
+        for s in ((("red soul", 9),), (("red soul", 25),), (("red soul", 21),)) + tuple((p,) for p in L.POWER_BOMB_SOULS):
+            self.assertFalse(L.kit_of(set(s))["missile"], s)
+        for p in L.POWER_BOMB_SOULS:
+            self.assertTrue(L.kit_of({p})["pbomb"] and L.kit_of({p})["bomb"])      # still his power bombs
         self.assertTrue(L.kit_of({("red soul", 46)})["geron_super"])             # Bomber Armor: a super soul
         self.assertTrue(L.kit_of({L.SHADOW_KNIGHT})["geron_super"])
         self.assertFalse(L.kit_of({("blue soul", 4), ("blue soul", 3)})["geron_super"])   # Buer, Black Panther

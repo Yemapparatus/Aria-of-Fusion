@@ -247,18 +247,22 @@ class TestCombinedWorld(unittest.TestCase):
         self.assertNotIn("fusion.event.Controls", r.events)
         self.assertTrue(sweep(W, {}, start_hero="samus", heroes=["samus"], starting=self.ALL).beatable)
 
-    def test_soma_climbs_to_the_core_x(self):
-        """R2 (lane GF, m14-goal-station.md 7; lane SX, m14-sox.md 10.4): at the end of the mimic fight the core X rests
-        on a platform of the Operations Deck, whose doors stay locked until it flees; Soma climbs there only with what
-        his table counts as Fusion's Hi-Jump (Malphas's double jump, or flight), with the SO-X's taken souls not held:
-        the Giant Bat's flight (blue soul 0x602) does not count, Hippogryph (ability 0x805) does. Samus is asked
-        nothing more. His yellow souls (Undine 0x701, Skula 0x702) are among the taken ones, and the Omega's edge asks
-        him nothing, so the way from the mimic to the Omega needs none of them. Mutation core_x_floor (the climb not
-        asked) fails it."""
+    def test_soma_reaches_the_core_x(self):
+        """R2 (lane GF, m14-goal-station.md 7; lane SX, m14-sox.md 10.4 and 12.1): at the end of the mimic fight the
+        core X rests low when Soma owns neither Malphas nor Hippogryph (lane SX's sox-rest), so the route from the
+        mimic to the Flight Controls asks him nothing for the climb (the integration, R2 batch 3: the old
+        SOMA_CORE_X_CLIMB rule dropped) and Samus nothing more than the room's own chain: Soma alone without Malphas
+        and Hippogryph passes the mimic to the Flight Controls and the Omega (the castle's finale still asks more of
+        him elsewhere). The SO-X's taken souls are still not held on that way: his yellow souls (Undine 0x701,
+        Skula 0x702) are among them, and the Omega's edge asks him nothing, so the way from the mimic to the Omega needs
+        none of them. Mutation core_x_climb (the old rule asked again) fails it."""
         from rando.logic import world as WM
         W = load_world()
         route = next(e for e in W.edges if e["from"] == WM.SAX)
+        self.assertNotIn("hero_req", route)
+        self.assertEqual(tuple(route.get("souls_taken", ())), ("soma",))
         self.assertEqual(W.edge_req(route, "samus"), route["req"])
+        self.assertEqual(W.edge_req(route, "soma"), route["req"])
         self.assertTrue(W.taken_soul("aria.701") and W.taken_soul("aria.702"))
         omega = [e for e in W.edges if e["to"] == "goal:omega"]
         self.assertTrue(omega and all(W.edge_req(e, "soma") is True for e in omega))
@@ -267,12 +271,11 @@ class TestCombinedWorld(unittest.TestCase):
 
         def soma_alone(without):
             return sweep(W, {}, start_hero="soma", heroes=["soma"], starting=[i for i in self.ALL if i not in without])
-        r = soma_alone((malphas, hippogryph))
-        self.assertFalse(r.beatable)
+        r = soma_alone((malphas, hippogryph))      # past the mimic to the Flight Controls and the Omega without them
         self.assertIn("fusion.event.SA-X", r.events)
-        self.assertNotIn("fusion.event.Controls", r.events)
-        self.assertTrue(soma_alone((hippogryph,)).beatable)
-        self.assertTrue(soma_alone((malphas,)).beatable)
+        self.assertIn("fusion.event.Controls", r.events)
+        self.assertIn("fusion.event.OmegaMetroid", r.events)
+        self.assertTrue(soma_alone(()).beatable)
         self.assertTrue(sweep(W, {}, start_hero="samus", heroes=["samus"], starting=self.ALL).beatable)
 
     def test_mimic_fighter_fights_the_omega(self):
@@ -296,6 +299,56 @@ class TestCombinedWorld(unittest.TestCase):
         W.edge_cost = blocked({("soma", WM.SAX)})
         self.assertTrue(sweep(W, {}, start_hero="soma", starting=self.ALL, swap="save_rooms").beatable)
 
+    def test_no_swap_from_the_mimic_to_the_omega_anywhere(self):
+        """R2 playtest, lane SW (m15-swap-anywhere.md 5): with the rule "anywhere" too, the hero who fights the mimic is
+        the hero at the Omega (the window's nodes refuse the swap). The world of the test above: lost with "anywhere";
+        won where Samus can do both. Mutation window_swap (the window left out) fails it."""
+        from rando.logic import world as WM
+        W = load_world()
+        orig = W.edge_cost
+
+        def blocked(rule):
+            def cost(e, h, inv, events):
+                if (h, e["to"]) in rule:
+                    return None
+                return orig(e, h, inv, events)
+            return cost
+        W.edge_cost = blocked({("soma", WM.SAX), ("samus", "goal:omega")})
+        for h in ("samus", "soma"):
+            self.assertFalse(sweep(W, {}, start_hero=h, starting=self.ALL, swap="anywhere").beatable, h)
+        W.edge_cost = blocked({("soma", WM.SAX)})
+        self.assertTrue(sweep(W, {}, start_hero="soma", starting=self.ALL, swap="anywhere").beatable)
+
+    def test_no_swap_in_a_boss_fight(self):
+        """R2 playtest, lane SW (m15-swap-anywhere.md 5): with "anywhere" the other hero does not take over inside a
+        Fusion boss's arena before its event (the game refuses the swap while the arena's hatches are locked). A world
+        where only Soma may enter Arachnus's arena and only Samus may fight Arachnus: the event is not set; when
+        Samus may enter too, it is; after the event, the arena's nodes take a swap. Mutation boss_swap (no boss
+        rooms) fails it."""
+        W = load_world()
+        arena = "fusion:Main Deck/Arachnus Arena/"
+        ev = "fusion.event.Arachnus"
+        self.assertEqual({n for n, e in W.boss_room.items() if e == ev},
+                         {n for n in W.nodes if n.startswith(arena)})
+        inside = next(n for n in W.boss_room if n.startswith(arena))
+        self.assertFalse(W.swap_ok(inside, set()))
+        self.assertTrue(W.swap_ok(inside, {ev}))
+        orig = W.edge_cost
+
+        def cost(rule):
+            def c(e, h, inv, events):
+                into = e["to"].startswith(arena) and not e["from"].startswith(arena)
+                if (h == "samus" and into and rule) or (h == "soma" and W.event_node.get(e["to"]) == ev):
+                    return None
+                return orig(e, h, inv, events)
+            return c
+        W.edge_cost = cost(True)
+        r = sweep(W, {}, start_hero="soma", starting=self.ALL, swap="anywhere")
+        self.assertTrue(any(n.startswith(arena) for n in r.reached["soma"]))
+        self.assertNotIn(ev, r.events)
+        W.edge_cost = cost(False)
+        self.assertIn(ev, sweep(W, {}, start_hero="soma", starting=self.ALL, swap="anywhere").events)
+
     def test_graham_by_either_hero(self):
         """The lead, 2026-11-21: Samus equips the rolled souls from Soma's menu, so either hero beats Graham when Soma's
         inventory holds them and the books are found."""
@@ -308,10 +361,12 @@ class TestCombinedWorld(unittest.TestCase):
         self.assertNotIn("aria.event.grahm_beat", r.events)
 
     def test_the_swap_rule(self):
-        """Samus starts with nothing of hers; Soma holds everything of his: only a swap at a save room gets on."""
+        """Samus starts with nothing of hers; Soma holds everything of his: only a swap (at a save room, or anywhere)
+        gets on."""
         his = [i for i in self.ALL if self.W.owner(i) in ("soma", "world")]
         self.assertFalse(sweep(self.W, {}, start_hero="samus", swap="never", starting=his).beatable)
         self.assertTrue(sweep(self.W, {}, start_hero="samus", swap="save_rooms", starting=his).beatable)
+        self.assertTrue(sweep(self.W, {}, start_hero="samus", swap="anywhere", starting=his).beatable)
 
     def test_soma_on_the_station_and_its_mutation(self):
         r = sweep(self.W, {}, start_hero="soma", heroes=["soma"], starting=self.ALL)

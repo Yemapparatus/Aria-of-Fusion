@@ -18,7 +18,14 @@ s). At every end of the tour, for the hero of that session:
                         door entry leaves them (the ROM's room key, not the record), facing into the room;
               tube      at the position Fusion's own door load gives for that door (read from the ROM), standing;
               elevator  riding in (pose 23) when the room fades in, then stopped on the platform facing the screen
-                        (pose 57), as after a vanilla ride (m2-boundaries-elevators.md 3);
+                        (pose 57), as after a vanilla ride (m2-boundaries-elevators.md 3); and (lane PC, 2026-11-22,
+                        m15-playtest-seed.md 3: the lead's "starts on the elevator pad phasing into the top of the
+                        elevator station") the start and the scene as Fusion's own ride has them (mf RoomLoad, and
+                        Fusion's rides into Main Deck room 26 and Sector 4 room 27, measured): at the fade-in the hero
+                        is three blocks beyond the door's exit along the ride (the ROM's door table; within 8 units,
+                        the two frames Fusion's own ride has run by then), and the camera shows the door's exit (vanilla
+                        sets it with her there, then moves her); from the fade-in to the stop the camera's x never
+                        changes and the hero is on the screen or just beyond its edge (screen y -48 to 208 px);
   walk      Aria: holding the facing direction walks the hero across the transition room and through its other,
             vanilla door into the castle (the neighbour room of the ROM, no hand-over); then the other way, back
             through that door (and its wooden door) into the transition room and across it;
@@ -71,6 +78,8 @@ Mutations (X_MUTATE, built into the image under the check's own folder, never a 
                 there, not at the tube): x-tubes-* must fail (positions are judged against the ROM's door table).
   elev-noride   AOF_FUSION_TEST_NO_ELEVATOR_ARRIVAL: no ride-in after a hand-over (the hero stands mid-shaft and the
                 exit hook takes her straight back): x-elevators-* fails.
+  elev-early    AOF_FUSION_TEST_ELEVATOR_EARLY_MOVE: the ride-in's three-block move made before the camera is set,
+                as before 2026-11-22 (the lead's playtest note): x-elevators-* fails on the camera and the scene.
   options-facing (x-options) world_links' matching ignores facing (any two ends may pair): the world rules
                 (W4) must refuse the tables.
   options-oneway (x-options) the pool leaves out the neighbours' doors (R1's one-way castle neighbours): every
@@ -118,12 +127,24 @@ WATCH += [(P + 0x42, 16), (P + 0x46, 16)]      # Aria's player screen x, y (the 
 W_TOK, W_GS, W_MENU, W_PRIO, W_PUPD, W_HP, W_AROOM, W_FMODE, W_FSUB, W_FAREA, W_FROOM, W_POSE, W_XING, W_PX, W_PY = \
     range(15)
 HEROES = ("samus", "soma")
-MUTATIONS = ("aria-cur", "tube-door", "elev-noride", "options-facing", "options-oneway", "nbr-cam", "nbr-exit",
-             "back-oneway", "passage-stand", "stuck-noslide", "stuck-anywhere")
+MUTATIONS = ("aria-cur", "tube-door", "elev-noride", "elev-early", "options-facing", "options-oneway", "nbr-cam",
+             "nbr-exit", "back-oneway", "passage-stand", "stuck-noslide", "stuck-anywhere")
 SIDE_LINK = "s4-s5-tube-"                     # the AQA-ARC side link's end names (group side-link)
 SOMA_MOVE = 0x03006023                        # the Soma unit's move: 0 normal, 1 crouched, 2 sliding (soma.c)
+F_CAM_X, F_CAM_Y = 0x03001228, 0x0300122A     # mf gBg1XPosition, gBg1YPosition (the camera; units of 1/4 px)
+RIDE_IN = 3 * BLOCK                           # mf RoomLoad: a rider moved BLOCK_TO_SUB_PIXEL(3) back along the ride
+RIDE_SLACK = 8                                # two frames of the ride (4 units a frame): Fusion's own has run them by
+                                              # its fade-in (Main Deck room 26: 1591 = exit 1407 + 192 - 8, measured)
+SCREEN_Y = (-64, 224)                         # px: the hero on the screen or within 64 px of its edge (Fusion's own
+                                              # ride in starts at 205.75 riding up and -30.25 riding down, measured)
+EXIT_MARGIN = 8 * 4                           # one tile (units) around the screen for the door's exit at the fade-in
+                                              # (Fusion's own: 159.75 px down in Main Deck room 26, measured)
 X_AT = {"left": 4, "right": 236}              # an Aria door entry's settled screen x at a left / right edge
 Y_DOOR = 111                                  # the y a vanilla walk out of a transition room keeps (all 32, measured)
+
+
+def s16(v):
+    return v - 0x10000 if v & 0x8000 else v
 
 
 def _mutation():
@@ -666,14 +687,18 @@ class Tour:
         st, problems = {}, []
         placed = riding = None
         stopped = None
+        ride = []                                   # (sub1, pose, y, camera x, camera y) from the fade-in on
         for _ in range(650):
             s = {"mode": t.read(F_MODE, 16), "sub1": t.read(F_SUB1, 16), "area": t.read(F_AREA, 8),
-                 "room": t.read(F_ROOM, 8), "pose": t.read(F_POSE, 8), "x": t.read(F_X, 16), "y": t.read(F_Y, 16)}
+                 "room": t.read(F_ROOM, 8), "pose": t.read(F_POSE, 8), "x": t.read(F_X, 16), "y": t.read(F_Y, 16),
+                 "cam_x": t.read(F_CAM_X, 16), "cam_y": t.read(F_CAM_Y, 16)}
             here = s["mode"] == F_IN_GAME and (s["area"], s["room"]) == (rec["area"], rec["room"])
             if here and placed is None:
                 placed = s
             if here and s["pose"] == POSE_RIDING:
                 riding = riding or s
+            if here:
+                ride.append((s["sub1"], s["pose"], s16(s["y"]), s["cam_x"], s["cam_y"]))
             if here and riding and s["sub1"] == F_PLAYING and s["pose"] != POSE_RIDING:
                 stopped = s
                 break
@@ -690,7 +715,39 @@ class Tour:
             problems.append("arrival: stopped in pose %d, not facing the screen (57)" % stopped["pose"])
         if not ok:
             problems.append("arrival: not the session's hero (Soma switch %r)" % on)
+        if placed["pose"] == POSE_RIDING:
+            st["scene"], p = self.elevator_scene(rec, placed, ride)
+            problems += p
         return st, problems
+
+    def elevator_scene(self, rec, placed, ride):
+        """Lane PC (m15-playtest-seed.md 3): the start and the scene of a ride in, against Fusion's own ride (the door's
+        exit from the ROM; mf RoomLoad sets the camera with the rider at the exit and then moves her three blocks back
+        along the ride; Fusion's own rides into Main Deck room 26 and Sector 4 room 27 measured so, the camera's x
+        unchanged through the ride). Returns (facts, problems)."""
+        exp = fusion_door_facts(rec, self.rom_fusion)
+        ex, ey = exp["x"], s16(exp["y"])
+        start = ey + (RIDE_IN if exp["door_bottom"] else -RIDE_IN)
+        y0, cx0, cy0 = s16(placed["y"]), placed["cam_x"], placed["cam_y"]
+        riding = [r for r in ride if r[1] == POSE_RIDING]
+        scr_y = [(r[2] - r[4]) / 4 for r in riding]
+        facts = {"exit": [ex, ey], "start_wanted": start, "start": y0, "camera_at_fade_in": [cx0, cy0],
+                 "exit_on_screen_px": [(ex - cx0) / 4, (ey - cy0) / 4], "camera_x_seen": sorted({r[3] for r in riding}),
+                 "hero_screen_y": [min(scr_y), max(scr_y)] if scr_y else None, "frames_riding": len(riding)}
+        problems = []
+        if abs(y0 - start) > RIDE_SLACK:
+            problems.append("arrival: the ride starts at y %d, not three blocks beyond the door's exit (%d)"
+                            % (y0, start))
+        m = EXIT_MARGIN
+        if not (-m <= ex - cx0 <= 240 * 4 + m and -m <= ey - cy0 <= 160 * 4 + m):
+            problems.append("arrival: the camera (%d, %d) at the fade-in does not show the door's exit (%d, %d)"
+                            % (cx0, cy0, ex, ey))
+        if len(facts["camera_x_seen"]) > 1:
+            problems.append("arrival: the camera's x moved during the ride (%s)" % facts["camera_x_seen"])
+        if scr_y and (min(scr_y) < SCREEN_Y[0] or max(scr_y) > SCREEN_Y[1]):
+            problems.append("arrival: the hero rode off the screen (screen y %.1f to %.1f px)" % tuple(
+                facts["hero_screen_y"]))
+        return facts, problems
 
     def elevator_walk_and_exit(self, rec, name, nxt):
         t = self.t
@@ -859,6 +916,7 @@ def run_tours(check, tours, by, base=None, heroes=HEROES):
     res = {"base": base or "vanilla", "mutation": mut, "sessions": []}
     problems = []
     defines = {"AOF_FUSION_TEST_NO_ELEVATOR_ARRIVAL": 1} if mut == "elev-noride" else \
+        {"AOF_FUSION_TEST_ELEVATOR_EARLY_MOVE": 1} if mut == "elev-early" else \
         {"AOF_FUSION_TEST_PASSAGE_STANDING": 1, "SOMA_MUT_ARRIVE_STANDING": 1} if mut == "passage-stand" else None
     for hero in heroes:
         for ti, order in enumerate(tours):

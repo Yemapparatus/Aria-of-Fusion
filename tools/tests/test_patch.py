@@ -67,7 +67,8 @@ class SeedLayoutTest(unittest.TestCase):
         self.assertEqual(d["AOF_SEED_REGION"], 0x097E0000)
         owners = {(rr["owner"], rr["start"], rr["end"]) for rr in self.L.seed["ranges"]}
         self.assertEqual(owners, {("P", 0x097E0000, 0x097E8000), ("D", 0x097E8000, 0x097EA000),
-                                  ("GA", 0x097EA000, 0x097EC000), ("GF", 0x097EC000, 0x097EC100)})
+                                  ("GA", 0x097EA000, 0x097EC000), ("GF", 0x097EC000, 0x097EC100),
+                                  ("CP", 0x097EC100, 0x097ED000)})       # lane CP's grant (R2-ram.md)
 
     def test_every_writer_table_is_in_layout(self):
         for m in P.writers():
@@ -412,6 +413,10 @@ class SeedComposeTest(unittest.TestCase):
         got.update({(m["area"], m["room"], m["block_x"], m["block_y"]): m["item"]
                     for m in d["locations"]["minor_locations"]})
         self.assertEqual(got, by_spot)
+        # lane PC (m15-playtest-seed.md 1): every minor spot holding a MARS item names that item's own picture; a
+        # spot the station's table draws (NONE) names none
+        for m in d["locations"]["minor_locations"]:
+            self.assertEqual(m.get("item_sprite"), None if m["item"] == "NONE" else m["item"], m)
 
     def test_mars_refuses_a_short_seed(self):
         from rando.patch import mars
@@ -517,6 +522,71 @@ class CastleSwingTest(unittest.TestCase):
         self.assertIn("samus_pickups", texts)
         ent = int(cand["ref"]["entity"], 16)
         self.assertFalse([w for w in writes if ent <= w[0] < ent + 12])   # no entity write: the table gives it
+
+
+class CompassTableTest(unittest.TestCase):
+    """The compass's writer (lane CP, docs/design/m15-compass.md) on a stand-in image reader: each counted location by
+    its area and flag, the setting's bit, the refusals. The image readings themselves are the compass check's
+    (tools/emu_checks/compass.py, which works the lists out from the vanilla ROM and compares the HUD)."""
+
+    class Img:
+        """Entities 0x08500000 + 12 i with flag 10 + i (a room pickup), and 0x08600000 (not one); MARS's minor j at
+        (area 4, room j, block j, j)."""
+        def aria(self, v, n=4):
+            if v >= 0x08600000:
+                return 1 if n == 1 else 0
+            i = (v - 0x08500000) // 12
+            return {5: 4, 8: 10 + i}[(v - 0x08500000) % 12]
+
+    # entities 0-5 in rooms (i // 2, 0); 6 in 7-10 (the Reservoir), 7 in 7-16 (behind 7-13: the Cemetery). Doors: 0-0 to
+    # 1-0, 2-0 and 7-10; 7-10 to 7-13; 7-13 to 7-16.
+    ROOMS = {0x08500000 + 12 * i: (i // 2, 0) for i in range(6)}
+    ROOMS.update({0x08500000 + 12 * 6: (7, 10), 0x08500000 + 12 * 7: (7, 16), 0x08600000: (0, 0)})
+    DOORS = {(0, 0): {(1, 0), (2, 0), (7, 10)}, (1, 0): {(0, 0)}, (2, 0): {(0, 0)}, (7, 10): {(0, 0), (7, 13)},
+             (7, 13): {(7, 10), (7, 16)}, (7, 16): {(7, 13)}}
+
+    def lists(self, spec):
+        from rando.patch import compass as CW
+        with mock.patch.object(CW, "castle_rooms", lambda img: (self.ROOMS, self.DOORS)), \
+                mock.patch.object(CW, "mars_minors", lambda img: {(4, j, j, j): j for j in range(103)}):
+            return CW, CW.encode(spec, self.Img, 0x200)
+
+    def spec(self, ids, on=True):
+        locs = [{"id": "aria.loc.%d" % i, "world": "aria", "ref": {"entity": "0x%08X" % (0x08500000 + 12 * i)}}
+                for i in range(8)]
+        locs += [{"id": "fusion.loc.m%d" % j, "world": "fusion",
+                  "ref": {"mars": "minor", "area": 4, "room": j, "block_x": j, "block_y": j}} for j in range(5)]
+        locs += [{"id": "fusion.loc.arachnus", "world": "fusion", "ref": {"mars": "major", "source": "ARACHNUS"}},
+                 {"id": "aria.drop.0x01", "world": "aria", "ref": {"enemy": "0x01"}},
+                 {"id": "aria.loc.wall", "world": "aria", "ref": {"entity": "0x08600000"}}]
+        return seedspec(locations=locs, compass={"on": on, "locations": ids})
+
+    def test_by_area(self):
+        CW, b = self.lists(self.spec(["aria.loc.0", "aria.loc.5", "aria.loc.4", "fusion.loc.m3",
+                                      "fusion.loc.arachnus", "fusion.loc.m1"]))
+        t = CW.decode(b)
+        split = {"area": 12, "sector": 7, "rooms": [13, 16]}
+        self.assertEqual(t, {"on": True, "castle": {0: [10], 2: [15, 14]}, "station": {4: [3, 1], 0: [0x81]},
+                             "split": split})
+        self.assertEqual(b[2:4], bytes([16, 8]))
+        _, b = self.lists(self.spec(["aria.loc.0"], on=False))
+        self.assertEqual(CW.decode(b), {"on": False, "castle": {0: [10]}, "station": {}, "split": split})
+
+    def test_cemetery(self):
+        """The lead (2026-11-22): "Split the Cemetery": a pickup behind 7-13 counts in area 12, one elsewhere in sector
+        7 in the sector's."""
+        CW, b = self.lists(self.spec(["aria.loc.6", "aria.loc.7"]))
+        self.assertEqual(CW.decode(b)["castle"], {7: [16], 12: [17]})
+
+    def test_no_compass(self):
+        from rando.patch import compass as CW
+        b = CW.encode(seedspec(), lambda: self.fail("no image reading without a compass list"), 0x200)
+        self.assertEqual(CW.decode(b), {"on": False, "castle": {}, "station": {}, "split": None})
+
+    def test_refusals(self):
+        for ids in (["aria.drop.0x01"], ["aria.loc.wall"], ["aria.loc.nowhere"]):
+            with self.assertRaises(P.PatchError, msg=ids):
+                self.lists(self.spec(ids))
 
 
 if __name__ == "__main__":

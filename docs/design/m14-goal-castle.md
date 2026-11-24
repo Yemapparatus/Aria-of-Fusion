@@ -21,6 +21,8 @@ landing's record): they are named where they come.
 | World flag GRAHAM set when he is beaten with them | Built | `goal-graham` (the live block's world row) |
 | Arikado's message after Graham | Built | spike screenshots looked at; no check judges the words (8) |
 | The room before Julius (05-07) sealed; the ship lands there | Built | `goal-seal`, `ship-landing` |
+| Aria's own barrier smoke over the seal (the lead, 2026-11-22: "Yes") | Built | `goal-seal` (against the barrier's own smoke); screenshots looked at |
+| 05-07 against the lead's description of the room before Julius | Matches | `tools/spikes/goal-castle/before_julius.py` (section 9) |
 | The castle's point of no return | Built (the castle's part) | `goal-seal`; the door scan of section 4.1 |
 | The castle's save rooms through the finale (11-01's) | Works, no change | `goal-finale-statue` |
 | Samus against Julius: damage both ways, his talk and defeat, the Chaotic Realm's entry | Works, no change | `goal-julius` |
@@ -130,7 +132,31 @@ door), row 1 stops both; a seal lower in 05-07 would meet the lift's top. Always
 
 **Room edit, reported (CLAUDE.md):** no ROM data is changed; the two blocks are set at run time. **Not data-only**:
 removing the doors leaves the hole open, a fall out of the room's bounds; covering it would need the room's tile data
-in our region. The seal is **invisible** (question 2).
+in our region.
+
+**The seal's smoke** (the lead, 2026-11-22: "Yes" to showing Aria's own barrier over the seal; `goal.c` 4). Aria's
+barrier, object 0x06, is the dark smoke at 05-07's door to Julius until Graham falls. Its update (`Object06Update`
+state 0, cvaos `code_08040A38.s`) makes two particles every frame, at its place plus random offsets (x +-4 px, up to
+48 px above it):
+- an effect particle, `sub_08045CEC(x, y, 0x10, 5)`, every other frame;
+- a drifting one, `sub_08045B44(x, y, vx 0x1000 +- 0x200, vy +- 0x200, 7, 5)`, every frame, with its +0x5C set to 0x0E.
+
+`aria_goal_frame` makes the same two particles with the same arguments over 05-05's hole while the hole is on screen.
+They are spread over its 64 px width and 24 px of height, up from the floor's bottom at y 448, and drift either way.
+Entities are placed in screen pixels: the barrier adds the camera, `gEwramData+0xA09A` and `+0xA09E`, before it sets
+its blocks. The offsets come from Aria's frame counter, not Aria's random numbers, so the castle's enemies roll as they
+did. There is no knockback; the blocks already hold the floor.
+
+Measured (VERIFIED, 2026-11-22: `tools/spikes/goal-castle/smoke.py` and `goal-seal`, both heroes):
+- **Over the hole**: 44 or 45 particles at once, x 581-692 and y 423-449, of the same two kinds (their update) as the
+  barrier's own 43 in 05-07.
+- **Drift**: the barrier's own drift runs rightwards, away from its wall, and carried the band 26 px past the hole's
+  right edge. That is why the drift here goes either way.
+- **05-07's end of the seal**: no smoke. 05-07's camera stays at y 48, so block row 1 (y 16-31) is never on screen.
+- **Seen**: screenshots looked at, Soma beside the hole and Samus standing on it in the smoke.
+
+A room request that places Samus at y 400 above 05-05's floor leaves her inside it, at y 447 and stuck. That happens
+with or without the smoke and is not play: dropped from y 340, she stands at 431 and walks right across the seal.
 
 ### 4.3 The ship's landing (`crossings/aria.json` `ship-landing`, lane S2's arrival 0x8025, `"commit": 1`)
 
@@ -189,7 +215,8 @@ module's own: Gladiator 0x2A, Curly 0x14, Quezlcoatl 0x1B, as seed 1 rolled them
 | `goal-books-mars-demo` | ITEM USE, Ancient Books 1 and 3: the description's first line differs from Aria's, its second line blank (one line each) where Aria's has two | `notext` (ARIA_MUT_GOAL_NO_TEXT) | FAIL: Aria's text |
 | `goal-graham-mars-demo` | S: Samus with the seed's souls: the true ending's scene in 09-04, boss bit 0, world GRAHAM set; V: Aria's own three: 11-23, the flag clear | `vanilla` (ARIA_MUT_GOAL_VANILLA_SOULS) | FAIL: S bad ending, V true |
 | | | `noworld` (ARIA_MUT_GOAL_NO_WORLD) | FAIL: S's flag clear |
-| `goal-seal-mars-demo` | both heroes: above 05-05's hole at x 616, 640, 664 they stand at y 431 (DOWN+A too); in 05-07 four jumps never reach 05-05 | `noseal` (ARIA_MUT_GOAL_NO_SEAL) | FAIL: both fall in and rise out |
+| `goal-seal-mars-demo` | both heroes: above 05-05's hole at x 616, 640, 664 they stand at y 431 (DOWN+A too); in 05-07 four jumps never reach 05-05; at each spot at least 10 effect particles over the hole, of exactly the kinds of Aria's own barrier's smoke in 05-07 in the same session (measured 44-45, two kinds) | `noseal` (ARIA_MUT_GOAL_NO_SEAL) | FAIL: both fall in and rise out |
+| | | `nosmoke` (ARIA_MUT_GOAL_NO_SMOKE) | FAIL: 0 particles over the hole |
 | `goal-julius-mars-demo` | Samus: his talk, his hits, her fire (3+ falls of his HP between his talk and the write), boss bit 2, 05-14, sector 11; Soma (yardstick): talk and hits | `nofire` (the check's own: no B in the fight) | FAIL: 0 falls |
 | `goal-ending-mars-demo` | Soma and Samus after Chaos's core falls: 11-40, 11-23, 00-36, then game mode 6; never 300 frames in a room transition | `falls` (SM_MUT_ENDING_FALLS) | FAIL: she stays in 11-40, 700 frames in a transition |
 | `goal-finale-statue-mars-demo` | both heroes in 11-01: UP opens our dialogue, Save makes a save | `nodialogue` (ARIA_MUT_SWAP_NO_DIALOGUE) | FAIL: the statue's own prompt |
@@ -206,7 +233,9 @@ landing's room from its record (05-07); `test_save` and `test_patch` for the blo
   at 0x08041434-0x0804143B is next to it and apart).
 - **Seed region**: table `castle_goal`, all of GA's range 0x097EA000-0x097EBFFF (used up to +0x300 + the scene).
 - **Save chip**: the world row's byte 0 bit 0 (R2-ram.md's grant), through the kernel calls.
-- **RAM, OBJ tiles, palette rows**: none. The seal writes Aria's own block bitmap and +0xA074 in two rooms.
+- **RAM, OBJ tiles, palette rows**: none. The seal writes Aria's own block bitmap and +0xA074 in two rooms. Its smoke
+  takes Aria's own effect slots (0x49-0xCF, up to 45 at once in 05-05, as the barrier takes in 05-07) through Aria's
+  own particle routines, which draw Aria's common effect sprites; two engine symbols (`aria_fx_puff`, `aria_fx_wisp`).
 - **Shared code touched**: `src/kernel/save.c`, `kernel.h` (the world calls, as specified), `src/aria/doppel.s` (the
   HUD hook calls `aria_goal_frame` under `.if AOF_GOAL`), `src/aria/swap.c` (the landing's hold, one line),
   `src/samus/samus.c` (the ending's hold), `tools/build_combined.py` (`--goal`, one flag), `layout.json` (the block's
@@ -218,22 +247,30 @@ landing's room from its record (05-07); `test_save` and `test_patch` for the blo
 - **Soma against Graham** in a check: his scripted swing did not land on the first form (its teleports); the
   comparison reads the same bytes for him. Samus equipping the souls through her soul menu was not driven.
 - **Arikado's message** is judged by eye only.
-- **The seal is invisible** (question 2).
-- **Graham without the souls** still gives Aria's bad ending (question 1).
 - **A death after GRAHAM is set** in his second form (the flag dropped) was not run.
 - The world flags DESTRUCT and FLOWN are not read by the castle: nothing of the finale needs them (the seal is always
   on). The castle's side never sees the station's escape.
 - The full suite's counts and the images' SHA-1s are in the lane's report to the coordinating session.
 
-## 9. Questions for the lead
+## 9. Questions for the lead, and the answers (`00-lead-directives.md` 2026-11-22, "twelve answers", 6-9)
 
 1. **Graham beaten without the three souls** gives Aria's bad ending (the credits, then the title, then Continue from
-   the last save). Keep it, as Aria and Fuse's randomizer do? *Recommendation: keep it; the books say what to equip.*
+   the last save). Keep it, as Aria and Fuse's randomizer do? **Answered "Yes": kept.**
 2. **The seal is invisible**: a floor over 05-05's hole and a ceiling in 05-07 that cannot be seen. Show Aria's own
-   barrier (the dark smoke that stands at Julius's door until Graham falls) over the hole? *Recommendation: yes, as a
-   small follow-up, so the player sees why the hole holds.*
+   barrier (the dark smoke that stands at Julius's door until Graham falls) over the hole? **Answered "Yes": built**
+   (section 4.2, the seal's smoke).
 3. **Arikado's words** (Reading): "But the way there is sealed. Another evil remains, and you must defeat it first.
-   Only then will the Chaotic Realm open to you. Go quickly!", in place of his last box of the scene. Keep, change, or
-   name the station? *Recommendation: keep it without a hint, as the books are the only hints.*
-4. **The room before Julius** is read as 05-07 (Julius's room is 05-06; 05-07 is where the barrier stands in Aria, and
-   in vanilla it is reached through the hole in 05-05). Confirm. *Recommendation: yes.*
+   Only then will the Chaotic Realm open to you. Go quickly!", in place of his last box of the scene. **Answered "Yes,
+   for now": kept as written.**
+4. **The room before Julius** is read as 05-07. The lead: "Not sure, it's entered via downward through a vertical
+   transition and has one vertical platform, if that helps". **05-07 matches** (VERIFIED, 2026-11-22: the ROM's door
+   and entity lists through `tools/spikes/goal-castle/before_julius.py`, the lift's ride measured in section 4.1):
+   - **Entered downward**: through the hole in 05-05's floor, which is 05-05's door 3 at cell (2, 2), beyond the
+     bottom edge of that 3 x 2 room. 05-07's way back is its ceiling door, cell (0, -1).
+   - **One vertical platform**: its entities are the lift (object 0x29, at x 112, riding between y 80 and 166) and
+     Aria's barrier (object 0x06, at x 8, at its door to Julius).
+   - **Before Julius**: Julius's room 05-06 is entered only from 05-07, by its left door, and from 05-14 behind him.
+   - **Others**: the only other castle room that is entered from above and holds exactly one lift is 07-29, which
+     lies far from Julius. Other platform kinds were not classified.
+
+   The landing and the seal stay where they are. Nothing moves before the lead chooses.

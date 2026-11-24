@@ -108,3 +108,22 @@ Answered (2026-11-21, `00-lead-directives.md`):
 - **The title art on the page: yes**, the lead's picture from `art/`.
 
 Nothing is open for the page now.
+
+## 7. Round R3 as started (2026-11-23)
+
+The lead: "Start with the lean work for now" (weekly usage at 81%, its reset on 2026-11-25). Two lanes from m1 at
+694599f, each a background agent in its own worktree: **W1** the page (`m16-web-page.md`) and **W2** Python in the
+browser with the first byte-for-byte comparison under Node (`m16-web-python.md`). W3's remaining checks and W4's
+release follow after the reset. The worker interface both lanes code to is in the coordinating session's shared notes
+(`R3.md`): a dedicated worker answering `init`, `schema`, `decode` and `build`, with `progress` and `error` messages
+and the ROMs and the image passed as transferred ArrayBuffers. Pyodide is fetched by a pinned, hashed script into
+`build/`, not committed. Publishing on Cloudflare Pages is the lead's own step (their account).
+
+**The dev site, tried in a browser (2026-11-23, the coordinating session, m1 9aab24d).** `make web-pack` built
+`build/web/site/` (25 files, 15.4 MB; no ROM window in our files; the pack's self-test gave seed 1 c8fcb996). Served on
+127.0.0.1 and opened in the desktop app's own browser (Chromium), with the two ROMs fed to the pickers from this
+machine by a local test harness (scratchpad only): both ROMs were named "the clean dump"; the builder loaded (data
+version 3c06e835a98f8bc6); seed 1 with the Standard preset built in 11.0 s to AOF1-4OKLNtSprtVRMk42MFOKBQA, SHA-1
+c8fcb996, the command line's image byte for byte; the code went into the address, and reloading that address filled
+the seed and settings back in (VERIFIED). Not run: another browser, a phone, other presets. The site zipped for the
+lead's dev preview is 7.2 MB, its largest file Pyodide's 10.1 MB wasm (within Cloudflare Pages' 25 MiB per file).
