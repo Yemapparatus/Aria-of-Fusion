@@ -3793,3 +3793,53 @@ What this fixes:
   page; where the lead's line and the build differ, the difference goes back to the lead rather than onto the page
   (for example the list of bosses immune to the Screw Attack, which as built is set by enemy id, and the red-soul
   rules decided on 2026-11-23: in play Mandragora and Bomber Armor reveal missile blocks without breaking them).
+
+## 2026-11-23: playtest notes from a seed of the page; the page's instructions
+
+> Playtest notes:
+>
+> * The Sector 2 right tunnel to Arena exit in the test seed had 3 Aria hallway transition rooms in a row
+> * Arc Demon causes a crash when killed with Screw Attack
+> * Many Screw Attack multi hit kills in the castle causing crashes
+> * Soul drops should always be souls, including bosses. I got a potion from Headhunter
+> * I got a Muramasa drop from Lubicant. Is that unrandomizezd or a coincidence?
+> * Merman dropped a missile tank in the water, which sank to the bottom, and moved with Samus when she moved
+> * Can we add an option for the JonataGuitar Recolor to be added? (With credit)
+>
+> Webpage and Instructions notes:
+>
+> * Need to include info about how Galamoth grants temperature resistance in the castle, and Gravity Suit contributes
+>   to lava/acid resistance
+> * Add Accordions on page for all setting segments besides "Preset"
+> * Get rid of the option to choose which character you can start as at new, it should always be one
+> * The guide feels like it's missing red souls, why isn't Skeleton mentioned for example?
+> * Add a note about Catoblepas working in midair
+> * Add a note to the slide bit about how the air slide replaces the midair morph requirement
+> * Include a full list of enemies one-shot by Killer Mantle
+> * Remove any specific mention of the "mimic" or "SO-X". Just call it the SA-X. I want it to be a surprise for the
+>   players
+
+What this fixes:
+
+- **Defects:** the castle's Screw Attack crashes are not gone (an Arc Demon killed by it; many multi-hit kills); a
+  boss's soul drop gave a Potion (Headhunter); a Merman's Missile Tank drop sank in water and then moved with Samus.
+- **Every soul drop is a soul, bosses' included** (as decided on 2026-11-22; Headhunter's broke it).
+- **A question to answer from the seed:** whether Lubicant's Muramasa was the seed's placement or Aria's own drop.
+- **The crossings:** no run of Aria transition hallways in a row (three were linked one after another from Sector 2's
+  right tube toward the Arena). **Reading:** a link may not lead from a castle transition room straight into another
+  one.
+- **One starting hero:** the new/continue screen no longer offers a choice of hero at New. **Reading:** the seed's
+  settings name the starting hero (Samus, Soma or random), and New starts as that one; the lead to confirm the
+  default.
+- **The page:**
+  - accordions for every settings group except the preset;
+  - all the red souls that break missile blocks in play listed, Skeleton's among them, apart from the five the logic
+    counts;
+  - Catoblepas works in midair;
+  - the air slide stands in for the midair morph;
+  - the full list of enemies Killer Mantle kills at once;
+  - how Galamoth gives Samus temperature resistance in the castle and the Gravity Suit lava and acid resistance, once
+    checked against the build;
+  - no mention of the mimic or the SO-X: it is called the SA-X, so that it stays a surprise.
+- **JonataGuitar's recolour as an option, with credit:** wanted; the file, its source and its permission are to be
+  named by the lead before anything is downloaded.
