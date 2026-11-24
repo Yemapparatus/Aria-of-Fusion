@@ -3986,3 +3986,17 @@ lead:
 What this fixes:
 
 - **No difficulty or trick settings for now;** the defaults stay until playtests show what is too easy or too hard.
+
+## 2026-11-23: a serious swap bug; Skula shown as a Missile Tank
+
+> Serious bug: If I pause when actively walking, and then use the swap feature, the character continues moving during
+> the loading animation, phasing through walls and breaking the game. Also I had an issue where Skula appeared as a
+> missile tank
+
+What this fixes:
+
+- **Defect (serious):** a swap chosen from the pause menu while the hero was walking lets the hero keep moving during
+  the fade, through walls. The hero must stand still from the choice until the incoming hero is in place (lane SW,
+  every menu, both worlds).
+- **Defect:** a soul (Skula) shown with a Missile Tank's picture. A soul looks like a soul wherever it sits (lane D,
+  with the canister pictures).
