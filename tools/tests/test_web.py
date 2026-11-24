@@ -338,5 +338,35 @@ class HeroesPage(unittest.TestCase):
         self.assertIn("Made with coding assistance from Claude Opus 5.5, and human tested.", read("web", "about.html"))
 
 
+
+class ReleaseRule(unittest.TestCase):
+    """A version folder may be rebuilt when its pack is byte-identical (the data version, the code bundle, the packed
+    Python py/aof-py.zip) and only the page's own files differ; anything else is refused (tools/web_release.py
+    pack_differs; the coordinating session, R2 batch 12)."""
+
+    def setUp(self):
+        import web_release as WR
+        self.WR = WR
+        self.prev = {"dataVersion": "7139e93512246d36", "bundle_sha256": "b" * 64,
+                     "files": {"py/aof-py.zip": "p" * 64, "sw.js": "1" * 64, "index.html": "2" * 64}}
+
+    def doc(self, **kw):
+        d = json.loads(json.dumps(self.prev))
+        for k, v in kw.items():
+            if k in ("sw.js", "index.html", "py/aof-py.zip"):
+                d["files"][k] = v
+            else:
+                d[k] = v
+        return d
+
+    def test_page_files_only(self):
+        self.assertEqual(self.WR.pack_differs(self.prev, self.doc(**{"sw.js": "3" * 64, "index.html": "4" * 64})), [])
+
+    def test_pack_refused(self):
+        self.assertEqual(self.WR.pack_differs(self.prev, self.doc(dataVersion="0" * 16)), ["dataVersion"])
+        self.assertEqual(self.WR.pack_differs(self.prev, self.doc(bundle_sha256="c" * 64)), ["bundle_sha256"])
+        self.assertEqual(self.WR.pack_differs(self.prev, self.doc(**{"py/aof-py.zip": "q" * 64})), ["py/aof-py.zip"])
+
+
 if __name__ == "__main__":
     unittest.main()
