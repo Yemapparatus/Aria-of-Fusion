@@ -4053,3 +4053,19 @@ What this fixes:
   state is kept in the kernel's hero record. This replaces "a save room heals whoever stands there" (2026-11-21).
   **Reading:** healing is each hero's own (Samus's energy, and in a recharge room her missiles and power bombs as
   Fusion refills them; Soma's HP and MP); Fusion's save stations still do not heal, as in vanilla.
+
+## 2026-11-24: pad swaps skip the jingle; go on regardless of usage
+
+Lane SW measured that a swap from the station's pause menu already skips the save-loading jingle (31 frames), while
+a swap at a save pad keeps Fusion's loading pose and jingle (the ship needs that pose). Asked whether pad swaps should
+skip it too, the lead:
+
+> Yes, skip it, disregard the usage limit
+
+What this fixes:
+
+- **A swap at a station save pad skips the save-loading jingle and its wait,** as the menu's does; the ship keeps
+  Fusion's own pose, which it needs.
+- **The remaining work goes on without waiting for the weekly reset:** swapping by L+R, both heroes healed at
+  recharge rooms and Aria's save rooms, then the next batch. (If the weekly limit is reached, work stops until it
+  resets; nothing can be done about that.)
