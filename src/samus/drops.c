@@ -10,9 +10,9 @@
  * and slot.
  *
  *  - An ordinary enemy's death (cvaos sub_080683BC; site 0x08068488, drops_hook.s), for an enemy with a seed entry:
- *    1. the soul roll, Aria's (below), for the seed's soul (or the record's own, kind 0) with the record's rarity;
- *       nothing (kind 4) rolls nothing, as an enemy without a soul. A soul dropped is made by Aria's soul routine and
- *       ends the routine, as Aria's;
+ *    1. the soul roll, Aria's (below), for the seed's soul (or the record's own: kind 0, and kind 4 "nothing" since
+ *       the lead's playtest of 2026-11-23, "Soul drops should always be souls, including bosses") with the record's
+ *       rarity. A soul dropped is made by Aria's soul routine and ends the routine, as Aria's;
  *    2. else the item roll, Aria's (below): when both item slots are the record's own, Aria's own code (0x0806852C);
  *       else ours, with Aria's own chance of the slot it picks: the record's own item there is made by Aria's own code
  *       (0x080685C4, with r7 the item and [sp+0x1C] the slot, so its enemy-list bit is set as in vanilla), the seed's
@@ -159,8 +159,9 @@ u32 sm_drop_kill(u8 *e, const u8 *rec, s32 x, s32 y)
         return R_ARIA;
     PK8(0x31) = (u8)id;
     PK8(0x32) = 0;
-    /* 1. the soul roll: the seed's soul, the record's own, or none */
-    if (k == K_OWN) {
+    /* 1. the soul roll: the seed's soul, or the record's own (kind 0; and kind 4, "nothing", since the lead's
+     * playtest of 2026-11-23: "Soul drops should always be souls, including bosses") */
+    if (k == K_OWN || k == K_NONE) {
         a = rec[0x17];
         b = rec[0x18];
         k = K_SOUL;
@@ -220,15 +221,15 @@ u32 sm_drop_kill(u8 *e, const u8 *rec, s32 x, s32 y)
     return R_END;
 }
 
-/* A boss's soul (drops_hook.s, sub_080D7308(x, y, id, flag)): 0 = Aria's own (no seed entry), 1 = done (the routine
- * returns). Aria's own tests first: nothing in Julius's mode or with 0x020004CC bits 0-1. A soul drop holds only a
- * soul (the lead, 2026-11-22): the seed's soul with the boss's flag; anything else (nothing): the fight ends as if the
- * soul were taken (the boss's flag). */
+/* A boss's soul (drops_hook.s, sub_080D7308(x, y, id, flag)): 0 = Aria's own (no seed entry, or nothing: the boss's
+ * own soul, 2026-11-23), 1 = done (the routine returns). Aria's own tests first: nothing in Julius's mode or with
+ * 0x020004CC bits 0-1. A soul drop holds only a soul (the lead, 2026-11-22): the seed's soul with the boss's flag; when
+ * it cannot be made (the pool full) the fight ends as if the soul were taken (the boss's flag). */
 u32 sm_drop_boss(s32 x, s32 y, u32 id, u32 flag)
 {
     u32 a, b, k = entry_of(id, 0, &a, &b);
     u8 *e = 0;
-    if (k == K_OWN)
+    if (k == K_OWN || k == K_NONE)           /* nothing: the boss's own soul (2026-11-23: always a soul) */
         return 0;
     PK8(0x31) = (u8)id;
     PK8(0x32) = 0;

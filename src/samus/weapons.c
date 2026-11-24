@@ -786,6 +786,28 @@ static u32 enemy_box(u32 e, s32 *x0, s32 *y0, s32 *x1, s32 *y1)
     if (*(volatile u8 *)(ent + 0x2D) && (u8)(PASS_TICK - *flash_of(e)) < FLASH_FRAMES)
         return 0;
 #endif
+#ifndef SM_MUT_HIT_DYING
+    /* Lane PA (m15-playtest-castle.md 2.2; the lead, 2026-11-23: "Many Screw Attack multi hit kills in the castle
+     * causing crashes"): an entity whose HP is below 0 is dying, and nothing of hers reaches it. Aria's own player
+     * attack reaches an enemy only through the enemy's update calling Aria's collision step (vanilla 0x080421AC, m5 30),
+     * and a death changes the update to the death's own routine, which sets +0x72 bit 2 in its first frame (measured:
+     * a zombie in 00-03, update 0x0887A9ED, +0x72 5). Her pass, which runs before the enemies' updates, saw such a body
+     * in that one frame as an object with a hit handler (its update no longer its table's, so not an enemy by sf_enemy)
+     * and hit it again: its HP -131 and its handler called a second time, a frame after her kill (tools/spikes/
+     * pa-castle/dying.py). A part with no HP of its own holds 0 (nothing takes it lower: its handler passes the hit to
+     * its body), so a part stays reachable. SM_MUT_HIT_DYING is the samus-screw-spree check's breakage. */
+    if (*(volatile s16 *)(ent + 0x34) < 0)
+        return 0;
+    /* And a part of a dying body: an Arc Demon's orbs (HP 0, a handler of their own) hand her hit to the demon, which
+     * took it at -70 and went to -184 (measured: samus-screw-spree, 07-25). A part names its body at +0x1C (DSVEdit;
+     * freeze.c sf_freezable reads it the same way). */
+    if (*(volatile s16 *)(ent + 0x34) == 0) {
+        u32 body = *(volatile u32 *)(ent + 0x1C);
+        if (body >= 0x020004E4u + 0x1Bu * 0x84u && body < 0x020004E4u + 0xD0u * 0x84u && !((body - 0x020004E4u) % 0x84u)
+            && *(volatile u32 *)body && *(volatile s16 *)(body + 0x34) < 0)
+            return 0;
+    }
+#endif
     if (*(volatile s16 *)(ent + 0x34) <= 0) {
 #ifdef SM_MUT_HP_ONLY
         return 0;
