@@ -236,9 +236,10 @@ VERIFIED (`make rando-bundle`, then `python3 -m tools.rando patch --seed 1`; the
 | 059ee06 (this lane's first head: every red soul with a hit a logic missile) | `AOF1-prWLNtSprtVRMkxNNlWKBQA` | 65e6bbd16d564093b20bb3977cd4f85d7aef5a7d |
 | this lane on m1 5fe7640 (the lead's four answers: the Winged Skeleton in the pool, the every-side missiles) | `AOF1-4K2LNtSprtVRMko1NFaKBQA` | 6e9bacc2fddb93dda010f98b77e62d8ea820f1e5 |
 | this lane on m1 694599f (five missiles, the power bombs reveal) | `AOF1-4OKLNtSprtVRMk42MFOKBQA` | c8fcb99672df7e6e59ed7d6fa0c1cde792e5602d |
+| this lane on m1 12f7621 (the Giant Ghost needs Skula under water) | `AOF1-IAaLNtSprtVRSrYwSVWKBQA` | 0be488d61e9460adf4616d82d4ce3dbfc093bc5f |
 
-Seeds 1-40 at each of the last two heads (`python3 -m tools.rando generate --seed N`, then `patch --seed N`; VERIFIED
-2026-11-22 and 2026-11-23):
+Seeds 1-40 at each of the last three heads (`python3 -m tools.rando generate --seed N`, then `patch --seed N`; VERIFIED
+2026-11-22, 23 and 24):
 each is beatable from Samus's start and from Soma's, and every location of each is held (the patcher's report: 0 not
 held).
 
