@@ -4095,3 +4095,12 @@ What this fixes:
 
 - **R2's batch 12 (lane I's dd138fc: service worker v2, the release rule allowing a page-only rebuild of a folder) is
   merged into m1.**
+
+## 2026-11-24: the dev site works
+
+> Good to go now, thank you
+
+What this fixes:
+
+- **Release 7139 with service worker v2 works on the lead's Cloudflare Pages dev deployment** (the links included),
+  as the lead reports. Publishing it at AriaofFusion.pages.dev stays the lead's step.
