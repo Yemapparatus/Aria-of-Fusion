@@ -253,3 +253,35 @@ The lead (through the coordinating session): it was on the station.
   VERIFIED.
 - **Run at 322610c** (m1 fa69a7d merged): the thirteen swap and ship checks (with `swap-menu-moving`) PASS; the breakage
   fails M2 only; `make test-unit`: 448 tests OK. VERIFIED. The full suite was not run (lane I's).
+
+## 11. The lead's 2026-11-24 notes (lane SW, stopped at the coordinating session's usage limit)
+
+**1. "I swapped characters next to an open boss door in the castle, when I finished the swap, the door had closed, and
+wouldn't open": not reproduced.** Read (cvaos asm `code_08040A38.s`): a castle boss door (special object 0x02) is
+deleted at its create when its boss's beaten bit is set (gEwramData+0x37E, bit = its var B; var A <= 1), and in its
+closed state (20) it opens only when that bit is set (then state 21, 22). Measured (`tools/spikes/swap-anywhere/
+door_probe.py`, Creaking Skull's room 00-10, the demo with rule "anywhere"; VERIFIED):
+- entered with the bit clear: the door (var A 1, var B 11) in state 20 and the fight bit set: the menu's Swap is refused;
+- the fight won by poking (the boss's entity removed, bit 11 set, the fight bit cleared): the door opens (state 22); Swap
+  from the menu there: after the re-entry the room has no boss door at all (the bit is in the live copy, so the create
+  deletes it), as on a normal entry after the boss is beaten;
+- entered with bit 11 set: no door before or after a swap.
+So with this door the swap cannot leave a closed door. Not tried: the other boss door kind (special object 0x04), a
+door whose var A is above 1, the bosses after Creaking Skull, and a real fight. **Open:** which boss and door the lead
+saw (a room name, or the hero's place, would let it be measured).
+
+**2. "Make the station swap faster": already so for a swap away from a pad.** Fusion plays the save-loading jingle only
+for a loaded file whose hero is in the loading-save pose (mf `sound_event.c`: `unk_38a8(17, 0)` when gSamusData.pose is
+SPOSE_LOADING_SAVE), and since section 2 a swap away from a pad gives the incoming hero the saved pose (standing), so
+neither the jingle nor the pose's animation runs. Measured (`moving_probe.py`, Soma's menu at 1/41): from Swap's A to
+the incoming hero in play, 31 frames, still. A swap at a station's pad or at the ship keeps Fusion's own loading pose
+and jingle (the coordinating session: "a pad swap may keep Fusion's own"; the ship needs the pose, or it takes the
+incoming hero aboard again). VERIFIED by reading and the probe's frames; the jingle itself was not listened to.
+
+**3. L+R, and 4. the recharge rooms and statues healing both heroes: not started** (usage). Design notes for the next
+lane: L+R needs a frame counter in each engine's play (a byte; the castle's HUD hook and the Soma unit's update already
+run each frame, Samus on the station needs a hook or the Fusion unit's existing per-frame code) and a measurement of
+each game's own L+R (Aria: the back dash on L and R; Fusion: R arms missiles, L aims), then the menu swap's own path and
+refusals. Healing both: the statue's own path already heals the incoming hero's record at a swap (`swap_heal`,
+`crossing.c`); a save or a recharge would heal the other hero's record the same way through `kernel_hero_write`.
+
