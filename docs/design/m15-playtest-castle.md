@@ -143,10 +143,8 @@ game and was not run: a New as Samus that reaches the castle by a crossing (here
 both are a boot of Aria with her create, INFERRED to be the same for her IWRAM), the page's own bundle, her whole kit
 (here only the Screw Attack and the Space Jump), the swap anywhere, and the lead's rooms.
 
-**Seen, not changed:** her contact hits an enemy again while its HP is already 0 or less (the Arc Demon from -70 to
--298): when an enemy's death changes its update, the hit pass takes it for an object with a hit handler. Each kill
-still rolled its drops once (lane D's roll counter: one roll an Arc Demon), and nothing broke in these runs, so it is
-reported rather than changed.
+**Seen:** her contact hit an enemy again while its HP was already below 0 (the Arc Demon from -70 to -298). Changed
+in 2.2.
 
 **Check** `samus-screw-spree` (`tools/emu_checks/samus_spree.py`): lane D's seed image (`drops.seed_build`, seed 1 of
 the generator in its seed tables, the one item pool, both pickup tables, the bare MARS base); New as Soma, the swap,
@@ -159,6 +157,33 @@ these four rooms no frame of hers took the broken path, so it did not freeze). V
 
 **Asked:** the lead's save file from just before a crash, or the seed code, the starting hero and the room, would let
 the crash be replayed exactly.
+
+### 2.2 Her hits on dying enemies (the coordinating session's lead, 2026-11-23)
+
+**What Aria does.** Aria's player attack reaches an enemy only through the enemy's own update calling Aria's collision
+step (vanilla 0x080421AC; `m5-samus-castle.md` 30). A death changes the enemy's update to its death routine, which
+sets +0x72 bit 2 ("the player's attack cannot reach me") in its first frame. Soma's weapon therefore never touches a
+dying enemy (INFERRED from those reads and the measurement below).
+
+**What hers did.** Her hit pass runs in her update, before the enemies' updates. In the frame after her kill, a body
+already in its death routine was neither an enemy by `sf_enemy` (its update no longer its table's) nor gated by bit
+2 yet, so the pass took it for an object with a hit handler and hit it again. Measured with
+`tools/spikes/pa-castle/dying.py`: a zombie in 00-03 (update 0x0887A9ED) hit at HP -131, a frame after it died. The
+Arc Demon was also hit again through its orbs (parts with HP 0 and a handler of their own, which pass a hit on to the
+body): in 07-25 the demon went from -70 to -184 after its death. VERIFIED. Each kill still rolled its drops once in
+these runs; whether some enemy's death routine breaks on a second hit is not shown. The coordinating session's
+suspicion for the lead's crashes, INFERRED.
+
+**Fixed** (`src/samus/weapons.c` `enemy_box`, which every weapon of hers asks): an entity whose HP is below 0 is
+dying, and nothing of hers reaches it; nor a part (HP 0) whose body (+0x1C, an entity slot) has HP below 0. A part
+with no HP of its own holds 0 and stays reachable while its body lives.
+
+**Check** `samus-screw-spree`, extended: 00-03 (zombies), 04-00 and 07-25 (Arc Demons and their orbs), 07-19 (an Arc
+Demon, Medusa Heads, Mermen), 10-05 (Fish Heads' pillars of parts, Harpies), 08-09 (the Arena). In 00-03 and 08-09
+every enemy is left 1 HP every 4 frames, so the kills come one after another. Judged every frame, for every slot: no
+entity loses HP while its HP is already below 0. Measured: none (14 contact hits, 6 drop rolls, the 07-25 Arc Demon
+killed). Breakage `AOF_SPREE_MUTATE=hit-dying` (`SM_MUT_HIT_DYING`: both rules off): it fails (the 07-25 Arc Demon
+from -70 to -184). VERIFIED.
 
 ## 3. Aria's bosses immune to the Screw Attack, but the first four
 
