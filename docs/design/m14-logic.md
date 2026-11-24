@@ -178,7 +178,9 @@ purple one the super souls, Shadow Knight, a Power Bomb or the Giant Ghost; a Po
 Mega-X (Randovania's Varia Core-X) the charged swing, B.O.X. and X-B.O.X. the dive kick (Kicker Skeleton and Malphas);
 the others nothing (soma_logic's model). INFERRED from those sources; the rows marked ASSUMED in `make_caps.py` have
 none: Wide and Plasma Beam and the "tough enemy" templates true (his weapons), Varia true (heat and cold not counted),
-Gravity Suit = Skula, Diffusion Missiles = Slime, the spring ball false.
+Gravity Suit = Skula, Diffusion Missiles = Slime, the spring ball false. *2026-11-23 (the lead, "Match the game";
+`m14-drops.md` section 0, batch 8): the Varia Suit and heat, cold and Ice-X damage are Galamoth; the Gravity Suit is
+Galamoth with Skula, Skula alone in rooms of water.*
 
 Not carried over: soma_logic's block-level walk (the side he meets a block from, the dive kick under his feet, his
 swing's reach, the Powamps' positions). Randovania's graph is item-level; those stay the walker's and `soma_logic.py`'s.

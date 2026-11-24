@@ -19,6 +19,8 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
                                                                        test_mimic_fighter_fights_the_omega
   drops_any_kind       any item at any drop (before 2026-11-22)     -> test_drops_by_kind
   souls_spread         souls over soul drops and canisters alike    -> test_every_soul_drop_holds_a_soul
+  own_drops_kept       Aria's drop items not in the pool            -> test_drop_items_in_the_pool
+  copies_any           any restorative left out, a last copy too    -> test_drop_items_in_the_pool
   compass_drops        the compass counts the souls at drops too    -> TestCompass.test_counted_locations
 """
 import ast
@@ -181,6 +183,27 @@ class TestDrops(unittest.TestCase):
                               or i["kind"] == "special"], [])
             self.assertGreater(sum(i["kind"] in I.SOUL_KINDS for i in souls), 0, seed)
             self.assertGreater(sum(i["kind"] == "tank" for i in items), 0, seed)     # Samus's tanks at item slots
+
+    def test_drop_items_in_the_pool(self):
+        """The lead (2026-11-23): "Items that are given only as drops should still exist in the item pool like any
+        other"; "Shuffle Aria's drops in". Every item slot's own item is in the pool (the Muramasa, Lubicant's, given
+        only as a drop, among them) and no item slot keeps its own drop."""
+        from rando.gen import fill as F
+        for settings, seed in ((SOMA_ALONE, 0), ({}, 1)):
+            r = gen(settings, seed)
+            own = F.drop_items(r.world)
+            self.assertEqual(len(own), 96)
+            self.assertEqual([l["id"] for l in r.spec["locations"] if l["item"]["id"] == "aria.own_drop"], [], seed)
+            placed = collections.Counter(l["item"]["id"] for l in r.spec["locations"])
+            placed.update(i["id"] for i in r.spec["left_out"])
+            self.assertGreater(placed["aria.321"], 0, seed)               # the Muramasa
+            # left out: a restorative, or a copy of Aria's equipment placed elsewhere; and each drop item is
+            # somewhere (mutation copies_any)
+            at = collections.Counter(l["item"]["id"] for l in r.spec["locations"])
+            left = [i for i in r.spec["left_out"] if i["kind"] != "item" and not (i["kind"] in ("weapon", "armor")
+                                                                                and at[i["id"]] > 0)]
+            self.assertEqual(left, [], seed)
+            self.assertEqual(sorted({it.name for it in own if at[it.id] == 0}), [], seed)
 
     def test_every_soul_drop_holds_a_soul(self):
         """The lead (2026-11-22): "All Aria enemies need to have a soul drop. Excess can go in canisters". Every soul
@@ -371,11 +394,13 @@ class TestOutput(unittest.TestCase):
         # the pool the seed placed, the Chaos Ring in a Mana Prism's place when it is drawn
         if r.spec["chaos_ring"]:
             pool, _ = I.build_pool(cat, S.resolve({}), 0.0)
-        self.assertEqual(r.spec["left_out"], [])
+        from rando.gen import fill as F
         self.assertEqual(len(r.spec["locations"]), 450)   # lane L's 244 fixed spots, 110 soul drops, 96 item slots
         got = collections.Counter(l["item"]["id"] for l in r.spec["locations"])
         want = collections.Counter(it.id for it in pool)
+        want.update(it.id for it in F.drop_items(r.world))          # 2026-11-23: Aria's drop items join the pool
         want.update(cat.get("soma", s["soul"]).id for s in r.spec["goal"]["graham"]["souls"].values())
+        want.subtract(collections.Counter(i["id"] for i in r.spec["left_out"]))
         extra = got - want
         self.assertEqual(want - got, collections.Counter())
         # the rest: the filler (a canister), the enemy's own item (an item slot), nothing (a soul drop), and second
@@ -383,8 +408,8 @@ class TestOutput(unittest.TestCase):
         at_soul_drops = {l["item"]["id"] for l in r.spec["locations"] if l["id"].startswith("aria.drop.")
                          and ".item" not in l["id"][len("aria.drop."):]}
         self.assertLessEqual(set(extra) - {cat.filler.id, "aria.own_drop", "aria.no_soul"}, at_soul_drops)
-        for d in r.spec["left_out"]:
-            self.assertEqual(d["kind"], "item")
+        for d in r.spec["left_out"]:                    # a restorative, or a copy of equipment placed elsewhere
+            self.assertTrue(d["kind"] == "item" or d["kind"] in ("weapon", "armor") and got[d["id"]] > 0, d)
         for colour, soul in r.spec["goal"]["graham"]["souls"].items():
             self.assertEqual(cat.get("soma", soul["soul"]).kind, colour + " soul")
             self.assertTrue(soul["location"].startswith(("fusion.loc.", "aria.loc.")))

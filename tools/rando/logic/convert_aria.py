@@ -318,18 +318,30 @@ def save_rooms(C):
                        "reason in 'note').", "saves": out}
 
 
+def _item_of(g, names):
+    """An item slot's own item (Aria's global id g) as the pool names one (lane D, 2026-11-23: Aria's drop items join
+    the pool): its kind, Fuse's code and Aria's name for it (as tools/rando/gen/data/pool.json names the castle's)."""
+    import soma_pickups as SP
+    kind, i = SP.global_thing(g)
+    return {"item": "aria.%x" % ({"item": 0x200, "weapon": 0x300, "armor": 0x400}[kind] + i), "kind": kind,
+            "name": names[kind][i]}
+
+
 def drops(C):
     """One entry per enemy kind whose record names a soul or an item drop: the soul (Fuse's code) or None, its rarity
     byte, the item slots (2026-11-22, the lead's "drops by kind": slot 1 and 2, each kept only when the record names
-    an item there, with its chance byte; not the item), the rooms the enemy is placed in (room entity lists) and, per
-    room, the Fuse node of the nearest room that has one."""
+    an item there, with its chance byte and the item, 2026-11-23), the rooms the enemy is placed in (room entity
+    lists) and, per room, the Fuse node of the nearest room that has one."""
+    import soma_pickups as SP
     out = {}
     b = C.A.b
+    names = SP.names(b)
     for eid in range(ENEMY_COUNT):
         o = ENEMY_TABLE - 0x08000000 + 36 * eid
         kind, soul, rarity = b[o + 0x17], b[o + 0x18], b[o + 0x12]
         item1, item2 = struct.unpack_from("<HH", b, o + 0x08)
-        items = [{"slot": n, "chance": b[o + at]} for n, i, at in ((1, item1, 0x15), (2, item2, 0x16)) if i]
+        items = [dict({"slot": n, "chance": b[o + at]}, **_item_of(i, names)) for n, i, at in
+                 ((1, item1, 0x15), (2, item2, 0x16)) if i]
         has_soul = soul != 0 and kind <= 3
         if not has_soul and not items:
             continue
@@ -345,9 +357,10 @@ def drops(C):
                                "places": places}
     return {"comment": "Aria's enemies that drop a soul or an item (the enemy table at 0x080E9644, DSVEdit's field "
                        "names: the soul type and soul at +0x17/+0x18, its rarity at +0x12; the item slots 1 and 2 at "
-                       "+0x08/+0x0A, each kept only when it names an item, with its chance at +0x15/+0x16, not the "
-                       "item), keyed by enemy id, with the rooms that place "
-                       "them (room entity lists, type 1) and the Fuse node each room is attached to as the save rooms "
+                       "+0x08/+0x0A, each kept only when it names an item, with its chance at +0x15/+0x16 and the item "
+                       "(Fuse's code, its kind, Aria's name: the pool holds it, 2026-11-23)), keyed by enemy id, with "
+                       "the rooms that place them (room entity lists, type 1) and the Fuse node each room is attached "
+                       "to as the save rooms "
                        "are (INFERRED). Read from the user's Aria ROM by tools/rando/logic/convert_aria.py; numbers "
                        "only. An enemy with no places is spawned some other way (a boss's, a swarm's): no drop "
                        "location.", "drops": out}
