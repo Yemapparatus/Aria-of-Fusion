@@ -221,3 +221,34 @@ their own), which PASS when run again alone.
 breakage fails E only); the swap checks (`swap-statue`, `-never`, `-mars`, `swap-station`, `-mars`,
 `swap-first-station-mars`, the four `swap-menu-*`) and `make test-unit` at 579af8e (the code of the fix): the twelve swap and ship checks (with `ship-prompt`, `ship-landing`)
 PASS; 402 unit tests OK. VERIFIED. The full suite was not run again (lane I's).
+
+## 10. The lead's 2026-11-23 report: the hero kept moving through a swap (fixed)
+
+> If I pause when actively walking, and then use the swap feature, the character continues moving during the loading
+> animation, phasing through walls and breaking the game.
+
+The lead (through the coordinating session): it was on the station.
+
+- **Reproduced** (`tools/spikes/swap-anywhere/moving_probe.py`, the hero's place every frame from Swap's choice; the
+  demo images with the rule "anywhere", Soma's New on the station; VERIFIED):
+  - **station, Soma's menu**: Soma walking left at 1/41, the pause opened mid-step, Swap: Samus came in standing with
+    the live copy's xVelocity (-48), slid left 6 px a frame from the first frame of play with no key held, off the
+    platform and down the shaft;
+  - **station, Samus's L dialogue** (Samus walking, then Soma) and **the castle's START menu** (Soma walking, then
+    Samus): the incoming hero stood still from the choice until play.
+- **Why.** Fusion's live copy is its save file, which keeps gSamusData whole: the velocities, the forced movement, the
+  Speed Booster's counter. Before this lane every resume put the hero in the loading-save pose, which stands still;
+  section 2's pose (standing, crouching, a ball) let the saved velocity run on. Neither the menu (the game is paused)
+  nor a held key moved the hero: the motion was the saved one.
+- **Fixed** (`src/fusion/crossing.c` `fusion_resume_swap`, marked): a swap's incoming hero starts still: xVelocity and
+  yVelocity 0, the turn, the forced movement, the wall jump's timer and the Speed Booster's counter cleared. Measured
+  after: Soma's walk then Samus: 524 for 524, still; his jump then Samus: x 488 kept, she falls straight down; his
+  slide (a jump at the measurement, DOWN + A) then Samus: x 481 kept, she falls straight down. VERIFIED. The Speed
+  Booster was not tried (the demo's Samus does not own it): its counter is cleared with the rest (INFERRED to stop it).
+- **Check** `swap-menu-moving` (`tools/emu_checks/swap_menu.py`): M1 the castle's START menu, M2 Soma's station menu, M3
+  Samus's L dialogue; each walks, opens the pause with the direction held, lets go, chooses Swap, and judges the place
+  from the choice (Fusion: every frame of the fade and the re-entry; the castle: in play only, its menu showing its art
+  at camera 0) to 60 frames in play with no key held: unchanged. PASS. Its breakage `swap-keeps-motion`
+  (FUSION_MUT_SWAP_KEEPS_MOTION, the saved motion kept) fails M2 (in play 518 to 461, 1263: the slide and the fall).
+  VERIFIED.
+

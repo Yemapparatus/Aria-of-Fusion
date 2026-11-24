@@ -53,6 +53,9 @@ Deliberate breakage (AOF_SWAP_MENU_MUTATE=NAME; results in m15-swap-anywhere.md 
   soma-no-refusal   SOMA_MUT_SWAP_NO_REFUSAL: his SWAP never refused                -> station B
   soma-no-exit      SOMA_MUT_SWAP_NO_EXIT: his menu closes, no swap                 -> station B
   room0-ship        FUSION_MUT_ROOM0_SHIP: in Main Deck room 0 the resume puts the hero at the ship -> station E
+  swap-keeps-motion FUSION_MUT_SWAP_KEEPS_MOTION: the incoming hero keeps the live copy's motion -> moving M2
+swap-menu-moving   the lead's 2026-11-23 report: the hero walks, the pause opens mid-step, Swap; the hero stands still
+                   from the choice to 60 frames in play, in each menu (swap_menu_moving's docstring).
 """
 import hashlib
 import os
@@ -91,7 +94,7 @@ MUTATIONS = {"aria-no-entry": "ARIA_MUT_MENU_NO_SWAP", "aria-no-refusal": "ARIA_
              "fusion-no-entry": "FUSION_MUT_MENU_NO_SWAP", "fusion-no-refusal": "FUSION_MUT_MENU_NO_REFUSAL",
              "loading-pose": "FUSION_MUT_MENU_LOADING_POSE", "soma-no-entry": "SOMA_MUT_SWAP_NO_ENTRY",
              "soma-no-refusal": "SOMA_MUT_SWAP_NO_REFUSAL", "soma-no-exit": "SOMA_MUT_SWAP_NO_EXIT",
-             "room0-ship": "FUSION_MUT_ROOM0_SHIP"}
+             "room0-ship": "FUSION_MUT_ROOM0_SHIP", "swap-keeps-motion": "FUSION_MUT_SWAP_KEEPS_MOTION"}
 
 
 def _mutation():
@@ -607,5 +610,134 @@ def swap_menu_window():
     return not P, res
 
 
+# ---------------------------------------------------------------- the lead, 2026-11-23: still through the swap
+
+def _still(p, P, what, engine, read, stand, x0=None):
+    """A was just pressed (keys none from here): every frame to the incoming hero in play and 60 frames more, the place
+    read (x, y); judged: through the fade and the re-entry no place but the one at the choice (frames whose read is
+    the black screen's zero excepted; in the castle none is judged there: Aria's menu shows its art at camera 0 and the
+    room is not loaded yet, so x0 is read in play as the pause opens), and in play the same x and y for 60 frames with
+    no key held (the hero stands in open space: nothing moves him, he does not fall)."""
+    t = p.t
+    x0 = x0 or read(t)
+    seen, rows = [], []
+    rows += p.run(2)
+    p.keys("none")
+    ok_play = (lambda r: r["lit"] and r["engine"] == "aria" and r["a_gs"] == 4) if engine == "aria" else \
+        (lambda r: r["lit"] and r["engine"] == "fusion" and r["f_mode"] == 1 and t.read(G.F_SUB, 16) == G.SUB_PLAYING)
+    for _ in range(500):
+        r = p.run(1)[0]
+        rows.append(r)
+        if engine == "fusion":
+            seen.append(read(t))
+        if r["token"] is None and ok_play(r) and len(rows) > 20:
+            break
+    if engine == "aria":
+        p.aria_ctl(300)
+    after = []
+    for _ in range(60):
+        p.run(1)
+        after.append(read(t))
+    moved = sorted({tuple(v) for v in seen if v != x0 and v != [0, 0] and v[0] != 0})
+    res = {"choice": x0, "places_during": [list(v) for v in moved][:8], "in_play": after[0], "after_60": after[-1],
+           "still_in_play": all(v == after[0] for v in after), "who": stand(t)}
+    if moved or after[0] != x0 or not res["still_in_play"]:
+        P.append("%s: the hero moved after Swap (at the choice %r; during the fade %r; in play %r to %r)" % (
+            what, x0, res["places_during"], after[0], after[-1]))
+    return res
+
+
+def swap_menu_moving():
+    """swap-menu-moving: the lead's 2026-11-23 report ("If I pause when actively walking, and then use the swap feature,
+    the character continues moving during the loading animation, phasing through walls"). In each menu the hero walks,
+    the pause opens with the direction still held (mid-step), the keys are let go, Swap is chosen; from the choice to 60
+    frames after the incoming hero is in play the place may not change:
+      M1 the castle's START menu: Soma walking left in 00-00 -> Samus;
+      M2 Soma's menu on the station: Soma walking left at 1/41 -> Samus (measured before the fix: she slid on at -48 a
+         frame from the first frame of play, off the platform and down the shaft);
+      M3 Samus's L dialogue on the station: Samus walking left at 1/41 -> Soma.
+    Breakage: swap-keeps-motion (FUSION_MUT_SWAP_KEEPS_MOTION, the live copy's motion kept) fails M2."""
+    name = "swap-menu-moving"
+    na = C.base_unavailable(MARS_DEMO_BASE)
+    if na:
+        return na
+    out = C.out_dir(name)
+    P, res = [], {"mutation": _mutation()}
+
+    def aread(t):
+        return [W.a_x(t), t.read(0x020004E4 + 0x46, 16)]
+
+    def fread(t):
+        return [t.read(W.F_X, 16), t.read(W.F_Y, 16)]
+
+    def walk_and_pause(p, d="LEFT", n=20, read=None):
+        """Walk n frames, then START with the direction still held, frame by frame until the pause takes over; the
+        place read on the last frame in play."""
+        t = p.t
+        p.keys(d)
+        p.run(n)
+        last = read(t) if read else None
+        p.keys(d + "+START")
+        for i in range(6):
+            p.run(1)
+            if read and t.read(MENU_MODE, 8) == 1:
+                last = read(t)
+        p.keys("none")
+        return last
+
+    # M1: the castle
+    img, info = image("anywhere")
+    s = Session(out, "M1", img, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+    try:
+        wait_screen(p)
+        choose(p, "A", "A", "DOWN")
+        res["M1_new"] = launch(p, "aria", "M1 New as Soma", P)
+        p.aria_ctl(300)
+        p.run(200)
+        x0 = walk_and_pause(p, read=aread)
+        p.run(50)
+        p.press("UP", 3, 12)
+        p.keys("A")
+        res["M1"] = _still(p, P, "M1 castle Soma -> Samus", "aria", aread, lambda t: at(t)["samus"], x0)
+        t.shot(os.path.join(out, "M1-end.png"))
+        if not res["M1"]["who"]:
+            P.append("M1: no swap")
+    finally:
+        res["M1_session"] = s.close()
+        res["M1_session"].pop("final", None)
+    # M2, M3: the station
+    img, info = image("anywhere", MARS_DEMO_BASE, soma_on_station=True)
+    for tag, down, what in (("M2", "DOWN", "Soma's menu"), ("M3", "UP", "Samus's L dialogue")):
+        s = Session(out, tag, img, info, b"\xff" * T.SRAM_SIZE, P)
+        p = s.open()
+        t = p.t
+        try:
+            wait_screen(p)
+            choose(p, "A", "A", down)
+            res[tag + "_new"] = launch(p, "fusion", tag + " New", P)
+            W.ride_in(p, P, tag)
+            p.run(30)
+            soma0 = bool(t.read(SOMA_SWITCH, 8))
+            walk_and_pause(p)
+            p.run(60)
+            if tag == "M2":
+                p.press("UP", 3, 12)
+            else:
+                p.press("L", 3, 60)
+                p.press("LEFT", 2, 8)
+            p.keys("A")
+            res[tag] = _still(p, P, "%s %s" % (tag, what), "fusion", fread, lambda t: bool(t.read(SOMA_SWITCH, 8)))
+            t.shot(os.path.join(out, tag + "-end.png"))
+            if res[tag]["who"] == soma0:
+                P.append("%s: no swap" % tag)
+        finally:
+            res[tag + "_session"] = s.close()
+            res[tag + "_session"].pop("final", None)
+    res["problems"] = P
+    return not P, res
+
+
 CHECKS = {"swap-menu-castle": swap_menu_castle, "swap-menu-station": swap_menu_station,
-          "swap-menu-rules": swap_menu_rules, "swap-menu-window": swap_menu_window}
+          "swap-menu-rules": swap_menu_rules, "swap-menu-window": swap_menu_window, "swap-menu-moving": swap_menu_moving}
