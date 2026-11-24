@@ -247,6 +247,15 @@ void fusion_continue(void)
 #define SAVE_SAMUS_POSE 0x61
 static u32 resume_pose(u32 saved)
 {
+    /* The lead, 2026-11-24: "pad swaps skip the jingle": the loading pose (and with it Fusion's save-loading jingle, mf
+     * sound_event.c, and about 276 frames of its animation: tools/spikes/swap-anywhere/pad_probe.py) only where the
+     * hero needs it: the ship (Main Deck room 0), whose GunshipInit takes a loaded file's hero aboard again unless she
+     * is in that pose. A save pad's hero stands on the pad (SavePadInit's loaded-file branch leaves the pad idle after
+     * its prompt). FUSION_MUT_PAD_JINGLE (a check's breakage): the loading pose at a pad too, as before. */
+#ifndef FUSION_MUT_PAD_JINGLE
+    if (saved == 32 && !(gCurrentArea == 0 && gCurrentRoom == 0))     /* on a save pad, not the ship */
+        return SPOSE_STANDING;
+#endif
     if (saved >= 32 && saved <= 34)                 /* on a save pad, on a recharge or security pad, turning to one */
         return SPOSE_LOADING_SAVE;
     if (saved >= 52 && saved <= 56)                 /* unlocking, saving, a navigation pad, downloading, recharged */
