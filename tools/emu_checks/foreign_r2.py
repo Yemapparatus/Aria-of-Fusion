@@ -896,7 +896,84 @@ def foreign_pictures_swap(check="foreign-pictures-swap"):
     return not res["problems"], res
 
 
+# ---------------------------------------------------------------- foreign-metroid
+
+def _png_rgb(path):
+    """A screenshot's pixels (8-bit RGB or RGBA, not interlaced): (width, rows of (r, g, b))."""
+    import struct
+    import zlib
+    d = open(path, "rb").read()
+    pos, idat = 8, b""
+    while pos < len(d):
+        n, tag = struct.unpack(">I4s", d[pos:pos + 8])
+        body = d[pos + 8:pos + 8 + n]
+        if tag == b"IHDR":
+            w, h, _, ctype = struct.unpack(">IIBB", body[:10])
+        elif tag == b"IDAT":
+            idat += body
+        pos += 12 + n
+    bpp = {2: 3, 6: 4}[ctype]
+    raw, stride, rows, prev, i = zlib.decompress(idat), w * bpp, [], bytearray(w * bpp), 0
+    for _ in range(h):
+        f, line = raw[i], bytearray(raw[i + 1:i + 1 + stride])
+        i += 1 + stride
+        for x in range(stride):
+            a = line[x - bpp] if x >= bpp else 0
+            b, c = prev[x], prev[x - bpp] if x >= bpp else 0
+            pr = a + b - c
+            pred = (0, a, b, (a + b) // 2,
+                    a if abs(pr - a) <= abs(pr - b) and abs(pr - a) <= abs(pr - c) else b if abs(pr - b) <= abs(pr - c)
+                    else c)[f]
+            line[x] = (line[x] + pred) & 255
+        rows.append([tuple(line[k * bpp:k * bpp + 3]) for k in range(w)])
+        prev = line
+    return w, rows
+
+
+def foreign_metroid(check="foreign-metroid"):
+    """The lead (2026-11-24): "Found an infant metroid in the castle, it looked kinda pink instead of green". MARS
+    draws the infant Metroid's picture with its palette 1 (tank-majors.s TankPalettes); the castle's table mapped it
+    from palette 0, so it came out pink. New as SOMA in the castle, an infant Metroid of ours dropped beside him
+    (pickups.c sm_pk_drop through the probe's CALL), a picture: around it, pixels of its green ring (green above 200,
+    red under 100, blue under 180) and none of a pink one (red and blue above 150, green under 100). Breakage
+    SAMUS_PICKUPS_MUTATE=metroid-palette0 (tools/samus_pickups.py: palette 0, as before): fails."""
+    from . import samus_pickups as SPK_
+    if C.base_unavailable(BASE):
+        return C.base_unavailable(BASE)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_PICKUPS_MUTATE", "")
+    img, info = image(check + ("-mut-" + mut if mut else ""), out)
+    res, P = {"mutation": mut or None, "base": BASE}, []
+    s = Session(img, info, out, "tmp-metroid")
+    t = s.t
+    try:
+        s.p.new(soma=True)
+        aria_in_play(t)
+        t.run(30)
+        fn = SPK_._symbol(os.path.join(C.projconfig.ROOT, info["units"]["samus"]["elf"]), "sm_pk_drop") | 1
+        x, y = t.read(P0 + 0x42, 16), t.read(P0 + 0x46, 16)
+        res["made"] = bool(s.call(fn, x - 40, (y - 8) & 0xFFFF, 28, 401))
+        t.run(40)
+        e = next((k for k, v in s.pool().items() if v[0] == "ours" and v[1] == 28), None)
+        res["at"] = ex, ey = (t.read(P0 + e * SLOT + 0x42, 16), t.read(P0 + e * SLOT + 0x46, 16)) if e else (0, 0)
+        shot = os.path.join(out, "metroid.png")
+        t.shot(shot)
+    finally:
+        s.close()
+    w, rows = _png_rgb(shot)
+    px = [rows[yy][xx] for yy in range(max(0, ey - 24), min(160, ey + 8)) for xx in range(max(0, ex - 12),
+                                                                                        min(w, ex + 12))]
+    res["green"] = sum(1 for r, g, b in px if g > 200 and r < 100 and b < 180)
+    res["pink"] = sum(1 for r, g, b in px if r > 150 and b > 150 and g < 100)
+    if not (res["made"] and e and res["green"] > 0 and res["pink"] == 0):
+        P.append("the infant Metroid in the castle is not drawn green: %r" % res)
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
 CHECKS = {"foreign-boxes": foreign_boxes, "foreign-canister": foreign_canister, "foreign-keycards": foreign_keycards,
           "foreign-drains": foreign_drains, "foreign-swap": foreign_swap, "foreign-pictures": foreign_pictures,
           "foreign-canister-break": foreign_canister_break, "foreign-swing": foreign_swing,
-          "foreign-pictures-swap": foreign_pictures_swap}
+          "foreign-pictures-swap": foreign_pictures_swap, "foreign-metroid": foreign_metroid}
