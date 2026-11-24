@@ -16,7 +16,11 @@ seed-station-pictures  "There are wrong pickup graphics on the station. Morph ba
                  one of MARS's items: the room's tank slot for that spot (MARS RoomTanks, its location index) holds,
                  in BG VRAM 0x06004A00 + 0x80 k, one of the four frames of MARS's own item graphics (@TankTiles, read
                  from UpdateTankAnimation's pool in the image) of the spoiler's item. Pictures of the lead's three
-                 spots.
+                 spots. Every minor spot of Soma's or the world's too (lane D, 2026-11-23, the lead: "I had an issue
+                 where Skula appeared as a missile tank"): its tank slot is drawn by the station's table (struct Px
+                 at IWRAM 0x03006660: the slot's bit, his picture's code; a soul's is a canister, 0xF0 on, and so
+                 is the Charged Swing's, lane P's ability canister), its
+                 RoomTanks sprite the one the table sets (1), and its tiles none of MARS's frames of any item.
 seed-castle-boxes  "There was a pb tank pickup in corridor with no text label". In the Castle Corridor (the probe's
         hand-over to bound-00-04-left), for each hero (Soma; Samus made the hero by the probe), every kind of Samus item
         the castle can hold (MARS's upgrades 1-26, the infant Metroid, the Charged Swing) dropped beside the hero as a
@@ -31,6 +35,8 @@ Mutations:
   AOF_TEST_MUTATE=check:station-sprite   the seed's image built with MARS's patch data naming no minor picture (as
                                          before lane PC): seed-station-pictures fails at every spot whose vanilla tank
                                          differs from its item.
+  AOF_TEST_MUTATE=check:soma-pic         the seed's image built with SOMA_MUT_PK_PIC_HERS (MARS's tank for Samus at
+                                         his spots, as before R2): seed-station-pictures fails at his spots.
   PLAYTEST_MUTATE=prefix (SM_PK_MUT_PREFIX)  "Samus: " back before her names in Soma's take's box: seed-castle-boxes
                                          fails at the Power Bomb Tank.
 Emulator: mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py (the kernel's screen).
@@ -74,6 +80,7 @@ MAJOR_PTR, MAJOR_SIZE = 0x087FF008, 4            # MARS address: MAJOR_LOCS_POIN
 ANIM_POOL_TILES = 0x08069AF8                     # MARS UpdateTankAnimation's pool: @TankTiles (soma_pickup_pictures)
 ROOM_TANKS = 0x030053DC                          # MARS RoomTanks: 3 x {delay, frame, location index, sprite}
 SLOT_VRAM = 0x06004A00
+PX = 0x03006660                                  # src/soma/pickups.c struct Px: +0 slots, +1 pic[3]
 LAYERS = 0x03000084                              # MARS LevelLayers (BG1: u32 data +8, u16 stride +0xC)
 LEAD_SPOTS = ("Reservoir Vault - Pickup (Upper Missile Tank)", "Silo Catwalk - Pickup (Energy Tank)",
               "Crab Rave - Pickup (Missile Tank)")
@@ -202,9 +209,11 @@ def station_play(img_path, img, info, spec, facts, out, P):
     rooms = {}
     for loc in spec["locations"]:
         ref, it = loc["ref"], loc["item"]
-        if ref.get("engine") == "fusion" and ref["mars"] == "minor" and it.get("mars"):
+        if ref.get("engine") == "fusion" and ref["mars"] == "minor":
             rooms.setdefault((ref["area"], ref["room"]), []).append(loc)
-    res = {"rooms": len(rooms), "spots": {}, "hidden_unloaded": []}
+    frames_all = [bytes(img[tiles + 0x200 * spr + 0x80 * n:tiles + 0x200 * spr + 0x80 * (n + 1)])
+                  for spr in range(1, len(MARS_SPRITES)) for n in range(4)]
+    res = {"rooms": len(rooms), "spots": {}, "hidden_unloaded": [], "his_spots": 0}
     p = Play(img_path, out, "tmp-station")
     t = p.t
     try:
@@ -220,8 +229,24 @@ def station_play(img_path, img, info, spec, facts, out, P):
                 continue
             t.run(6)
             tanks = [tuple(t.mem(ROOM_TANKS + 4 * k, 4)) for k in range(3)]
+            px = [t.read(PX + i, 8) for i in range(4)]
             for loc in locs:
                 f = facts[loc["id"]]
+                if not loc["item"].get("mars"):          # Soma's or the world's: the station's table draws it
+                    k = next((k for k in range(3) if tanks[k][2] == f.get("index")), None)
+                    vram = bytes(t.mem(SLOT_VRAM + 0x80 * k, 0x80)) if k is not None else b""
+                    r = res["spots"][loc["id"]] = {"room": [area, room], "label": loc["label"],
+                                                   "item": loc["item"]["name"], "slot": k}
+                    if k is not None:
+                        r.update({"his": bool(px[0] >> k & 1), "pic": px[1 + k], "ram_sprite": tanks[k][3],
+                                  "a_mars_frame": vram in frames_all})
+                    res["his_spots"] += 1
+                    soul = loc["item"]["kind"].endswith(" soul") or loc["item"]["kind"] == "special"
+                    if k is None or not r["his"] or r["ram_sprite"] != 1 or r["a_mars_frame"] \
+                            or soul != (r["pic"] >= 0xF0):
+                        P.append("%s (%s): %s is not drawn as the station's table draws it: %r" % (
+                            loc["id"], loc["label"], loc["item"]["name"], r))
+                    continue
                 k = next((k for k in range(3) if tanks[k][2] == f.get("index")), None)
                 r = res["spots"][loc["id"]] = {"room": [area, room], "label": loc["label"], "item": f["mars"],
                                                "slot": k}
@@ -257,8 +282,11 @@ def seed_station_pictures(check="seed-station-pictures"):
     P = []
     spec, spoiler = seed_spec()
     mut = C.check_mutation("station-sprite")
-    res = {"seed": SEED, "seed_code": spec["seed_code"], "mutation": "no minor picture named" if mut else None}
-    img_path, info = seed_image(check, spec, sprite_mut=mut)
+    pic_mut = C.check_mutation("soma-pic")
+    res = {"seed": SEED, "seed_code": spec["seed_code"],
+           "mutation": "no minor picture named" if mut else "MARS's tanks at his spots" if pic_mut else None}
+    img_path, info = seed_image(check, spec, defines={"SOMA_MUT_PK_PIC_HERS": 1} if pic_mut else None,
+                                sprite_mut=mut)
     with open(img_path, "rb") as f:
         img = f.read()
     said = spoiler_items(spec, spoiler)

@@ -62,8 +62,10 @@ def init(root, bundle=None, base_patch=None, site_packages=None):
         if p not in sys.path:
             sys.path.insert(0, p)
     from tools.rando.gen import data as D
-    with open(bundle or os.path.join(root, "release", "bundle.json"), encoding="utf-8") as f:
-        STATE["bundle_text"] = f.read()             # parsed afresh for each build, as the command line reads it
+    with open(bundle or os.path.join(root, "release", "bundle.json"), "rb") as f:
+        raw = f.read()
+    STATE["bundle_text"] = raw.decode("utf-8")      # parsed afresh for each build, as the command line reads it
+    STATE["bundle_sha256"] = hashlib.sha256(raw).hexdigest()    # part of the data version (gen/data.py)
     with open(base_patch or os.path.join(root, "release", "m4rs.bps"), "rb") as f:
         STATE["base_patch"] = f.read()
     with open(os.path.join(root, "third_party", "fusecv-relink", "relink-data.json"), "rb") as f:
@@ -71,7 +73,7 @@ def init(root, bundle=None, base_patch=None, site_packages=None):
     from tools.rando.patch import palette          # batch 8: the castle palettes' files, as packed
     STATE["palettes"] = palette.read_files(root)
     STATE["root"] = root
-    data = D.load_dir(root)
+    data = D.load_dir(root, bundle_sha256=STATE["bundle_sha256"])
     STATE["data_version"], STATE["data_tag"] = data.version, data.tag
     return json.dumps({"dataVersion": data.version, "dataTag": data.tag, "generator": D.GENERATOR})
 
@@ -164,7 +166,7 @@ def _build(fusion, aria, code, settings_json, seed, progress):
         except PatchError as e:
             raise WebError("rom", str(e)[0].upper() + str(e)[1:] + ".")
     stages.report("generate", 0.05, "Placing the items")
-    data = D.load_dir(STATE["root"])                # as the command line: tools/rando/__main__.py main()
+    data = D.load_dir(STATE["root"], bundle_sha256=STATE["bundle_sha256"])    # as tools/rando/__main__.py main()
     if code:
         seed, settings, _ = _decode(code)
     else:

@@ -300,11 +300,11 @@ to the station's 24 (R1: 16 usable), which is why the default's castle links its
 (2026-11-22, question 4 below): "Yes, let's try that to start": the even draw from 2 to 24 stays as built, and the lead
 may change it after playing.
 
-Seed 1 of the generator's defaults (`python3 -m tools.rando generate --seed 1` on this branch, after 8.8): code
-`AOF1-0keLNtSprtVRMrOwNFSKBQA`, both starts beatable, **`seedspec.json` SHA-1
-e2345f7bdea04f231f434c45aa1e5aa9be37c36e** (spoiler 726403b5abe7024a4ded513633fbd1e44995b168): 44 pairs, 24
-station-castle, 20 castle-castle (as before 8.8: only the data version changed, `crossing-ends.json` being in it).
-Every data file the generator reads is in its data version, so other lanes' data changes change it again.
+Seed 1 of the generator's defaults (`python3 -m tools.rando generate --seed 1` on this branch, after 8.9, m1 merged
+at 24f22e1): code **`AOF1-miiLNtSprtVRMjNLM1CKBQA`**, both starts beatable, **`seedspec.json` SHA-1
+f8c097c0d5d8cd186cd353077441a9db92b7bbee** (spoiler b1d54dc17904c50b2951c196e7c08be20c5e3bd9): 44 pairs, 24
+station-castle, 20 castle-castle. (After 8.8: `AOF1-0keLNtSprtVRMrOwNFSKBQA`.) Every data file the generator reads is
+in its data version, so other lanes' data changes change it again.
 
 ### 8.3 Everything: the passages, the Restricted Lab elevator, the side link
 
@@ -474,3 +474,22 @@ against both ROMs). "Everything" now pairs 48 ends a seed (8.2). After Nettori t
 unlinked version: question 5.
 
 **The middle option's mix** ("Yes, let's try that to start"): kept as built; the lead may change it after playing.
+
+### 8.9 No hallway into another (the lead's playtest, 2026-11-23)
+
+The lead (`00-lead-directives.md`, "playtest notes from a seed of the page"): "The Sector 2 right tunnel to Arena exit in
+the test seed had 3 Aria hallway transition rooms in a row". **Reading** (the coordinating session's): a link may not
+lead from a castle transition room straight into another. Rule W9, in every preset: no link joins two transition rooms'
+own doors (`bound-*`, class `transition`). A transition room is then entered only from a neighbour's door or the
+station, and left only into a neighbour room or the station, so no two hallways come one after another.
+`tools/world_links.py` `hallways`, used by `_compatible` (the one pairing rule of `gen_options`, which the generator
+calls) and by `check` for a seed's table (error W9).
+
+Measured (VERIFIED, `x-options`, seeds 1-40 of every preset): every table is still strongly connected and passes the
+world rules, and **the station-castle counts are unchanged** (`sectors` 544 / 208 / 1008, every even count 2-24;
+`default` always 24, 960 / 0 / 800; `all` 662 / 309 / 949, every even count 2-32). The count is drawn once per seed
+before the matching, and W9 constrains only castle-castle pairs (each now takes at least one neighbour's door). More
+attempts a seed at most: `sectors` 8 (5 before), `all` 33 (31), `default` 2. Unit test `HallwayTest` in
+`tools/tests/test_crossing_options.py`: no transition-to-transition link in seeds 1-40 of every preset (from the
+generator's own data, no ROM), and `check` refuses one. Its mutation (`world_links.hallways` made always false, run in
+memory) fails at `sectors` seed 1 (VERIFIED). Seed 1's new code: 8.2.
