@@ -274,3 +274,11 @@ tree differs from the tested one only in `00-lead-directives.md`; on m1 `make te
 failure) and the images rebuild identical: `make samus-mode` 1f787b88, `make demo` 7c5cede7, `make demo-mars` f648676d
 (VERIFIED). Seed 1 on the release's
 bundle: AOF1-PcmLNtSprtVRMrFMtFCKBQA, image 7028d270.
+
+**Batch 11 merged into m1 (2026-11-24, bfc837a; the lead: "Merge now").** The lead's 2026-11-24 notes (lane I's batch
+11, tested 4b5c7a0): 456 unit tests and 463 of 463 emulator checks, `make web-equal`, `make web-firefox`; release
+candidate 7139 (23 files, 23.6 MB). m1's tree differs from the tested one only in `00-lead-directives.md`; on m1
+`make test-unit` passes and the images rebuild identical: `make samus-mode` 7e940a39, `make demo` 8d38176c,
+`make demo-mars` ec7eabfc (VERIFIED). Seed 1: AOF1-qZqLNtSprtVRMjc0tlSKBQA, image ab37e455. Open: the boss door after a
+castle swap, the hatch softlock and Sector 2's canister picture (none reproduced; each waits for the lead's next
+sighting).

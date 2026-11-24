@@ -4069,3 +4069,13 @@ What this fixes:
 - **The remaining work goes on without waiting for the weekly reset:** swapping by L+R, both heroes healed at
   recharge rooms and Aria's save rooms, then the next batch. (If the weekly limit is reached, work stops until it
   resets; nothing can be done about that.)
+
+## 2026-11-24: batch 11 merged
+
+> Merge now
+
+What this fixes:
+
+- **R2's batch 11 (lane I's 59bfc10: pad swaps without the jingle, both heroes healed, swapping by L+R, Giant Ghost
+  under water, the green Infant Metroid, the compass counting keycards, Metroids and the castle's canisters, Creaking
+  Skull's bones, the page's ability toggles) is merged into m1.** Release candidate 7139 is built from it.
