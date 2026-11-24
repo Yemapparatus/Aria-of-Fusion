@@ -279,6 +279,21 @@ static void fusion_resume_swap(void)
     if (gSamusData_pose != SPOSE_LOADING_SAVE)
         fusion_xing_resume = 2;
 #endif
+    /* R2 playtest, lane SW (the lead, 2026-11-23: "If I pause when actively walking, and then use the swap feature, the
+     * character continues moving ..."; docs/design/m15-swap-anywhere.md 10): the live copy keeps the outgoing hero's
+     * motion (its SamusState: the velocities, the forced movement, the Speed Booster's counter, the turn), and the
+     * standing pose above does not stop it: measured, Soma swapped out while walking left at 1/41 left Samus sliding
+     * at -48 a frame from the first frame of play, off the platform and down the shaft with no key held
+     * (tools/spikes/swap-anywhere/moving_probe.py). A swap's incoming hero starts still. FUSION_MUT_SWAP_KEEPS_MOTION
+     * (a check's breakage) leaves the motion as saved. */
+#ifndef FUSION_MUT_SWAP_KEEPS_MOTION
+    gSamusData_velocity[0] = 0;
+    gSamusData_velocity[1] = 0;
+    ((volatile u8 *)&gSamusData_pose)[1] = 0;       /* +0x02 turning */
+    ((volatile u8 *)&gSamusData_pose)[2] = 0;       /* +0x03 forcedMovement */
+    ((volatile u8 *)&gSamusData_pose)[3] = 0;       /* +0x04 walljumpTimer */
+    ((volatile u8 *)&gSamusData_pose)[5] = 0;       /* +0x06 speedboostingCounter */
+#endif
     gMostRecentSaveFile = (u8)file;
 #ifndef FUSION_MUT_SWAP_NO_APPLY
     native_apply();

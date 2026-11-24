@@ -10,8 +10,9 @@ Writes DIR (default build/web/site/): the page's files as a release serves them.
                     as on the command line, and the generator's data version is the same): tools/rando/ (every .py and
                     .json), the tools/ modules its patch path imports (TOOLS), the generator's data files
                     (tools/rando/gen/data.py FILES) and fusecv's relink list with their README files, web/py/
-                    (aof_web.py), site-packages/ (MARS's patcher, its .py and .json files; frozendict), release/bundle.json
-                    (the code bundle, make rando-bundle) and release/m4rs.bps (MARS's base patch)
+                    (aof_web.py), site-packages/ (MARS's patcher, its .py and .json files, from third_party/mars/;
+                    frozendict), release/bundle.json (the code bundle, make rando-bundle) and release/m4rs.bps (MARS's
+                    base patch, third_party/mars/)
     py/pack.json    the zip's SHA-256 (the worker checks it), each packed file's, the data version, the scan, the self-test
 
 Checks, each stopping the pack (no py/ is left behind):
@@ -89,26 +90,27 @@ def _tree(src, dest, keep):
 
 
 def data_of(files):
-    """The generator's data version of the packed files (tools/rando/gen/data.py: the data files and the
-    placement-deciding sources, every .py file directly in SOURCE_DIRS and SOURCE_FILES)."""
+    """The generator's data version of the packed files (tools/rando/gen/data.py: the data files, the sources, every
+    .py file directly in SOURCE_DIRS and SOURCE_FILES, and the code bundle's SHA-256)."""
     src = {p: b for p, b in files.items() if p in gen_data.SOURCE_FILES or
            (p.endswith(".py") and p.rsplit("/", 1)[0] in gen_data.SOURCE_DIRS)}
-    return gen_data.Data({k: files[rel].decode("utf-8") for k, rel in gen_data.FILES.items()}, src)
+    b = files.get("release/bundle.json")
+    return gen_data.Data({k: files[rel].decode("utf-8") for k, rel in gen_data.FILES.items()}, src,
+                         hashlib.sha256(b).hexdigest() if b is not None else None)
 
 
 def gather(bundle_path, cfg):
     """{path in the zip: bytes}: everything the worker's Python needs, at the repository's own paths."""
-    files =_tree(os.path.join(ROOT, "tools", "rando"), "tools/rando", (".py", ".json"))
+    files = _tree(os.path.join(ROOT, "tools", "rando"), "tools/rando", (".py", ".json"))
     for m in TOOLS:
         files["tools/%s.py" % m] = _read(os.path.join(_TOOLS, m + ".py"))
     for rel in list(gen_data.FILES.values()) + list(DATA):
         files[rel] = _read(os.path.join(ROOT, rel))
     files.update(_tree(os.path.join(ROOT, "web", "py"), "web/py", (".py",)))
-    mars = projconfig.path(cfg, "MARS_PATCHER")
-    if not mars or not os.path.isdir(os.path.join(mars, "src", "mars_patcher")):
-        raise PackError("MARS's patcher (config key MARS_PATCHER) is not at %s" % mars)
-    files.update(_tree(os.path.join(mars, "src", "mars_patcher"), "site-packages/mars_patcher", MARS_KEEP))
-    files["site-packages/mars_patcher.LICENSE"] = _read(os.path.join(mars, "LICENSE"))
+    import mars_vendor                  # third_party/mars/, checked against its manifest (tools/mars_vendor.py)
+    mars = mars_vendor.files()
+    files.update({"site-packages/" + k: v for k, v in mars.items() if k.startswith("mars_patcher/")})
+    files["site-packages/mars_patcher.LICENSE"] = mars["LICENSE"]
     deps = pydeps.target()
     if not pydeps.installed():
         raise PackError("frozendict is not installed (.tools/mars-pydeps; make mars-pydeps, with the lead's approval)")
@@ -118,10 +120,7 @@ def gather(bundle_path, cfg):
     if not os.path.isfile(bundle_path):
         raise PackError("no code bundle at %s: run `make rando-bundle` first" % _rel(bundle_path))
     files["release/bundle.json"] = _read(bundle_path)
-    bp = projconfig.path(cfg, "MARS_BASE_PATCH")
-    if not bp or not os.path.isfile(bp):
-        raise PackError("MARS's base patch (config key MARS_BASE_PATCH) is missing")
-    files["release/m4rs.bps"] = _read(bp)
+    files["release/m4rs.bps"] = mars[mars_vendor.BASE_PATCH]
     want = json.loads(files["release/bundle.json"])["fusion_base"].get("patch_sha1")
     if hashlib.sha1(files["release/m4rs.bps"]).hexdigest() != want:
         raise PackError("MARS's base patch is not the one the bundle was built on (SHA-1 %s)" % want)

@@ -172,7 +172,7 @@ control is usable; at desktop size the column is 46 rem wide.
 ## 9. Not done
 
 - The real builder: lane W2's worker. The page has run only against the stub.
-- **Works offline once loaded** (`m14-web.md` W1's row): no service worker yet. It needs the release's whole file list
+- ~~**Works offline once loaded**~~: built since, section 12. (Was: no service worker yet. It needs the release's whole file list
   (Pyodide's included) and each release at its own address, so it fits W4 (question 4).
 - The real ROMs in the page, and the page on a real phone (W3).
 - The "How to play" text is written from the design documents, not from playing the page's image: the swap's buttons
@@ -350,3 +350,40 @@ footer say "Read before playing" too. `heroes.html` keeps its title, "The two he
 - Hippogryph: "A seed may require it: a Speed Booster block struck from straight below needs Hippogryph's jump" (the
   lead's rule; lane D adds it to the logic). The station table has no row for it yet; when lane D's
   `capabilities.json` gains one, a `data-logic` row added to the table is checked by `test_station_table_is_the_logics`.
+
+## 12. Offline use (`web/sw.js`, 2026-11-23)
+
+The lead started the rest of R3 ("ideally, but not a huge priority"). `web/sw.js`, a service worker registered by
+`app.js` (`navigator.serviceWorker.register("sw.js")`, one line, so lane W2's release build merges easily):
+
+- **Install:** reads `py/pack.json` (no-store) and opens the cache `aof:<scope>:<dataVersion>`; puts in it the page
+  (`index.html`, `app.js`, `style.css`, `site.js`, `about.html`, `heroes.html`, `LICENSE.txt`, the title art), the
+  builder (`worker/rando-worker.js`), the pack (`py/pack.json`, the zip `pack.zip.path` names), Pyodide's core files and
+  the wheel of each package `pack.pyodide.packages` names (its file name from `pyodide-lock.json`). Missing files are
+  skipped, so the development tree (no pack) installs too, as version `dev`.
+- **Activate:** removes the older caches of its own scope only (another release's folder on the same host keeps its
+  own), then takes control of the open page.
+- **Fetch:** same-origin GETs in its scope. A release's files never change, so they are served from the cache first
+  and fetched (and kept) when missing; with version `dev` the network comes first and the cache only stands in when it
+  fails, so editing `web/` is never hidden by a stale copy.
+- **Never a ROM:** the page reads the player's files and never fetches a ROM; the worker also lets any request for a
+  `.gba`, `.agb`, `.bin` or `.sav` path pass uncached. Remembered ROMs stay in IndexedDB, only when ticked.
+
+**Tested** (VERIFIED, run 2026-11-23 at this lane's head merged with m1 24f22e1; `make web-pack`: data version
+d0d23c097562b4ce, the pack's self-test seed 1 fcbf7cae):
+
+- **The desktop app's browser pane cannot run it:** registering failed there ("An unknown error occurred when fetching
+  the script"; the server never saw the request), so the pane gives no service workers.
+- **Headless Firefox** (this machine's `/usr/bin/firefox`, a scratch profile, driven over WebDriver BiDi by a scratch
+  Node script with diamondsoul's Node): the packed site served by `tools/web_serve.py --dir build/web/site` on
+  localhost. First load: the builder ready, the page controlled, one cache `aof:http://localhost:8731/:d0d23c097562b4ce`
+  holding 19 files (the page's 9, the builder, `pack.json` and the zip, Pyodide's 6 core files and the
+  typing-extensions wheel). Then the site's server stopped (`curl` to it failing) and **Firefox restarted** on the same
+  profile: the page loaded from the cache, the builder was ready in 4.5 s, the two ROMs (fed from a scratch harness on
+  another local port, so outside the worker's scope) were named "the clean dump", and **seed 1 built offline in
+  22.6 s: AOF1-6GGLNtSprtVRSjFIMVKKBQA, SHA-1 fcbf7cae**, the pack's self-test (the command line's patch path) byte for
+  byte; no cache held a ROM.
+- Not tested: a new release replacing the cache (a second data version), Chromium (the pane refuses), a phone.
+
+Test `OfflineUse.test_registered_versioned_no_roms` (the registration, the versioned and scoped cache, the ROM
+pass-through, the pre-cached files).

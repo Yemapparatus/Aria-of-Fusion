@@ -1,6 +1,7 @@
 """Unit tests for the web page's Python side (round R3, lane W2; docs/design/m16-web-python.md). No ROMs, no Node,
 no download: the pack's ROM scan against romscan's rules, its zip, the Pyodide pin, and web/py/aof_web.py's answers
 under this Python (the image itself is checked by tools/web_equal.py)."""
+import hashlib
 import json
 import os
 import random
@@ -74,7 +75,48 @@ class ZipTest(unittest.TestCase):
         files = {rel: WP._read(os.path.join(ROOT, rel)) for rel in gen_data.FILES.values()}
         files.update({p: b for p, b in gen_data.source_texts().items()})
         files["tools/rando/gen/README.txt"] = b"not a source"
-        self.assertEqual(WP.data_of(files).version, gen_data.load_dir().version)
+        files["release/bundle.json"] = b'{"format": "a stand-in"}'
+        sha = hashlib.sha256(files["release/bundle.json"]).hexdigest()
+        self.assertEqual(WP.data_of(files).version, gen_data.load_dir(bundle_sha256=sha).version)
+
+
+class DataVersionTest(unittest.TestCase):
+    """The data version covers the code bundle and the patcher's sources (the coordinating session, 2026-11-23;
+    gen/data.py): within a release a seed code means one image. Mutation: AOF_RANDO_MUTATE=bundle_unhashed (the
+    bundle left out of the version) fails test_bundle_byte_changes_the_version."""
+
+    def setUp(self):
+        self.d = gen_data.load_dir()
+        self.src = gen_data.source_texts()
+
+    def test_bundle_byte_changes_the_version(self):
+        bundle = bytearray(json.dumps({"format": "aof-bundle", "parts": {"units": [{"data": "AAAA" * 64}]}}).encode())
+        a = gen_data.Data(self.d.texts, self.src, hashlib.sha256(bundle).hexdigest())
+        bundle[40] ^= 0x01
+        b = gen_data.Data(self.d.texts, self.src, hashlib.sha256(bundle).hexdigest())
+        self.assertNotEqual(a.version, b.version)
+        self.assertNotEqual(a.tag, b.tag)
+        self.assertNotEqual(a.version, self.d.version)          # a bundle, or none: another version
+        self.assertEqual(gen_data.Data(self.d.texts, self.src).version, self.d.version)
+
+    def test_patcher_sources_change_the_version(self):
+        for p in ("tools/rando/patch/compose.py", "tools/rando/patch/make.py", "tools/rando/patch/image.py",
+                  "tools/rando/patch/mars.py", "tools/bps.py", "tools/reloc_aria.py", "tools/soma_pickups.py"):
+            self.assertIn(p, self.src)
+        self.assertEqual(set(gen_data.PATCH_FILES) | {"tools/world_links.py"},
+                         {"tools/%s.py" % m for m in WP.TOOLS})        # the pack carries what the version hashes
+        c = bytearray(self.src["tools/rando/patch/compose.py"])
+        c[len(c) // 2] ^= 0x01
+        changed = gen_data.Data(self.d.texts, dict(self.src, **{"tools/rando/patch/compose.py": bytes(c)}))
+        self.assertNotEqual(changed.version, self.d.version)
+
+    def test_bundle_hash(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "bundle.json")
+            with open(p, "wb") as f:
+                f.write(b"{}")
+            self.assertEqual(gen_data.bundle_hash(p), hashlib.sha256(b"{}").hexdigest())
+            self.assertIsNone(gen_data.bundle_hash(os.path.join(t, "none.json")))
 
 
 class PinTest(unittest.TestCase):
@@ -93,6 +135,14 @@ class PinTest(unittest.TestCase):
             self.assertIn(f, m["core"])
         with open(os.path.join(ROOT, "THIRD-PARTY.md"), encoding="utf-8") as f:
             self.assertIn("Pyodide %s" % m["version"], f.read())
+
+    def test_mars_copy(self):
+        """third_party/mars/ is what its manifest says (each file scanned when it was copied: tools/mars_vendor.py)."""
+        import mars_vendor
+        files = mars_vendor.files()
+        self.assertIn(mars_vendor.BASE_PATCH, files)
+        self.assertIn("mars_patcher/mf/patcher.py", files)
+        self.assertTrue(all(k.endswith((".py", ".json")) for k in files if k.startswith("mars_patcher/")))
 
 
 class WebModuleTest(unittest.TestCase):
@@ -121,7 +171,7 @@ class WebModuleTest(unittest.TestCase):
         cls.tmp.cleanup()
 
     def test_init(self):
-        d = gen_data.load_dir()
+        d = gen_data.load_dir(bundle_sha256=gen_data.bundle_hash(self.bundle))
         self.assertEqual(self.info, {"dataVersion": d.version, "dataTag": d.tag, "generator": gen_data.GENERATOR})
 
     def test_schema(self):
