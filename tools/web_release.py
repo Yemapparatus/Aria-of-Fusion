@@ -157,6 +157,15 @@ def release(allow_dirty=False):
                     "address_windows": {k: v for k, v in skipped.items() if not k.startswith("pyodide/")}}}
     files["release.json"] = (json.dumps(doc, indent=1) + "\n").encode()
     vdir = os.path.join(OUT, version)
+    old = os.path.join(vdir, "release.json")
+    if os.path.isfile(old):            # a release already here under this tag: it must make the same images
+        with open(old, encoding="utf-8") as f:
+            prev = json.load(f)
+        if (prev["dataVersion"], prev["bundle_sha256"]) != (doc["dataVersion"], doc["bundle_sha256"]):
+            raise ReleaseError("release %s (commit %s) is already in %s with data version %s and another code bundle "
+                               "or data version: its seed codes would build other images here. Old codes must keep "
+                               "their images (m16-web-python.md 10, question 2)" % (
+                                   version, prev["commit"][:7], os.path.relpath(vdir, ROOT), prev["dataVersion"]))
     shutil.rmtree(vdir, ignore_errors=True)
     for rel, b in files.items():
         p = os.path.join(vdir, *rel.split("/"))

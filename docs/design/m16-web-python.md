@@ -16,7 +16,9 @@ approved", 2026-11-21; R3 started 2026-11-23, `00-lead-directives.md`).
 | `tools/web_pyodide.py`, `make web-pyodide` | Fetches exactly the pinned files into `build/web-pyodide/0.27.8/` and checks each |
 | `tools/web_pack.py`, `make web-pack` | The site: `build/web/site/` = `web/` + `pyodide/` + `py/aof-py.zip` + `py/pack.json`; scanned against both ROMs and run once on its own (section 4) |
 | `tools/web_equal.py`, `tools/web_equal_node.js`, `make web-equal` | The equality check under Node (section 5) |
-| `tools/tests/test_web_python.py` | 10 unit tests, no ROMs: the pack's scan gives romscan's answer, the zip is the same bytes for the same files, the pack's data version is the repository's, the pin, and `aof_web`'s answers and errors on this Python |
+| `tools/mars_vendor.py`, `third_party/mars/` | MARS's patcher and base patch for the page (section 9) |
+| `tools/web_release.py`, `make web-release`; `tools/web_firefox.py`, `make web-firefox` | The release build (section 9) and the check in Firefox (section 8) |
+| `tools/tests/test_web_python.py` | 11 unit tests, no ROMs: the pack's scan gives romscan's answer, the zip is the same bytes for the same files, the pack's data version is the repository's, the pin, and `aof_web`'s answers and errors on this Python |
 
 `make web-pack` needs `make rando-bundle` first (the code bundle); `make web-equal` runs `web-pack` first. With the
 site packed, W1's preview serves the whole page with the real worker: `python3 tools/web_serve.py --dir build/web/site`
@@ -84,10 +86,10 @@ same bytes (VERIFIED: the self-test's and the worker's data version `2e13375b409
 | `tools/` `aria_doors`, `bps`, `crossings`, `layout`, `projconfig`, `reloc_aria`, `samus_pickups`, `soma_pickups`, `verify_roms`, `world_links` | the repository: what the patch path and the generator import (VERIFIED by a trace of the command line, and by the self-test below) |
 | `crossings/fusion.json`, `crossings/aria.json`, `third_party/` (the two logic graphs, fusecv's relink list, their README files) | the repository (the generator's `data.py` `FILES`; the relocation) |
 | `web/py/aof_web.py` | the repository |
-| `site-packages/mars_patcher/` (77 files: its `.py` and `.json`; not its pictures, palettes or binaries, which our path does not read) and its licence | the clone named by `MARS_PATCHER` (`mars-patcher-py` @ 3a250c8) |
+| `site-packages/mars_patcher/` (76 files: its `.py` and `.json`; not its pictures, palettes or binaries, which our path does not read) and its licence | `third_party/mars/` since W4 (before, the clone named by `MARS_PATCHER`; `mars-patcher-py` @ 3a250c8) |
 | `site-packages/frozendict/` (its `.py`) and its licence | `.tools/mars-pydeps/` (frozendict 2.5.1, pure Python) |
 | `release/bundle.json` | `make rando-bundle` (SHA-256 recorded in `pack.json`) |
-| `release/m4rs.bps` | `MARS_BASE_PATCH`, refused unless its SHA-1 is the bundle's |
+| `release/m4rs.bps` | `third_party/mars/m4rs.bps` since W4, refused unless its SHA-1 is the bundle's |
 
 The zip is the same bytes for the same files (sorted, one date, one mode). `pack.json` holds each file's SHA-256.
 
@@ -156,20 +158,65 @@ MARS's patcher is called at `patch_mf()`, below its schema validation, as lane P
 
 ## 7. Not done
 
-- **No browser has run the worker.** Everything above is Node's. A desktop browser and a phone are W3 (5): time,
-  memory, and that `importScripts`, Web Crypto, `getBuffer` and the transfers behave as under Node.
-- **MARS's patcher and base patch are packed from the local clone and file** (`MARS_PATCHER`, `MARS_BASE_PATCH`), not
-  from `third_party/mars/`. The release build (W4) needs a pinned source: copy the 77 files under `third_party/mars/`
-  (allowed since 2026-11-21, each scanned first; the pack's scan already passes them) or keep the clone at its
-  recorded commit.
-- The site copies `web/dev/` (W1's stub builder) too; a release may leave it out (W4).
-- Only default settings were compared. Other presets and options, and more seeds, are W3 (1)'s full set.
-- Offline use after the first load (W1's list) needs the browser to keep Pyodide's 13.9 MB and the pack: not
-  designed here.
+- **No phone was available.** Memory in a phone-sized window was measured in desktop Firefox only (section 8).
+- Only default settings were compared, in Node for seeds 1-3 and in Firefox for seed 1. Other presets and options,
+  and more seeds, are left for a fuller W3 (1).
+- Offline use after the first load is lane W1's (a service worker).
+- The emulator suite was not run on the page's image: its SHA-1 is the command line's (W3 (5): the same SHA-1 is
+  enough), and the command line's image of a seed is what `rando-equal` and `rando-boot` check.
 
-## 8. Questions for the lead
+## 8. W3: the checks (2026-11-23, after the lead's "the held work started now")
 
-1. **Pyodide's own file has generic tables equal to 32-byte windows of the ROMs** (section 4: fill-like runs,
-   counting sequences, powers of two and ten in `pyodide.asm.wasm`). They are Pyodide's published bytes, pinned by
-   SHA-256, not taken from the games. **Recommendation:** the release check (W3 (2)) scans Pyodide's files and reports
-   what it finds, as `make web-pack` does now, but refuses only on our own files (the pack, the bundle, the page).
+| Check | How | Result |
+|---|---|---|
+| (1) A real browser | `make web-firefox` (`tools/web_firefox.py`): the release's folder served on 127.0.0.1 with a harness under `/__harness/` that is never part of the site (a page that starts the site's own worker and loads its `site.js`, and two addresses that hand it this machine's ROMs); Firefox 160 (`/usr/bin/firefox`) headless with a fresh profile whose network services are switched off (`user.js`) | VERIFIED, run twice: seed 1 with the default settings built in 24.2-24.9 s after a 4.7-5.0 s init, SHA-1 `fcbf7cae`, the command line's at this head; the ROMs transferred. The coordinating session's run in the desktop app's Chromium pane is `m14-web.md` 7 |
+| (2) Memory, phone-sized | The same run with the window at 390 x 844 (`MOZ_HEADLESS_WIDTH`, `_HEIGHT`; Firefox made it 500 x 758, its narrowest); the resident memory of Firefox's processes sampled every 0.25 s | VERIFIED: Python's WebAssembly memory 154 MiB after the build; Firefox's 10 processes at most 1,282 MiB together, the largest (the page's content process, the worker in it) 524 MiB. **No phone was available**, so no phone was measured; a phone's browser needs at least the WebAssembly memory plus the page's copies of the ROMs and the image (INFERRED, about 250 MiB) |
+| (3) The release's ROM scan | `make web-release` (section 9): every shipped file, the members of each of our zips (the pack, `source.zip`) unpacked, and the bundle's binaries, against both vanilla ROMs by romscan's rules with the lead's exemptions; our files refused on any window, Pyodide's files (known by the SHA-256s the pin gives) reported only (the lead, 2026-11-23) | VERIFIED: 1,639 blobs, 48.5 MB, about 12 s: no window in our files; Pyodide's wasm reported as in section 4. Mutation `AOF_WEB_RELEASE_MUTATE=plant` (32 of Aria's bytes in `style.css`): "web release refused: ROM bytes in the release: 1 file(s), first style.css (aria at 0x19E0)" |
+| (4) An old data version's code | In Firefox, through the release's own worker and `site.js`: a code with data tag `0000` | VERIFIED: a `version` error naming `0000`, and the page's pointer `../0000/`, that release's folder beside this one. Also under Node (`make web-equal`) |
+| (5) The page's image passes what the command line's passes | The same SHA-1: `make web-equal` (Node, seeds 1-3) and `make web-firefox` (Firefox, seed 1) | VERIFIED at this head (data version `d0d23c097562b4ce`; section 5's table is of 694599f): seeds 1, 2 (from its code) and 3 give `fcbf7cae`, `d25a1c6c`, `1825b636` under Node, the command line's, 11.1-11.6 s a build; seed 1 `fcbf7cae` in Firefox |
+
+## 9. W4: the release build
+
+`make web-release` (`tools/web_release.py`; it rebuilds the code bundle and packs the site first) writes
+`build/web/release/`:
+
+- `<version>/`: the release, where `<version>` is the data tag, the four hex digits a seed code carries, so a code of
+  another release names that release's folder and the page points it to `../<tag>/`. It holds the packed site without
+  `web/dev/` (W1's stand-in builder), `site.js` filled in (the release's name and commit; `source` the archive beside
+  it, which `about.html` links; `releaseAddress`), `source.zip` (`git archive` of the release commit, refused while the
+  tree has changes not committed, for the GPL) and `release.json` (commit, data version, bundle SHA-256, seed 1's
+  SHA-1 from the pack's self-test, every file's SHA-256, the scan).
+- `index.html`: the address without a version, sending the browser on to the newest folder with the seed code kept.
+- `aria-of-fusion-web-<version>.zip`: those two, zipped.
+
+**MARS from `third_party/mars/`** (copied on the lead's word of 2026-11-21, `tools/mars_vendor.py`): the patcher's
+76 `.py` and `.json` files, its `LICENSE` and `m4rs.bps` 0.14.1, 78 files, 0.8 MB, each scanned against both vanilla
+ROMs before it was written (VERIFIED: no window), with their SHA-256s in `MANIFEST.json`, credited in its `README.md`,
+`THIRD-PARTY.md` and `about.html`. The pack checks them against the manifest. frozendict still comes from
+`.tools/mars-pydeps/` (pinned by `wheels.json`).
+
+**A release already in the folder under the same tag must make the same images:** the build refuses when
+`<version>/release.json` names another data version (a tag collision) or another code bundle (question 2).
+
+Measured (VERIFIED, the trial run at 24f22e1 plus this lane's tools, data version `d0d23c097562b4ce`): `d0d2/`, 22
+files, 23.2 MB (Pyodide 13.9 MB, `source.zip` 7.7 MB, the pack 1.2 MB); the zip 14.7 MB; largest file
+`pyodide.asm.wasm`, 10.1 MB (Cloudflare Pages takes 25 MiB a file and 20,000 files, ASSUMED from its published limits).
+The clean run's figures are in the report.
+
+**The lead's step:** upload `build/web/release/` to Cloudflare Pages (AriaofFusion.pages.dev): its `index.html` and
+every version folder to keep online. Pages publishes one folder whole, so the folders of earlier releases must be
+put back beside the new one before each upload (unzip the earlier releases' zips into it).
+
+## 10. Questions for the lead
+
+1. ~~Pyodide's generic tables~~: answered 2026-11-23 (reported, not refused; built in section 8 (3)).
+2. **A seed code names only the generator's data version, which does not cover the code bundle or the patcher**
+   (`gen/data.py` hashes `gen/` and `logic/`, not `src/` or `tools/rando/patch/`). A release that changes the units or
+   the patcher but no placement keeps the same tag, and a shared code would then build another image on it. The
+   release build now refuses to overwrite a folder whose bundle differs, so nothing is lost silently, but such a
+   release has nowhere to go. **Recommendation:** add the bundle's SHA-256 and the patcher's sources to the data
+   version (one line in `gen/data.py`'s sources), so any change to what makes the image gives a new tag and a new
+   folder. It changes every seed code once.
+3. **CLAUDE.md still says the MARS base patch is "never committed, no byte of it in any committed file"**; since
+   this round `third_party/mars/m4rs.bps` is committed (scanned, on the 2026-11-21 directive and the coordinating
+   session's brief). The lead or the coordinating session should update that line; lanes may not edit CLAUDE.md.
