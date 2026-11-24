@@ -4117,3 +4117,9 @@ What this fixes:
 - **A logic defect:** Fusion's database assumes Samus's base jump, so a height it asks nothing for is counted free for
   Soma too. Every station edge whose height Soma's base jump and ledge grab cannot climb must ask him for his height
   (Malphas, Hippogryph or the Giant Bat, as the room needs); Arachnus's approach first (lane PB).
+
+> And Samus can't defeat him
+
+- **A second logic defect, the same seed:** with sphere 0's kit (no Missile Launcher; its spot holds a Missile Tank)
+  Samus cannot defeat Arachnus, yet the logic opens his arena's pickup at sphere 1. Lane PB checks what the logic asks
+  for Arachnus, measures what the game needs, and audits every Fusion boss's requirement against Randovania's.
