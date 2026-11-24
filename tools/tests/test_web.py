@@ -207,6 +207,20 @@ class OfflineUse(unittest.TestCase):
         for f in ("index.html", "app.js", "worker/rando-worker.js", "py/pack.json", "pyodide.asm.wasm"):
             self.assertIn(f, self.sw)
 
+    def test_pages_redirects(self):
+        """Version 2 (2026-11-24): Cloudflare Pages' 308s from x.html to x. A page goes to the network first, nothing
+        marked redirected is stored or served, the cache name carries the worker's own version (so version 1's cache
+        is dropped), and make web-firefox follows every link under a Pages-like server (tools/web_firefox.py)."""
+        self.assertIn('SW_VERSION = "v2"', self.sw)
+        self.assertIn("PREFIX + SW_VERSION", self.sw)
+        self.assertIn("if (!r || !r.redirected) return r;", self.sw)
+        self.assertIn('if (!nav && !name.endsWith(":dev"))', self.sw)
+        self.assertIn("self.skipWaiting()", self.sw)
+        self.assertIn("self.clients.claim()", self.sw)
+        ff = read("tools", "web_firefox.py")
+        self.assertIn("def links_check(", ff)
+        self.assertIn('b"if (!r || !r.redirected) return r;"', ff)     # the breakage edits these very lines
+
 
 class CreditsSection(unittest.TestCase):
     """The lead (2026-11-23, bc5a4dd): a credits section at the bottom of the page (index.html and heroes.html) for the
