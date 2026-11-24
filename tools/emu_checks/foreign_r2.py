@@ -395,30 +395,20 @@ def foreign_drains(check="foreign-drains"):
 
 # ---------------------------------------------------------------- foreign-swap
 
-# The rooms of the walk from 00-00 to 00-36's statue (demo_world.soma_start_to_statue).
-SWAP_WALK_ROOMS = ("00-00", "00-03", "00-05", "00-36")
-
-
 def swap_inputs(out):
     """foreign-swap's fixed inputs (the integration, R2 batch 10). The check is about the swap, so nothing a seed or a
     table places may stand on its scripted walk. Two files in the check's folder:
-      castle.json    seeds/samus-pickups.json with every row in SWAP_WALK_ROOMS given back to Aria ("gets": null):
-                     since lane D's batch 10 (m14-drops.md) a canister the castle table names is its item, taken by
-                     touch, and 00-05's Gravekeeper canister (the table's Missiles) on the walk's lower floor then
-                     stopped Soma at x 215 (VERIFIED: the check passes at 8cb1e17, fails at 2a7d4b6, lane D's merge).
+      castle-off-walk.json  seeds/samus-pickups.json with every row of the walk's rooms given back to Aria
+                     (demo_world.castle_table_off_walk): since lane D's batch 10 a canister the castle table names is
+                     its item, taken by touch, and 00-05's Gravekeeper canister (the table's Missiles) on the walk's
+                     lower floor stopped Soma at x 215 (VERIFIED: the check passes at 8cb1e17, fails at 2a7d4b6, lane
+                     D's merge).
       seedspec.json  a SeedSpec of its own, not a generated seed: no location (every enemy drops Aria's own), the
                      starts of the default settings (Level 0 for both, Grave Keeper for Soma), swap rule 2: the first
                      records of New are those starts', whatever the generator makes of seed 1.
     Returns (castle path, SeedSpec path)."""
-    with open(os.path.join(C.projconfig.ROOT, CASTLE), encoding="utf-8") as f:
-        doc = json.load(f)
-    for r in doc["pickups"]:
-        if r["room"] in SWAP_WALK_ROOMS:
-            r["gets"] = None
-    doc["name"] = "foreign-swap's castle table (no Fusion item on the walk)"
-    castle = os.path.join(out, "castle.json")
-    with open(castle, "w", encoding="utf-8") as f:
-        json.dump(doc, f, indent=1)
+    from . import demo_world as W
+    castle = W.castle_table_off_walk(out, CASTLE)
     level0 = {"hero": "world", "kind": "keycard", "name": "Level 0", "id": "fusion.L0Locks", "mars": "LEVEL_0"}
     spec = {"format": "aof-seedspec", "version": 1, "seed": 0, "seed_code": "", "data_version": "", "swap_rule": 2,
             "locations": [],
