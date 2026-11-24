@@ -386,6 +386,21 @@ u32 sm_canister_hit(u8 *ent)
     u32 pose, contact, by, src = 0;
     s32 cx0, cy0, cx1, cy1;
     u8 *soul;
+#if defined(SM_PICKUPS) && AOF_ONE_POOL && !defined(SM_PK_MUT_CAN_LOOK)
+    /* Lane D, 2026-11-23 (the lead: "the vanilla canisters in the castle shouldn't always look like canisters. They
+     * should outwardly reflect whatever item they've become"): a canister the castle table names (a Samus item, a
+     * keycard, a Metroid, the Charged Swing) is that item from its first update, whoever plays: the item stands where
+     * the canister stood, drawn and taken by touch as every Fusion item of the castle (sm_pk_from_canister makes it,
+     * with the canister's flag, kind and value), and the canister and its glow go, as Aria removes an entity. One of
+     * Aria's things there is Aria's own pickup already (lane P writes the room entity's subtype), and a soul keeps its
+     * canister, a soul's own look. The breakage SM_PK_MUT_CAN_LOOK: the canister stands until broken, as before. */
+    if (ent[0x0A] == 0 && !(ent[0x58] & 0x20) && !(ent[0x59] & 8) && (soul = sm_pk_from_canister(ent)) != 0) {
+        ent[0x59] |= 8;
+        if (*(volatile u32 *)(ent + 0x18))
+            ((volatile u8 *)(*(volatile u32 *)(ent + 0x18)))[0x59] |= 8;
+        return 1;
+    }
+#endif
 #ifdef SM_MUT_NO_CANISTERS      /* the check's deliberate breakage: her weapons break no canister */
     return 0;
 #endif
