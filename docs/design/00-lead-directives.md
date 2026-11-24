@@ -4000,3 +4000,16 @@ What this fixes:
   every menu, both worlds).
 - **Defect:** a soul (Skula) shown with a Missile Tank's picture. A soul looks like a soul wherever it sits (lane D,
   with the canister pictures).
+
+## 2026-11-23: CLAUDE.md's MARS line brought in line
+
+Lane W2 committed MARS's patcher and base patch under `third_party/mars/` for the release (each scanned against both
+ROMs, credited), as the lead's 2026-11-21 decision allows; one line of CLAUDE.md still said the base patch is never
+committed. Asked whether to update it, the lead:
+
+> Yes, update it
+
+What this fixes:
+
+- **CLAUDE.md's Fusion-bases rule now says the base patch comes from the local file or the committed copy under
+  `third_party/mars/`, scanned and credited.** The no-ROM-bytes rule is unchanged.
