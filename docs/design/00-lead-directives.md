@@ -3843,3 +3843,25 @@ What this fixes:
   - no mention of the mimic or the SO-X: it is called the SA-X, so that it stays a surprise.
 - **JonataGuitar's recolour as an option, with credit:** wanted; the file, its source and its permission are to be
   named by the lead before anything is downloaded.
+
+## 2026-11-23: the starting hero stays the player's choice in the game; the recolour; two yeses
+
+> 1: The game itself should give an option to start as either, but the rando page doesn't need to give a choice to
+> change that option
+> 2: Get it from the Diamondsoul workspace, it has it there, there's permission to share yes
+> Yes, yes
+
+What this fixes (and corrects the previous entry's Reading on the starting hero):
+
+- **The game keeps its choice of hero at New** (either hero, on the image's own new/continue screen, as built). **The
+  page has no setting for the starting hero:** it builds seeds that allow either start, as now.
+- **JonataGuitar's recolour is "Symphony of the Colors" v1.0,** a palette mod for Aria of Sorrow (USA), kept in the
+  lead's diamondsoul workspace as a BPS patch (`<diamondsoul>/vendor/palettes/symphony-of-the-colors-v1.0.bps`,
+  141,702 bytes; it changes palette data only, 69,801 colours; its readme credits JonataGuitar as the artist)
+  (VERIFIED by reading `<diamondsoul>/docs/PALETTES.md`). **Permission to share it: yes** (the lead, relaying
+  JonataGuitar's permission, as diamondsoul's `vendor/PERMISSIONS.json` records for its own site). It becomes an
+  option of the randomizer, credited to JonataGuitar on the page, in THIRD-PARTY.md and in the spoiler; its file is
+  copied under `third_party/` after a scan against both ROMs, not relicensed. Masked Dedede's newer version is not
+  part of this (the lead named JonataGuitar's).
+- **The nine differences of the two heroes page keep the build as it is,** and **the release check reports matches in
+  Pyodide's pinned files without refusing them, refusing only on our own files.**
