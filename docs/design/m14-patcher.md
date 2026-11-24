@@ -444,3 +444,44 @@ image could not hold them. Each kind, and what was done:
   `rando-equal` and `rando-boot` pass (spoiler locations: a castle pickup's Energy Tank in the castle's table, a castle
   pickup's Armor of Water in its entity, a station spot's Morph Ball in MARS's table, a station spot's Eversing in the
   station's table). The full suite was not run here: lane I runs it for batch 2.
+
+## 13. JonataGuitar's recolour as an option (batch 8, 2026-11-23): stopped at the scan
+
+The coordinating session's brief: "Symphony of the Colors" v1.0 by JonataGuitar (`<diamondsoul>/vendor/palettes/
+symphony-of-the-colors-v1.0.bps`, 141,702 bytes, SHA-256 03de3b16..., the lead relaying JonataGuitar's permission),
+copied under `third_party/` after a scan of its literal bytes against both ROMs, then a cosmetic setting "Castle
+palette". m1 4113479 is merged here.
+
+Measured (VERIFIED, `DIAMONDSOUL_DIR=<diamondsoul> python3 tools/spikes/patcher/palette_ranges.py`; the file copied
+byte for byte, SHA-256 as above, then removed again: nothing of it is committed):
+
+- **What it changes:** applied to the verified Aria by `tools/bps.py` (all three CRC32s pass), 134,688 bytes in 5,588
+  runs of changed bytes (diamondsoul's 181 ranges are those runs joined), 69,801 aligned 16-bit colours,
+  0x080E5382-0x0860AD6A, as diamondsoul's `docs/PALETTES.md` says.
+- **Our things in its ranges:**
+  - no guarded patch site on Aria (every unit's `patches.json`, each guard's length);
+  - the Soma unit's `sa_aria_soma_palette` (0x082097D8, read at run time for Soma on the station; the test units
+    `soma-all`, `soma-gfx`, `soma-hero` name it too). With the recolour Soma would wear JonataGuitar's colours on
+    the station too, the same as in the castle (INFERRED: the unit reads the image's Aria);
+  - two 12-byte "entity records" of room 11-00 (0x085236C8, 0x085236D4) that our room walk reads. The recolour changes
+    nearly every byte of them, so they are palette data the walk runs into, not entities (INFERRED). No SeedSpec
+    location is there, and the patch path reads only the clean Aria's bytes;
+  - none of the tables the patch path reads (`soma_pickups` `ICON_TABLES`, `ARIA_OBJ_ROWS`, `COMMON_SHEET`,
+    `SOUL_ROWS`).
+- **The scan fails.** 44 of its literal 32-byte windows (TargetRead data; 140,055 bytes in 586 runs) occur in the Aria
+  ROM, and 51 windows of the file as a whole do (romscan's rule: a window at a 32-byte step found anywhere in the
+  ROM, one-value windows skipped). None occur in Fusion. These are colours the recolour sets equal to palettes Aria
+  already has elsewhere. By CLAUDE.md's rule (no ROM bytes in any committed file) and the page's (W3: no ROM bytes in
+  the release; `make web-pack` refuses them in our own files), the file cannot be committed or packed as it is.
+  Section 11, question 4.
+
+Not built, waiting for the answer: the copy under `third_party/symphony-of-the-colors/`, the setting, the schema's
+Display field, the spoiler's credit, the patch path, the pack, the checks.
+
+**Question 4 (for the lead).** May we ship JonataGuitar's recolour as an equivalent patch of our own encoding instead
+of the byte-identical file? It would be a BPS that gives the same result from the clean Aria (the same target CRC32,
+checked by `bps.apply`), in which every run that equals the ROM is a SourceCopy from the player's own ROM instead of
+literal bytes. JonataGuitar's colours would be unchanged, and the credit would say it is re-encoded. The scan then
+finds nothing in it. **Recommendation: yes.** It keeps the no-ROM-bytes rule exactly as it is, and the image is the
+same byte for byte as with the original file. The alternative is to ship the original file with these 44 windows
+named as an exemption (as the sine table is), which would be the first exemption for literal game colours.
