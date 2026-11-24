@@ -131,6 +131,7 @@ class World:
             self.items.setdefault(iid, {"name": iid, "owner": "soma", "max": 1})
         self._soma_gravity()
         self._soma_speed(caps.get("speed_rooms", {}).get("soma@fusion", {}))
+        self._soma_height(caps.get("height_edges", {}).get("soma@fusion", {}))
         self._samus_wave_wreck()
         for iid in self.settings["graham_souls"]:
             self.items.setdefault(iid, {"name": iid, "owner": "soma", "max": 1})
@@ -283,6 +284,27 @@ class World:
                 e["req_by"] = dict(e.get("req_by", {}), soma=_swap_res(base, "fusion.ScrewAttack", need))
             else:
                 self.screw_split["dry"] += 1
+
+    def _soma_height(self, heights):
+        """Lane PB (the lead's playtest, 2026-11-24: "Soma can't reach Arachnus as he can't jump high enough to make it
+        through the first half of his room"). Fusion's database asks nothing for what Samus's base jump climbs, and a
+        requirement of nothing stays nothing through the table. The edges whose height his own base jump and ledge
+        grab do not climb (make_heights.py, in capabilities.json "height_edges": INFERRED from tools/soma_logic.py's
+        model of his moves in each room) ask him also the table's "fusion.Hi-Jump" ("hi": Malphas, the Giant Bat or
+        Hippogryph) or "fusion.SpaceJump" ("fly": the Giant Bat or Hippogryph). His copy is the edge's "req_by", over
+        the other splits'. Counts in self.height_split."""
+        tab = self.cap_tables.get("soma@fusion", {})
+        need = {"hi": tab.get("fusion.Hi-Jump"), "fly": tab.get("fusion.SpaceJump")}
+        self.height_split = {"hi": 0, "fly": 0}
+        if not heights or None in need.values() or MUTATION == "height_none":     # the mutation: no height asked
+            return
+        for e in self.edges:
+            k = heights.get("%s|%s" % (e["from"], e["to"])) if e["game"] == "fusion" else None
+            if k not in need:
+                continue
+            self.height_split[k] += 1
+            base = e.get("req_by", {}).get("soma", e["req"])
+            e["req_by"] = dict(e.get("req_by", {}), soma=X.all_of(base, need[k]))
 
     def _soma_speed(self, rooms):
         """The lead (2026-11-23): "Hippogryph should be logically required for vertical speed booster blocks". Where
@@ -627,7 +649,9 @@ class World:
             return self.values[rid]
         d = self.derived.get(rid)
         if d is not None:
-            if d.get("needs") and not inv.get(d["needs"]):
+            # a tank's ammo counts only with its data (the lead, 2026-11-24: "missile tanks without missile launcher,
+            # and pb tanks without power bombs, do not let you fire the weapon"); the mutation tank_ammo: it counts
+            if d.get("needs") and not inv.get(d["needs"]) and MUTATION != "tank_ammo":
                 return 0
             return sum(n * inv.get(k, 0) for k, n in d["sum"].items())
         if rid in events:
