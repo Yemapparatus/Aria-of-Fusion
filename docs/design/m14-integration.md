@@ -778,3 +778,104 @@ AOF1-VX6LNtSprtVRSrVINlGKBQA.gba`), the same as the suite's `rando-equal` the bu
 `spoiler.txt` 4175851d7220c632a86d15991ad3f5ffb030ae75. `patch-report.json`: **unsupported 0**; 88 links, 79 station
 spots, 66 castle pickups written, the three candles keep Aria's own thing. The code changed from batch 3's because
 PB's, CP's and SW's generator and logic changes are in the hashed sources (7.1).
+
+## 9. Batch 5 (2026-11-22): the follow-ups to the lead's eight answers
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` ba9116e (batch 4 in m1; the lead's eight answers) | 6f7861c | none |
+| 2 | Lane PA (`worktree-agent-aff513efa0be0b8e3` 1da52b7; `src/samus/weapons.c`): Aria's bosses immune to the pseudo Screw Attack, the Shinespark and the Speed Booster, and a boss's touch hurts Samus while she screws; `samus-screw-bosses` extended | 56848e2 | none |
+| 3 | Lane PB (`worktree-agent-abd2eb6204be6d267` 1ce006f): the Winged Skeleton in the pool (55 red souls; the opening's grant undone only in its own step); the logic's missiles count only the nine red souls that reach a block from every side, the Missile Gerons still all 51 | 05e30cf | none |
+| 4 | Lane CP (`worktree-agent-ad7cb142efc5545d2` f6ac1d8): the Underground Cemetery its own compass area (the table's version 2, `src/aria/compass.c`, a step of the `compass` check and its `no-split` mutation) | 4418730 | none |
+
+No `patches.json`, `layout.json` or RAM row changed (VERIFIED, the diff read; `m3-heroes.md` 6 changes only CP's rows
+from "proposed" to "granted"). `make guards` 406 of 406.
+
+### 9.1 The suite (`make test JOBS=10` at 4418730)
+
+- **410 unit tests OK (one expected failure, 2.6); 455 of 455 emulator checks PASS** in one run (VERIFIED; 23 min 9 s),
+  judged against `--list` at the same tree: 455 names, each named once by a PASS line (compared name by name), none
+  failed, skipped or missing. The follow-ups add no check (they extend `samus-screw-bosses` and `compass`).
+- After it (VERIFIED, run at 4418730): `seeds_held.py 1 40` with the ROMs, **0 of 40 refused**.
+- **Frame time:** `samus-speed-mars-demo` 80.9 (budget 84), hit pass 6.5 (6.5); `soma-cost-mars-demo` 9.05 standing
+  (budget 9.5), 10.17 walking; `soma-cost` 8.95, 10.27; 60 of 60 game frames each.
+- About 18 GB of images deleted after the run. Count lines (`CLAUDE.md`, `tools/README.md`) at 410 and 455.
+
+### 9.2 The images (VERIFIED, built at 4418730 after the suite)
+
+| Target | SHA-1 | Against batch 4 (8.3) |
+|---|---|---|
+| `make samus-mode` | **fc0ecc7cfa27c763fba6ea4b3d9948ac1a93440f** | changed (6cf83e98) |
+| `make demo` | 24e573d6b5bf9af1df04e5163fddbc17b28ead34 | changed (f0d209ed) |
+| `make demo-mars` | 4610a27e2c9e686fa980e22cbe4b4644f7cba066 | changed (2a302810) |
+
+### 9.3 Seed 1
+
+`make rando-bundle`, then `python3 -m tools.rando patch --seed 1` at 4418730 (VERIFIED, run): code
+**`AOF1-4K2LNtSprtVRMko1NFaKBQA`** (lane PB's branch gave the same: PA's and CP's follow-ups are outside the hashed
+sources), data version 2e13375b40925b09; **image 5cf55388248915fafbb138e1ecb52e114e9aebd2**
+(`build/rando/1/Metroidvania - Aria of Fusion Randomizer AOF1-4K2LNtSprtVRMko1NFaKBQA.gba`), the same as the suite's
+`rando-equal` both ways; `seedspec.json` a2c23738ce519964f7eb1566857055c9ec154c78 (a second `generate --seed 1` gives the
+same bytes), `spoiler.txt` 68b72d6d351d8faba2e115aab72d9e94dbe2097d. `patch-report.json`: **unsupported 0**; 88 links,
+71 station spots, 80 castle pickups written, the three candles keep Aria's own thing.
+
+## 10. Batch 6 (2026-11-23): PB's missile rule, R3's W1 and W2
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` 1744ff6 (batch 5 in m1; R3 started lean, W1 and W2) | fe6c940 | none |
+| 2 | Lane PB (`worktree-agent-abd2eb6204be6d267` 5d62f2b), the lead's missile rule: the logic's missiles only Bat, Tiny Devil, Disc Armor, Slime and Giant Skeleton; Bomber Armor's bomb acts as a power bomb (reveals missile blocks, breaks none in flight); `soma-reds-missile` tells a revealed block from a broken one (breakage `pbmissile`). The hatch is not reproduced and no fix is in | 5b766ef | none |
+| 3 | R3's W1 and W2 (`worktree-agent-a8b37e95efcbd3ba4` 3271ed9, which holds W2's 6170fb3; `m16-web-page.md`, `m16-web-python.md`): `web/` (the page, `about.html` with the credits, the worker `web/worker/rando-worker.js`, `web/py/aof_web.py`), `tools/rando/schema.py` (`python3 -m tools.rando schema`; outside `gen/`, so outside the hashed sources), `tools/web_serve.py`, Pyodide 0.27.8 pinned in `third_party/pyodide/manifest.json` (fetched by `make web-pyodide` into `build/`, not committed), `make web-pack`, `make web-equal`, Makefile targets and `THIRD-PARTY.md` rows | 4c41d63 | none |
+
+No `patches.json`, `layout.json` or RAM row changed (VERIFIED, the diff read). `make guards` 406 of 406.
+
+### 10.1 The suite and the page (VERIFIED, run at 4c41d63)
+
+- **`make test JOBS=10`: 431 unit tests OK (one expected failure, 2.6); 455 of 455 emulator checks PASS** in one run
+  (23 min 9 s), judged against `--list` (455 names, each named once by a PASS line, compared name by name; none
+  failed, skipped or missing). 431 = 410 + W1's and W2's unit tests. `test_mars_seed`'s pins test, which failed on
+  W2's worktree with a linked `.tools/`, passes here, where `.tools` is also a link to the main checkout's (its
+  `realpath` comparison resolves both sides alike).
+- `seeds_held.py 1 40` with the ROMs: **0 of 40 refused**.
+- **`make web-pyodide`:** W2's two downloads (`pyodide-0.27.8.tgz`, `typing_extensions-4.11.0-py3-none-any.whl`) were
+  copied from W1/W2's worktree, their SHA-256 equal to the manifest's; `make web-pyodide` then checked the 7 files
+  (13,903,999 bytes) and downloaded nothing (0.2 s).
+- **`make web-equal`:** **PASS**, seeds 1-3, the worker under Node and the command line give the same images
+  (seed 1 c8fcb996, seed 2 5a65d98b, seed 3 761edf5f; seed 2 built from its code); the pack (151 files, zip
+  1,054,538 bytes) has no ROM window in its 297 blobs; Python 3.12.7, no native extension; the worker's seed 1 in
+  10.9 s (the command line 4.4 s), Node's peak 496 MiB.
+- **A trap found:** `make web-pack` (and so `make web-equal`) packed whatever `build/rando/bundle/bundle.json` held;
+  it did not rebuild it. The first `make web-equal` here ran on batch 5's bundle and passed with seed 1 11b05a61 on
+  both sides, an image of the old code; after `make rando-bundle` it gave c8fcb996, the tree's.
+  **Fixed after the batch** (the coordinating session's decision; a Makefile-only commit on 544ffdb): the bundle is a
+  file target, `$(RANDO_BUNDLE)` (`build/rando/bundle/bundle.json`), whose prerequisites are its inputs: every file
+  of `src`, `tools` (but `tools/spikes`, `tools/tests`, `tools/emu_checks`), `crossings`, `seeds`, `art` and
+  `third_party`, `layout.json`, the Makefile and `config.local.env`. Its recipe runs `reloc_aria.py` and the bundle
+  build, and removes `bundle.json` if the build fails. `web-pack` and `rando` depend on it, so a bundle is rebuilt only
+  when one of its inputs is newer, and never used stale; `rando-bundle` still always rebuilds. VERIFIED (run):
+  `make web-equal` rebuilt the bundle once (the Makefile was newer) and PASSED with seed 1 still c8fcb996 (seeds 2 and
+  3 5a65d98b, 761edf5f, as before; 1 min 58 s with the rebuild); then `make -n web-pack` lists no rebuild, `make -n -W
+  src/kernel/save.c web-pack` lists the rebuild, `make -n -W tools/tests/test_patch.py web-pack` does not, and `make -n
+  rando SEED=1` lists none. Not covered: a change outside those inputs (the toolchain, the ROMs, which are checked by
+  SHA-1, the MARS base patch, checked by SHA-1) does not rebuild it.
+- **Frame time:** `samus-speed-mars-demo` 80.9 (budget 84), hit pass 6.5; `soma-cost-mars-demo` 9.05, 10.17;
+  `soma-cost` 8.95, 10.27; 60 of 60 game frames each.
+- About 18 GB of images deleted after the run. Count lines (`CLAUDE.md`, `tools/README.md`) at 431 and 455.
+
+### 10.2 The images (VERIFIED, built at 4c41d63 after the suite)
+
+| Target | SHA-1 | Against batch 5 (9.2) |
+|---|---|---|
+| `make samus-mode` | **41882f825a15d0b5b0d38eaef25849a50befee7f** | changed (fc0ecc7c) |
+| `make demo` | eb5f99284e52762d083840b450c0e94d32690bc4 | changed (24e573d6) |
+| `make demo-mars` | e1ce13a2629f8488507e86f5c437d620ee441237 | changed (4610a27e) |
+
+### 10.3 Seed 1
+
+`make rando-bundle`, then `python3 -m tools.rando patch --seed 1` at 4c41d63 (VERIFIED, run): code
+**`AOF1-4OKLNtSprtVRMk42MFOKBQA`** (lane PB's branch gave the same; W1's and W2's code is outside the hashed sources),
+data version 3c06e835a98f8bc6; **image c8fcb99672df7e6e59ed7d6fa0c1cde792e5602d** (`build/rando/1/Metroidvania - Aria
+of Fusion Randomizer AOF1-4OKLNtSprtVRMk42MFOKBQA.gba`), the same as the suite's `rando-equal` both ways and as the
+worker's under Node (10.1); `seedspec.json` 1c7c6213ad2097825c670d609ff2ff8c96428927 (a second `generate --seed 1`
+gives the same bytes), `spoiler.txt` 16cc575d457184fc3a68c3049c22c68cca7c29d9. `patch-report.json`: **unsupported 0**;
+88 links, 82 station spots, 68 castle pickups written, the three candles keep Aria's own thing.

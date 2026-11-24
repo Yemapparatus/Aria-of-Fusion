@@ -929,7 +929,15 @@ static void wall_hit(s32 px, s32 py)
 
 /* One move of Aria's sub_0806C828 with the probe table p: returns its flags (1 left wall, 2 right wall, 4 ceiling, 8
  * floor). vx, vy in 1/1024 px a frame (vy updated: 0 on a ceiling or the floor). */
+/* Lane PB (the lead, 2026-11-23: "Mandragora and Bomber Armor, as \"power bombs\" shouldn't break missile blocks, only
+ * reveal them"): `hit` 0 for Bomber Armor's bomb, whose walls take no missile's hit (th_step). */
+static u32 th_move_hit(volatile struct Spear *sp, const u8 *p, s32 vx, s32 *vy, u32 hit);
 static u32 th_move(volatile struct Spear *sp, const u8 *p, s32 vx, s32 *vy)
+{
+    return th_move_hit(sp, p, vx, vy, 1);
+}
+
+static u32 th_move_hit(volatile struct Spear *sp, const u8 *p, s32 vx, s32 *vy, u32 hit)
 {
     s32 n = (s16)rd16(p), top = (s16)rd16(p + 2), bot = (s16)rd16(p + 4), side = (s16)rd16(p + 6), i, x, y;
     u32 r = 0;
@@ -940,7 +948,8 @@ static u32 th_move(volatile struct Spear *sp, const u8 *p, s32 vx, s32 *vy)
         s32 py = y + (s16)rd16(p + 8 + 2 * i), px = vx < 0 ? x - side : x + side;
         if (solid_px(px, py)) {
             s32 d = vx < 0 ? ((px | 15) + 1) - px : (px & ~15) - 1 - px;     /* out of the cell, whole pixels */
-            wall_hit(px, py);                        /* lane PB: the wall it meets takes a missile's hit */
+            if (hit)
+                wall_hit(px, py);                    /* lane PB: the wall it meets takes a missile's hit */
             sp->x += PX(d);
             r |= vx < 0 ? 1 : 2;
             break;
@@ -973,6 +982,24 @@ static u32 th_move(volatile struct Spear *sp, const u8 *p, s32 vx, s32 *vy)
  * screen stays (the lead named the Power Bomb blocks). Once, when the blast goes off. */
 #define CAA_POWER_BOMB 9
 #define BEH_PB_BLOCK 25
+/* Lane PB: the cells of a box (1/1024 px) through Fusion's ClipdataProcess with the power bomb's action, as
+ * missile_box does with the missile's: a missile block is revealed (mf block.c BlockCheckRevealOrDestroyNonBombBlock),
+ * a Power Bomb or bomb block breaks. */
+static void th_pb_box(s32 l, s32 r, s32 t, s32 b)
+{
+    s32 bx, by, w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C), h = *(volatile u16 *)(sa_gBackgroundsData + 0x1E);
+    volatile u16 *clip = *(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18);
+    if (OWN)
+        return;
+    for (by = (t >> 14) < 0 ? 0 : t >> 14; by <= (b - 1) >> 14; by++)
+        for (bx = (l >> 14) < 0 ? 0 : l >> 14; bx <= (r - 1) >> 14; bx++)
+            if (bx < w && by < h && clip[by * w + bx]) {
+                sa_gCurrentClipdataAffectingAction = CAA_POWER_BOMB;
+                sa_ClipdataProcess((u16)(by * 64 + 32), (u16)(bx * 64 + 32));
+            }
+    sa_gCurrentClipdataAffectingAction = CAA_NONE;
+}
+
 static void th_screen_pb(void)
 {
     s32 w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C), h = *(volatile u16 *)(sa_gBackgroundsData + 0x1E);
@@ -1104,7 +1131,13 @@ static void th_step(u32 k, volatile struct Spear *sp)
                 vy += g;
                 if (vy > TH_CAP)
                     vy = TH_CAP;
-                r = th_move(sp, (fl & 0x400) ? soma_a_th_probe_rest : soma_a_th_probe, vx, &vy);
+                r = th_move_hit(sp, (fl & 0x400) ? soma_a_th_probe_rest : soma_a_th_probe, vx, &vy,
+#ifndef REDS_MUT_PB_MISSILE     /* soma-reds-missile's breakage: Bomber Armor's bomb a missile to blocks, as before */
+                                !(fl & 0x20)        /* (lane PB: Bomber Armor's bomb hits no wall as a missile) */
+#else
+                                1
+#endif
+                                );
                 if (fl & 0x02) {
                     if (r & 3)
                         stop = TH_STOP;
@@ -1156,8 +1189,18 @@ static void th_step(u32 k, volatile struct Spear *sp)
             ;
         else
 #endif
-        if (st == 2 || st == 4 || (st == 3 && TH_ST(w) == 4))
+        if (st == 2 || st == 4 || (st == 3 && TH_ST(w) == 4)) {
+#ifndef REDS_MUT_PB_MISSILE
+            if (fl & 0x20) {                        /* lane PB: Bomber Armor's own blast (when Fusion's did not start)
+                                                     * is a power bomb to the cells of its box, as Fusion's: it reveals
+                                                     * a missile block and breaks Power Bomb and bomb blocks */
+                s32 l = !sp->right ? cx + 28 - 56 + 1 : cx - 28, t = cy - 30;
+                th_pb_box(PX(l), PX(l + 56), PX(t), PX(t + 40));
+                aria_box(k, cx, cy, -28, -30, 56, 40, !sp->right, 0, BOX_OWN_RULE);
+            } else
+#endif
             aria_box(k, cx, cy, -28, -30, 56, 40, !sp->right, 0, 1);       /* 0x2838E2E4, live from the blast */
+        }
     } else {
         if (fl & 0x200) {
             const u8 *spr = sprite_of(v[0xC]), *b = frame_box(spr, v[0xD]);
@@ -1166,7 +1209,12 @@ static void th_step(u32 k, volatile struct Spear *sp)
         } else {
             aria_box(k, cx, cy, -8, -8, 16, 16, !sp->right, 0, BOX_OWN_RULE);   /* 0x1010F8F8 */
         }
-        if (st == 1)
+        if (st == 1
+#ifndef REDS_MUT_PB_MISSILE
+            && !(fl & 0x20)                         /* lane PB: Bomber Armor's bomb, a power bomb, breaks no missile
+                                                     * block as it flies */
+#endif
+            )
             missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
 #ifndef REDS_MUT_CURRY_NONE     /* the soma-reds-thrower check's breakage: the resting dish breaks nothing */
         if ((fl & 0x400) && st == 1 && stop)

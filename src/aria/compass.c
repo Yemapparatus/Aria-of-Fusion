@@ -19,14 +19,14 @@
  * the tiles' words differ from the last drawing (the pause menu loads its art over char base 0 and leaves it there):
  * EWRAM 0x0203F2B8-0x0203F2BF (struct below; proposed to the coordinating session, see m15-compass.md 6).
  *
- * Test define (checks' breakage, never shipping): ARIA_MUT_CP_NO_FLAGS (the flags are not read: nothing is ever
- * taken). */
+ * Test defines (checks' breakage, never shipping): ARIA_MUT_CP_NO_FLAGS (the flags are not read: nothing is ever
+ * taken), ARIA_MUT_CP_NO_SPLIT (the Underground Cemetery counted with the Reservoir again). */
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned u32;
 typedef int s32;
 
-extern volatile u8 aria_cur_sector;
+extern volatile u8 aria_cur_sector, aria_cur_room;
 extern const u8 aria_font_small[], aria_font_small_widths[];
 
 #define T            ((const volatile u8 *)AOF_SEED_COMPASS)
@@ -48,11 +48,28 @@ extern const u8 aria_font_small[], aria_font_small_widths[];
 #define CP           ((volatile u8 *)0x0203F2B8u)
 #define CP_SUM       (*(volatile u32 *)0x0203F2BCu)
 
+/* The current castle area: the room's sector, or the table's split area (the Underground Cemetery, 12: the lead,
+ * 2026-11-22, "Split the Cemetery") when the room is one of the split's rooms of that sector (the writer's list, from
+ * Aria's own banner room 7-13 and the door lists: tools/rando/patch/compass.py). */
+static u32 area_now(void)
+{
+    u32 s = aria_cur_sector, r = aria_cur_room;
+#ifndef ARIA_MUT_CP_NO_SPLIT
+    if (T[AOF_SEED_COMPASS_SPLIT_AREA] != 0xFF && s == T[AOF_SEED_COMPASS_SPLIT_SECTOR] && r < 64
+        && (T[AOF_SEED_COMPASS_SPLIT_ROOMS + (r >> 3)] >> (r & 7)) & 1)
+        return T[AOF_SEED_COMPASS_SPLIT_AREA];
+#endif
+    return s;
+}
+
 /* The counted locations of the current castle area not yet taken; -1 when the table is off or names no such area. */
 s32 aria_compass_left(void)
 {
-    u32 s = aria_cur_sector, first, n, i, left = 0;
-    if (T[0] != AOF_SEED_COMPASS_TABLE_VERSION || !(T[1] & AOF_SEED_COMPASS_ON) || s >= T[2])
+    u32 s, first, n, i, left = 0;
+    if (T[0] != AOF_SEED_COMPASS_TABLE_VERSION || !(T[1] & AOF_SEED_COMPASS_ON))
+        return -1;
+    s = area_now();
+    if (s >= T[2])
         return -1;
     first = T[AOF_SEED_COMPASS_CASTLE_INDEX + 2 * s];
     n = T[AOF_SEED_COMPASS_CASTLE_INDEX + 2 * s + 1];

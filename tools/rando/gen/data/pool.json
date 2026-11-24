@@ -1,5 +1,5 @@
 {
- "comment": "The combined randomizer's item pool (tools/rando/gen/items.py): every item of both games, by owner. Samus's: MARS's upgrades as tools/samus_pickups.py UPGRADES spells them, MARS's four security levels (its LEVEL_1-4 items), the tanks in the MARS base's counts (the station's 123 spots: seeds/soma-pickups.json `fusion`), the Ice Beam (seeds/samus-pickups.json) and the Infant Metroids (their number a setting). Soma's: round 6's pool as seeds/soma-pickups.json gives it (every soul once, his start souls included, the charged swing, the castle's weapons, armour and items with the Hard Mode and Boss Rush things), Aria's own names; the Chaos Ring replaces one Mana Prism when drawn (1 seed in 32, the lead 2026-11-21). Soma's things as [Aria's index in its kind's list, name]: lane L's item id is Fuse's code from them (tools/rando/gen/items.py). Names and numbers only, no ROM bytes.",
+ "comment": "The combined randomizer's item pool (tools/rando/gen/items.py): every item of both games, by owner. Samus's: MARS's upgrades as tools/samus_pickups.py UPGRADES spells them, MARS's four security levels (its LEVEL_1-4 items), the tanks in the MARS base's counts (the station's 123 spots: seeds/soma-pickups.json `fusion`), the Ice Beam (seeds/samus-pickups.json) and the Infant Metroids (their number a setting). Soma's: round 6's pool as seeds/soma-pickups.json gives it (every soul once, his start souls included, and the opening's Winged Skeleton, red soul 0, since the lead's answer of 2026-11-22 (m15-playtest-station.md 2.1), the charged swing, the castle's weapons, armour and items with the Hard Mode and Boss Rush things), Aria's own names; the Chaos Ring replaces one Mana Prism when drawn (1 seed in 32, the lead 2026-11-21). Soma's things as [Aria's index in its kind's list, name]: lane L's item id is Fuse's code from them (tools/rando/gen/items.py). Names and numbers only, no ROM bytes.",
  "samus": {
   "ability": [
    "Missiles",
@@ -36,6 +36,10 @@
  },
  "soma": {
   "red soul": [
+   [
+    0,
+    "Winged Skeleton"
+   ],
    [
     1,
     "Bat"
