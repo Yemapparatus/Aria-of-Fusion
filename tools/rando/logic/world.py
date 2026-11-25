@@ -291,11 +291,12 @@ class World:
         requirement of nothing stays nothing through the table. The edges whose height his own base jump and ledge
         grab do not climb (make_heights.py, in capabilities.json "height_edges": INFERRED from tools/soma_logic.py's
         model of his moves in each room) ask him also the table's "fusion.Hi-Jump" ("hi": Malphas, the Giant Bat or
-        Hippogryph) or "fusion.SpaceJump" ("fly": the Giant Bat or Hippogryph). His copy is the edge's "req_by", over
+        Hippogryph) or "fusion.SpaceJump" ("fly": the Giant Bat or Hippogryph; also an edge the model could not place);
+        "none" (the model does not pass it even with his height) is Samus's only. His copy is the edge's "req_by", over
         the other splits'. Counts in self.height_split."""
         tab = self.cap_tables.get("soma@fusion", {})
-        need = {"hi": tab.get("fusion.Hi-Jump"), "fly": tab.get("fusion.SpaceJump")}
-        self.height_split = {"hi": 0, "fly": 0}
+        need = {"hi": tab.get("fusion.Hi-Jump"), "fly": tab.get("fusion.SpaceJump"), "none": False}
+        self.height_split = {"hi": 0, "fly": 0, "none": 0}
         if not heights or None in need.values() or MUTATION == "height_none":     # the mutation: no height asked
             return
         for e in self.edges:
@@ -304,7 +305,8 @@ class World:
                 continue
             self.height_split[k] += 1
             base = e.get("req_by", {}).get("soma", e["req"])
-            e["req_by"] = dict(e.get("req_by", {}), soma=X.all_of(base, need[k]))
+            # "none": beyond the model even with his height (the coordinating session, 2026-11-24: Samus's only)
+            e["req_by"] = dict(e.get("req_by", {}), soma=False if k == "none" else X.all_of(base, need[k]))
 
     def _soma_speed(self, rooms):
         """The lead (2026-11-23): "Hippogryph should be logically required for vertical speed booster blocks". Where

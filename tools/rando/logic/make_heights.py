@@ -11,8 +11,10 @@ soul but his height (low), with Malphas's double jump (dj), with flight (fly: th
   "hi"   low fails, dj and fly each pass: the table's fusion.Hi-Jump (Malphas, or flight)
   "fly"  low and dj fail, fly passes: the table's fusion.SpaceJump (the Giant Bat or Hippogryph)
   "dj"   low and fly fail, dj passes (none expected): Malphas
-An edge the model does not pass even with both (its geometry beyond the model: a node in the air over a pit, an
-event's platform) is left as it is and counted. Node places: Randovania's coordinates (pixels in the room; its
+On the coordinating session's rule (2026-11-24: the side we always take when unsure): an edge in an elevator's room
+(its platform cells: the walker does not ride; he rides as Samus does, VERIFIED by the soma-elevator check) stays as
+it is; any other edge the model does not pass even with both (its geometry beyond the model: a node in the air over a pit, an event's platform) is "none",
+Samus's only; one whose places the model cannot set is "unplaced", asked flight. Node places: Randovania's coordinates (pixels in the room; its
 database under ref/randovania, read at run time), a door node by its door record (fusion_doors, the node's
 door_idx); a point is dropped to the floor below it. INFERRED throughout: a model of his moves, not a measurement.
 
@@ -110,6 +112,7 @@ def compute(fusion_rom=None):
         _, sb = cells_of(L, W, area, rb, xb, yb, db)
         if not rm or not sa or not sb:
             counts["no cells"] += 1
+            out["%s|%s" % (e["from"], e["to"])] = "unplaced"    # the safe side: asked flight (world.py)
             continue
         got = {}
         for kn, kit in K.items():
@@ -122,9 +125,13 @@ def compute(fusion_rom=None):
             counts["low"] += 1
             continue
         need = "hi" if got["dj"] and got["fly"] else "fly" if got["fly"] else "dj" if got["dj"] else None
+        if need is None and W["plat"].get((area, ra)):
+            counts["elevator"] += 1                 # an elevator's room: he rides it as Samus does (soma-elevator);
+            continue                                # the walker does not ride, so its ends stay as they are
         if need is None:
             counts["beyond the model"] += 1
             beyond.append("%s|%s" % (e["from"], e["to"]))
+            out["%s|%s" % (e["from"], e["to"])] = "none"        # the safe side: Samus's only (world.py)
             continue
         counts[need] += 1
         out["%s|%s" % (e["from"], e["to"])] = need

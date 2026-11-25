@@ -125,7 +125,7 @@ def soma_heights():
         with open(os.path.join(HERE, "data", "capabilities.json"), encoding="utf-8") as f:
             return json.load(f).get("height_edges", {}).get("soma@fusion", {})
     out, _ = MH.compute()
-    return {k: ("hi" if v == "dj" else v) for k, v in sorted(out.items())}
+    return {k: ("hi" if v == "dj" else "fly" if v == "unplaced" else v) for k, v in sorted(out.items())}
 
 
 def samus_in_castle():

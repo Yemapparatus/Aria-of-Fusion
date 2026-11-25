@@ -238,8 +238,9 @@ VERIFIED (`make rando-bundle`, then `python3 -m tools.rando patch --seed 1`; the
 | this lane on m1 694599f (five missiles, the power bombs reveal) | `AOF1-4OKLNtSprtVRMk42MFOKBQA` | c8fcb99672df7e6e59ed7d6fa0c1cde792e5602d |
 | this lane on m1 12f7621 (the Giant Ghost needs Skula under water) | `AOF1-IAaLNtSprtVRSrYwSVWKBQA` | 0be488d61e9460adf4616d82d4ce3dbfc093bc5f |
 | this lane on m1 e3edd46 (Soma's height on the station's edges) | `AOF1-9kGLNtSprtVRSjJPM1OKBQA` | 6cb9b3ad093e6981d592ca1812d327512fe33095 |
+| the same with the undecided edges on the safe side (8.1) | `AOF1-eJuLNtSprtVRsjBPtlCKBQA` | 60cdc63bc9301382d3980114db133cf993eccadb |
 
-Seeds 1-40 at each of the last four heads (`python3 -m tools.rando generate --seed N`, then `patch --seed N`; VERIFIED
+Seeds 1-40 at each of the last five heads (`python3 -m tools.rando generate --seed N`, then `patch --seed N`; VERIFIED
 2026-11-22, 23, 24 and the height fix):
 each is beatable from Samus's start and from Soma's, and every location of each is held (the patcher's report: 0 not
 held).
@@ -325,3 +326,28 @@ the low kit passes; 77 the model does not pass even with both (left as they are)
   the converter from `ref/randovania` and compared: none differs (VERIFIED). Soma's side is the capability table's
   boss rule by design (the lead's: beaten when the room is reached, but Mega-X the charged swing and the B.O.X. pair
   the dive kick).
+
+### 8.1 The edges the model cannot decide (the coordinating session, 2026-11-24: the safe side)
+
+The first build left 77 edges the model did not pass even with Malphas and flight, and 63 it could not place, as
+they were. Now (`make_heights.py`, `world.py` `_soma_height`):
+- **44 of the 77 lie in an elevator's room** (its platform cells; the walker does not ride an elevator, Soma rides one
+  as Samus does, VERIFIED by the `soma-elevator` check): left as they are. Making them Samus's only made every seed
+  unbeatable from Soma's start (the generator's "cannot be beaten from soma's start even with every item", 9 unit
+  tests failing: VERIFIED), as the elevators join the sectors.
+- **The other 33 are Samus's only** (Soma's requirement false), by room: Main Deck/Silo Catwalk (4); Sector 2
+  (TRO)/Data Courtyard (2), Nettori Arena (4), Overgrown Spire (3), Zig-Zag-Zone (1); Sector 3 (PYR)/Fiery Storage
+  (3), Garbage Chute (1), Namihe's Lair (2), Westbound Glass Tube (2); Sector 4 (AQA)/Aquarium Kago Storage (2),
+  Aquarium Pirate Tank (2), Broken Bridge (2), Serris Speedway (1); Sector 5 (ARC)/Data Room (2); Sector 6
+  (NOC)/Entrance Lobby (2).
+- **The 63 unplaced ask flight** (the Giant Bat or Hippogryph), by room: Sector 1 (SRX)/Charge Core Arena (7);
+  Sector 2 (TRO)/Data Courtyard (2), Dessgeega Dorm (3), Zig-Zag-Zone (6); Sector 3 (PYR)/B.O.X. Arena (8), Fiery
+  Storage (2), Garbage Chute (2), Lava Maze (2), Processing Access (2), Security Access (7); Sector 4 (AQA)/Drain
+  Pipe (2), Powamp Shaft (4), Reservoir Vault (5), Serris Arena (7); Sector 6 (NOC)/Twin Caverns West (2), X-B.O.X.
+  Garage (2).
+Each is a model's verdict (INFERRED), for a later measurement to loosen. Totals: 164 edges ask "hi", 205 flight, 33
+are Samus's only.
+
+Seeds 1-40 against the build before 8.1 (VERIFIED, the SeedSpecs' locations compared): all 40 change, each in 423-440
+of its 450 locations, as any change of the logic's data reshuffles a seed (the data version is part of the seed);
+all 40 are beatable from both starts and every location of each is held.
