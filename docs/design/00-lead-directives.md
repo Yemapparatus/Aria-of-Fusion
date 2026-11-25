@@ -4079,3 +4079,54 @@ What this fixes:
 - **R2's batch 11 (lane I's 59bfc10: pad swaps without the jingle, both heroes healed, swapping by L+R, Giant Ghost
   under water, the green Infant Metroid, the compass counting keycards, Metroids and the castle's canisters, Creaking
   Skull's bones, the page's ability toggles) is merged into m1.** Release candidate 7139 is built from it.
+
+## 2026-11-24: the page's links fixed; batch 12 merged
+
+The lead reported that none of the dev site's links worked (an error page on every click). Cause, found by lane W1:
+Cloudflare Pages redirects `x.html` to `x`, and the first service worker cached those redirected answers and served
+them to page loads, which Chromium-based browsers refuse; Firefox accepts them, so the local checks passed. Fixed in
+service worker v2 (pages network-first, nothing redirected stored or served, the old cache replaced), with a
+Pages-like server and a link walk added to `make web-firefox`. Release 7139 was rebuilt in place (the same pack). The
+lead:
+
+> Merge now
+
+What this fixes:
+
+- **R2's batch 12 (lane I's dd138fc: service worker v2, the release rule allowing a page-only rebuild of a folder) is
+  merged into m1.**
+
+## 2026-11-24: the dev site works
+
+> Good to go now, thank you
+
+What this fixes:
+
+- **Release 7139 with service worker v2 works on the lead's Cloudflare Pages dev deployment** (the links included),
+  as the lead reports. Publishing it at AriaofFusion.pages.dev stays the lead's step.
+
+## 2026-11-24: Soma's jump height on the station (a logic gap)
+
+The coordinating session explained the spoiler of seed AOF1-ZseLN... (swap anywhere: both heroes counted as available;
+the early game on Soma's souls). The lead:
+
+> Ok but Soma can't reach Arachnus as he can't jump high enough to make it through the first half of his room
+
+What this fixes:
+
+- **A logic defect:** Fusion's database assumes Samus's base jump, so a height it asks nothing for is counted free for
+  Soma too. Every station edge whose height Soma's base jump and ledge grab cannot climb must ask him for his height
+  (Malphas, Hippogryph or the Giant Bat, as the room needs); Arachnus's approach first (lane PB).
+
+> And Samus can't defeat him
+
+- **A second logic defect, the same seed:** with sphere 0's kit (no Missile Launcher; its spot holds a Missile Tank)
+  Samus cannot defeat Arachnus, yet the logic opens his arena's pickup at sphere 1. Lane PB checks what the logic asks
+  for Arachnus, measures what the game needs, and audits every Fusion boss's requirement against Randovania's.
+
+> I can confirm that missile tanks without missile launcher, and pb tanks without power bombs, do not let you fire the
+> weapon
+
+- **In the game, tanks only add capacity:** firing missiles needs the Missile Launcher (Missiles), firing power bombs
+  needs Power Bombs (the lead, confirmed in play). The logic must ask exactly that; no requirement may be met by a
+  tank alone (lane PB checks the converted logic and the fill).
