@@ -10,6 +10,10 @@ each one, its area and the flag that says it is taken, from the image itself (no
                     the ROM), or the Underground Cemetery (below); and the entity's collected flag (+8, a bit index into
                     EWRAM 0x02000360, set by every take: Aria's own, Samus's and Soma's of a Fusion item;
                     docs/design/m14-foreign-items.md 4.2)
+  one of the three candles (tools/rando/patch/compose.py CANDLE_FLAGS)  the same, when the image's entity is a room
+                    pickup (compose made it one: --seedspec, the patcher); when it is still the ROM's candle (a test
+                    image built with --seed-tables, whose castle spots are the caller's tables and the ROM's own, so
+                    the seed's thing is not there) it is left out: nothing there can be taken (lane D2, 2026-11-26)
   The Underground Cemetery (the lead, 2026-11-22: "Split the Cemetery"): Aria's own area-name banner (cvaos
   sub_0800FCB8) names area 12 for room 7-13 of sector 7 alone; the Cemetery is that room and every room whose every way
   to the castle's start (0-0) passes through it, by the rooms' own door lists (the image's): 7-13, 16, 22, 34-37, 41,
@@ -44,7 +48,7 @@ import layout as layoutlib  # noqa: E402
 import soma_pickups  # noqa: E402
 
 from . import PatchError, put, table  # noqa: E402
-from .compose import MARS_SOURCES  # noqa: E402
+from .compose import CANDLE_FLAGS, MARS_SOURCES  # noqa: E402
 
 OWNS = ("compass",)
 VERSION = 2
@@ -218,6 +222,9 @@ def lists(spec, image_of):
         ref = loc.get("ref", {})
         if loc["world"] == "aria" and "entity" in ref:
             e = int(ref["entity"], 16)
+            if (lid in CANDLE_FLAGS and e in ents and img.aria(e + 5, 1) != ENTITY_PICKUP
+                    and os.environ.get("COMPASS_MUTATE") != "candles-refused"):
+                continue                     # a candle the image keeps as the ROM's (--seed-tables): nothing to take
             if e not in ents or img.aria(e + 5, 1) != ENTITY_PICKUP:
                 raise PatchError("compass: %s (entity 0x%08X) is not a room pickup of the castle" % (lid, e))
             flag = img.aria(e + 8, 2)

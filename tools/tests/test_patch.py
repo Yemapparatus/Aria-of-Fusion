@@ -704,6 +704,19 @@ class CompassTableTest(unittest.TestCase):
             with self.assertRaises(P.PatchError, msg=ids):
                 self.lists(self.spec(ids))
 
+    def test_candles(self):
+        """Lane D2 (2026-11-26; lane I's batch 14 run: 20 checks built with --seed-tables stopped on "aria.loc.item_75
+        ... is not a room pickup of the castle"): a candle whose entity the image keeps as no pickup (a --seed-tables
+        image: compose's rewrite is the --seedspec path's) is left out; a candle the image made a pickup counts by its
+        flag; any other location that is no pickup is still refused. Breakage COMPASS_MUTATE=candles-refused."""
+        spec = self.spec(["aria.loc.item_75", "aria.loc.item_73", "aria.loc.0"])
+        spec["locations"] += [{"id": "aria.loc.item_75", "world": "aria", "ref": {"entity": "0x08600000"}},
+                              {"id": "aria.loc.item_73", "world": "aria", "ref": {"entity": "0x0850000C"}}]
+        CW, b = self.lists(spec)
+        self.assertEqual(CW.decode(b)["castle"], {0: [11, 10]})
+        with mock.patch.dict(os.environ, {"COMPASS_MUTATE": "candles-refused"}), self.assertRaises(P.PatchError):
+            self.lists(spec)
+
 
 class CastlePaletteTest(unittest.TestCase):
     """Batch 8 (the lead, 2026-11-23: JonataGuitar's recolour, re-encoded): the castle palette changes only palette

@@ -317,9 +317,8 @@ def rando_candles():
     image's table names the spoiler's item at the flag. Then (not a canister, which a blow opens) it is moved onto him:
     gone and its flag set. Pictures before and after.
 
-    Breakages: PATCH_MUTATE=candles-kept (the candles left as they were; the check then leaves the candles out of what
-    the compass's writer counts, rando.patch.compass.counted, which would refuse the build): fails, none found.
-    AOF_TEST_MUTATE=check:candles-no-scene (the
+    Breakages: PATCH_MUTATE=candles-kept (the candles left as they were; the compass's writer then leaves them out, as
+    for a --seed-tables image): fails, none found. AOF_TEST_MUTATE=check:candles-no-scene (the
     request made during the opening scene, as before): fails at the Arena's candle."""
     import struct
     from .compass import castle_rooms_of_entities
@@ -336,13 +335,7 @@ def rando_candles():
     no_scene = C.check_mutation("candles-no-scene")
     P, res = [], {"seed": SEED, "mutation": mut or ("check:candles-no-scene" if no_scene else None)}
     spec, res["swap"] = _candles_spec(_seed())
-    if mut == "candles-kept":        # the breakage's image: counted things at kept candles would stop the build
-        from rando.patch import compass as CW
-        real = CW.counted
-        with mock.patch.object(CW, "counted", lambda s: [i for i in real(s) if i not in compose.CANDLE_FLAGS]):
-            img_path, info = _seed_image(out, spec)
-    else:
-        img_path, info = _seed_image(out, spec)
+    img_path, info = _seed_image(out, spec)
     with open(img_path, "rb") as f:
         img = f.read()
     table = int(info["seed"]["symbols"]["sm_pk_table"], 16) - 0x08000000
