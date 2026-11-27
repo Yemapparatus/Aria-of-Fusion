@@ -6,7 +6,8 @@ are those runs') and the variant records read from the image.
 
 soma-reds-thrower  vanilla base; the soma-life image, the session of soma-reds (Sector 1 room 21, facing left, the
   room's sprite in slot 1 kept where a step says at health 999). His red soul poked to each variant's soul in turn,
-  MP 80:
+  MP 80 (each variant's record's cost, but Bomber Armor's 50: lane PB, batch 14, the lead, 2026-11-26: "Make Bomber
+  Armor cost 50MP"; combat.c sc_red_cost):
   0  Rock Armor (byte 14): MP falls by 22; slot 0 is the thrower's kind (0x18) from the press frame; its flight is
      Aria's arithmetic from the variant (v += g, then the move, from the frame after the throw), equal to Aria's
      measured first six places; the first frame its floor probe (y + 0, the probe table read from the image) meets a
@@ -47,6 +48,7 @@ Mutations (SOMA_REDS_THROWER_MUTATE), each must make the check fail:
   currynow  REDS_MUT_CURRY_NOW: the dish's blocks go on the frame it lands (no delay).
   curryaria REDS_MUT_CURRY_ARIA: they go on landing + 123, Aria's own delay, as before the lead's 41.
   currynone REDS_MUT_CURRY_NONE: the resting dish breaks nothing.
+  bacost    SC_MUT_BA_COST: Bomber Armor costs its record's 80, as before batch 14 (2 fails).
 """
 import json
 import os
@@ -69,7 +71,7 @@ MD_BLAST = 5                      # combat.c: a slot that is a Power Bomb explos
 THROWER = 0x084F12C8              # vanilla Aria: the thrower's variants, 24 B
 PROBE, PROBE_REST = 0x084F1388, 0x084F139C
 SOULS = {0: 14, 1: 19, 2: 47, 4: 41, 5: 9}
-COST = {0: 22, 1: 30, 2: 80, 4: 19, 5: 14}
+COST = {0: 22, 1: 30, 2: 50, 4: 19, 5: 14}         # Bomber Armor's record says 80; 50 on the station (batch 14)
 ARIA = {0: [(-8.0, -26.0), (-9.0, -28.125), (-10.0, -30.125), (-11.0, -32.0), (-12.0, -33.75), (-13.0, -35.375)],
         1: [(-8.0, -26.0), (-10.0, -27.375), (-12.0, -28.625), (-14.0, -29.75), (-16.0, -30.75), (-18.0, -31.625)],
         2: [(-8.0, -26.0), (-9.0, -28.375), (-10.0, -30.625), (-11.0, -32.75), (-12.0, -34.75), (-13.0, -36.625)],
@@ -79,7 +81,7 @@ GIANT_MTX = [[-254, 28, 28, 254], [-249, 56, 56, 249], [-242, 83, 83, 242], [-23
              [-217, 134, 134, 217]]
 MUTS = {"none": "REDS_MUT_NONE", "bounce": "REDS_MUT_TH_NO_BOUNCE", "flat": "REDS_MUT_TH_FLAT",
         "oldblast": "REDS_MUT_BOMBER_OLD_BLAST", "pbstun": "SC_MUT_PB_STUN_STAYS", "currynow": "REDS_MUT_CURRY_NOW",
-        "curryaria": "REDS_MUT_CURRY_ARIA", "currynone": "REDS_MUT_CURRY_NONE"}
+        "curryaria": "REDS_MUT_CURRY_ARIA", "currynone": "REDS_MUT_CURRY_NONE", "bacost": "SC_MUT_BA_COST"}
 
 
 def variant(img, delta, v):

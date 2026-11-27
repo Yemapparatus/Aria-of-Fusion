@@ -3164,11 +3164,101 @@ MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS
        "throw": "SOMA_MUT_OMEGA_THROW_OLD", "slash": "SOMA_MUT_OMEGA_SLASH_OLD", "escape": "SOMA_MUT_ESCAPE_SLOT_FREE",
        "land": "SOMA_MUT_OMEGA_LAND_PICTURE",
        # the final playtest batch (m8-soma-bosses.md 14)
-       "obox": "SOMA_MUT_OMEGA_BOX_OLD"}
+       "obox": "SOMA_MUT_OMEGA_BOX_OLD",
+       # lane PB, batch 14 (m15-playtest-station.md 10)
+       "corereach": "SOMA_MUT_CORE_REACH_NONE"}
 
 
 def soma_boss_charge(check="soma-boss-charge"):
     return run(check, charge, MUT)
+
+
+CORE_FLOOR_Y = 1727                     # room 1/40: his feet on the platform under the core's target (row 27's top)
+CORE_TOP_K = 112                        # soma.c HEIGHT: his box's top over his feet, sub-pixels
+CORE_HALF = 32                          # the waiting core's box, half a block each way (mf beam_core_x.c)
+
+
+def core_reach(t, want, r, out):
+    """soma-core-reach (lane PB, batch 14; m15-playtest-station.md 10; the lead, 2026-11-26: "Several Core-X become
+    grabbable at a point slightly too high in the air for Soma to reach without any height upgrades. Make the grab
+    point a little lower"). Six of the station's Core-X targets are 96 px over the floor under them (core_rest.py:
+    Arachnus's, Yakuza's, Nettori's among them); a freed core waits within 6 sub-pixels of its target and bobs 0 to 18
+    under it (mf sCoreXIdleYSpeed, read). The Charge Beam Core-X (Sector 1 room 40, door 82): the statue's ball broken
+    by swings, then the eye's health 0 (its own update frees the core then, pose 0x5C, as Samus's missiles do); the
+    core goes to its target and waits (pose 0x5E). Two plain jumps of his (A held 40 frames, no ability soul on) from the
+    platform under it, the core's place written first:
+      high   112 px over his feet: not absorbed (the grab comes lower by a little: CORE_REACH, 12 px);
+      worst  97.5 px over his feet (a 96 px target's highest waiting place, its arrival 6 sub-pixels up): absorbed
+             (pose 0x5F) within the jump.
+    Each records his feet's highest place and the core's lowest. Mutation corereach (SOMA_MUT_CORE_REACH_NONE: his own
+    box for a waiting core, as before): worst is not absorbed."""
+    r["room"] = warp(t, 1, 82)
+    want(r["room"] == [1, 40], "the warp did not reach Sector 1 room 40: %r", r["room"])
+    hold(t, "LEFT", 4)
+    to_x(t, 500)
+    formed = None
+    for i in range(300):
+        hold(t, "B" if i % 12 < 3 else "none", 1)
+        if find(t, CHARGE_CORE):
+            formed = i
+            break
+    want(formed is not None, "ball: the statue did not become the Charge Beam Core-X: %r", sprites(t))
+    t.run(60)
+    eye = find(t, CHARGE_EYE, True)
+    want(eye is not None, "the Charge Core-X's eye is not there: %r", sprites(t))
+    if eye is None:
+        return
+    t.write(SPRITES + eye["i"] * 0x38 + 0x14, 16, 0)
+    rest = None
+    for i in range(900):
+        t.write(SOMA_HP, 16, 9999)
+        t.run(1)
+        c = find(t, CHARGE_CORE)
+        if c and c["pose"] == POSE_RESTING:
+            rest = c
+            break
+    r["rest"] = rest
+    want(rest is not None, "the core did not go to its target: %r", sprites(t))
+    if rest is None:
+        return
+    t.run(30)
+
+    def jump(tag, height):
+        c = find(t, CHARGE_CORE)
+        t.write(SPRITES + c["i"] * 0x38 + 2, 16, CORE_FLOOR_Y + 1 - height)
+        put_at(t, c["x"], CORE_FLOOR_Y)
+        t.run(8)
+        y0 = t.read(F_Y, 16)
+        feet, core_low, got = y0, None, None
+        t.keys("A")
+        for f in range(70):
+            if f == 40:
+                t.keys("none")
+            t.run(1)
+            feet = min(feet, t.read(F_Y, 16))
+            c = find(t, CHARGE_CORE)
+            if c is None:
+                break
+            core_low = c["y"] if core_low is None else max(core_low, c["y"])
+            if c["pose"] == POSE_ABSORBED:
+                got = f
+                break
+        t.keys("none")
+        j = r[tag] = {"core_over_feet_px": height / 4.0, "feet_rise_px": (y0 - feet) / 4.0, "absorbed_on": got,
+                      "his_top_px": (y0 - feet + CORE_TOP_K) / 4.0,
+                      "core_bottom_px": None if core_low is None else (y0 - core_low - CORE_HALF) / 4.0}
+        t.shot(os.path.join(out, "core-reach-%s.png" % tag))
+        t.run(20)
+        return j
+
+    hi = jump("high", 448)
+    want(hi["absorbed_on"] is None, "high: a plain jump took a core 112 px over his feet: %r", hi)
+    worst = jump("worst", 390)
+    want(worst["absorbed_on"] is not None, "worst: a plain jump did not take a core 97.5 px over his feet: %r", worst)
+
+
+def soma_core_reach(check="soma-core-reach"):
+    return run(check, core_reach, MUT)
 
 
 def soma_boss_zazabi(check="soma-boss-zazabi"):
@@ -3238,4 +3328,4 @@ CHECKS = {"soma-boss-charge": soma_boss_charge, "soma-boss-zazabi": soma_boss_za
           "soma-boss-ridley": soma_boss_ridley, "soma-boss-box2": soma_boss_box2, "soma-boss-omega": soma_boss_omega,
           "soma-boss-omega-vanilla": soma_boss_omega_vanilla,
           "soma-boss-nightmare-gravity": soma_boss_nightmare_gravity, "soma-boss-arachnus": soma_boss_arachnus,
-          "soma-boss-box": soma_boss_box, "soma-boss-escape": soma_boss_escape}
+          "soma-boss-box": soma_boss_box, "soma-boss-escape": soma_boss_escape, "soma-core-reach": soma_core_reach}
