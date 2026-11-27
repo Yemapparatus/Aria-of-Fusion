@@ -4130,3 +4130,39 @@ What this fixes:
 - **In the game, tanks only add capacity:** firing missiles needs the Missile Launcher (Missiles), firing power bombs
   needs Power Bombs (the lead, confirmed in play). The logic must ask exactly that; no requirement may be met by a
   tank alone (lane PB checks the converted logic and the fill).
+
+## 2026-11-26: playtest notes (spikes, weapon priority, souls while crouched, Core-X grab, money bags, compass, warps, swap and room state)
+
+> * In the lower clock tower, post Skula check, the downward facing spikes on the ceiling do no damage to Samus
+> * Raise the priority of Samus's weapons in the pool, particularly beams. Soma is getting weapons way faster.
+> * Make Bomber Armor cost 50MP
+> * Samus got stuck on the stairs in the Garden room containing a Golem
+> * Several Core-X become grabbable at a point slightly too high in the air for Soma to reach without any height
+>   upgrades. Make the grab point a little lower
+> * There are a few checks in the castle that typically have money-bags but should be part of the rando item check
+>   pool. Compare to standard Fuse rando settings to see these checks
+> * In the Stormy Towers section of Quarters, there's a few broken graphics in the background sky
+> * Bomber Armor needs to be useable while crouched, and I still couldn't deploy Mandragora while crouched either
+> * Major item checks count against the compass even when they've been replaced with minor checks. Ensure that the
+>   compass only goes down when progression items or soul canisters are picked up
+> * I froze a Wooden Golem and it had a clipdata that was way too tall
+> * Add an option to warp to the start of the castle from inside the castle (equivalent to the ability to warp to
+>   start as Samus in the station
+> * Add an option for Soma in the Station to warp to start without swapping to Samus first
+> * Swapping characters refreshes the room state, which respawns enemies and breakable blocks. The enemies isn't a huge
+>   issue.
+
+What this fixes (lanes: PA the castle and Samus, PB Soma on the station, D the pool and the compass, SW the menus and
+the swap):
+
+- **Defects, castle (PA):** the Lower Clock Tower's ceiling spikes after the Skula check do not hurt Samus; Samus
+  stuck on the stairs of the Floating Garden's Golem room; broken background sky in Inner Quarters' stormy towers; a
+  frozen Wooden Golem's platform far too tall.
+- **Soma on the station (PB):** Bomber Armor costs 50 MP; Bomber Armor and Mandragora can be used while crouched;
+  every Core-X's grab point a little lower, so Soma reaches it without height.
+- **The pool and the compass (D):** Samus's weapons, beams above all, placed earlier (a fill priority); the castle's
+  money-bag spots that Fuse's standard settings count as checks join the pool; the compass counts only progression
+  items and soul canisters, by what a spot holds, not what it held in vanilla.
+- **Menus (SW):** "warp to start" in the castle, as Samus has on the station; Soma on the station can warp to start
+  without swapping; **a swap keeps the room's broken blocks** (respawned enemies are acceptable).
+- **Batch 13 (the height logic) is re-run:** lane I stopped on an expired sign-in before its suite.
