@@ -3207,7 +3207,9 @@ MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS
        # lane PB, batch 14 (m15-playtest-station.md 10)
        "corereach": "SOMA_MUT_CORE_REACH_NONE",
        # lane SX, batch 14 (m14-sox.md 13.3)
-       "ridleywall": "SOMA_MUT_RIDLEY_WALL"}
+       "ridleywall": "SOMA_MUT_RIDLEY_WALL",
+       # lane SX, batch 15 (m14-sox.md 14.2)
+       "fxkeep": "SOMA_MUT_YAKUZA_FX_NO_RESTORE", "fxnone": "SOMA_MUT_YAKUZA_FX_NONE"}
 
 
 # ---- lane SX, batch 14 (the lead, 2026-11-26: "Ridley let me go after grabbing me (Soma) and I zipped through the wall
@@ -3338,6 +3340,197 @@ def ridley_wall(t, want, r, out):
 
 
 ridley_wall.weapon = BROADSWORD
+
+
+# ---- lane SX, batch 15 (the lead, 2026-11-26: Yakuza "stays weak to fire ... and its fire hit effect is drawn";
+# m14-sox.md 14.2; granted in R2-ram.md: OBJ tiles 0x148-0x15F, 0x168-0x17F and palette row 13, in room 86 only) ----
+YFX_TILES = list(range(0x148, 0x160)) + list(range(0x168, 0x180))
+COMMON_GFX = 0x083E419C                 # mf sCommonSpritesGfx (symbols.txt, both bases): OBJ tile 0x40 on
+YFX_ROW, YFX_PLACE = 13, 9              # elemfx.c YK_ROW, G_YAKUZA (struct Fx +0xA)
+EFX = 0x030066C8                        # elemfx.c struct Efx: two struct Fx of 12 B (+0 on, +1 n, +0xA gslot)
+PARTICLES, PE_FIRE_BEAM = 0x030007F8, 43   # mf gParticleEffects[16] (12 B), PE_FIRE_BEAM (its shown frame: tile 0x16A)
+YFX_FIRST = set(range(0x148, 0x154)) | set(range(0x168, 0x174))   # the first effect's place (columns 8-19)
+LAEVATAIN = 13                          # Aria's weapon 13: Flame
+
+
+def yfx_wrong(t, rom):
+    """The granted tiles that differ from Fusion's own copy (sCommonSpritesGfx), as hex tile numbers."""
+    v = bytes(t.mem(0x06010000 + 32 * 0x140, 32 * 0x40))
+    return ["0x%03X" % k for k in YFX_TILES if v[32 * (k - 0x140):32 * (k - 0x140 + 1)]
+            != rom[32 * (k - 0x40):32 * (k - 0x40 + 1)]]
+
+
+def yfx_effects(t):
+    b = bytes(t.mem(EFX, 0x1C))
+    return [{"on": b[12 * k], "n": b[12 * k + 1], "place": b[12 * k + 0xA]} for k in range(2)]
+
+
+def yfx_entries(t):
+    """Shown OAM entries drawing from the granted tiles: (tile, row)."""
+    raw, out = bytes(t.mem(0x07000000, 1024)), []
+    for i in range(128):
+        a0, a1, a2 = (raw[8 * i] | raw[8 * i + 1] << 8, raw[8 * i + 2] | raw[8 * i + 3] << 8,
+                      raw[8 * i + 4] | raw[8 * i + 5] << 8)
+        if (a0 & 0x300) != 0x200 and (a2 & 0x3FF) in YFX_TILES:
+            out.append(((a2 & 0x3FF), a2 >> 12))
+    return out
+
+
+def splash(t, rom, out, name):
+    """A common sprite drawn from those tiles just after: Fusion's fire beam particle (as ParticleSet makes it) by him,
+    whose shown frames draw tile 0x16A, in the first effect's place; over 40 frames its entries naming the granted
+    tiles, and every granted tile against Fusion's own copy then (byte for byte: what any common sprite drawn from them
+    shows). (Its frame 0, tile 0x169, which the effect writes, is never shown: a timer of 1 passes it, mf
+    ParticleUpdateAnimation.)"""
+    a = None
+    for i in range(16):
+        if not t.read(PARTICLES + 12 * i, 8):
+            a = PARTICLES + 12 * i
+            x, y = pos(t)
+            for off, bits, v in ((0, 8, 1), (1, 8, 0), (2, 8, PE_FIRE_BEAM), (3, 8, 0), (4, 8, 0), (6, 16, 0),
+                                 (8, 16, y - 32), (10, 16, x + 64)):
+                t.write(a + off, bits, v)
+            break
+    seen, wrong, shot = [], [], False
+    for i in range(40):
+        t.write(SOMA_HP, 16, 9999)
+        t.run(1)
+        e = yfx_entries(t)
+        if e:
+            seen += e
+            wrong += yfx_wrong(t, rom)
+            if not shot:
+                t.shot(os.path.join(out, "yakuza-fx-%s-splash.png" % name))
+                shot = True
+    return {"entries": sorted(set(seen))[:8], "first_place": sorted({k for k, _ in seen} & YFX_FIRST),
+            "wrong": sorted(set(wrong))[:8]}
+
+
+def yakuza_fx(t, want, r, out):
+    """soma-yakuza-fx: Main Deck room 86 with Laevatain (Flame) worn; Yakuza comes. Its fire hit effect is drawn in the
+    granted place (elemfx.c G_YAKUZA: OBJ tiles 0x148-0x15F and 0x168-0x17F, palette row 13), and every one of those
+    tiles is Fusion's own common sprite tile again (sCommonSpritesGfx, byte for byte) A when the effect ends, and B when
+    he leaves the room while one is out (a door into Main Deck room 44); after each, Fusion's fire beam particle,
+    drawn from the first place's tiles, draws them as its own. Mutations fxkeep (SOMA_MUT_YAKUZA_FX_NO_RESTORE) and fxnone
+    (SOMA_MUT_YAKUZA_FX_NONE) fail it."""
+    import fusion_base
+    rom = fusion_base.rom("mars")[COMMON_GFX - 0x08000000:][:14 * 32 * 32]
+    r["room"] = warp(t, 0, 3)
+    want(r["room"] == [0, 86], "the warp did not reach Main Deck room 86: %r", r["room"])
+    t.write(SOMA_ABIL, 8, t.read(SOMA_ABIL, 8) | 4)
+    r["weapon"] = t.read(REC + 0x10 + 0x0C, 8)
+    hold(t, "LEFT", 150)
+    came = None
+    for i in range(300):
+        y = find(t, YAKUZA)
+        if y and y["pose"] not in (0x37, 0x38):
+            came = i
+            break
+        t.run(1)
+    want(came is not None and r["weapon"] == LAEVATAIN, "start: Yakuza did not come, or not Laevatain: %r", r)
+    if came is None:
+        return
+    r["before_wrong"] = yfx_wrong(t, rom)
+    want(not r["before_wrong"], "yardstick: the granted tiles are not Fusion's common sprites before any hit: %r",
+         r["before_wrong"])
+
+    def hit_bot(maxf):
+        """The phase-1 bot of soma-boss-yakuza (charged swings into its open mouth) until an effect is out."""
+        jump_t, cross, cross_r = -1, 0, False
+        with charged(t):
+            for i in range(maxf):
+                t.write(SOMA_HP, 16, 9999)
+                if any(e["on"] for e in yfx_effects(t)):
+                    t.keys("none")
+                    return i
+                y = find(t, YAKUZA)
+                if y is None:
+                    return None
+                win = y["pose"] in Y_WINDOW and not y["pr"] & 0x40
+                x = pos(t)[0]
+                kk = []
+                if t.read(F_POSE, 8) == P_GRABBED_Y:
+                    jump_t, cross = -1, 0
+                    kk.append(wiggle(i))
+                elif jump_t >= 0:
+                    jump_t += 1
+                    if abs(y["x"] - x) > 16:
+                        kk.append("RIGHT" if y["x"] > x else "LEFT")
+                    if jump_t < 14 or 18 <= jump_t < 34:
+                        kk.append("A")
+                    if 20 <= jump_t < 25:
+                        kk.append("B")
+                    if jump_t > 30 and t.read(0x03006002, 8):
+                        jump_t = -1
+                elif win:
+                    if abs(y["x"] - x) > 16:
+                        kk.append("RIGHT" if y["x"] > x else "LEFT")
+                    elif t.read(0x03006002, 8):
+                        jump_t = 0
+                        kk.append("A")
+                elif cross:
+                    cross -= 1
+                    kk.append("RIGHT" if cross_r else "LEFT")
+                elif abs(y["x"] - x) < 192:
+                    if x < Y_FLOOR[0] + 96 or x > Y_FLOOR[1] - 96:
+                        cross, cross_r = 90, x < 600
+                    else:
+                        kk.append("LEFT" if y["x"] > x else "RIGHT")
+                t.keys("+".join(kk) or "none")
+                t.run(1)
+        return None
+
+    # A: a hit's effect, drawn in the place, then its end
+    a = r["A"] = {"after": hit_bot(4000)}
+    want(a["after"] is not None, "A: no hit effect of his on Yakuza in 4,000 frames: %r", yfx_effects(t))
+    if a["after"] is None:
+        return
+    a["effects"] = yfx_effects(t)
+    drawn, rows, shot, end = 0, set(), False, None
+    for i in range(120):
+        t.write(SOMA_HP, 16, 9999)
+        t.write(F_INV, 8, 30)
+        t.run(1)
+        e = yfx_entries(t)
+        if e:
+            drawn += 1
+            rows |= {rw for _, rw in e}
+            if not shot:
+                t.shot(os.path.join(out, "yakuza-fx-A-drawn.png"))
+                shot = True
+        if not any(x["on"] for x in yfx_effects(t)):
+            end = i
+            break
+    t.run(2)
+    a.update(drawn_frames=drawn, rows=sorted(rows), ended_after=end, wrong_after=yfx_wrong(t, rom))
+    want(a["effects"][0]["place"] == YFX_PLACE and a["effects"][0]["n"] == 2 and drawn >= 4 and rows == {YFX_ROW},
+         "A: the fire effect (n 2) was not drawn from the granted tiles with row 13 (place 9): %r", a)
+    want(end is not None and not a["wrong_after"],
+         "A: when the effect ended, the granted tiles were not Fusion's common sprites again: %r", a)
+    a["splash"] = splash(t, rom, out, "A")
+    want(a["splash"]["first_place"] and not a["splash"]["wrong"],
+         "A: the fire beam particle after it did not draw the first place's tiles as Fusion's own: %r", a["splash"])
+    # B: the next hit's effect, and a door while it is out
+    b = r["B"] = {"after": hit_bot(4000)}
+    want(b["after"] is not None, "B: no second hit effect of his on Yakuza in 4,000 frames: %r", yfx_effects(t))
+    if b["after"] is None:
+        return
+    t.run(2)
+    b["effects"] = yfx_effects(t)
+    b["wrong_out"] = yfx_wrong(t, rom)                  # (the effect's frame in the tiles: the yardstick of the room change)
+    b["room"] = warp(t, 0, 192)
+    t.run(4)
+    b.update(effects_after=yfx_effects(t), wrong_after=yfx_wrong(t, rom))
+    want(b["effects"][0]["place"] == YFX_PLACE and b["wrong_out"] and b["room"] == [0, 44],
+         "B: no effect out in the place (its tiles written) before the door into room 44: %r", b)
+    want(not any(x["on"] for x in b["effects_after"]) and not b["wrong_after"],
+         "B: after the door the granted tiles were not Fusion's common sprites again: %r", b)
+    b["splash"] = splash(t, rom, out, "B")
+    want(b["splash"]["first_place"] and not b["splash"]["wrong"],
+         "B: the fire beam particle in room 44 did not draw the first place's tiles as Fusion's own: %r", b["splash"])
+
+
+yakuza_fx.weapon = LAEVATAIN
 
 
 def soma_boss_charge(check="soma-boss-charge"):
@@ -3501,4 +3694,5 @@ CHECKS = {"soma-boss-charge": soma_boss_charge, "soma-boss-zazabi": soma_boss_za
           "soma-boss-nightmare-gravity": soma_boss_nightmare_gravity, "soma-boss-arachnus": soma_boss_arachnus,
           "soma-boss-box": soma_boss_box, "soma-boss-escape": soma_boss_escape,
           "soma-core-reach": soma_core_reach,
-          "soma-ridley-wall": lambda check="soma-ridley-wall": run(check, ridley_wall, MUT, pickups=True)}
+          "soma-ridley-wall": lambda check="soma-ridley-wall": run(check, ridley_wall, MUT, pickups=True),
+          "soma-yakuza-fx": lambda check="soma-yakuza-fx": run(check, yakuza_fx, MUT, pickups=True)}

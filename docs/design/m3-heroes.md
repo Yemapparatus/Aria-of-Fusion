@@ -919,6 +919,11 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   in most rooms) and that slot's palette row (Aria's row 6, 7 or 8 written there), only while an effect is out (at most
   40 frames after a hit; since `m8-soma-mode.md` 64 every hit of his blade makes one); none while the sign shows a row other than its own or while a broken canister's pictures are
   out (`elemfx.c`). OAM entries in front of his parts, priority one over his.
+  **Yakuza's room** (lane SX, batch 15, `m14-sox.md` 14.2; granted by the coordinating session, R2-ram.md): in Main
+  Deck room 86 (no slot free there), a hit on Yakuza draws its effect in **OBJ tiles 0x148-0x15F and 0x168-0x17F**
+  (columns 8-31 of tile rows 10-11, Fusion's common sprites) with **OBJ palette row 13**, only while such an effect is
+  out; each of its 24 tiles is written back from `sCommonSpritesGfx` (ROM, `symbols.txt`) when it ends or the room
+  changes.
 - **The Hippogryph's bonk pieces** (round 5, lane E, `m8-soma-engine-r5.md` 11; `bonk.c`): column 5 of the first tile
   row of the LEVEL UP sign's slot (slot 7: tile 0x3C5, in most rooms; one 8 x 8 cell, the five pieces share it) and that
   slot's palette row (Aria's row 6 written there, as the sign and the row-6 hit effects write it), only for the second

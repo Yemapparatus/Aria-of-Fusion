@@ -117,26 +117,35 @@ static const struct Row ROWS[] = {
     /* the bosses ("Bosses:"), wherever they are fought; Zazabi, Serris and Mega Core (the Varia Core-X 0x46, its
      * Mega-X and shields) are "Same as sector" and have no row */
     {0x3A, ANY, 1, 0, EL_SLASH, 0},                        /* PSPRITE_ARACHNUS */
-    /* Lane SX, batch 14 (the lead, 2026-11-26: "All bosses should have the same weakness as the rest of their sector
-     * enemies"; m14-sox.md 13.2): a boss fought in a sector is weak to what that sector's enemies are weak to (its own
-     * resistances kept, Reading). B.O.X. (Sector 3 room 23): Ice, was Thunder; B.O.X. 2 (Sector 6 room 16): Holy, was
-     * Thunder; Nightmare (Sector 5 room 20): Fire, was Holy and Thunder. Nettori (Sector 2, Fire) and Ridley (Sector 1,
-     * Sword) were so already; the Main Deck's bosses keep their rows (Yakuza Fire, the lead's own words). */
-#ifndef SOMA_EL_MUT_BOSS_OWN        /* the soma-elements checks' breakage: the bosses' own weaknesses, as before */
-    {0x62, ANY, 1, 0, EL_WATER, 0},                        /* PSPRITE_BOX (Sector 3: Ice) */
-    {0x55, ANY, 1, 0, EL_HOLY, 0},                         /* PSPRITE_BOX_2 (Sector 6: Holy) */
-#else
+    /* Lane SX, batches 14 and 15 (the lead, 2026-11-26: "All bosses should have the same weakness as the rest of their
+     * sector enemies", and of the resistances "yes"; m14-sox.md 13.2, 14.1): a boss fought in a sector is weak to, and
+     * resists, what that sector's enemies are weak to and resist (AREA_WEAK, AREA_RES). B.O.X. (Sector 3 room 23): Ice,
+     * resists Fire; B.O.X. 2 (Sector 6 room 16): Holy, resists Dark; Nightmare (Sector 5 room 20): Fire, resists Ice;
+     * Nettori (Sector 2): Fire, resists nothing; Ridley (Sector 1): Sword, resists nothing. Yakuza (Main Deck room 86)
+     * keeps Fire and Holy (the lead's own words) and resists nothing, as the Main Deck's enemies. Arachnus, the SA-X and
+     * the Omega Metroid (Main Deck) resisted nothing already; the Core-X stay neutral. */
+#if defined(SOMA_EL_MUT_BOSS_OWN)   /* the soma-elements checks' breakage (batch 14): the bosses' own rows, as before */
     {0x62, ANY, 1, 0, EL_THUNDER, 0},
     {0x55, ANY, 1, 0, EL_THUNDER, 0},
-#endif
-    {0x51, ANY, 1, 0, EL_FLAME | EL_HOLY, EL_DARK},        /* PSPRITE_YAKUZA */
-    {0x54, ANY, 1, 0, EL_FLAME, EL_WATER},                 /* PSPRITE_NETTORI (Sector 2: Fire) */
-#ifndef SOMA_EL_MUT_BOSS_OWN
-    {0xCE, ANY, 1, 0, EL_FLAME, EL_DARK},                  /* PSPRITE_NIGHTMARE (Sector 5: Fire) */
-#else
+    {0x51, ANY, 1, 0, EL_FLAME | EL_HOLY, EL_DARK},
+    {0x54, ANY, 1, 0, EL_FLAME, EL_WATER},
     {0xCE, ANY, 1, 0, EL_HOLY | EL_THUNDER, EL_DARK},
+    {0xCB, ANY, 1, 0, EL_SLASH, EL_FLAME},
+#elif defined(SOMA_EL_MUT_BOSS_RES_OWN)     /* their breakage (batch 15): the sectors' weaknesses, their own resistances */
+    {0x62, ANY, 1, 0, EL_WATER, 0},
+    {0x55, ANY, 1, 0, EL_HOLY, 0},
+    {0x51, ANY, 1, 0, EL_FLAME | EL_HOLY, EL_DARK},
+    {0x54, ANY, 1, 0, EL_FLAME, EL_WATER},
+    {0xCE, ANY, 1, 0, EL_FLAME, EL_DARK},
+    {0xCB, ANY, 1, 0, EL_SLASH, EL_FLAME},
+#else
+    {0x62, ANY, 1, 0, EL_WATER, EL_FLAME},                 /* PSPRITE_BOX (Sector 3) */
+    {0x55, ANY, 1, 0, EL_HOLY, EL_DARK},                   /* PSPRITE_BOX_2 (Sector 6) */
+    {0x51, ANY, 1, 0, EL_FLAME | EL_HOLY, 0},              /* PSPRITE_YAKUZA (Main Deck; Fire, the lead's) */
+    {0x54, ANY, 1, 0, EL_FLAME, 0},                        /* PSPRITE_NETTORI (Sector 2) */
+    {0xCE, ANY, 1, 0, EL_FLAME, EL_WATER},                 /* PSPRITE_NIGHTMARE (Sector 5) */
+    {0xCB, ANY, 1, 0, EL_SLASH, 0},                        /* PSPRITE_RIDLEY (Sector 1) */
 #endif
-    {0xCB, ANY, 1, 0, EL_SLASH, EL_FLAME},                 /* PSPRITE_RIDLEY */
     {0xC0, ANY, 1, 0, EL_WATER, 0},                        /* PSPRITE_SA_X_BOSS */
     {0xC1, ANY, 1, 0, EL_WATER, 0},                        /* PSPRITE_SA_X_MONSTER */
     {0x11, ANY, 1, 0, EL_WATER, 0},                        /* PSPRITE_SA_X_ELEVATOR (the SA-X's other appearances:
