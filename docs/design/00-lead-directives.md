@@ -4228,3 +4228,47 @@ What this fixes (with the first notes of the day, all go into batch 14; batch 13
   (Mina, the ship); also the new warps once built.
 - **A study, nothing built yet (X2):** can Samus's ship set the player down in the Floating Garden's room before
   Julius, and can Hammer stand there with his shop and new lines? Options and costs go to the lead first.
+
+## 2026-11-26: the warps' and the broken blocks' Readings confirmed
+
+Asked whether the three Readings of the entry above were right (the castle's warp to start a pause-menu entry beside
+SWAP, for either hero, to the castle's first room; Soma's warp on the station going where Samus's goes; a block that
+cannot be kept broken must at least never leave the hero inside solid ground after a swap), the lead answered:
+
+> All correct
+
+What this fixes: the three are decisions, no longer Readings. SW builds them as stated; W1 writes the page's How to
+play from them.
+
+## 2026-11-26: where the money bags were
+
+Told that all 18 of vanilla Aria's money-bag spots are already checks in our pool, the lead named the spots where a
+money bag still showed:
+
+> The three I recall are:
+>
+> The far hallway at the top of Arena (behind a Final Guard)
+> The top of the Eastern Reservoir boat pushing room, behind what I think was an Arc Demon?
+> The long dead-end hallway in Dance Hall, behind the Creaking Skull, but a few rooms down all the way at the very end
+
+What this fixes: lane D checks these three spots in the game itself, not only in the seed's tables: what the room
+draws and gives, against what the spoiler log says is there. **Reading:** a money bag at a spot the spoiler log fills
+means the patcher does not reach that spot, as with the books; if the spots are not in the pool at all, they join it.
+
+## 2026-11-26: the ship's landing before Julius
+
+Given lane X2's study (`m14-ship-garden-study.md`: the flight after the Omega already sets the player down in 05-07,
+the Floating Garden room before Julius, behind a fade; option S1 a ship that lands, lowers the hero and leaves; S2 a
+ship drawn standing), the lead answered:
+
+> The ship comes down, lands, lowers the hero, and then remains there as a Save/recharge room, functioning the same way
+> it did on the Station
+
+What this fixes:
+
+- **The landing is seen:** the ship comes down into 05-07, lands, and lowers the hero (either hero; both can arrive
+  there).
+- **It stays, and works as it does on the station:** touching it refills the hero and offers the ship's save and swap,
+  as in the docking bay. **Reading:** no flight is offered there, since the station is gone by then (it fell onto
+  SR388); both heroes are refilled, as recharge rooms and statues do since 2026-11-24.
+- Hammer in 05-07 and the Charged Swing canister's break were asked in the same message and are not yet answered.
