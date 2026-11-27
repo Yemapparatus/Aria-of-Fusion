@@ -954,6 +954,25 @@ void aria_menu_swap_leave(void)
 #endif
     kernel_handover(KERNEL_ARRIVAL(KERNEL_ENGINE_ARIA, left ? KERNEL_LOCAL_RESUME_LEFT : KERNEL_LOCAL_RESUME));
 }
+
+/* ---- R2 playtest batch 14, lane SW (the lead, 2026-11-26: warp to the castle's start, and "Warp to start loses
+ * anything not done since the last save"; m15-swap-anywhere.md 14): the START menu's WARP (menu_swap.c). Nothing is
+ * written here: the kernel's warp (kernel_warp_entry) restores the checkpoint as a death does, keeps the hero, and
+ * enters the castle's start arrival (layout.json front_end.warp_arrival_castle: 00-00 through its door), as a crossing
+ * enters Aria, from the restored live copy (or Aria's new game where the checkpoint has none). ARIA_MUT_WARP_IN_PLACE
+ * (a check's breakage): the entry is the resume, so the hero comes back where the checkpoint's copy holds him. */
+void aria_menu_warp_leave(void) __attribute__((noreturn));
+void aria_menu_warp_leave(void)
+{
+    unsigned file = aria_current_save_slot >> 1;
+
+    if (file < KERNEL_SAVE_FILES)
+        kernel_save_set_active_file(file);
+#ifdef ARIA_MUT_WARP_IN_PLACE
+    kernel_warp_entry(KERNEL_ARRIVAL(KERNEL_ENGINE_ARIA, KERNEL_LOCAL_RESUME));
+#endif
+    kernel_warp_entry(AOF_WARP_ARRIVAL_CASTLE);
+}
 #endif
 
 #if AOF_ONE_POOL

@@ -155,3 +155,4 @@ aria_menu_tail              0x08047B08  thumb   # sub_08047764: the common tail 
 aria_room_spot              0x0801083C  thumb   # sub_0801083C(gEwramData+0x60): area, room, the player's screen position and the camera (y - 0x30), as every room entry records them
 aria_statue_update          0x0805474C  thumb   # Object1CUpdate: the save statue's update (an entity's +0 while it stands in the room)
 aria_menu_restore           0x08047B44  thumb   # sub_08047B44: the first step of the menu's close (the menu entity deleted, BG1 set back to the room with its saved position, the room's graphics and palettes)
+aria_wall_update            0x0805008C  thumb   # Object08Update: a breakable wall's update (an entity's +0 while it stands; R2 batch 14, lane SW)
