@@ -97,7 +97,7 @@ MUTATIONS = {"aria-no-entry": "ARIA_MUT_MENU_NO_SWAP", "aria-no-refusal": "ARIA_
              "room0-ship": "FUSION_MUT_ROOM0_SHIP", "swap-keeps-motion": "FUSION_MUT_SWAP_KEEPS_MOTION",
              "no-heal-other": "ARIA_MUT_NO_HEAL_OTHER",
              "soma-no-heal-other": "SOMA_MUT_NO_HEAL_OTHER", "lr-short-aria": "ARIA_MUT_LR_SHORT",
-             "lr-short-soma": "SOMA_MUT_LR_SHORT"}
+             "lr-short-soma": "SOMA_MUT_LR_SHORT", "swap-blocks-back": "FUSION_MUT_SWAP_BLOCKS_BACK"}
 
 
 def _mutation():
@@ -1002,5 +1002,131 @@ def swap_lr():
     return not P, res
 
 
-CHECKS = {"swap-lr": swap_lr, "swap-heal": swap_heal_check, "swap-menu-castle": swap_menu_castle, "swap-menu-station": swap_menu_station,
+# ---------------------------------------------------------------- the lead, 2026-11-26: a swap keeps broken blocks
+
+S1_BLOCK_ROOM = (1, 5)                 # a Sector 1 room of the MARS demo with one breakable block on Samus's path
+S1_BLOCK = (19, 10)                    # its block (MARS's ClipdataTile 0x5B: a shot block that does not reform)
+
+
+def f_clip_at(t, bx, by):
+    p, w = t.read(0x0300009C, 32), t.read(0x030000A0, 16)
+    return t.read(p + 2 * (by * w + bx), 16)
+
+
+def f_solid_under(t):
+    """The clip tile at the hero's feet (her x, the block above her y) if it is not air, else []. The block is one tall
+    in a morph-ball passage, so the feet's tile is the hero's whole body there."""
+    x, y = t.read(W.F_X, 16), t.read(W.F_Y, 16)
+    c = f_clip_at(t, x // 64, (y - 1) // 64)
+    return [(x // 64, (y - 1) // 64, c)] if c else []
+
+
+def swap_blocks():
+    """swap-blocks: the lead, 2026-11-26: "If the player stands where a breakable block was and then swaps characters,
+    that character will swap and clip inside the new blocks". The station (the MARS demo with rule anywhere): New as
+    SAMUS; Sector 1's room 1/5 loaded through its door; her walk right until the shot block (19, 10), the mouth of a
+    one-block morph-ball passage, stops her; crouched shots until it breaks (its clip tile air); the ball, rolled into
+    its place; L's Swap: Soma. Judged: the block is still air after the swap, Soma is where she was, and the tile at his
+    feet is air; then his swap back from his menu: the same for Samus. Breakage: swap-blocks-back
+    (FUSION_MUT_SWAP_BLOCKS_BACK, nothing kept) fails both."""
+    name = "swap-blocks"
+    na = C.base_unavailable(MARS_DEMO_BASE)
+    if na:
+        return na
+    out = C.out_dir(name)
+    P, res = [], {"mutation": _mutation()}
+
+    def want(c, msg, *a):
+        if not c:
+            P.append(msg % a if a else msg)
+
+    img, info = image("anywhere", MARS_DEMO_BASE, soma_on_station=True)
+    s = Session(out, "B1", img, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+    bx, by = S1_BLOCK
+    try:
+        wait_screen(p)
+        choose(p, "A", "A", "UP")
+        res["new"] = launch(p, "fusion", "B1 New as Samus", P)
+        W.ride_in(p, P, "B1")
+        p.run(30)
+        res["room"] = warp(p, S1_BLOCK_ROOM[0], M_door(t))
+        p.fusion_playing(300)
+        p.run(30)
+        res["block_before"] = "0x%04X" % f_clip_at(t, bx, by)
+        last, still = None, 0
+        for _ in range(600):                                 # right until the block stops her (20 frames still)
+            p.keys("RIGHT")
+            p.run(1)
+            x = t.read(W.F_X, 16)
+            still = still + 1 if x == last else 0
+            last = x
+            if still >= 20:
+                break
+        p.keys("none")
+        p.run(10)
+        res["stopped_x"] = t.read(W.F_X, 16)
+        p.press("DOWN", 2, 10)                               # crouched (one DOWN: two would morph her)
+        for _ in range(20):                                  # crouched shots
+            p.press("B", 2, 10)
+            if f_clip_at(t, bx, by) == 0:
+                break
+        p.run(40)
+        res["block_broken"] = "0x%04X" % f_clip_at(t, bx, by)
+        want(res["block_before"] == "0x005B" and f_clip_at(t, bx, by) == 0,
+             "B1: the block (%d, %d) was not there to break, or did not break: %r", bx, by, res)
+        target = bx * 64 + 32
+        p.press("DOWN", 2, 20)                               # the ball (from the crouch)
+        for _ in range(200):                                 # into its place (the room's Hornoads kept off her:
+            t.write(0x03001249, 8, 60)                       # gSamusData.invincibilityTimer, as after a hit)
+            x = t.read(W.F_X, 16)
+            if abs(x - target) <= 4:
+                break
+            p.keys("RIGHT" if x < target else "LEFT")
+            p.run(1)
+        p.keys("none")
+        p.run(30)
+        w0 = f_where(t)
+        res["stand"] = w0
+        want(w0["x"] // 64 == bx, "B1: Samus is not standing in the block's place: %r", w0)
+        open_l(p)
+        p.press("LEFT", 2, 8)
+        res["swap"] = press_a_swap(p, P, "B1 Samus -> Soma", "fusion")
+        res["after"] = w1 = f_where(t)
+        res["block_after"] = "0x%04X" % f_clip_at(t, bx, by)
+        res["solid_under"] = su = f_solid_under(t)
+        t.shot(os.path.join(out, "B1-soma.png"))
+        want(w1["soma"] and f_clip_at(t, bx, by) == 0 and not su and abs(w1["x"] - w0["x"]) <= POS_TOL,
+             "B1: after the swap the block is back or Soma is in solid ground: block %s, under him %r, %r",
+             res["block_after"], su, w1)
+        p.run(30)
+        aria_like = soma_menu_onto_swap(p)
+        res["swap2"] = press_a_swap(p, P, "B1 Soma -> Samus", "fusion")
+        res["after2"] = w2 = f_where(t)
+        res["block_after2"] = "0x%04X" % f_clip_at(t, bx, by)
+        res["solid_under2"] = su = f_solid_under(t)
+        want(not w2["soma"] and f_clip_at(t, bx, by) == 0 and not su,
+             "B1: after the swap back the block is back or Samus is in solid ground: block %s, under her %r, %r",
+             res["block_after2"], su, w2)
+        p.press("DOWN", 2, 20)                               # free to leave: the ball, rolled left out of the passage
+        p.keys("LEFT")
+        p.run(60)
+        p.keys("none")
+        p.run(10)
+        res["left_out"] = w3 = f_where(t)
+        want(w3["x"] < w2["x"] - 32, "B1: Samus could not roll out of the passage after the swap back: %r %r", w2, w3)
+        res["menu2"] = aria_like
+    finally:
+        res["B1_session"] = s.close()
+        res["B1_session"].pop("final", None)
+    res["problems"] = P
+    return not P, res
+
+
+def M_door(t):
+    return door_into(t, *S1_BLOCK_ROOM)
+
+
+CHECKS = {"swap-blocks": swap_blocks, "swap-lr": swap_lr, "swap-heal": swap_heal_check, "swap-menu-castle": swap_menu_castle, "swap-menu-station": swap_menu_station,
           "swap-menu-rules": swap_menu_rules, "swap-menu-window": swap_menu_window, "swap-menu-moving": swap_menu_moving}

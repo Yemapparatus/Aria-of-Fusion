@@ -736,6 +736,10 @@ static void fusion_foreign_drain(void) {}
  * Order (kernel contract, m1-shared-save.md section 12): clear the flag, write the copy, verify it, mark it. The
  * committed copy (the main slot) is not written: Sram_BackupCurrentFile_Unused writes the backup slot only. */
 static void fusion_store_live(void);
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+void fusion_swap_blocks_cleanup(void);  /* blocks.c */
+void fusion_swap_keep_blocks(void);
+#endif
 
 void fusion_leave(u32 arrival)
 {
@@ -762,6 +766,14 @@ static void fusion_store_live(void)
     else
         gMostRecentSaveFile = (u8)(f = kernel_save_active_file());
     kernel_save_clear_live(KERNEL_ENGINE_FUSION);
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+    /* R2 playtest batch 14, lane SW (blocks.c): a swap keeps the room's broken blocks; any other way out writes the
+     * never-reform list as Fusion's own */
+    fusion_swap_blocks_cleanup();
+    if ((fusion_xing_exit & 0xFFFF0000u) == 0x10000u
+        && (fusion_xing_exit & 0xFFFFu) == KERNEL_ARRIVAL(KERNEL_ENGINE_FUSION, KERNEL_LOCAL_RESUME))
+        fusion_swap_keep_blocks();
+#endif
     SramWrite_WorldData();              /* as Sram_QuickSave stage 1: the save is built in the EWRAM main copy */
     SramWrite_ToEwram();
 #ifdef AOF_FUSION_MARS
@@ -986,6 +998,9 @@ void fusion_quicksave(u32 stage)
         return;
     }
     if (stage == 1) {
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+        fusion_swap_blocks_cleanup();   /* R2 batch 14, lane SW (blocks.c): a save holds Fusion's own list only */
+#endif
         SramWrite_WorldData();
         SramWrite_ToEwram();
         return;
