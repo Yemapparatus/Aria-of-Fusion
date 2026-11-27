@@ -4334,3 +4334,42 @@ after a room request), the lead answered:
 
 What this fixes: batch 14 takes lane D's candles as they are; the Arena spot is the lead's to confirm in play. Letting
 every item (Samus's, keycards, Metroids, the Charged Swing) stand at the three candles goes to the next batch.
+
+## 2026-11-26: batch 14 merged; Hammer, the swing's break, the bosses, the bat
+
+Asked whether to merge batch 14 (lane I2, tested 5e5133d: 475 unit tests, 487 of 487 emulator checks, 406 guards,
+web-equal and web-firefox; release c6e1) and the open questions, the lead answered:
+
+> Merge now
+>
+> Answers:
+>
+> Yes, with his normal endgame shop option
+> Yes
+> Good for now, I'll check. Yes, yes, yes, yes
+> Sector 2 behind the power bomb block in the big main upper room
+> Normal Bomber Armor cost in the castle
+> Logic should count bat, but enlarging the passages or shrinking the bat in those cases would help
+> I'll let you know if I see these again
+
+What this fixes (the answers in the order asked):
+
+- **Batch 14 is in m1** (e8ab143).
+- **Hammer stands in 05-07, the room before Julius, with his shop as it is at the end of the game** (X2's option H1,
+  his own lines). **Reading:** his stock is the endgame pool whatever the story flags say when the player gets there.
+- **Taking the Charged Swing's canister breaks it open**, as a soul canister breaks, with no soul flying out.
+- **The Mimic Soma's numbers stand for now** (14 of his swings of health, 3/4 of his strength); the lead checks them in
+  play.
+- **Yakuza stays weak to fire** (it is fought in the Main Deck, whose enemies are Sword), **and its fire hit effect is
+  drawn** (it needs OBJ tiles of its own in its room).
+- **Bosses' resistances follow their sector too** (Nettori loses its Ice resistance, Ridley its Fire, Nightmare resists
+  Ice instead of Dark, B.O.X. resists Fire, B.O.X. 2 Dark), as their weaknesses do since batch 14.
+- **The Core-X bosses stay neutral; the SA-X and the Omega stay Ice.**
+- **Mandragora failed while crouched in Sector 2, behind the Power Bomb block in the big main upper room.** To
+  reproduce there.
+- **Bomber Armor keeps Aria's own cost in the castle** (80 MP); 50 on the station.
+- **The logic counts the Giant Bat for one-block passages**, besides the slide; and those passages are made easier for
+  the bat, by enlarging them or shrinking the bat there. **Reading:** shrinking the bat's body in one-block passages
+  is preferred, since it needs no room edit.
+- **The unreproduced reports** (the Golem-room stairs, the Wooden Golem's platform, the ceiling spikes' exact spot)
+  wait for the lead to see them again.
