@@ -4395,3 +4395,17 @@ What this fixes:
   from a text file of ours that the lead writes (elsewhere he keeps Aria's lines), with a guide to the box's limits.
   Until the lead's text arrives, a placeholder stands. **Reading:** the text is the same in every image (not per
   seed), and his shop stays as decided (the endgame stock).
+
+## 2026-11-26: Hammer's line in the Garden
+
+The lead wrote Hammer's dialogue for 05-07:
+
+> "Hey there! That's a fancy ship ya got there, no wonder you're so popular with the ladies!"
+
+Then, a moment later:
+
+> change you're to "yer"
+
+What this fixes: his text in 05-07 (lane HD's text file), in place of the placeholder, for either hero, is
+"Hey there! That's a fancy ship ya got there, no wonder yer so popular with the ladies!" It is split into boxes
+and lines at natural breaks within the box's limits; the lead's wording is kept exactly.
