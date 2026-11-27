@@ -775,7 +775,37 @@ static void fusion_store_live(void)
         fusion_swap_keep_blocks();
 #endif
     SramWrite_WorldData();              /* as Sram_QuickSave stage 1: the save is built in the EWRAM main copy */
+#ifndef FUSION_MUT_STORE_KEEPS_MOTION
+    {
+        /* R2 playtest batch 14, lane SW (the lead, 2026-11-26: "I had the same momentum bug occur when I warped to
+         * start"; m15-swap-anywhere.md 14): the copy built here stays the EWRAM main copy of the file in use, and
+         * MARS's warp to start reloads exactly that copy (start-warp.s, @ReloadAtStart), so the motion of the hero who
+         * left (a walk into a crossing, a pause-menu swap while walking) came back on the warp: measured, Soma's walk
+         * left stored at -48 a frame, Samus swapped in still, then L's Warp: she slid left from the first frame of
+         * play, out of the room (tools/spikes/swap-anywhere/warp_probe.py). The copy is built with the hero still (the
+         * fields fusion_resume_swap clears); the live state is put back for whatever runs before the hand-over (the
+         * ship's departure). FUSION_MUT_STORE_KEEPS_MOTION (a check's breakage) stores the motion as it is. */
+        volatile u8 *sd = &gSamusData_pose;            /* gSamusData + 0x01 */
+        s16 vx = gSamusData_velocity[0], vy = gSamusData_velocity[1];
+        u8 turn = sd[1], forced = sd[2], wall = sd[3], boost = sd[5];
+
+        gSamusData_velocity[0] = 0;
+        gSamusData_velocity[1] = 0;
+        sd[1] = 0;                                     /* +0x02 turning */
+        sd[2] = 0;                                     /* +0x03 forcedMovement */
+        sd[3] = 0;                                     /* +0x04 walljumpTimer */
+        sd[5] = 0;                                     /* +0x06 speedboostingCounter */
+        SramWrite_ToEwram();
+        gSamusData_velocity[0] = vx;
+        gSamusData_velocity[1] = vy;
+        sd[1] = turn;
+        sd[2] = forced;
+        sd[3] = wall;
+        sd[5] = boost;
+    }
+#else
     SramWrite_ToEwram();
+#endif
 #ifdef AOF_FUSION_MARS
     {
         /* MARS base: what vanilla's Sram_BackupCurrentFile_Unused does (0x0807FB48, a 16-bit DMA of 0x1200 bytes,

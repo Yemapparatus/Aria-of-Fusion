@@ -98,7 +98,7 @@ MUTATIONS = {"aria-no-entry": "ARIA_MUT_MENU_NO_SWAP", "aria-no-refusal": "ARIA_
              "no-heal-other": "ARIA_MUT_NO_HEAL_OTHER",
              "soma-no-heal-other": "SOMA_MUT_NO_HEAL_OTHER", "lr-short-aria": "ARIA_MUT_LR_SHORT",
              "lr-short-soma": "SOMA_MUT_LR_SHORT", "swap-blocks-back": "FUSION_MUT_SWAP_BLOCKS_BACK",
-             "wall-refusal-off": "ARIA_MUT_WALL_REFUSAL_OFF"}
+             "wall-refusal-off": "ARIA_MUT_WALL_REFUSAL_OFF", "store-keeps-motion": "FUSION_MUT_STORE_KEEPS_MOTION"}
 
 
 def _mutation():
@@ -651,6 +651,43 @@ def _still(p, P, what, engine, read, stand, x0=None):
     return res
 
 
+MARS_START_PTR = 0x087FF014           # MARS address: StartingLocationPointer (its ReservedPatcherAddrs + 0x14)
+
+
+def mars_start(t):
+    """MARS's StartingLocation, read in the image: area, room, door, x, y."""
+    a = t.read(MARS_START_PTR, 32)
+    return [t.read(a, 8), t.read(a + 1, 8), t.read(a + 2, 8), t.read(a + 4, 16), t.read(a + 6, 16)]
+
+
+def _warp_still(p, P, out):
+    """Samus in play: START, L, LEFT, LEFT (Warp), A: MARS's warp to start; judged in play at its StartingLocation and
+    still for 60 frames with no key held."""
+    t = p.t
+    p.run(30)
+    p.press("START", 3, 90)
+    p.press("L", 3, 60)
+    p.press("LEFT", 3, 8)
+    p.press("LEFT", 3, 8)
+    res = {"dialog": l_dialog(t), "start": mars_start(t)}
+    p.keys("A")
+    p.run(2)
+    p.keys("none")
+    p.until(lambda r: r["lit"] and r["engine"] == "fusion" and r["f_mode"] == 1
+            and t.read(G.F_SUB, 16) == G.SUB_PLAYING, 400)
+    after = []
+    for _ in range(60):
+        p.run(1)
+        after.append([t.read(FS.AREA, 8), t.read(FS.ROOM, 8), t.read(W.F_X, 16), t.read(W.F_Y, 16)])
+    t.shot(os.path.join(out, "M4-end.png"))
+    st = res["start"]
+    res.update({"in_play": after[0], "after_60": after[-1], "still": all(v == after[0] for v in after)})
+    if after[0] != [st[0], st[1], st[3], st[4]] or not res["still"]:
+        P.append("M4: after Samus's warp to start she is not still at MARS's start %r (in play %r, 60 frames on %r)"
+                 % (st, after[0], after[-1]))
+    return res
+
+
 def swap_menu_moving():
     """swap-menu-moving: the lead's 2026-11-23 report ("If I pause when actively walking, and then use the swap feature,
     the character continues moving during the loading animation, phasing through walls"). In each menu the hero walks,
@@ -659,8 +696,13 @@ def swap_menu_moving():
       M1 the castle's START menu: Soma walking left in 00-00 -> Samus;
       M2 Soma's menu on the station: Soma walking left at 1/41 -> Samus (measured before the fix: she slid on at -48 a
          frame from the first frame of play, off the platform and down the shaft);
-      M3 Samus's L dialogue on the station: Samus walking left at 1/41 -> Soma.
-    Breakage: swap-keeps-motion (FUSION_MUT_SWAP_KEEPS_MOTION, the live copy's motion kept) fails M2."""
+      M3 Samus's L dialogue on the station: Samus walking left at 1/41 -> Soma;
+      M4 (the lead, 2026-11-26: "I had the same momentum bug occur when I warped to start") after M2, Samus's L
+         dialogue, Warp (MARS's, which reloads the copy M2's swap stored while Soma walked): she arrives at MARS's
+         StartingLocation (read from the image through MARS's pointer) and stands still there for 60 frames (measured
+         before the fix: she slid left at -48 a frame from the first frame of play, out of the room).
+    Breakages: swap-keeps-motion (FUSION_MUT_SWAP_KEEPS_MOTION, the live copy's motion kept on a swap's re-entry) fails
+    M2; store-keeps-motion (FUSION_MUT_STORE_KEEPS_MOTION, the copy stored with the motion) fails M4."""
     name = "swap-menu-moving"
     na = C.base_unavailable(MARS_DEMO_BASE)
     if na:
@@ -736,6 +778,8 @@ def swap_menu_moving():
             t.shot(os.path.join(out, tag + "-end.png"))
             if res[tag]["who"] == soma0:
                 P.append("%s: no swap" % tag)
+            if tag == "M2":
+                res["M4"] = _warp_still(p, P, out)
         finally:
             res[tag + "_session"] = s.close()
             res[tag + "_session"].pop("final", None)
