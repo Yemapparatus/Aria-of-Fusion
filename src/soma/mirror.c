@@ -74,6 +74,9 @@ typedef unsigned u32;
  * SOMA_MUT_MIRROR_CHRONO_NO_NEG  its Chronomage's clock shows no negative palettes (16.10)
  * The final playtest batch (m12-sax-soma.md 17):
  * SOMA_MUT_MIRROR_AIR_OLD   its rises are not kept under the screen's top, it attacks unseen, no tell before a dive
+ * Lane M, batch 16 (m14-sox.md 15.1):
+ * SOMA_MUT_MIRROR_THAW_SLOW  it thaws 1 a frame (Fusion's other sprites' rate, mf SpriteUtilUpdateFreezeTimer), not
+ *                           the SA-X's 3 (mimic-freeze's breakage)
  * MIRROR_PROF               the frame's scanlines (VCOUNT at the end of the mirror's step and its draw) in struct Mir */
 
 struct Spear {              /* combat.c struct Spear, 0x18 bytes */
@@ -2785,7 +2788,11 @@ static void ai_frame(void)
         MH.flash--;
     /* frozen (his Ice Missile souls, Fusion's freeze): as the SA-X thaws (mf SaXUpdateFreezeTimer: 3 a frame) */
     if (CS[0x32]) {
+#ifndef SOMA_MUT_MIRROR_THAW_SLOW
         CS[0x32] = (u8)(CS[0x32] > 3 ? CS[0x32] - 3 : 0);
+#else
+        CS[0x32]--;
+#endif
         MH.frozen = 1;
         M.lastHp = (u16)hp;
         return;
