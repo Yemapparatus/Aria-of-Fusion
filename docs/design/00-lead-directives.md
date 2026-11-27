@@ -4576,3 +4576,16 @@ docking bay, and asked whether to keep it behind them or draw it in front, the l
 What this fixes: the ship stays as built, behind the lintel and the pillar. Not answered, and standing as Readings
 until the lead says otherwise: the landing's own question is "Save, or swap characters?" with Save and Swap only (the
 landing is a checkpoint), while the beam's question later adds Cancel, as the docking bay's does.
+
+## 2026-11-27: station canisters under a ceiling stay whole
+
+Shown lane G's pictures of Sector 3's tank spot above the lava (Sova Processing: the canister whole, 16 x 32, nearly
+all of it behind the block above; lane G found that this, not the halved-picture fault, was the "bad canister graphic"
+there), a mock of the canister halved into its 16 x 16 block, and Bob's Abode's spot, and asked whether the 31 tank
+spots with a block right above should show the half-height canister, keep it whole, or draw it in front of the wall,
+the lead answered:
+
+> Keep it whole
+
+What this fixes: 2026-11-19's "Keep it whole" stands at every spot, under a ceiling too. Lane G's 9f20b68 is as built;
+nothing changes for the 31 spots.
