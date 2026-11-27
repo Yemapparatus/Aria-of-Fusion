@@ -824,6 +824,11 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         if ((el & EL_STONE) && !(sp[0x34] & (1 << 6)))
             fz = weak & WEAK_FREEZE;        /* Lane R: what her Ice Missile freezes */
 #endif
+        {   /* Lane M, batch 16 (mirror.c mirror_freeze_ok, m14-sox.md 15.6): the mirror's freeze lockout, hurt unfrozen */
+            extern u32 mirror_freeze_ok(u32 slot);
+            if (fz && *(volatile u8 *)0x03006C41 && !mirror_freeze_ok((u32)i))     /* (mirror.c Mh +1) */
+                fz = 0;
+        }
         /* m8 58 (boss.c): an armoured sprite nearer hides one the swing would hurt or stop (asked only then: the MARS
          * demo base has almost no time to spare in his heaviest swings) */
         /* Lane R, round 5 (boss.c): any sprite the swing cannot act on hides it too, the way taken from him (what the

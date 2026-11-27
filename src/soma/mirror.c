@@ -74,6 +74,10 @@ typedef unsigned u32;
  * SOMA_MUT_MIRROR_CHRONO_NO_NEG  its Chronomage's clock shows no negative palettes (16.10)
  * The final playtest batch (m12-sax-soma.md 17):
  * SOMA_MUT_MIRROR_AIR_OLD   its rises are not kept under the screen's top, it attacks unseen, no tell before a dive
+ * Lane M, batch 16 (m14-sox.md 15.1):
+ * SOMA_MUT_MIRROR_THAW_SLOW  it thaws 1 a frame (Fusion's other sprites' rate, mf SpriteUtilUpdateFreezeTimer), not
+ *                           the SA-X's 3 (mimic-freeze's breakage)
+ * SOMA_MUT_MIRROR_NO_FREEZE_LOCK  no lockout: every freezing hit freezes it again or renews it, as before (mimic-freeze)
  * MIRROR_PROF               the frame's scanlines (VCOUNT at the end of the mirror's step and its draw) in struct Mir */
 
 struct Spear {              /* combat.c struct Spear, 0x18 bytes */
@@ -101,7 +105,8 @@ struct Mh {                 /* at 0x03006C40 (IWRAM, lane S; cleared by Fusion's
                              * which draw where lane O's owner record says since round 5's integration) */
     u8 act;                 /* +E lane SX, round R2 (m14-sox.md; sox.c): 0 none, 1 the steal's souls (room 13), 2 the
                              * SO-X at the Omega (room 63), 3 the souls flying back into him */
-    u8 pad;
+    u8 fzLock;              /* +F lane M, batch 16 (m14-sox.md 15.6): frames left in which no freeze may begin or be
+                             * renewed on it (numbers.h MIMIC_FREEZE_LOCK from a freeze's first frame) */
 };
 #define MH (*(volatile struct Mh *)0x03006C40)
 #define OWNER_MIRROR 0xA5
@@ -1149,6 +1154,20 @@ static void own_end(void)
 u32 mirror_any_weapon(u32 slot)
 {
     return MH.on == 1 && slot == MH.slot && M.magic == MIR_MAGIC;
+}
+
+/* Lane M, batch 16 (the lead, 2026-11-27: "prevent the cheese win"; chose "A: 200-frame lockout"; m14-sox.md 15.6):
+ * combat.c attack_box and soma.c swing_hit ask before a freezing hit freezes sprite `slot`. 0 = it is the mirror and
+ * its lockout runs (struct Mh +0xF, set in ai_frame on a freeze's first frame): the hit hurts it unfrozen, as his other
+ * attacks do. Fusion's SA-X (Samus the hero) is never asked about: MH.on is 0 then. */
+u32 mirror_freeze_ok(u32 slot)
+{
+#ifdef SOMA_MUT_MIRROR_NO_FREEZE_LOCK
+    (void)slot;
+    return 1;
+#else
+    return !(MH.on == 1 && slot == MH.slot && MH.fzLock);
+#endif
 }
 
 /* ---- Round 6 (m12-sax-soma.md 13): the SA-X's monster and its Core-X with Soma ----
@@ -2783,9 +2802,18 @@ static void ai_frame(void)
         M.mp++;                         /* Aria's MP: 1 every 64 frames (combat.c sc_mp_regen) */
     if (MH.flash)
         MH.flash--;
+    /* the lockout (batch 16, mirror_freeze_ok): counted down every frame, begun on a freeze's first frame */
+    if (MH.fzLock)
+        MH.fzLock--;
+    if (CS[0x32] && !MH.frozen && !MH.fzLock)
+        MH.fzLock = MIMIC_FREEZE_LOCK;
     /* frozen (his Ice Missile souls, Fusion's freeze): as the SA-X thaws (mf SaXUpdateFreezeTimer: 3 a frame) */
     if (CS[0x32]) {
+#ifndef SOMA_MUT_MIRROR_THAW_SLOW
         CS[0x32] = (u8)(CS[0x32] > 3 ? CS[0x32] - 3 : 0);
+#else
+        CS[0x32]--;
+#endif
         MH.frozen = 1;
         M.lastHp = (u16)hp;
         return;

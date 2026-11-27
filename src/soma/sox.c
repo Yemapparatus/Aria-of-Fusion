@@ -4,8 +4,9 @@
  *  - a small soul-flight engine: up to 13 of Aria's souls (red, blue, yellow in turn) leaving a point one every 8
  *    frames and flying on Aria's homing rule (cvaos sub_08044AA4, sub_08044BB4; measured in Chaos's intro, m14-sox.md
  *    2) to a target, with their sparkles (particle kind 8) and, at the target, Aria's burst (animation 12) and song
- *    0xBC. Everything is drawn from Aria's data in the image at run time (the common frame set 0x0820ED60, its sheet
- *    0x081C15F4, Aria's OBJ rows 6-8), into the tiles and rows the act was granted (m14-sox.md 6);
+ *    0xBC (in the steal his hurt voice 411 instead: batch 16). Everything is drawn from Aria's data in the image at
+ *    run time (the common frame set 0x0820ED60, its sheet 0x081C15F4, Aria's OBJ rows 6-8), into the tiles and rows
+ *    the act was granted (m14-sox.md 6);
  *  - the steal (5.1): the Ice Beam Core-X's AI entry (0xC2, patch sox-core-x) runs Fusion's BeamCoreX (it rests at
  *    Fusion's own place, the room's Core-X target's: the lead's answer 4, 2026-11-22; low enough to reach from the
  *    floor when he owns neither Malphas nor Hippogryph: the lead's answer 11, m14-sox.md 12.1), and when Fusion's own
@@ -33,6 +34,9 @@ typedef unsigned u32;
  * SOX_MUT_NO_RETURN  the souls fly back at the Omega but the bit stays: his souls stay taken (sox-omega)
  * SOX_MUT_REST_MOVED the low resting place whatever he owns (sox-reach, sox-rest B)
  * SOX_MUT_REST_NEVER_LOW  Fusion's own resting place whatever he owns (sox-rest A)
+ * SOX_MUT_STEAL_SONG_OLD  the steal's souls end with the soul-gained song 0xBC, as before batch 16 (sox-steal)
+ * SOX_MUT_NO_DOLL    the return gives no Lightning Doll (sox-omega)
+ * SOX_MUT_DOLL_ALWAYS  the return gives Lightning Doll even when he owns it (sox-omega-souls)
  * (mirror.c: SOX_MUT_OMEGA_OLD, Fusion's SA-X and its X for Soma too, as before; src/aria/doppel.c:
  * ARIA_MUT_SOX_NO_LOCK, no lock in the castle) */
 
@@ -52,6 +56,11 @@ typedef unsigned u32;
 #define ANIM_BURST    12
 #define PARTICLE_SPARK 8
 #define SONG_ARRIVE   0xBC                  /* sub_08044BB4's song when a soul reaches its target (read) */
+/* Lane M, batch 16 (the lead, 2026-11-27: "When the Mimic Core X steals Soma's souls, we hear the "good" sound effect
+ * of Soma gaining a soul. Replace that with like a grunt or some negative sound"; m14-sox.md 15.2): in the steal, each
+ * soul that reaches the core plays his hurt voice in place of 0xBC: Aria's 411, the voice Aria plays one frame after
+ * an enemy's hit on him (measured in vanilla Aria, m4-sound.md 4; sound.c SONG_VOICE_HURT). The return keeps 0xBC. */
+#define SONG_STEAL    411
 #define SX_MAGIC      0x584F5321u           /* "!SOX" */
 
 struct SxSoul {             /* 24 bytes */
@@ -84,7 +93,7 @@ struct Sox {                /* at 0x02019E00, 0x1C0 bytes at most */
     u16 timeouts, songs;    /* +20 */
     u16 steals, returns;    /* +24 */
     u8 oamMax, odd;         /* +28 most entries drawn in a frame; colour indices outside Aria's five (expected 0) */
-    u8 held, pad;           /* +2A frames he was held (to 255) */
+    u8 held, dolls;         /* +2A frames he was held (to 255); +2B Lightning Dolls the return gave (batch 16) */
     u16 locks, unlocks;     /* +2C */
     u16 cell[SX_CELLS];     /* +30 the cells: sheet x / 8 | sheet y / 8 << 4 | big << 9 */
     struct SxSoul s[SX_SOULS];      /* +50 */
@@ -149,6 +158,9 @@ extern volatile u16 sa_gAbilityRestingY, sa_gAbilityRestingX;   /* set every fra
 #define R_STATUS8 (0x10 + 0x190 + 8)        /* his record's status byte +8 (record +0x1A8) */
 #define R_SOX_TAKEN 2                       /* bit 1: his souls taken by the core X (bit 0 the charged swing) */
 #define R_ABIL_OWN (0x10 + 0x136)           /* his record's player block: the ability souls owned, a nibble each */
+#define R_RED_OWN (0x10 + 0xC0)             /* the red souls owned, a nibble each at byte - 1 (redSoulInventory[0]) */
+#define R_RED_OWN2 (0x10 + 0xDC)            /* and the second group (redSoulInventory[1]; doppel.c soul_count) */
+#define SOUL_LIGHTNING_DOLL 45              /* Aria's red soul byte 45 (mirror.c: the SO-X's soul at the Omega) */
 #define ABIL_MALPHAS 2                      /* Aria's ability souls 2 and 4 */
 #define ABIL_HIPPOGRYPH 4
 extern void soma_hero_rec_commit(void);    /* hero.c: REC to the kernel at once */
@@ -420,7 +432,11 @@ static u32 engine_step(void)
                 SX.b[j].on = 1, SX.b[j].age = 0;
                 SX.bursts++;
             }
+#ifndef SOX_MUT_STEAL_SONG_OLD
+            mirror_song(SX.mode == 1 ? SONG_STEAL : SONG_ARRIVE);
+#else
             mirror_song(SONG_ARRIVE);
+#endif
             SX.songs++;
         }
     }
@@ -614,11 +630,36 @@ void sox_return_begin(s32 x, s32 y, u32 slot)
     MH_ACT = SX_ACT_RETURN;
 }
 
-/* 1 while the souls fly back; at their end his souls are his again (the bit cleared). */
+/* Lane M, batch 16 (the lead, 2026-11-27: "Have the SO-X Core-X give the player Lightning Doll if they don't have it
+ * already, for consistency"; m14-sox.md 15.3): the SO-X threw Lightning Doll at the Omega, so the souls it gives back
+ * include one Lightning Doll when his record owns none (either group's nibble), added as Aria's own pickup adds a soul
+ * (cvaos sub_080441F8: the first group's nibble up by one; pickups.c give). lock_set then commits the record. */
+static u32 red_nib(u32 off, u32 i) { return (REC[off + i / 2] >> (i & 1 ? 4 : 0)) & 0x0F; }
+
+static void give_doll(void)
+{
+    u32 i = SOUL_LIGHTNING_DOLL - 1;
+    if (!SH_RECVALID || !SOMA_ON)
+        return;
+#ifndef SOX_MUT_DOLL_ALWAYS
+    if (red_nib(R_RED_OWN, i) + red_nib(R_RED_OWN2, i))
+        return;
+#else
+    if (red_nib(R_RED_OWN, i) >= 9)
+        return;
+#endif
+    REC[R_RED_OWN + i / 2] = (u8)(REC[R_RED_OWN + i / 2] + (i & 1 ? 0x10 : 0x01));
+    SX.dolls++;
+}
+
+/* 1 while the souls fly back; at their end his souls are his again (the bit cleared), Lightning Doll among them. */
 u32 sox_return_step(void)
 {
     if (engine_step())
         return 1;
+#ifndef SOX_MUT_NO_DOLL
+    give_doll();
+#endif
 #ifndef SOX_MUT_NO_RETURN               /* the sox-omega check's breakage: the souls fly back but are not his again */
     lock_set(0);
 #endif
