@@ -106,6 +106,24 @@ aria_swap_case99:
     bx      r0
     .size aria_swap_case99, . - aria_swap_case99
 
+@ ---------------------------------------------------------------------------------------------------------------------
+@ R2 batch 16, lane K (docs/design/m14-swap.md 11.1): aria_orb_heal_hook, the boss orb's touch in its main update
+@ sub_080D6B0C (Create_BossOrb's entity). A long jump through r3 over 0x080D6DE4-0x080D6DEB (patches.json
+@ "orb-heal-both"): bl sub_080213BC / movs r5, #0 / movs r0, #0x40. aria_orb_heal (crossing.c) makes that restore and
+@ fills both heroes; then the two displaced moves and on at 0x080D6DEC (strb r0, [r6, #0xc]). r3 is dead there (the
+@ vanilla call clobbers r0-r3, r12 and lr); r4, r6 and r7 survive the C call.
+    .global aria_orb_heal_hook
+    .type aria_orb_heal_hook, %function
+    .thumb_func
+aria_orb_heal_hook:
+    ldr     r3, =aria_orb_heal
+    bl      .Lcall_r3
+    movs    r5, #0                      @ displaced
+    movs    r0, #0x40                   @ displaced
+    ldr     r3, =aria_orb_touch_resume
+    bx      r3
+    .size aria_orb_heal_hook, . - aria_orb_heal_hook
+
 .Lcall_r3:
     bx      r3
 

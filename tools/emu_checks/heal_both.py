@@ -24,9 +24,16 @@ heal-both
       her shots, the eye's health 0, her body put on the core: absorbed; her figures full (vanilla's Core-X gives 400
       energy, 50 missiles, 10 power bombs: with her figures set below their maxima by more than that, not full) and
       his record full.
+  HB5 the boss orb touched by SOMA: New as SOMA, Swap: Samus, her energy low and her power bombs 0 of 5, Swap back:
+      her record low; 00-10, Creaking Skull's body left 1 HP and struck until it dies, its orb waited for; his HP and
+      MP low; he is put on the orb until its touch: his HP and MP full (Aria's own restore) and her record full.
+  HB6 the boss orb touched by SAMUS: New as SOMA, his HP and MP low, Swap: Samus; the same fight; her energy low and
+      power bombs 0 of 5; her touch: her figures full, power bombs included (Aria's restore fills only her energy and
+      missiles, through its HP and MP words), and his record full.
 Breakages (AOF_HEAL_BOTH_MUTATE=NAME): core-x-half (SOMA_MUT_CORE_X_HALF: a Core-X gives what it gave) fails HB3 and
-HB4; no-heal-other (ARIA_MUT_NO_HEAL_OTHER) fails HB1; soma-no-heal-other (SOMA_MUT_NO_HEAL_OTHER) fails HB2, HB3 and
-HB4's other hero.
+HB4; no-heal-other (ARIA_MUT_NO_HEAL_OTHER) fails HB1 and HB5, HB6's other hero; soma-no-heal-other
+(SOMA_MUT_NO_HEAL_OTHER) fails HB2, HB3 and HB4's other hero; orb-no-heal (ARIA_MUT_ORB_NO_HEAL: the orb's own restore
+only) fails HB5 and HB6.
 """
 import os
 
@@ -48,7 +55,66 @@ INVINCIBLE = 0x03001249
 S1_RECHARGE = (1, 11)
 CORE_ROOM, CORE_DOOR = (1, 40), 82
 MUTATIONS = {"core-x-half": "SOMA_MUT_CORE_X_HALF", "no-heal-other": "ARIA_MUT_NO_HEAL_OTHER",
-             "soma-no-heal-other": "SOMA_MUT_NO_HEAL_OTHER"}
+             "soma-no-heal-other": "SOMA_MUT_NO_HEAL_OTHER", "orb-no-heal": "ARIA_MUT_ORB_NO_HEAL"}
+A_ENT, A_ENT_SZ = 0x020004E4, 0x84     # Aria's entities (slot 0 the hero)
+ORB_UPDATE = 0x080D7378                # cvaos sub_080D7378: the boss orb's second update (its entity +4)
+SKULL_BODY = 0x21                      # Creaking Skull's body (00-10), as samus-skull-bones finds it
+
+
+def _sx(v):
+    return v - 0x10000 if v & 0x8000 else v
+
+
+def orb_step(p, res, tag, low):
+    """00-10: Creaking Skull's body left 1 HP and struck by the hero placed beside it until it dies (the hero's HP word
+    kept up meanwhile, so no hit of the fight matters); the boss orb waited for (its entity's +4 update); the figures set
+    low (low()); the hero put on the orb every frame until its touch (+0xB set; at most 600 frames). Returns the frame of
+    the touch, or None."""
+    t = p.t
+    aria_room_request(t, 0, 10, 60, 150)
+    p.run(240)
+    body = next((i for i in range(0x1B, 0xD0) if t.read(A_ENT + A_ENT_SZ * i, 32)
+                 and t.read(A_ENT + A_ENT_SZ * i + 0x36, 8) == SKULL_BODY
+                 and _sx(t.read(A_ENT + A_ENT_SZ * i + 0x34, 16)) > 0), None)
+    res[tag + "_body"] = body
+    if body is None:
+        return None
+    e = A_ENT + A_ENT_SZ * body
+    t.write(e + 0x34, 16, 1)
+    dead = None
+    for k in range(400):
+        t.write(A_ENT + 0x40, 32, t.read(e + 0x40, 32) - (24 << 16))
+        t.write(A_ENT + 0x44, 32, t.read(e + 0x44, 32))
+        t.write(A_HP_WORD, 16, t.read(A_HP_WORD + 4, 16))
+        p.keys("B" if k % 16 < 2 else "RIGHT" if k % 16 == 4 else "none")
+        p.run(1)
+        if _sx(t.read(e + 0x34, 16)) <= 0 or t.read(e, 32) == 0:
+            dead = k
+            break
+    p.keys("none")
+    res[tag + "_skull_dead"] = dead
+    upd = C.layout.load().to_combined("aria", ORB_UPDATE) | 1
+    orb = None
+    for k in range(600):
+        t.write(A_HP_WORD, 16, t.read(A_HP_WORD + 4, 16))
+        p.run(1)
+        orb = next((i for i in range(0x40, 0xD0) if t.read(A_ENT + A_ENT_SZ * i + 4, 32) == upd), None)
+        if orb is not None:
+            break
+    res[tag + "_orb"] = orb
+    if orb is None:
+        return None
+    p.run(30)
+    low()
+    o = A_ENT + A_ENT_SZ * orb
+    for k in range(600):
+        if t.read(o + 4, 32) == upd and t.read(o + 0xB, 8):
+            p.run(30)
+            return k
+        t.write(A_ENT + 0x40, 32, t.read(o + 0x40, 32))
+        t.write(A_ENT + 0x44, 32, t.read(o + 0x44, 32))
+        p.run(1)
+    return None
 
 
 def _mutation():
@@ -429,8 +495,69 @@ def heal_both():
              "HB4: after her Core-X, her figures or his record are not full: %r (before %r)", a, res.get("HB4_low"))
     finally:
         closed(s, "HB4")
+
+    # ---------------- HB5, HB6: the boss orb (Creaking Skull's, 00-10), touched by each hero
+    for tag, soma in (("HB5", True), ("HB6", False)):
+        s, p = session(tag)
+        t = p.t
+        try:
+            wait_screen(p)
+            choose(p, "A", "A", "DOWN")
+            res[tag + "_new"] = launch(p, "aria", tag + " New as Soma", P)
+            p.aria_ctl(300)
+            p.run(20)
+            if soma:
+                menu_swap_castle(p, P, tag + " Soma -> Samus")
+                samus_orb_low(t)
+                p.run(4)
+                menu_swap_castle(p, P, tag + " Samus -> Soma")
+            else:
+                castle_soma_low(t)
+                p.run(4)
+                menu_swap_castle(p, P, tag + " Soma -> Samus")
+            res[tag + "_records_low"] = r0 = records(t)
+
+            def low(soma=soma):
+                if soma:
+                    castle_soma_low(t)
+                else:
+                    samus_orb_low(t)
+                res[tag + "_low"] = here(t, soma)
+            got = orb_step(p, res, tag, low)
+            res[tag + "_touch"] = got
+            res[tag + "_after"] = a = here(t, soma)
+            res[tag + "_records_after"] = r1 = records(t)
+            t.shot(os.path.join(out, tag + "-orb.png"))
+            want(got is not None, "%s: the boss orb was not touched: %r", tag, {k: v for k, v in res.items()
+                                                                                if k.startswith(tag)})
+            if soma:
+                want(soma_full(a) and samus_low(r0["samus"]) and samus_full(r1["samus"]),
+                     "%s: Soma at the orb: his HP and MP %r, Samus's record %r -> %r (not both full)", tag, a,
+                     r0["samus"], r1["samus"])
+            else:
+                want(samus_full(a) and soma_low(r0["soma"]) and soma_full(r1["soma"]),
+                     "%s: Samus at the orb: her figures %r (power bombs included), Soma's record %r -> %r (not both "
+                     "full)", tag, a, r0["soma"], r1["soma"])
+        finally:
+            closed(s, tag)
     res["problems"] = P
     return not P, res
+
+
+def samus_orb_low(t):
+    """Samus playing in the castle: her energy low and power bombs given (5) but none left, in the Samus unit's swap
+    buffer (her missiles stay as they are: Aria's MP word carries them)."""
+    t.write(EQ_SWAP, 16, 30)
+    t.write(EQ_SWAP + 9, 8, 5)
+    t.write(EQ_SWAP + 8, 8, 0)
+
+
+def here(t, soma):
+    """The hero in play in the castle: Soma's [HP, MP, max HP, max MP] or Samus's gEquipment figures (swap buffer)."""
+    if soma:
+        return [t.read(BLK + o, 16) for o in (0x1E, 0x20, 0x22, 0x24)]
+    return [t.read(EQ_SWAP, 16), t.read(EQ_SWAP + 2, 16), t.read(EQ_SWAP + 4, 16), t.read(EQ_SWAP + 6, 16),
+            t.read(EQ_SWAP + 8, 8), t.read(EQ_SWAP + 9, 8)]
 
 
 CHECKS = {"heal-both": heal_both}

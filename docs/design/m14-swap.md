@@ -651,13 +651,19 @@ SHA-1 a92e4f97897e6d0b97bc04aafdda4d628fb790c8 at m1 43eaa87).
   the breakage `core-x-half` (vanilla's gift): Samus 1 to 401 energy, missiles and power bombs untouched without
   their weapon bits; Soma HP 100 to 448, MP 1 to 202. Now everything to its maximum (999, 200, 50 for her raised
   maxima; 2000, 500 for his). VERIFIED (`heal-both` HB3, HB4). No new site or RAM.
-- **The boss orb (measured; not built: it needs a patch site, asked of the coordinating session).** Create_BossOrb
-  (cvaos sub_080D6EF8; the directive's 0x080D6F18 lies inside it) makes an entity whose main update, sub_080D6B0C,
-  calls sub_080213BC at vanilla 0x080D6DE4 when the hero touches it: Aria's own full restore of HP and MP (VERIFIED:
-  read in cvaos; measured with `orb_probe.py` in 00-10 after Creaking Skull: Soma 30/3 to 332/85, his maxima, at the
-  touch; with Samus 30 to 99 energy through Aria's HP word, her power bombs untouched). The routine also runs at New
-  and at a load (sub_08012744's setup) and at the statue (Object1CUpdate), so the orb's call, not the routine, is
-  where the other hero is to be filled.
+- **The boss orb (built after the grant of 2026-11-27).** Create_BossOrb (cvaos sub_080D6EF8; the directive's
+  0x080D6F18 lies inside it) makes an entity whose main update, sub_080D6B0C, calls sub_080213BC at vanilla
+  0x080D6DE4 when the hero touches it: Aria's own full restore of HP and MP (VERIFIED: read in cvaos; measured with
+  `orb_probe.py` in 00-10 after Creaking Skull: Soma 30/3 to 332/85, his maxima, at the touch; with Samus 30 to 99
+  energy through Aria's HP word, her power bombs untouched). The routine also runs at New and at a load
+  (sub_08012744's setup) and at the statue (Object1CUpdate), so the orb's call, not the routine, is hooked: patch
+  `orb-heal-both` (a long jump of 8 bytes through r3 at 0x080D6DE4, `"define": "AOF_HERO_UNITS"`; `swap_hooks.s`
+  `aria_orb_heal_hook`, `crossing.c` `aria_orb_heal`) makes that restore, then fills Samus in play as a statue fills
+  her (VISITOR_STATUE: her power bombs too) and the other hero's record (`aria_heal_other`), re-does the two moves it
+  displaced and resumes at 0x080D6DEC. VERIFIED (`heal-both` HB5, HB6).
+- **The SO-X's X at the Omega**, run once (`sox-omega`, which now records both heroes after it): Soma 320/80 of
+  320/80, Samus's figures 99/99 with no missiles or power bombs, so both full; he was not low before it, so the run
+  does not tell the fill from vanilla's (VERIFIED as far as that).
 
 ### 11.2 No swap during an elevator ride
 
@@ -716,6 +722,11 @@ SHA-1 a92e4f97897e6d0b97bc04aafdda4d628fb790c8 at m1 43eaa87).
 | `heal-both` | `AOF_HEAL_BOTH_MUTATE=core-x-half` (SOMA_MUT_CORE_X_HALF) | HB3 (his HP 448 of 2000, her missiles 0 of 200), HB4 (her energy 401 of 999, his record 50/3) |
 | `heal-both` | `no-heal-other` (ARIA_MUT_NO_HEAL_OTHER) | HB1, both ways |
 | `heal-both` | `soma-no-heal-other` (SOMA_MUT_NO_HEAL_OTHER) | HB2 both ways, HB3 and HB4's other hero |
+| `heal-both` | `orb-no-heal` (ARIA_MUT_ORB_NO_HEAL: the orb's own restore only) | HB5 (Samus's record stays 30/99, power bombs 0/5), HB6 (her power bombs 0/5, Soma's record 50/3) |
+
+`heal-both` HB5, HB6 (the orb, after the grant): Creaking Skull in 00-10 left 1 HP and struck until it dies, its orb
+waited for, the hero put on it until its touch. HB5 Soma: his 50/3 to 332/85 (Aria's own), Samus's record 30/99 and
+0/5 power bombs to full. HB6 Samus: her 30/99 and 0/5 power bombs to full, Soma's record 50/3 to 320/80. PASS.
 
 `swap-ride`: each hero rides down (New's ride-in to 1/41) and up (through the shaft's top: a crossing into the castle
 in the demo's links) and asks mid-ride, by turns from the menu and by L and R; on the platform after the ride the
@@ -727,14 +738,12 @@ swap is offered again; every ride ends where it should, with the same hero.
 `soma-life-mars-demo`, `soma-pickups-major`, `soma-core-reach`, `soma-boss-charge` (Core-X absorptions by Soma),
 `x-elevators-samus-mars-demo`, `-soma-mars-demo`, `soma-elevator-mars-demo`, `fusion-elevator-mars` (rides and
 elevator arrivals), `soma-cost-mars-demo`. `make test-unit`: 493 tests OK (1 expected failure). The full suite was not
-run (lane I's). Images: `make demo` e6cf67befcff115df0554f05152dc6c14b0a5e70, `make demo-mars`
-7cc9258e80b4df22106304bcd74f414fc4d03482. No new patch site, RAM, OBJ tile, palette row or chip row.
+run (lane I's). After the orb (the same day): `heal-both` PASS (HB1-HB6), `sox-omega` PASS, `make guards` all ok
+(`orb-heal-both` among them), `make test-unit` 493 OK (1 expected failure). Images with the orb: `make demo`
+06aa2bc4a375baa60aef1214f1f7dff70b7bfc63, `make demo-mars` da7227d6c4ef36e46549bef1d3a6d5b50b0da725.
 
-### 11.5 Open
+### 11.5 Resources
 
-- **The boss orb** waits for a patch site (the coordinating session's grant): a longjump of 8 bytes through r3 at
-  vanilla 0x080D6DE4 (`bl sub_080213BC`, `movs r5, #0`, `movs r0, #0x40`; r3 is dead there, the call clobbers it),
-  resuming at 0x080D6DEC: the orb's own restore, then Samus in play to full as the statue fills her (her power bombs
-  too) and the other hero's record (`aria_heal_other`).
-- The SO-X's X at the Omega is told by its figures (1000, 1000, 0); a change to that call (lane M's Lightning Doll is
-  near it) would drop the fill there unless it calls `core_x_full`'s rule too.
+One patch site, granted by the coordinating session on 2026-11-27 (R2-ram.md): Aria 0x080D6DE4, `orb-heal-both`
+(row in `m3-heroes.md` 6). Nothing else: no RAM, OBJ tile, palette row or chip row. The SO-X's X at the Omega is told
+by its figures (1000, 1000, 0) in `soma.c` `omega_frame`, which lane M left as it was (its changes are in `sox.c`).

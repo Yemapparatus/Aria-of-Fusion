@@ -571,6 +571,11 @@ def sox_omega(check="sox-omega"):
         want(a["energy"][0] == a["energy"][1], "vulnerable: Fusion's energy was not filled, as the X fills it: %r",
              a["energy"])
         t.run(30)
+        # lane K, batch 16 (m14-swap.md 11.1): the SO-X's X counted as a Core-X fills both heroes; recorded, not judged
+        # here (heal-both judges the rule): his HP and MP with their maxima, Samus's figures in gEquipment
+        a["full_both"] = {"soma": [t.read(x, 16) for x in (B.SOMA_HP, B.SOMA_MP, 0x03006128, 0x0300612A)],
+                          "samus": [t.read(0x03001310 + o, 16) for o in (0, 2, 4, 6)]
+                          + [t.read(0x03001318, 8), t.read(0x03001319, 8)]}
         a["throw"] = throw_test(t)
         want(not a["rec_bit"] & 2 and a["live"] == [SKELETON, PANTHER, SKULA] and a["throw"] >= 1,
              "souls: his souls are not his again (the record's bit, his live souls, a throw): %r", a)
