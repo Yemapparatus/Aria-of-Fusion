@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """The castle's ship (the lead, 2026-11-26: the ship lands in 05-07 and stays as a save and recharge point;
 docs/design/m14-ship-garden.md): Fusion's gunship at rest, composed from the user's Fusion ROM (or an image's Fusion
-half) and drawn at half size, as the Aria unit's src/aria/ship.c composes it at run time. This is the checks'
-reference: an independent composition of the same picture, from the same ROM data, never from the image's VRAM.
+half). Since lane S of batch 16 (m14-ship-garden.md 9) the Aria unit's src/aria/ship.c draws it at full size from
+Fusion's own frames and tile blocks; this composition of the same frames is the checks' reference (an independent
+drawing of the picture from the same ROM data, never from the image's VRAM): tools/emu_checks/ship_garden.py compares
+the screen with it pixel for pixel.
 
-    python3 tools/ship_gfx.py png OUT.png [BASE]     # the half-size ship and its tile grid, for looking at
+    python3 tools/ship_gfx.py png OUT.png [BASE]     # the full-size ship and its tile grid, for looking at
 
 Numbers only in committed files: the addresses below are where the data lives (VERIFIED on vanilla and the MARS demo
 base: the same), read at run time. Nothing of the ROM is printed or written except into build/.
@@ -114,9 +116,9 @@ def main(argv):
     if len(argv) > 2 and argv[2] != "vanilla":
         import fusion_base
         rom = fusion_base.rom(argv[2])
-    img = compose(rom)
+    img = compose(rom, scale=1)
     used = sorted({v for r in img for v in r if v})
-    print("half size %dx%d, colours used %d: %s" % (len(img[0]), len(img), len(used), used))
+    print("full size %dx%d, colours used %d: %s" % (len(img[0]), len(img), len(used), used))
     png(argv[1], img, [palette(rom, 0), palette(rom, 1)])
     return 0
 

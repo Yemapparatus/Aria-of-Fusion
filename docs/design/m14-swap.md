@@ -553,8 +553,9 @@ Files: `src/fusion/swap.c`, `swap_hooks.s`, `crossing.c`, `hooks.s`, `patches.js
   small change if wanted). It hands over to `layout.json` `ship.landing_arrival`, `aria/ship-landing` (0x8025), whose
   record has `"commit": 1` (`crossings/README.md`). Its place is the departure's (`castle-start-00-00`'s values); R2 moves
   it to the room before Julius by changing that record alone.
-- **The landing.** Once the hero is in play (30 frames), "Swap characters?" opens over "Swap" and "Stay", drawn as the
-  statue's dialogue (BG0 text in the statue's glyph area), the cursor on Stay, the hero held (`gEwramData+0x42C` bit 0:
+- **The landing.** (Since lane S of batch 16, 2026-11-27, the question is the docking bay's, "Save, or swap
+  characters?" over Save and Swap, the cursor on Save: `m14-ship-garden.md` 9.2.) Once the hero is in play (30 frames),
+  "Swap characters?" opens over "Swap" and "Stay", drawn as the statue's dialogue (BG0 text in the statue's glyph area), the cursor on Stay, the hero held (`gEwramData+0x42C` bit 0:
   measured, RIGHT held 20 frames moved him 0 px); A answers after 10 frames; B does nothing (it is the save).
   - **Stay**: the save, with the hero standing there, healed (the ship is a recharge room: Reading), through
     `aria_native_save` (the kernel's commit, as a statue's). Its spot is the arrival record's (sector, room, camera,
