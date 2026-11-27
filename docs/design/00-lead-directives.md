@@ -4228,3 +4228,14 @@ What this fixes (with the first notes of the day, all go into batch 14; batch 13
   (Mina, the ship); also the new warps once built.
 - **A study, nothing built yet (X2):** can Samus's ship set the player down in the Floating Garden's room before
   Julius, and can Hammer stand there with his shop and new lines? Options and costs go to the lead first.
+
+## 2026-11-26: the warps' and the broken blocks' Readings confirmed
+
+Asked whether the three Readings of the entry above were right (the castle's warp to start a pause-menu entry beside
+SWAP, for either hero, to the castle's first room; Soma's warp on the station going where Samus's goes; a block that
+cannot be kept broken must at least never leave the hero inside solid ground after a swap), the lead answered:
+
+> All correct
+
+What this fixes: the three are decisions, no longer Readings. SW builds them as stated; W1 writes the page's How to
+play from them.
