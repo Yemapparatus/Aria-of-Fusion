@@ -47,6 +47,16 @@
 #ifndef BOSS_DMG_OUT_K
 #define BOSS_DMG_OUT_K 2
 #endif
+
+/* Lane SX, batch 14 (the lead, 2026-11-26: "The Mimic Soma needs way more health and a bit less strength"; m14-sox.md
+ * 13.1). PROVISIONAL, the lead's to confirm. The mirror's health when it takes the SA-X: MIMIC_HITS of his ordinary
+ * swings on it (its own swing's figure, his, / BOSS_DMG_OUT_K), never less than Fusion's (350); measured before, with
+ * the lead's playtest save (level 30, Death's Sickle): 350, four of his swings. Every hit of its own on him (its swing,
+ * its souls, its body's touch) is worth MIMIC_STR_NUM / MIMIC_STR_DEN of its figure: 316 of his 668 HP a swing before
+ * (three kill him), 216 now (four). */
+#define MIMIC_HITS 14
+#define MIMIC_STR_NUM 3
+#define MIMIC_STR_DEN 4
 /* Since m8-soma-engine-r3 4 (E10) BOSS_DMG_OUT_K is his swings' and blue souls' scale against bosses only: his red souls
  * take from a boss's sprite what they take from any other (below), as Samus's missile does. */
 

@@ -449,6 +449,9 @@ class EveryLocationHeldTest(unittest.TestCase):
         with open(os.path.join(root, "pool.json"), encoding="utf-8") as f:
             filler = json.load(f)["filler"]
         self.assertEqual(set(rule["unheld"]), set(compose.UNHELD))
+        # lane D2, 2026-11-26: the candles hold every thing (the castle's table rows); the patcher refuses none there
+        self.assertEqual(rule["aria_only"], {})
+        self.assertFalse(hasattr(compose, "ARIA_ONLY"))
         self.assertEqual(tuple(rule["special_not_at"]), compose.SPECIAL_NOT_AT)
         self.assertEqual({k: filler[k] for k in compose.FILLER}, compose.FILLER)
 
@@ -468,17 +471,132 @@ class EveryLocationHeldTest(unittest.TestCase):
         self.assertEqual(bad, {})
 
     def test_refused(self):
-        """The mutation's partner: a seed with a pool item at a candle is refused before anything is made."""
+        """The mutation's partner: a seed with a thing where the image cannot hold it is refused before anything is
+        made. Since lane D2 (2026-11-26) a candle holds anything, so the case is a thing of a kind no station spot
+        holds (money) at the station's first minor spot."""
         from rando.patch import compose
         spec = seed1()
         bad = copy.deepcopy(spec)
-        for loc in bad["locations"]:
-            if loc["id"] == "aria.loc.item_73":
-                loc["item"] = {"hero": "samus", "kind": "tank", "name": "Missile Tank", "id": "fusion.MissileTank",
-                               "mars": "MISSILE_TANK"}
-        self.assertTrue(compose.unheld(bad))
+        loc = next(loc for loc in bad["locations"] if loc["ref"].get("mars") == "minor")
+        loc["item"] = {"hero": "soma", "kind": "money", "name": "$1000", "id": "aria.100"}
+        self.assertEqual([u["location"] for u in compose.unheld(bad)], [loc["id"]])
         with self.assertRaisesRegex(P.PatchError, "never lose an item"):
             compose.sources(bad, {}, {}, b"", b"")
+
+    def test_hand_back_is_the_filler(self):
+        """compose.HAND_BACK, what a candle holding one of the table's things holds for Aria, is the filler's code."""
+        from rando.patch import compose
+        ids = {loc["item"]["id"] for loc in seed1()["locations"] if compose.is_filler(loc["item"])}
+        self.assertEqual(ids, {"aria.%x" % compose.HAND_BACK})
+
+
+class CandlesTest(unittest.TestCase):
+    """Fuse's three candles hold any thing (lane D2, 2026-11-26; the lead's one pool). Seed 1 is changed by hand so
+    that the Dance Hall's candle holds one of Samus's abilities, the Eastern Reservoir's a keycard and the Arena's the
+    charged swing (each swapped with the place that held it): the seed composes, nothing is refused; the castle's
+    table names each by the candle's flag (160-162); each candle entity is made a room pickup with that flag holding
+    the filler. Seed 1 as generated: an Aria thing at a candle is the entity's subtype and index. Needs the ROMs and the
+    MARS base (skipped without them). Breakage: without the candles' rows (castle_doc "made" left out) the seed is
+    refused (the table has no row for the flag)."""
+
+    def setUp(self):
+        try:
+            import crossings
+            import fusion_base
+            import verify_roms
+            self.aria = verify_roms.verified_rom("aria")
+            self.fb = fusion_base.rom("mars")
+            self.crossings = crossings.load()
+        except Exception as e:      # no ROMs, no MARS base patch here
+            self.skipTest("needs the ROMs and the MARS base: %s" % e)
+
+    @staticmethod
+    def table(text):
+        lines = text.splitlines()
+        i = next(k for k, l in enumerate(lines) if l.startswith("sm_pk_table:"))
+        out = []
+        for l in lines[i + 1:i + 17]:
+            out += [int(v) for v in l.split(".byte", 1)[1].split(",")]
+        return out
+
+    def spec(self):
+        from rando.patch import compose
+        spec = copy.deepcopy(seed1())
+        by_id = {loc["id"]: loc for loc in spec["locations"]}
+        picks = (("aria.loc.item_73", lambda it: it["hero"] == "samus" and it["kind"] == "ability"),
+                 ("aria.loc.item_74", lambda it: it["kind"] == "keycard"),
+                 ("aria.loc.item_75", lambda it: it["kind"] == "special"))
+        for lid, want in picks:
+            if want(by_id[lid]["item"]):     # the seed put one there already (lane I2: seed 1's swing at item_75)
+                continue
+            src = next(loc for loc in spec["locations"] if loc["id"] not in compose.CANDLE_FLAGS and want(loc["item"]))
+            by_id[lid]["item"], src["item"] = src["item"], by_id[lid]["item"]
+        return spec, by_id
+
+    def test_any_thing_at_a_candle(self):
+        import samus_pickups
+        from rando.patch import compose
+        spec, by_id = self.spec()
+        self.assertEqual(compose.unheld(spec), [])
+        texts, report, _, writes = compose.sources(spec, layout.load().raw, self.crossings, self.fb, self.aria)
+        self.assertEqual(report["unsupported"], [])
+        table = self.table(texts["samus_pickups"])
+        w = dict(writes)
+        for lid, flag in compose.CANDLE_FLAGS.items():
+            it = by_id[lid]["item"]
+            name = "Infant Metroid" if it["kind"] == "metroid" else it["name"]
+            self.assertEqual(table[flag], samus_pickups.upgrades(True)[name], lid)
+            ent = int(by_id[lid]["ref"]["entity"], 16)
+            self.assertEqual((w[ent + 5], w[ent + 8], w[ent + 6], w[ent + 10]),
+                             (b"\x04", flag.to_bytes(2, "little"), bytes([compose.HAND_BACK >> 8]),
+                              (compose.HAND_BACK & 0xFF).to_bytes(2, "little")), lid)
+
+    def test_aria_things_at_the_candles(self):
+        from rando.patch import compose
+        spec = seed1()
+        texts, report, _, writes = compose.sources(spec, layout.load().raw, self.crossings, self.fb, self.aria)
+        table, w = self.table(texts["samus_pickups"]), dict(writes)
+        for loc in spec["locations"]:
+            if loc["id"] not in compose.CANDLE_FLAGS:
+                continue
+            flag, ent, it = compose.CANDLE_FLAGS[loc["id"]], int(loc["ref"]["entity"], 16), loc["item"]
+            if it["hero"] == "samus" or it.get("mars") or it["kind"] == "special":
+                self.assertTrue(table[flag], loc["id"])
+                continue
+            code = int(it["id"][5:], 16)
+            self.assertEqual(table[flag], 0, loc["id"])
+            self.assertEqual((w[ent + 5], w[ent + 8], w[ent + 6], w[ent + 10]),
+                             (b"\x04", flag.to_bytes(2, "little"), bytes([code >> 8]),
+                              (code & 0xFF).to_bytes(2, "little")), loc["id"])
+
+    def test_rows_needed(self):
+        """The breakage: castle_doc without the candles' rows; the table cannot name a candle's flag."""
+        from rando.patch import compose
+        spec, _ = self.spec()
+        real = compose.castle_doc
+
+        def without(*a):
+            doc = real(*a)
+            doc.pop("made")
+            return doc
+        with mock.patch.object(compose, "castle_doc", without), self.assertRaises(P.PatchError):
+            compose.sources(spec, layout.load().raw, self.crossings, self.fb, self.aria)
+
+    def test_made_rows_refused(self):
+        """rom_pickups refuses a made row that is a pickup already, or no entity at all."""
+        import samus_pickups
+        from rando.patch import compose
+        A = compose._aria(self.aria)
+        rows = samus_pickups.rom_pickups(A)
+        ents = {loc["id"]: int(loc["ref"]["entity"], 16) for loc in seed1()["locations"] if "entity" in loc["ref"]}
+        pickup = next(e for e in ents.values() if A.b[e - 0x08000000 + 5] == 4)
+        for made in ({pickup: 160}, {0x08000000: 160}):
+            with self.assertRaises(samus_pickups.PickupsError):
+                samus_pickups.rom_pickups(A, made)
+        more = samus_pickups.rom_pickups(A, {ents["aria.loc.item_75"]: 162})
+        self.assertEqual(len(more), len(rows) + 1)
+        self.assertEqual([r for r in more if r.get("made")], [{"room": "08-06", "x": 984, "y": 119, "subtype": None,
+                                                               "flag": 162, "item": None, "made": True}])
 
 
 class CastleSwingTest(unittest.TestCase):
@@ -587,6 +705,19 @@ class CompassTableTest(unittest.TestCase):
         for ids in (["aria.drop.0x01"], ["aria.loc.wall"], ["aria.loc.nowhere"]):
             with self.assertRaises(P.PatchError, msg=ids):
                 self.lists(self.spec(ids))
+
+    def test_candles(self):
+        """Lane D2 (2026-11-26; lane I's batch 14 run: 20 checks built with --seed-tables stopped on "aria.loc.item_75
+        ... is not a room pickup of the castle"): a candle whose entity the image keeps as no pickup (a --seed-tables
+        image: compose's rewrite is the --seedspec path's) is left out; a candle the image made a pickup counts by its
+        flag; any other location that is no pickup is still refused. Breakage COMPASS_MUTATE=candles-refused."""
+        spec = self.spec(["aria.loc.item_75", "aria.loc.item_73", "aria.loc.0"])
+        spec["locations"] += [{"id": "aria.loc.item_75", "world": "aria", "ref": {"entity": "0x08600000"}},
+                              {"id": "aria.loc.item_73", "world": "aria", "ref": {"entity": "0x0850000C"}}]
+        CW, b = self.lists(spec)
+        self.assertEqual(CW.decode(b)["castle"], {0: [11, 10]})
+        with mock.patch.dict(os.environ, {"COMPASS_MUTATE": "candles-refused"}), self.assertRaises(P.PatchError):
+            self.lists(spec)
 
 
 class CastlePaletteTest(unittest.TestCase):

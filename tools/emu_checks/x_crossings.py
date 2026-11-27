@@ -128,7 +128,7 @@ W_TOK, W_GS, W_MENU, W_PRIO, W_PUPD, W_HP, W_AROOM, W_FMODE, W_FSUB, W_FAREA, W_
     range(15)
 HEROES = ("samus", "soma")
 MUTATIONS = ("aria-cur", "tube-door", "elev-noride", "elev-early", "options-facing", "options-oneway", "nbr-cam",
-             "nbr-exit", "back-oneway", "passage-stand", "stuck-noslide", "stuck-anywhere")
+             "nbr-exit", "back-oneway", "passage-stand", "stuck-noslide", "stuck-anywhere", "cem-x")
 SIDE_LINK = "s4-s5-tube-"                     # the AQA-ARC side link's end names (group side-link)
 SOMA_MOVE = 0x03006023                        # the Soma unit's move: 0 normal, 1 crouched, 2 sliding (soma.c)
 F_CAM_X, F_CAM_Y = 0x03001228, 0x0300122A     # mf gBg1XPosition, gBg1YPosition (the camera; units of 1/4 px)
@@ -184,6 +184,16 @@ def aria_rom_facts():
         out["aria/" + aria_bounds.nbr_name(e)] = {
             "room": e["door"]["dest"], "camera": [cam[0], cam[1] + 48], "cur": list(e["neighbour"]),
             "facing_left": e["side"] == "left", "x": X_AT["right" if e["side"] == "left" else "left"], "y": Y_DOOR}
+    # batch 14: the Cemetery's two ends, each at its own door walking in: the camera of the door that leads there
+    # (+48), the room's own key, the edge's x and y 111 (what a vanilla walk through those doors leaves, measured:
+    # tools/spikes/x2-neighbour-ends/cemetery_measure.py)
+    g = aria_bounds.cemetery_gate()
+    for me, other in (("inner", "outer"), ("outer", "inner")):
+        e, o = g[me], g[other]
+        cam = o["door"]["dest_camera"]
+        out["aria/" + aria_bounds.cem_name(e)] = {
+            "room": e["header"], "camera": [cam[0], cam[1] + 48], "cur": list(e["room"]),
+            "facing_left": e["side"] == "right", "x": X_AT[e["side"]], "y": Y_DOOR}
     return out
 
 
@@ -361,12 +371,22 @@ class Tour:
         want = tok_word(rec["id"])
         w0 = t.read(TOKEN)
         rows, _ = t.frames(maxf, WATCH, stop=(TOKEN, 32, "!=", w0))
+        # A frame can end inside the kernel's byte stores of the token (the id in place, the check byte not yet:
+        # C.handover_row): a few frames more, one at a time, until the complete word, which must come.
+        for _ in range(4):
+            ho, mid = C.handover_row([r["v"][W_TOK] for r in rows], rec["id"])
+            if ho is not None or not mid:
+                break
+            more, _ = t.frames(1, WATCH)
+            rows += more
         while len(rows) < maxf and not any(r["lit"] and not (cold and r["white"]) for r in rows[-2:]) \
                 and any((r["v"][W_TOK] & 0xFFFFFF) == want for r in rows):
             more, _ = t.frames(2, WATCH)
             rows += more
-        ho = next((i for i, r in enumerate(rows) if (r["v"][W_TOK] & 0xFFFFFF) == want), None)
+        ho, mid = C.handover_row([r["v"][W_TOK] for r in rows], rec["id"])
         res = {"handover_frames": None}
+        if mid:
+            res["token_mid_store"] = mid + (["0x%06X" % want] if ho is not None else [])
         if ho is None:
             seen = sorted({"0x%06X" % (r["v"][W_TOK] & 0xFFFFFF) for r in rows})
             return res, ["no hand-over to 0x%04X (tokens seen %s)" % (rec["id"], seen)], rows
@@ -814,7 +834,7 @@ class Tour:
     def kind(self, name, by):
         e = by[name]
         if e["engine"] == "aria":
-            return "nbr" if e.get("class") == "neighbour" else "aria"
+            return "nbr" if e.get("class") in ("neighbour", "area door") else "aria"
         if e["kind"] == "elevator":
             return "elevator"
         return "passage" if e.get("class") == "passage" else "tube"
@@ -865,7 +885,7 @@ def _mutate_records(img, info, order, recs, out, mut, rom_fusion):
         model = json.load(f)
     with open(img, "rb") as f:
         data = bytearray(f.read())
-    eng = "aria" if mut in ("aria-cur", "nbr-cam", "nbr-exit") else "fusion"
+    eng = "aria" if mut in ("aria-cur", "nbr-cam", "nbr-exit", "cem-x") else "fusion"
     lay = model[eng]
     table = unit_symbol(info, eng, eng + "_arrivals") & ~1
     offs = {f["name"]: f["offset"] for f in lay["arrival_layout"]}
@@ -892,6 +912,13 @@ def _mutate_records(img, info, order, recs, out, mut, rom_fusion):
             if name.startswith("aria/nbr-"):
                 v = rec["cam_y"] + 256
                 data[at + offs["cam_y"]:at + offs["cam_y"] + 2] = bytes([v & 0xFF, v >> 8])
+                n += 1
+        elif mut == "cem-x":
+            # the Cemetery's arrivals at the other edge (x 4 and 236 swapped). A camera 256 px off, as nbr-cam, is
+            # absorbed here: Aria clamps it to both rooms (measured, 2026-11-26)
+            if name.startswith("aria/cem-"):
+                v = (240 - rec["x"]) & 0xFFFF
+                data[at + offs["x"]:at + offs["x"] + 2] = bytes([v & 0xFF, v >> 8])
                 n += 1
         else:
             doors = fusion_doors.doors(rom_fusion, rec["area"])
@@ -922,7 +949,7 @@ def run_tours(check, tours, by, base=None, heroes=HEROES):
         for ti, order in enumerate(tours):
             tag = "%s%d" % (check.split("-")[1], ti)
             img, info = _image(tag + ("-mut-" + mut if defines else ""), hero, order, base, out, defines)
-            if mut in ("aria-cur", "tube-door", "nbr-cam", "nbr-exit"):
+            if mut in ("aria-cur", "tube-door", "nbr-cam", "nbr-exit", "cem-x"):
                 img, n = _mutate_records(img, info, order, recs, out, mut, rom_fusion)
                 res.setdefault("mutated_records", {})["%s-%d" % (hero, ti)] = n
             t = T.Tracer(img, os.path.join(out, "scratch"), timeout=TIMEOUT)
@@ -966,6 +993,21 @@ def x_elevators(hero, base=None):
 def x_nbr(hero):
     order, by = tour_nbr()
     return run_tours("x-nbr-" + hero, [order], by, heroes=(hero,))
+
+
+def tour_cemetery():
+    """Batch 14: the Cemetery's two ends, each bridged by castle neighbour-door ends (W4)."""
+    cem = _ends_of(("cemetery",))
+    castle = [e for e in _ends_of(("transition", "forbidden")) if e["class"] == "neighbour"]
+    order = _bridged(cem, castle)
+    by = dict({e["name"]: e for e in castle}, **{e["name"]: e for e in cem})
+    assert _cycle_ok(order, by), order
+    return order, by
+
+
+def x_cemetery(hero):
+    order, by = tour_cemetery()
+    return run_tours("x-cemetery-" + hero, [order], by, heroes=(hero,))
 
 
 def x_passages(hero, base=None):
@@ -1350,6 +1392,7 @@ for _h in HEROES:
     CHECKS["x-aria-" + _h] = (lambda h: lambda: x_aria(h))(_h)
     CHECKS["x-nbr-" + _h] = (lambda h: lambda: x_nbr(h))(_h)
     CHECKS["x-back-" + _h] = (lambda h: lambda: x_back(h))(_h)
+    CHECKS["x-cemetery-" + _h] = (lambda h: lambda: x_cemetery(h))(_h)
     for _b in (None, "mars-demo"):
         CHECKS["x-tubes-%s%s" % (_h, C.base_suffix(_b))] = (lambda h, b: lambda: x_tubes(h, b))(_h, _b)
         CHECKS["x-elevators-%s%s" % (_h, C.base_suffix(_b))] = (lambda h, b: lambda: x_elevators(h, b))(_h, _b)

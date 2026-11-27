@@ -363,12 +363,20 @@ def stand_until(t, want, r, key, frames, keep_away=False, each=None, vulnerable=
     return None
 
 
+def mimic_fig(fig):
+    """Lane SX, batch 14 (numbers.h MIMIC_STR_NUM / MIMIC_STR_DEN; m14-sox.md 13.1): what a hit of the mirror's of
+    figure `fig` is worth on him (life.c's raw figure): a little less than his own figure, at least 1."""
+    f = (fig or 1) * B.numbers_k("MIMIC_STR_NUM") // B.numbers_k("MIMIC_STR_DEN")
+    return f or 1
+
+
 def hit_ok(want, r, tag, res, fig, d):
     want(res is not None, "%s: no hit of the mirror's on him", tag)
     if res is None:
         return
+    fig0, fig = fig, mimic_fig(fig)
     cost = max(1, 2 * fig - d)
-    r[tag] = dict(res, fig=fig, def_=d, want_cost=cost)
+    r[tag] = dict(res, fig=fig, fig_his=fig0, def_=d, want_cost=cost)
     want(res["life1"]["hits"] == (res["life0"]["hits"] + 1) & 0xFF and res["life1"]["raw"] == fig
          and res["life1"]["cost"] == cost and res["hp0"] - res["hp1"] == cost,
          "%s: not Fusion's path with the mirror's figure (raw %d, cost 2 x %d - %d = %d): %r",
@@ -1116,6 +1124,7 @@ def stone(t, want, r):
          r["stone"])
     if res is None:
         return
+    fig = mimic_fig(fig)                # (lane SX, batch 14: the mirror's hits a little less than his figure)
     want(res["life1"]["raw"] == fig and res["life1"]["cost"] == max(1, 2 * fig - m["def"]),
          "stone: the cloud's hit was not Aria's blue touch %d (cost 2 x %d - DEF): %r", fig, fig, res)
     # held
@@ -1236,6 +1245,7 @@ def persephone(t, want, r):
          r["persephone"])
     if res is None:
         return
+    fig = mimic_fig(fig)                # (lane SX, batch 14: the mirror's hits a little less than his figure)
     want(res["life1"]["raw"] == fig and res["life1"]["cost"] == max(1, 2 * fig - m["def"])
          and res["hp"][1] - res["hp"][0] == (res["frac0"] + PE_HEAL) // k,
          "persephone: not Aria's guardian touch %d on him, or not Aria's %d HP (/ %d) to the SA-X: %r", fig, PE_HEAL,

@@ -402,9 +402,25 @@ static u32 hud_place_ok(void)
     u32 d = REG_DISPCNT, i;
     if (REG_BGCNT[0] != 0x1C00 || !(d & 0x0100) || (HUD_FLAGS & 0x20))
         return 0;
+#ifndef ARIA_MUT_DG_MARK_SHOWN_ONLY
+    /* Lane PA, batch 14 (the lead, 2026-11-26: "In the Stormy Towers section of Quarters, there's a few broken
+     * graphics in the background sky"; m15-playtest-castle.md 12). 04-00's sky is a mode-1 affine BG2 on char base 0,
+     * 8 bits a pixel, so VRAM 0x06000700 is one of its tiles. While the room comes in, BG2 is set up before it is
+     * shown, and the test below (shown layers only) let the mark be written over the sky's tile: measured as Soma, the
+     * tile held the mark's glyph and the sky a broken cell; as Samus (no mark) the sky's own. So a layer set up on
+     * char base 0 (its BGxCNT set) counts whether or not it is shown yet, and nothing is written outside play
+     * (gEwramData+0x64 1).
+     * ARIA_MUT_DG_MARK_SHOWN_ONLY is the check's breakage (the test of before). */
+    if (*(volatile u8 *)0x02000064 != 1)
+        return 0;
+    for (i = 1; i < 4; i++)
+        if (((d & (0x100u << i)) || REG_BGCNT[i]) && ((REG_BGCNT[i] >> 2) & 3) == 0)
+            return 0;                                  /* (a layer never set up holds 0: not counted) */
+#else
     for (i = 1; i < 4; i++)
         if ((d & (0x100u << i)) && ((REG_BGCNT[i] >> 2) & 3) == 0)
             return 0;
+#endif
     return 1;
 }
 

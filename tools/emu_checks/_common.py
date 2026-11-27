@@ -368,6 +368,24 @@ def token_check(arrival):
     return (((arrival & 0xFF) + (arrival >> 8)) ^ salt) & 0xFF
 
 
+def handover_row(words, arrival, start=0):
+    """(i, mid): i the first index from `start` whose token word (the 32-bit read at the token) holds the complete
+    token of `arrival` (its id and the right check byte), None if none does; mid the words seen before it holding the
+    id without the right check byte. The kernel stores the token a byte at a time (kernel_token_write: the id's two
+    bytes, then the check byte), so a frame can end between the stores (measured 2026-11-26, x-tubes-samus-mars-demo:
+    0x801400, then 0x8014CE a frame later): such a word is not the hand-over; the complete one must follow, so a
+    wrong check byte still fails."""
+    want = token_check(arrival) | (arrival & 0xFF) << 8 | (arrival >> 8) << 16
+    mid = []
+    for i in range(start, len(words)):
+        w = words[i] & 0xFFFFFF
+        if w == want:
+            return i, mid
+        if (w >> 8) == arrival:
+            mid.append("0x%06X" % w)
+    return None, mid
+
+
 def read_token(r):
     """(check, id, valid) of the token bytes in a running emulator (validity without the arrival-count test)."""
     addr, _ = token_layout()

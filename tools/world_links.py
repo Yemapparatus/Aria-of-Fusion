@@ -162,7 +162,30 @@ def boundary_table(fconn, aconn, allow_passages=False):
                           "excluded": ARIA_EXCLUDED.get(t["room"]),
                           "label": "%s's door into transition room %s (its %s side, %s)" % (
                               doors[side]["to"], t["room"], side, doors[side]["to_sector"])}
+    ends.update(cemetery_ends())
     return ends
+
+
+def cemetery_ends(gate=None):
+    """Batch 14 (the lead, 2026-11-26: "Cemetery should count as an area and be shuffled"): the Underground Cemetery's
+    one boundary with the rest of the castle (tools/aria_bounds.py cemetery_gate, from the user's ROM), as two ends
+    like a side of a transition room: the Cemetery's own door (7-13's, leaving the Cemetery) and the Underground
+    Reservoir's door into it (7-10's). Class "area door", group "cemetery"; the area "aria:Underground Cemetery"."""
+    import aria_bounds
+    g = gate or aria_bounds.cemetery_gate()
+    sector = "aria:" + aria_bounds.SECTORS[g["outer"]["room"][0]]
+    cem = "aria:" + aria_bounds.CEMETERY_NAME
+    out = {}
+    for me, other, frm, to in (("inner", "outer", cem, sector), ("outer", "inner", sector, cem)):
+        e, o = g[me], g[other]
+        room = "%02d-%02d" % e["room"]
+        key = ("aria", room, e["side"], "gate")
+        out[key] = {"key": key, "engine": "aria", "kind": "horizontal", "class": "area door", "group": "cemetery",
+                    "out": e["side"], "in": OPPOSITE[e["side"]], "area_from": frm, "area_to": to,
+                    "partner": ("aria", "%02d-%02d" % o["room"], o["side"], "gate"), "excluded": None,
+                    "door_record": e["door"]["record"], "room_ptr": e["header"],
+                    "label": "%s's %s door (%s into %s)" % (room, e["side"], frm[5:], to[5:])}
+    return out
 
 
 def match_records(raw, fconn, aconn, table):
@@ -217,6 +240,15 @@ def aria_neighbour_doors(aconn=None):
         door[e["back"]["record"]] = key
         cam = e["door"]["dest_camera"]
         arrival[(e["door"]["dest"], 1 if e["side"] == "left" else 0, cam[0], cam[1])] = key
+    # and the Cemetery's two ends (batch 14): its door's record, and an arrival walking in through it with the camera
+    # of the door that leads there
+    g = aria_bounds.cemetery_gate()
+    for me, other in (("inner", "outer"), ("outer", "inner")):
+        e, o = g[me], g[other]
+        key = ("aria", "%02d-%02d" % e["room"], e["side"], "gate")
+        door[e["door"]["record"]] = key
+        cam = o["door"]["dest_camera"]
+        arrival[(e["header"], 0 if e["side"] == "left" else 1, cam[0], cam[1])] = key
     return door, arrival
 
 
@@ -446,6 +478,8 @@ GROUPS = {
     "transition": "Aria's area transition rooms outside the Forbidden Area: 14 rooms, each side one boundary with two "
                   "ends, the room's door and the neighbour's door (56 ends)",
     "forbidden": "Aria's two Forbidden Area transition rooms, 02-13 and 10-07, the same way (8 ends)",
+    "cemetery": "the Underground Cemetery's one door into the rest of the castle (7-13 - 7-10), one boundary with "
+                "two ends, so the Cemetery is an area of its own (the lead, 2026-11-26; 2 ends)",
     "side-link": "Fusion's AQA-ARC side link, Sector 4 room 23 - Sector 5 room 50 (2 ends; large rooms, no tube)",
     "passage": "Fusion's one-block passages Main Deck - Sector 2 (the version the station loads at the start, 0/55 - "
                "2/24) and Main Deck - Sector 6 (4 ends, 16 px tall: Samus arrives as a ball and needs the Morph Ball, "
@@ -464,11 +498,11 @@ PAIRINGS = {
 PRESETS = {
     "vanilla": {"groups": [], "pairing": "cross-first",
                 "comment": "no crossing link: every door leads where it does in its own game"},
-    "sectors": {"groups": ["tube", "elevator", "transition", "forbidden"], "pairing": "any",
+    "sectors": {"groups": ["tube", "elevator", "transition", "forbidden", "cemetery"], "pairing": "any",
                 "comment": "the middle option (the lead, 2026-11-22): the default's doors (the sector tubes, the six "
                            "main elevators, every castle transition), linked as a random mix of station-castle, "
                            "station-station and castle-castle"},
-    "default": {"groups": ["tube", "elevator", "transition", "forbidden"], "pairing": "cross-first",
+    "default": {"groups": ["tube", "elevator", "transition", "forbidden", "cemetery"], "pairing": "cross-first",
                 "comment": "the lead's default (2026-11-21): every Aria transition, the numbered tubes, the six main "
                            "elevators; station to castle first (2026-11-22)"},
     "all": {"groups": [g for g in GROUPS if g != "passage-late"], "pairing": "any",
@@ -861,6 +895,8 @@ def graph(links, world):
             edges.setdefault(ROOM_NODE + k[1], set()).add(e["area_to"] if y is None else node(y))
             if k + ("door",) not in world.table:       # a world without the neighbour's end: its door is vanilla
                 edges.setdefault(e["area_to"], set()).add(ROOM_NODE + k[1])
+        elif e["class"] == "area door":                # the Cemetery's boundary: its door leads into the other area
+            edges.setdefault(e["area_from"], set()).add(e["area_to"] if y is None else node(y))
         else:
             edges.setdefault(e["area_from"], set()).add(ROOM_NODE + k[1] if y is None else node(y))
     seen, todo = {START}, [START]

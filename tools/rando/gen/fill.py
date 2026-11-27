@@ -29,6 +29,21 @@ from . import unheld as UH
 
 MUTATION = os.environ.get("AOF_RANDO_MUTATE", "")     # unit tests' mutations (tools/tests/test_rando.py)
 ATTEMPTS = 20
+# Lane D, 2026-11-26 (the lead: "Raise the priority of Samus's weapons in the pool, particularly beams. Soma is getting
+# weapons way faster"; "Give Malphas and Buer/Bombs higher weight than Hippogryph/Bat and Mandragora/Bomber
+# Armor/Power Bombs ... Don't make it an impossibility, but make it less common"). A weight, not a rule: an item here
+# is placed before the others, and among the locations the fill may give it (every one keeps the seed beatable), each
+# one reachable from the starts with only what is placed so far (no item still to place assumed: the early ones) weighs
+# EARLY_WEIGHT[id], every other 1. Below 1 the item leans late. Mutation weights_off: no weights, as before.
+EARLY_WEIGHT = {
+    "fusion.ChargeBeam": 12, "fusion.WideBeam": 12, "fusion.PlasmaBeam": 12, "fusion.WaveBeam": 12,
+    "fusion.IceBeam": 12,
+    "fusion.MissileData": 12, "fusion.SuperMissileData": 6, "fusion.IceMissileData": 6,
+    "fusion.DiffusionMissileData": 6,
+    "aria.803": 15,                       # Malphas
+    "aria.604": 15, "fusion.MorphBallBombData": 15,   # Buer, Samus's Bombs
+    "aria.805": 0.1, "aria.602": 0.1,     # Hippogryph, the Giant Bat
+    "aria.526": 0.1, "aria.52f": 0.1, "fusion.PowerBombData": 0.1}   # Mandragora, Bomber Armor, Power Bombs
 COLOURS = ("red", "blue", "yellow")
 # what an empty drop holds (lane D, drops by kind): not pool items; the patcher's drops table reads their ids
 OWN_DROP = I.Item("own drop", "Its own drop", "aria.own_drop")      # an item slot: the enemy's own item, as in vanilla
@@ -55,6 +70,20 @@ def _copies_last(junk, cat):
             r = (1 if first else 3) if rest else (0 if first else 2)
         ranked.append((r, k, it))
     return [it for _, _, it in sorted(ranked, key=lambda t: t[:2])]
+
+
+def _weighted(rng, cands, weight, n):
+    """n distinct candidates drawn with the given weights."""
+    pool, out = list(cands), []
+    for _ in range(n):
+        ws = [weight(l) for l in pool]
+        x, acc = rng.random() * sum(ws), 0.0
+        for k, wt in enumerate(ws):
+            acc += wt
+            if x < acc or k == len(ws) - 1:
+                out.append(pool.pop(k))
+                break
+    return out
 
 
 def drop_items(W):
@@ -146,6 +175,8 @@ class Filler:
             groups.setdefault(it.id, []).append(it)
         order = sorted(groups)
         rng.shuffle(order)
+        weights = {} if MUTATION == "weights_off" else EARLY_WEIGHT
+        order.sort(key=lambda i: weights.get(i, 1) > 1)       # the early-leaning ones are placed first (popped last)
         placement = {}
         self.prog_locs = []
         banned = set(self.finale) | (set() if MUTATION == "drops_for_logic" else self.drops)
@@ -166,7 +197,17 @@ class Filler:
                 cands = {l for l in res.locations_reached if l in self.drops and l not in placement} or cands
             if len(cands) < len(copies):
                 raise FillError("no place for %d of %s" % (len(copies), iid))
-            for lid, it in zip(rng.sample(sorted(cands), len(copies)), copies):
+            w = weights.get(iid, 1)
+            if w != 1:
+                early = None
+                for sh in _starts(starts):
+                    res = self.run(sh, placement, [])
+                    reach = {l for l in res.locations_reached if l in cands}
+                    early = reach if early is None else early & reach
+                chosen = _weighted(rng, sorted(cands), lambda l: w if l in early else 1, len(copies))
+            else:
+                chosen = rng.sample(sorted(cands), len(copies))
+            for lid, it in zip(chosen, copies):
                 placement[lid] = it
                 self.prog_locs.append(lid)
         return placement

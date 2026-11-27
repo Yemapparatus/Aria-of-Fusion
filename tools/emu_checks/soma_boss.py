@@ -3205,7 +3205,139 @@ MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS
        # the final playtest batch (m8-soma-bosses.md 14)
        "obox": "SOMA_MUT_OMEGA_BOX_OLD",
        # lane PB, batch 14 (m15-playtest-station.md 10)
-       "corereach": "SOMA_MUT_CORE_REACH_NONE"}
+       "corereach": "SOMA_MUT_CORE_REACH_NONE",
+       # lane SX, batch 14 (m14-sox.md 13.3)
+       "ridleywall": "SOMA_MUT_RIDLEY_WALL"}
+
+
+# ---- lane SX, batch 14 (the lead, 2026-11-26: "Ridley let me go after grabbing me (Soma) and I zipped through the wall
+# and out of bounds"; m14-sox.md 13.3) ----
+CLIP_BG, CLIP_TCP, CLIP_TYPES = 0x03000084, 0x03004DDC, 0x083BF5C0   # gBackgroundsData, gTilemapAndClipPointers,
+                                                                    # sClipdataTilemapCollisionTypes (as soma.c reads)
+BODY_HW, BODY_H = 24, 112               # soma.c HALF_W, HEIGHT: his body 12 x 28 px about his feet (sub-pixels)
+RW_PILLAR = (992, 552)                  # room 27's pillar (column 15, rows 5-9): his body all inside it
+RW_EDGE = (968, 552)                    # its left side: his body half in it
+RW_CLEAR_X = 936                        # the most a body left of the pillar may reach (its right side 959)
+RW_FLOOR_Y = 1343                       # the arena's floor (row 21's top less one)
+RW_INSIDE = (128 + BODY_HW, 1088 - BODY_HW)     # the arena between its walls (columns 2-16)
+
+
+def clip_kind(t, ys, xs, cache):
+    """soma.c soma_clip_kind's air (0) and solid (1), read from Fusion's tables; other kinds as they are."""
+    w, h = t.read(CLIP_BG + 0x1C, 16), t.read(CLIP_BG + 0x1E, 16)
+    if xs < 0 or (xs >> 6) >= w or (ys >> 6) >= h:
+        return 1
+    if ys < 0:
+        return 0
+    k = (ys >> 6) * w + (xs >> 6)
+    if k not in cache:
+        c = t.read(t.read(CLIP_BG + 0x18, 32) + 2 * k, 16)
+        cache[k] = t.read(CLIP_TYPES + (c & 0x7FFF), 8) if c & 0x8000 else t.read(t.read(CLIP_TCP + 4, 32) + c, 8)
+    return cache[k]
+
+
+def body_solid(t, x, y, cache):
+    """How many of his body's seven probes (soma.c body_solid's) are in solid tiles."""
+    pts = [(y - 1, x - BODY_HW + 1), (y - 1, x + BODY_HW - 1), (y - BODY_H // 2, x - BODY_HW + 1),
+           (y - BODY_H // 2, x + BODY_HW - 1), (y - BODY_H + 1, x - BODY_HW + 1), (y - BODY_H + 1, x + BODY_HW - 1),
+           (y - BODY_H // 2, x)]
+    return sum(1 for a, b in pts if clip_kind(t, a, b, cache) == 1)
+
+
+def rw_case(t, want, r, name, place):
+    """He is put at `place` (in the air, Ridley living); the frame after, his body must be clear of solid tiles and
+    left of the pillar (toward the room's middle, not into the pocket behind it); then he must land on the arena's
+    floor between its walls, in room 27."""
+    cache = {}
+    t.write(F_X, 16, place[0])
+    t.write(F_Y, 16, place[1])
+    t.run(1)
+    x, y = pos(t)
+    c = r[name] = {"put": list(place), "put_solid": body_solid(t, place[0], place[1], cache), "next": [x, y],
+                   "next_solid": body_solid(t, x, y, cache), "solid_frames": 0}
+    land = None
+    for i in range(300):
+        t.write(SOMA_HP, 16, 9999)
+        t.run(1)
+        x, y = pos(t)
+        c["solid_frames"] += body_solid(t, x, y, cache) > 0
+        if land is None and y == RW_FLOOR_Y:
+            land = i
+            break
+    c.update(landed_after=land, end=[x, y], room=[t.read(AREA, 8), t.read(ROOM, 8)])
+    want(c["put_solid"] == (7 if place == RW_PILLAR else 4),
+         "%s: the place put is not %s the wall (the yardstick): %r", name,
+         "all inside" if place == RW_PILLAR else "half into", c)
+    want(c["next_solid"] == 0 and c["next"][0] <= RW_CLEAR_X,
+         "%s: the frame after, his body was not clear of the walls on the room's side of the pillar: %r", name, c)
+    want(land is not None and RW_INSIDE[0] <= x <= RW_INSIDE[1] and c["room"] == [1, 27] and not c["solid_frames"],
+         "%s: he did not fall clear to the arena's floor between its walls: %r", name, c)
+
+
+def ridley_wall(t, want, r, out):
+    """soma-ridley-wall: Sector 1 room 27, Ridley come; jumps (a charge held) until its claw holds him; Ridley's count
+    since its last scream at 499 and his charged swing let go: it screams and lets him go. On the frame it lets go he
+    is put inside the room's pillar, as the claw can leave him (case P); later, free with Ridley living, half into its
+    left side (case E). Each: the frame after, his body clear of solid tiles, on the room's side of the pillar; then
+    on the arena's floor between its walls. Mutation ridleywall (SOMA_MUT_RIDLEY_WALL) fails both."""
+    r["room"] = warp(t, 1, 58)
+    want(r["room"] == [1, 27], "the warp did not reach Sector 1 room 27: %r", r["room"])
+    t.write(SOMA_ABIL, 8, t.read(SOMA_ABIL, 8) | 4)
+    t.write(REC_CHG, 8, t.read(REC_CHG, 8) | 1)     # (the charged swing: what makes Ridley scream while it holds him)
+    t.write(SOMA_HP, 16, 9999)
+    hold(t, "LEFT", 70)
+    came = None
+    for i in range(0, 900, 2):
+        rd = find(t, RIDLEY)
+        if rd and not rd["st"] & 0x8000:
+            came = i
+            break
+        t.run(2)
+    want(came is not None, "start: Ridley did not come: %r", sprites(t))
+    if came is None:
+        return
+    grab = None
+    for i in range(1500):
+        t.write(SOMA_HP, 16, 9999)
+        t.keys("A+B" if i % 45 < 20 else "B")      # a charge held: ready under the claw
+        t.run(1)
+        if ridley_claw(t):
+            grab = i
+            break
+    r["grab_after"] = grab
+    want(grab is not None, "grab: Ridley's claw did not take him in 1,500 frames of jumps: %r", find(t, RIDLEY))
+    if grab is None:
+        t.keys("none")
+        return
+    let = None
+    for i in range(400):
+        t.write(SOMA_HP, 16, 9999)
+        if t.read(0x03006E60, 8) >= 64:             # charge.c struct Chg +0: full
+            t.write(BOSS_WORK5, 16, 499)
+            t.keys("none")
+            t.run(1)
+            break
+        t.keys("B")
+        t.run(1)
+    for i in range(120):
+        if not ridley_claw(t):
+            let = i
+            break
+        t.write(SOMA_HP, 16, 9999)
+        t.run(1)
+    r["let_go_after"] = let
+    want(let is not None, "release: Ridley did not let him go after his charged swing: %r", find(t, RIDLEY))
+    if let is None:
+        return
+    t.shot(os.path.join(out, "ridley-wall-0-let-go.png"))
+    rw_case(t, want, r, "P", RW_PILLAR)
+    t.shot(os.path.join(out, "ridley-wall-1-pillar.png"))
+    want(find(t, RIDLEY) is not None, "E: Ridley no longer lives (the rule's time)")
+    rw_case(t, want, r, "E", RW_EDGE)
+    t.shot(os.path.join(out, "ridley-wall-2-edge.png"))
+
+
+ridley_wall.weapon = BROADSWORD
 
 
 def soma_boss_charge(check="soma-boss-charge"):
@@ -3367,4 +3499,6 @@ CHECKS = {"soma-boss-charge": soma_boss_charge, "soma-boss-zazabi": soma_boss_za
           "soma-boss-ridley": soma_boss_ridley, "soma-boss-box2": soma_boss_box2, "soma-boss-omega": soma_boss_omega,
           "soma-boss-omega-vanilla": soma_boss_omega_vanilla,
           "soma-boss-nightmare-gravity": soma_boss_nightmare_gravity, "soma-boss-arachnus": soma_boss_arachnus,
-          "soma-boss-box": soma_boss_box, "soma-boss-escape": soma_boss_escape, "soma-core-reach": soma_core_reach}
+          "soma-boss-box": soma_boss_box, "soma-boss-escape": soma_boss_escape,
+          "soma-core-reach": soma_core_reach,
+          "soma-ridley-wall": lambda check="soma-ridley-wall": run(check, ridley_wall, MUT, pickups=True)}

@@ -49,17 +49,20 @@ room has a free sprite graphics slot, the effect drawn with that index, elemfx.c
              the Charge Core-X 0x56 (neutral: Laevatain x1, n 2).
     s3       Sector 3 (weak to Ice, resists Fire): Rahab's Sword x2 n 3; Laevatain half n 0, no song; Mandragora's
              blast half.
-    boss3    the stand-in: B.O.X. 0x62 (Vjaya x2; Laevatain x1, n 2).
+    boss3    the stand-in: B.O.X. 0x62 (Sector 3's Ice since 2026-11-26: Rahab's Sword x2 n 3; Vjaya x1; Laevatain x1,
+             n 2).
   C soma-elements-c (Sectors 4, 5 and 6):
     s4       Sector 4 (weak to Thunder, resists Fire and Ice): Vjaya x2 n 4; Rahab's Sword half n 0, no song (the
              lead's "unless they resist ice"); Laevatain half.
     boss4    the stand-in: Serris 0xA6 (the sector's: Vjaya x2, Rahab's Sword half).
     s5       Sector 5 (weak to Fire, resists Ice): Laevatain x2; Rahab's Sword half.
-    boss5    the stand-in: Nightmare 0xCE (Mystletain x2 n 6; Vjaya x2; Kaladbolg half; Laevatain x1).
+    boss5    the stand-in: Nightmare 0xCE (Sector 5's Fire since 2026-11-26, its Dark resistance kept: Laevatain x2
+             n 2; Mystletain x1; Vjaya x1; Kaladbolg half).
     s6       Sector 6 (weak to Holy, resists Dark): Mystletain x2 n 6; Kaladbolg half n 0.
     s6pirate a Space Pirate in Sector 6: Dainslef x2 n 5 (its Dark weakness, where the sector resists Dark); Muramasa
              x1 + a quarter.
-    boss6    the stand-in: B.O.X. 2 0x55 (Vjaya x2; Kaladbolg x1), Mega Core (the Varia Core-X 0x46: the sector's,
+    boss6    the stand-in: B.O.X. 2 0x55 (Sector 6's Holy since 2026-11-26: Mystletain x2 n 6; Vjaya x1; Kaladbolg
+             x1), Mega Core (the Varia Core-X 0x46: the sector's,
              Mystletain x2).
 soma-elements[-b|-c]-mars-demo: the same on the MARS demo base (skipped without the MARS patch).
 
@@ -85,6 +88,8 @@ Mutations (SOMA_ELEMENTS_MUTATE; each a define of the unit and must make its ste
            sings).
   fx       SOMA_EL_MUT_FX_WEAPON: the effect index by the weapon's own elements (md, s1, s3).
   soulfx   SOMA_EL_MUT_SOUL_NO_FX: his souls' hits draw nothing (s2).
+  bossown  SOMA_EL_MUT_BOSS_OWN: B.O.X., B.O.X. 2 and Nightmare with their own weaknesses of before 2026-11-26
+           (Thunder; Thunder; Holy and Thunder), not their sectors' (boss3, boss5, boss6).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -107,8 +112,11 @@ SLASH, FLAME, WATER, THUNDER, DARK, HOLY, CURSE, STONE = 1, 2, 4, 8, 0x10, 0x20,
 TABLE = {0: (SLASH, 0), 1: (SLASH, 0), 2: (FLAME, 0), 3: (WATER, FLAME), 4: (THUNDER, FLAME | WATER),
          5: (FLAME, WATER), 6: (HOLY, DARK)}
 ZOMBIE, PIRATE_IDS, KIHUNTER_IDS = 0x37, {0x14, 0x73, 0xA2, 0xB3, 0xB4, 0xC8}, {0x5B, 0x5C, 0x5D}
-BOSSES = {0x3A: (SLASH, 0), 0x62: (THUNDER, 0), 0x55: (THUNDER, 0), 0x51: (FLAME | HOLY, DARK), 0x54: (FLAME, WATER),
-          0xCE: (HOLY | THUNDER, DARK), 0xCB: (SLASH, FLAME), 0xC0: (WATER, 0), 0xC3: (WATER, 0), 0x56: (0, 0)}
+BOSSES = {0x3A: (SLASH, 0), 0x62: (WATER, 0), 0x55: (HOLY, 0), 0x51: (FLAME | HOLY, DARK), 0x54: (FLAME, WATER),
+          0xCE: (FLAME, DARK), 0xCB: (SLASH, FLAME), 0xC0: (WATER, 0), 0xC3: (WATER, 0), 0x56: (0, 0)}
+# (lane SX, batch 14: the lead, 2026-11-26, "All bosses should have the same weakness as the rest of their sector
+# enemies": B.O.X. Ice (Sector 3), B.O.X. 2 Holy (Sector 6), Nightmare Fire (Sector 5), each keeping its resistances;
+# they were Thunder, Thunder, Holy and Thunder. m14-sox.md 13.2.)
 SAME_AS_SECTOR = {0x4B, 0xA6, 0x46}                     # Zazabi, Serris, Mega Core (the Varia Core-X)
 
 
@@ -211,7 +219,7 @@ ROOMS = {0: 8, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1}       # the room of each area
 MUTS = {"none": ("SOMA_EL_MUT_NONE", 1), "slash": ("SOMA_EL_MUT_SLASH_X2", 1), "resist": ("SOMA_EL_MUT_NO_RESIST", 1),
         "curse": ("SOMA_EL_MUT_NO_CURSE", 1), "petrify": ("SOMA_EL_MUT_NO_PETRIFY", 1),
         "sound": ("SOMA_EL_MUT_SND_WEAPON", 1), "fx": ("SOMA_EL_MUT_FX_WEAPON", 1),
-        "soulfx": ("SOMA_EL_MUT_SOUL_NO_FX", 1)}
+        "soulfx": ("SOMA_EL_MUT_SOUL_NO_FX", 1), "bossown": ("SOMA_EL_MUT_BOSS_OWN", 1)}
 for _a, _n in enumerate(("md", "s1", "s2", "s3", "s4", "s5", "s6")):
     MUTS[_n] = ("SOMA_EL_MUT_AREA", _a)
 for _n, _id in (("zombie", 0x37), ("arachnus", 0x3A), ("ridley", 0xCB), ("yakuza", 0x51), ("sax", 0xC0),
@@ -589,7 +597,7 @@ def session_b(r):
     r.swing("s3-rahab", W_RAHAB)
     r.swing("s3-laevatain", W_LAEVATAIN)
     r.red("s3-mandragora", SOUL_MANDRAGORA, worth=NUM_MD_PB * K)
-    bosses(r, ((0x62, "boss3-box", (W_VJAYA, W_LAEVATAIN)),))
+    bosses(r, ((0x62, "boss3-box", (W_RAHAB, W_VJAYA, W_LAEVATAIN)),))
     r.drop()
 
 
@@ -605,7 +613,7 @@ def session_c(r):
     r.swing("s5-rahab", W_RAHAB)
     # round 6's playtest batch (m8-soma-souls.md 42.2): Bomber Armor's bomb is Fusion's Power Bomb, Mandragora's 50
     r.red("s5-bomber", SOUL_BOMBER, frames=140, follow=True, worth=NUM_MD_PB * K)
-    bosses(r, ((0xCE, "boss5-nightmare", (W_MYSTLETAIN, W_VJAYA, W_KALADBOLG, W_LAEVATAIN)),))
+    bosses(r, ((0xCE, "boss5-nightmare", (W_LAEVATAIN, W_MYSTLETAIN, W_VJAYA, W_KALADBOLG)),))
     area(r, 6, "s6")
     r.swing("s6-mystletain", W_MYSTLETAIN)
     r.swing("s6-kaladbolg", W_KALADBOLG)
@@ -613,7 +621,7 @@ def session_c(r):
     r.swing("s6pirate-dainslef", W_DAINSLEF, charged=True)
     r.swing("s6pirate-muramasa", W_MURAMASA, charged=True)
     fresh(r, HORNOAD, "s6")
-    bosses(r, ((0x55, "boss6-box2", (W_VJAYA, W_KALADBOLG)),
+    bosses(r, ((0x55, "boss6-box2", (W_MYSTLETAIN, W_VJAYA, W_KALADBOLG)),
                (0x46, "boss6-megacore", (W_MYSTLETAIN,))))
     r.drop()
 

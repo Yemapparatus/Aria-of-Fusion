@@ -71,7 +71,9 @@ The writer finds each location's place from the image (no ROM byte in the source
 - **a castle pickup** (SeedSpec ref `entity`, a vanilla address): its room's area (the sector, or the Cemetery: section
   2.3), by walking the room lists from GetRoomPointer's literal (0x08001990, as `tools/aria_doors.py` walks the ROM)
   through the layout's delta; its collected flag, the entity's +8 (refused unless the entity's type byte is 4, a room
-  pickup);
+  pickup). Batch 14 (lane D2, 2026-11-26): one of the three candles the patcher makes room pickups
+  (`compose.CANDLE_FLAGS`) whose entity the image keeps as the ROM's candle, as an image built with `--seed-tables`
+  does, is left out instead (`m14-drops.md` 0);
 - **a station minor** (`mars: minor`, area, room, block): its area, and its index in MARS's MinorLocations list
   (through MinorLocationsPointer, MARS address 0x087FF004, the image's own list);
 - **a station major** (`mars: major`, MARS's source): MARS's major number (`compose.MARS_SOURCES`) and its area

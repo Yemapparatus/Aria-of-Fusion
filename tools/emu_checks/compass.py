@@ -31,13 +31,17 @@ Sessions (each fresh from New, the tracer's session rules):
      tank spot, the touch and box: one less.
 
 The lead (2026-11-24): "Samus picked up a green key and the soul compass didn't decrease". The keycards and Infant
-Metroids count, and every castle canister counts whatever it holds (tools/rando/patch/compass.py counted, a Reading):
+Metroids count (tools/rando/patch/compass.py counted); a spot counts by what it holds (2026-11-26), not by what it held:
 here 00-05's flag-17 pickup is the green keycard (Level 2) in both the castle table (a copy of seeds/samus-pickups.json
 in the check's folder) and the SeedSpec, and it is not put into the compass list by hand: the table counts it by its
 kind, and session A's take of it must lower the number. The worked-out count follows the same rule.
 
 Mutations (COMPASS_MUTATE, each must make the check fail):
-  no-keys        tools/rando/patch/compass.py adds no keycard, Metroid or canister (as before 2026-11-24).
+  no-keys        tools/rando/patch/compass.py adds no keycard or Metroid (as before 2026-11-24).
+  by-vanilla     the writer counts the castle's ten soul canisters whatever they hold (as on 2026-11-24; the lead,
+                 2026-11-26: "Major item checks count against the compass even when they've been replaced with minor
+                 checks"): 00-05's and 00-16's canisters hold a Missile Tank here, so 00-05's number is two
+                 too high.
   castle-flags   ARIA_MUT_CP_NO_FLAGS: the castle's count never reads Aria's flags (nothing is ever taken).
   station-flags  SOMA_MUT_CP_NO_FLAGS: the station's count never reads MARS's records.
   table-area     the built image's compass table with castle sectors 0 and 1 and station areas 3 and 4 exchanged in
@@ -71,6 +75,8 @@ MUT_DEFINES = {"castle-flags": "ARIA_MUT_CP_NO_FLAGS", "station-flags": "SOMA_MU
                "no-split": "ARIA_MUT_CP_NO_SPLIT"}
 CASTLE_ROOM, CASTLE_FLAG = (0, 5), 17                  # 00-05's Missile Tank of the castle table (a keycard here)
 KEYCARD = {"hero": "world", "kind": "keycard", "name": "Level 2"}     # the lead's "green key"
+MINOR_AT_CANISTERS = ("aria.loc.item_05", "aria.loc.item_0b")      # 00-05's and 00-16's soul canisters
+CANDLES = ("aria.loc.item_73", "aria.loc.item_74", "aria.loc.item_75")
 # the castle's places the check visits: (room, collected flag) of a room pickup there, and the hero's place in the room
 CASTLE_TAKES = {"castle": ((0, 5), 17), "reservoir": ((7, 3), 27), "cemetery": ((7, 51), 104)}
 PLACES = {"castle": (215, 300), "reservoir": (112, 88), "cemetery": (100, 136)}   # 07-51: beside the item
@@ -154,6 +160,17 @@ def seedspec(out):
     if set(ids) != set(CASTLE_TAKES) | {"station"}:
         raise RuntimeError("seed 1 names no location for some of the check's places: %r" % ids)
     key = next(l["item"] for l in spec["locations"] if l["item"].get("name") == KEYCARD["name"])
+    tank = next(l["item"] for l in spec["locations"] if l["item"].get("name") == "Missile Tank")
+    for loc in spec["locations"]:                # 2026-11-26: sector 0's two vanilla soul canisters hold a minor item
+        if loc["id"] in MINOR_AT_CANISTERS:     # (not counted: the breakage by-vanilla counts them, two too many)
+            loc["item"] = dict(tank)
+            loc["foreign"] = True
+    potion = next(l["item"] for l in spec["locations"] if l["item"].get("name") == "Potion")
+    for loc in spec["locations"]:                # the castle's three candles: this image is no patcher's, so they stay
+        if loc["id"] in CANDLES:                 # Aria's candles (rando-candles reads the patcher's): nothing counted
+            loc["item"] = dict(potion)
+            loc["foreign"] = False
+    spec["compass"]["locations"] = [i for i in spec["compass"]["locations"] if i not in CANDLES]
     for loc in spec["locations"]:
         if loc["id"] == ids["castle"]:
             loc["item"] = dict(key)              # the green keycard at 00-05's flag 17 (counted by its kind)
@@ -197,10 +214,10 @@ def counted(spec, img_bytes):
     locs = {loc["id"]: loc for loc in spec["locations"]}
     castle, station = {}, {}
     base = set(spec["compass"]["locations"])
-    keys_too = True                          # what should count: the lead's rule (the breakage changes only the table)
-    for lid in [loc["id"] for loc in spec["locations"] if loc["id"] in base or (keys_too and (
-            loc["id"] in CW.CASTLE_CANISTERS or (not loc["id"].startswith("aria.drop.")
-                                                 and loc["item"].get("kind") in ("keycard", "metroid"))))]:
+    # what should count, by what a spot holds (the lead, 2026-11-26): the generator's list, the keycards and Metroids;
+    # never a spot for what it held in vanilla (00-05's and 00-16's canisters hold a Missile Tank here)
+    for lid in [loc["id"] for loc in spec["locations"] if loc["id"] in base or (
+            not loc["id"].startswith("aria.drop.") and loc["item"].get("kind") in ("keycard", "metroid"))]:
         ref = locs[lid]["ref"]
         if "entity" in ref:
             e = int(ref["entity"], 16)

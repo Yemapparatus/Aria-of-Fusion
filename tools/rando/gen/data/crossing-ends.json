@@ -1330,6 +1330,58 @@
   {
    "key": [
     "aria",
+    "07-10",
+    "right",
+    "gate"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "area door",
+   "group": "cemetery",
+   "out": "right",
+   "in": "left",
+   "area_from": "aria:Underground Reservoir",
+   "area_to": "aria:Underground Cemetery",
+   "partner": [
+    "aria",
+    "07-13",
+    "left",
+    "gate"
+   ],
+   "excluded": null,
+   "door_record": 139570180,
+   "room_ptr": 139570196,
+   "label": "07-10's right door (Underground Reservoir into Underground Cemetery)"
+  },
+  {
+   "key": [
+    "aria",
+    "07-13",
+    "left",
+    "gate"
+   ],
+   "engine": "aria",
+   "kind": "horizontal",
+   "class": "area door",
+   "group": "cemetery",
+   "out": "left",
+   "in": "right",
+   "area_from": "aria:Underground Cemetery",
+   "area_to": "aria:Underground Reservoir",
+   "partner": [
+    "aria",
+    "07-10",
+    "right",
+    "gate"
+   ],
+   "excluded": null,
+   "door_record": 139570788,
+   "room_ptr": 139570820,
+   "label": "07-13's left door (Underground Cemetery into Underground Reservoir)"
+  },
+  {
+   "key": [
+    "aria",
     "07-38",
     "left"
    ],
@@ -3418,6 +3470,26 @@
    ]
   ],
   [
+   "exit",
+   "aria/cem-07-13-left",
+   [
+    "aria",
+    "07-13",
+    "left",
+    "gate"
+   ]
+  ],
+  [
+   "exit",
+   "aria/cem-07-10-right",
+   [
+    "aria",
+    "07-10",
+    "right",
+    "gate"
+   ]
+  ],
+  [
    "arrival",
    "fusion/s1-west-tube",
    [
@@ -4372,6 +4444,26 @@
     "07-38",
     "right",
     "door"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/cem-07-13-left",
+   [
+    "aria",
+    "07-13",
+    "left",
+    "gate"
+   ]
+  ],
+  [
+   "arrival",
+   "aria/cem-07-10-right",
+   [
+    "aria",
+    "07-10",
+    "right",
+    "gate"
    ]
   ]
  ]

@@ -39,6 +39,10 @@ Mutations:
                                          his spots, as before R2): seed-station-pictures fails at his spots.
   PLAYTEST_MUTATE=prefix (SM_PK_MUT_PREFIX)  "Samus: " back before her names in Soma's take's box: seed-castle-boxes
                                          fails at the Power Bomb Tank.
+seed-canister-slots (batch 14, m15-playtest-seed.md 7-9): the Charged Swing's canister in Catacombs stands whole, the
+        Charge Core Arena's canister keeps out of the Charge Beam Core-X's slots and colours, and a canister with no
+        slot shows the whole canister halved; its own docstring has the steps and its three mutations
+        (SOMA_CANISTERS_MUTATE=swing, =loaders; AOF_TEST_MUTATE=check:half-canister).
 Emulator: mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py (the kernel's screen).
 """
 import json
@@ -424,4 +428,184 @@ def seed_castle_boxes(check="seed-castle-boxes"):
     return not P, res
 
 
-CHECKS = {"seed-station-pictures": seed_station_pictures, "seed-castle-boxes": seed_castle_boxes}
+# ---------------------------------------------------------------- seed-canister-slots (batch 14)
+
+CN = 0x03006500                                  # src/soma/pickups.c struct Cn: +0 on, +1 its slot, +0xC entries
+OBJ_SLOTS = 0x06014000                           # sprite graphics slot s at + 0x800 s (mf SpriteLoadGfx)
+OBJ_ROW8 = 0x05000300                            # OBJ palette row 8 (mf SpriteLoadPal: PALRAM_OBJ + 0x100)
+GFX_PTRS, PAL_PTRS = 0x0879A5D8, 0x0879A8D4      # sSpritesGraphicsPointers, sSpritesPalettePointers (by id - 0x10;
+                                                 # SpriteLoadGfx's and SpriteLoadPal's literal pools, both bases)
+GFX_LEN = 0x082E4A50                             # sSpritesGraphicsLength
+LOAD_GFX, LOAD_PAL = 0x0800F8AC, 0x0800F8F0      # mf SpriteLoadGfx(id, row, offset), SpriteLoadPal(id, row, rows)
+CHARGE_CORE_X, CHARGE_CORE_PAL = 0x56, 5         # chozo_statue.c: PSPRITE_CHARGE_BEAM_CORE_X, sChargeBeamCoreXPal rows
+CATACOMBS, ARENA, COURTYARD = (6, 26), (1, 40), (2, 31)
+MISC_MAJORS = 0x030006B4                         # MARS MiscProgress +8, the major locations taken (structs.inc)
+YAKUZA_BIT = 1 << 14                             # MajorLocation_Yakuza: MARS's event 0x47 (ReactorOutage) holds
+COMMON_SHEET = 0x081C15F8                        # Aria's common sheet (tools/soma_pickups.py): the canister's body is
+                                                 # its column 9, cell rows 8-11
+
+
+def canister_spec():
+    """Seed 1 with its Charged Swing swapped with Catacombs' Energy Tank spot's item (the lead's spot), and a soul
+    (from another station tank spot) at the Charge Core Arena's and at Data Courtyard's spots, whatever seed 1 puts
+    there (its placement moves with the data version)."""
+    spec, _ = seed_spec()
+    locs = spec["locations"]
+
+    def spot(room):
+        return next(x for x in locs if x["ref"].get("mars") == "minor" and (x["ref"]["area"], x["ref"]["room"]) == room)
+
+    def swap(a, b):
+        if a is not b:
+            a["item"], b["item"] = b["item"], a["item"]
+            a["foreign"], b["foreign"] = b["foreign"], a["foreign"]
+    swap(spot(CATACOMBS), next(x for x in locs if x["item"]["id"] == "aria.charged_swing"))
+    for room in (ARENA, COURTYARD):
+        if not spot(room)["item"]["kind"].endswith("soul"):
+            swap(spot(room), next(x for x in locs if x["ref"].get("mars") == "minor" and x["item"]["kind"] == "red soul"
+                                  and (x["ref"]["area"], x["ref"]["room"]) not in (CATACOMBS, ARENA, COURTYARD)))
+    return spec
+
+
+def cn(t):
+    b = bytes(t.mem(CN, 0x10))
+    return {"on": b[0], "slot": b[1], "k": b[2], "entries": b[0xC], "held": b[0xD]}
+
+
+def body_rows(rom, ys):
+    """Aria's canister body column at rows ys (of 32), each as the set of x (0-15) with a pixel, the left half the
+    column flipped (as cvaos sub_08044980 draws it twice)."""
+    out = []
+    for y in ys:
+        a = COMMON_SHEET - 0x08000000 + 0x20 * (16 * (8 + y // 8) + 9) + 4 * (y % 8)
+        px = [(rom[a + x // 2] >> (4 * (x & 1))) & 15 for x in range(8)]
+        out.append({x for x in range(16) if (px[7 - x] if x < 8 else px[x - 8])})
+    return out
+
+
+def bg_rows(t, k):
+    """The spot's 16 x 16 BG picture (tank slot k, MARS's metatile tiles: TL, TR, BL, BR) as rows of x with a pixel."""
+    b = bytes(t.mem(SLOT_VRAM + 0x80 * k, 0x80))
+    rows = []
+    for y in range(16):
+        s = set()
+        for x in range(16):
+            tile = (y // 8) * 2 + x // 8
+            v = (b[32 * tile + 4 * (y % 8) + (x % 8) // 2] >> (4 * (x & 1))) & 15
+            if v:
+                s.add(x)
+        rows.append(s)
+    return rows
+
+
+def canister_session(img, img_bytes, info, out, hero, P, aria):
+    s = D.Session(img, info, out, "tmp-slots-" + hero)
+    t = s.t
+    r = {}
+    u32 = lambda a: struct.unpack_from("<I", img_bytes, a - 0x08000000)[0]  # noqa: E731
+    try:
+        aid = s.p.new(soma=(hero == "soma"))
+        if hero == "soma":
+            aria_in_play(t)
+            arr = next(a for a in info["arrivals"]["fusion"]["arrivals"] if a["name"] == "s4-s5-tube-s4")
+            s.p.exit_to(int(arr["id"], 16))
+        if not s.p.fusion_lit():
+            P.append("%s: not on the station (%r)" % (hero, aid))
+            return r
+        # 1. the Charged Swing in Catacombs stands whole, as sprites
+        r["catacombs"] = {"loaded": Q.load_room_from(t, CATACOMBS[0], room_door(img_bytes, *CATACOMBS))}
+        t.run(60)
+        r["catacombs"]["cn"] = c = cn(t)
+        t.shot(os.path.join(out, "%s-catacombs.png" % hero))
+        if not (c["on"] and c["slot"] < 8 and c["entries"] == 5):
+            P.append("%s: Catacombs' Charged Swing does not stand whole as sprites: %r" % (hero, c))
+        # 2. the Charge Core Arena's canister keeps out of the Charge Beam Core-X's slots and colours
+        n = (u32(GFX_LEN + 4 * (CHARGE_CORE_X - 0x10)) + 0x7FF) >> 11
+        r["arena"] = {"loaded": Q.load_room_from(t, ARENA[0], room_door(img_bytes, *ARENA)), "core_slots": n}
+        t.run(30)
+        r["arena"]["cn"] = c = cn(t)
+        if not c["on"] or c["slot"] < n:
+            P.append("%s: the Charge Core Arena's canister stands in slot %d, among the Charge Beam Core-X's 0-%d (%r)"
+                     % (hero, c["slot"], n - 1, c))
+        for k in range(4 * n):                       # the Chozo statue's load (mf chozo_statue.c), a part a call
+            s.call(LOAD_GFX | 1, CHARGE_CORE_X, 0, k)
+        s.call(LOAD_PAL | 1, CHARGE_CORE_X, 0, CHARGE_CORE_PAL)
+        t.run(40)                                    # the canister's tiles every 16 frames, its colours every frame
+        gfx, pal = u32(GFX_PTRS + 4 * (CHARGE_CORE_X - 0x10)), u32(PAL_PTRS + 4 * (CHARGE_CORE_X - 0x10))
+        want_g = img_bytes[gfx - 0x08000000:gfx - 0x08000000 + 0x800 * n]
+        want_p = img_bytes[pal - 0x08000000:pal - 0x08000000 + 32 * CHARGE_CORE_PAL]
+        got_g, got_p = bytes(t.mem(OBJ_SLOTS, 0x800 * n)), bytes(t.mem(OBJ_ROW8, 32 * CHARGE_CORE_PAL))
+        bad = [i for i in range(n) if got_g[0x800 * i:0x800 * (i + 1)] != want_g[0x800 * i:0x800 * (i + 1)]]
+        badp = [8 + i for i in range(CHARGE_CORE_PAL) if got_p[32 * i:32 * (i + 1)] != want_p[32 * i:32 * (i + 1)]]
+        r["arena"].update({"slots_changed": bad, "rows_changed": badp})
+        if bad or badp:
+            P.append("%s: after the Charge Beam Core-X's load, slots %s and OBJ rows %s are not its own" % (hero, bad,
+                                                                                                         badp))
+        # 3. Data Courtyard under MARS's reactor outage: no slot for its canister; the BG picture is the whole canister
+        t.write(MISC_MAJORS, 32, t.read(MISC_MAJORS, 32) | YAKUZA_BIT)
+        r["courtyard"] = {"loaded": Q.load_room_from(t, COURTYARD[0], room_door(img_bytes, *COURTYARD))}
+        t.run(30)
+        r["courtyard"]["cn"] = c = cn(t)
+        t.shot(os.path.join(out, "%s-courtyard.png" % hero))
+        rows = bg_rows(t, c["k"])
+        # its lower half (no soul there) is Aria's body's rows 18, 20, ..., 30 of 32: the halved whole canister
+        want = body_rows(aria, range(18, 32, 2))
+        r["courtyard"]["picture"] = {"rows_9_15": [sorted(x) for x in rows[9:]],
+                                     "aria_rows_18_30": [sorted(x) for x in want]}
+        if not c["on"] or c["slot"] != 0xFE:
+            P.append("%s: Data Courtyard's canister under the reactor outage's set: %r (no slot wanted)" % (hero, c))
+        if rows[9:] != want:
+            P.append("%s: Data Courtyard's BG picture is not the whole canister (its lower half against Aria's body):"
+                     " %r" % (hero, r["courtyard"]["picture"]))
+    finally:
+        s.close()
+    return r
+
+
+def seed_canister_slots(check="seed-canister-slots"):
+    """Batch 14 (the lead, 2026-11-26: "There was a broken charged swing canister pre-Mega X E-tank check in sector
+    6", "Charge Core boss had a broken graphic"; m15-playtest-seed.md 7 and 8). Seed 1's image (the probe) with its
+    Charged Swing at Catacombs' Energy Tank spot (Sector 6 room 26, on the way to the Varia Core-X); for Soma (the
+    probe's hand-over to the station) and Samus (New as Samus), Fusion's own room loads:
+      Catacombs: the Charged Swing stands whole as sprites (struct Cn: on, a graphics slot, five entries drawn);
+      the Charge Core Arena (Sector 1 room 40; seed 1's Arachne at its Energy Tank spot): the canister's graphics slot
+        is past the Charge Beam Core-X's (its graphics length in the image); then the Chozo statue's load done as the
+        statue does it (mf SpriteLoadGfx(0x56, 0, k), SpriteLoadPal(0x56, 0, 5), through the probe's CALL) and 40
+        frames: the Core-X's slots and OBJ rows 8-12 hold its own graphics and colours, as the image has them;
+      Data Courtyard (Sector 2 room 31; seed 1's Fish Head) under MARS's reactor outage (its MiscProgress bit of
+        Yakuza): the room's set leaves no slot and holds no message box, so the canister has none (0xFE), and its BG
+        picture is the whole canister halved: its lower half (rows 9-15, no soul there) has its pixels where Aria's
+        canister body has them in its rows 18, 20, ..., 30 of 32 (the user's ROM; the left half flipped).
+    Mutations: SOMA_CANISTERS_MUTATE=swing (SOMA_MUT_PK_SWING_HALF): Catacombs fails; =loaders (SOMA_MUT_PK_LOADERS):
+    the arena fails; AOF_TEST_MUTATE=check:half-canister (the image's BG canister pictures put back to the half ones,
+    tools/soma_pickups.py canister_pictures(half=True)): Data Courtyard fails."""
+    na = _unavailable()
+    if na:
+        return na
+    out = C.out_dir(check)
+    P = []
+    mut = os.environ.get("SOMA_CANISTERS_MUTATE")
+    defines = {"swing": {"SOMA_MUT_PK_SWING_HALF": 1}, "loaders": {"SOMA_MUT_PK_LOADERS": 1}}.get(mut)
+    spec = canister_spec()
+    img, info = seed_image(check, spec, defines=defines)
+    aria = SOMA_PK.aria_rom()
+    res = {"seed": SEED, "mutation": mut}
+    if C.check_mutation("half-canister"):
+        pics, _ = SOMA_PK.canister_pictures(aria, half=True)
+        a = int(info["seed"]["symbols"]["soma_pk_canisters"], 16) - 0x08000000
+        with open(img, "r+b") as f:
+            f.seek(a)
+            f.write(b"".join(pics))
+        res["mutation"] = "half-canister"
+    with open(img, "rb") as f:
+        img_bytes = f.read()
+    for hero in ("soma", "samus"):
+        res[hero] = canister_session(img, img_bytes, info, out, hero, P, aria)
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"seed-station-pictures": seed_station_pictures, "seed-castle-boxes": seed_castle_boxes,
+          "seed-canister-slots": seed_canister_slots}
