@@ -4517,3 +4517,17 @@ What this fixes (all go into batch 16, each lane fresh from m1 7be2e9d):
   save and the swap as there; the save is offered there as on the station; the bottom of its picture is fixed.
   Hammer's lines hold the player still, and START does not open the pause menu while he speaks. **Reading:** if the
   full-size ship does not fit the room's sprite budget, the lane reports the options before building.
+
+## 2026-11-27: a Samus item's message in the castle
+
+Told by lane C that Aria's item box has one line (about 113 px) while every vanilla Fusion item message has two (and
+seven use Fusion's button glyphs), and offered (1) a two-line box in Aria's dialogue style, the game held until A,
+(2) two item boxes one after the other, or (3) the castle as it is, the lead answered:
+
+> Two-line dialogue box
+
+What this fixes: when Soma takes a Samus item in the castle, its vanilla Fusion message shows in a two-line box in the
+style of Aria's dialogue (the statue question's box), and the game waits for A. On the station Soma already gets the
+vanilla message (lane C, bbfb528). **Reading:** a button glyph Aria's font lacks is drawn from Fusion's own glyph or
+written as the button's name, the lane's choice, shown to the lead. Whether Samus's own castle takes use the same box
+is asked.
