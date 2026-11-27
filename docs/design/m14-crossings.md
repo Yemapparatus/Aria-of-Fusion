@@ -300,8 +300,8 @@ to the station's 24 (R1: 16 usable), which is why the default's castle links its
 (2026-11-22, question 4 below): "Yes, let's try that to start": the even draw from 2 to 24 stays as built, and the lead
 may change it after playing.
 
-Seed 1 of the generator's defaults (`python3 -m tools.rando generate --seed 1` on this branch, after 8.9, m1 merged
-at 24f22e1): code **`AOF1-miiLNtSprtVRMjNLM1CKBQA`**, both starts beatable, **`seedspec.json` SHA-1
+Seed 1 of the generator's defaults: since 8.10 (the Cemetery) see there. Before it (`python3 -m tools.rando generate
+--seed 1` on this branch, after 8.9, m1 merged at 24f22e1): code **`AOF1-miiLNtSprtVRMjNLM1CKBQA`**, both starts beatable, **`seedspec.json` SHA-1
 f8c097c0d5d8cd186cd353077441a9db92b7bbee** (spoiler b1d54dc17904c50b2951c196e7c08be20c5e3bd9): 44 pairs, 24
 station-castle, 20 castle-castle. (After 8.8: `AOF1-0keLNtSprtVRMrOwNFSKBQA`.) Every data file the generator reads is
 in its data version, so other lanes' data changes change it again.
@@ -493,3 +493,40 @@ attempts a seed at most: `sectors` 8 (5 before), `all` 33 (31), `default` 2. Uni
 `tools/tests/test_crossing_options.py`: no transition-to-transition link in seeds 1-40 of every preset (from the
 generator's own data, no ROM), and `check` refuses one. Its mutation (`world_links.hallways` made always false, run in
 memory) fails at `sectors` seed 1 (VERIFIED). Seed 1's new code: 8.2.
+
+### 8.10 The Cemetery an area of its own (the lead's playtest, 2026-11-26)
+
+The lead: "Cemetery should count as an area and be shuffled". The Underground Cemetery is room 07-13 and every room
+whose every way to the castle's start passes through it, the compass's own rule (`tools/rando/patch/compass.py`): 07-13,
+16, 22, 34-37, 41 and 51-55. Those 13 rooms have one door out: 07-13's door 0 at its left edge into 07-10, paired with
+07-10's door 3 at its right edge (VERIFIED, `tools/aria_bounds.py` `cemetery_gate` reads it from the ROM's door lists
+and refuses anything else).
+
+That door pair is one boundary with two ends, like a side of a transition room. `cem-07-13-left` is the Cemetery's
+own door: its exit leaves 07-13 walking left, and its arrival enters 07-13 walking right. `cem-07-10-right` is the
+Underground Reservoir's door into the Cemetery. Both are appended to `crossings/aria.json` (arrivals 70-71, exits
+68-69: no earlier id moves). Each arrival is where a vanilla walk through the other door puts the hero (VERIFIED,
+`tools/spikes/x2-neighbour-ends/cemetery_measure.py`, Soma): control at x 4 or 236, y 111; the door record's camera
+(+48); the room's own sector/room bytes (7/13 and 7/10).
+
+- **`tools/world_links.py`:** class `area door`, group `cemetery`, in the `default`, `sectors` and `all` presets. Area
+  `aria:Underground Cemetery` is split off `aria:Underground Reservoir`. The area graph leads an unlinked end into the
+  other area.
+- **The logic:** Fuse's graph already has the Cemetery as an area, with door nodes `Cemetary/Door_1` (07-13's door 0)
+  and `Reservoir/Door_4` (07-10's door 3) joined by a pair edge. Each end is placed on its door's node by its exit
+  record (`world.py` `_ends`), and a link cuts that pair edge, as for every castle door. Each hero's requirements are
+  Fuse's own edges, translated as for every castle door. Neither door asks anything (Door_1 -> Cemetary/2 and
+  Reservoir/47 <-> Door_4 are true).
+- **Boundary facts:** two rows, kind `area door`, nothing needed by either hero either way (emulator, `x-cemetery-*`).
+- **Checks:** `x-cemetery-samus` and `x-cemetery-soma` PASS, 7 of 7 ends each (crossing black 29-32 frames). Mutation
+  `cem-x` (each arrival at the other edge) fails at the first Cemetery end, on "placed" and "settled_x" (VERIFIED). A
+  camera 256 px off, as `nbr-cam`, did not fail: Aria clamps the camera to both rooms (measured), so that mutation was
+  replaced.
+- **`x-options`** PASS (seeds 1-40 of every preset, VERIFIED): the station-castle counts are unchanged (`sectors`
+  2-24, `default` 24, `all` 2-32), and each seed has one castle-castle pair more (`sectors` 1048, `default` 840, `all`
+  989 over the 40 seeds); at most 6, 3 and 29 attempts a seed.
+- **Seeds:** `tools/world_links.py check` passes seeds 1-3 of `default`, `sectors` and `all`. The `default` and
+  `sectors` presets now have 45 pairs (21 castle-castle), and `all` 49. **Seed 1 changes:** code
+  `AOF1-mpSLNtSprtVRMjJNNlGKBQA`, both starts beatable, 24 station-castle and 21 castle-castle. The Cemetery's door is
+  linked with 04-15's right side, and 07-10's door with 00-28's left side. `seedspec.json` SHA-1
+  aa01ef3cd9eee289ddac4d481258229cefba1735 (spoiler 716d57b32983a9cb2ddfdacb286f10bf0475a8bb).

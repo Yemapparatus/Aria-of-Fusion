@@ -707,6 +707,19 @@ u32 boss_ridley_holds(void)
     return 0;
 }
 
+/* Lane SX, batch 14 (m14-sox.md 13.3): 1 while Ridley (its primary) lives in the room: soma.c's rule that his body is
+ * never left in solid tiles there (the claw writes his place wherever Ridley flies). */
+u32 boss_ridley_lives(void)
+{
+    u32 i;
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = SPR(i);
+        if ((*(volatile u16 *)s & 1) && s[0x1D] == PSPRITE_RIDLEY && !(s[0x34] & SP_SECONDARY))
+            return 1;
+    }
+    return 0;
+}
+
 /* 12.3, B.O.X. and X-B.O.X. (the lead: "The BOX and XBOX fights are super annoying right now as Soma doesn't have much
  * native ability to attack straight downwards. Widen the opening for the hitbox from above, and make a special case for
  * Dive-Kick", "make it so 10 Divekicks kill them (... only want the extra damage specifically on BOX and XBOX)", "BOX and
@@ -800,6 +813,23 @@ void boss_box_hit(u32 kind)
         B6.boxCharged++;
     else if (kind != BX_KICK)
         B6.boxAbove++;
+}
+
+/* Lane PB, batch 14 (m15-playtest-station.md 10; the lead, 2026-11-26: "Several Core-X become grabbable at a point
+ * slightly too high in the air for Soma to reach without any height upgrades. Make the grab point a little lower"): a
+ * Core-X can be absorbed now, a sprite whose samusCollision is SSC_CORE_X_ABILITY (mf core_x.c and beam_core_x.c set it
+ * as the freed core goes to its target and waits there; Fusion's touch test takes it while it waits). soma.c
+ * soma_draw_distance asks it. */
+#define SSC_CORE_X_ABILITY 0x0C
+u32 boss_core_x_waiting(void)
+{
+    u32 i;
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = SPR(i);
+        if ((*(volatile u16 *)s & 1) && !(s[0x34] & SP_SECONDARY) && s[0x25] == SSC_CORE_X_ABILITY)
+            return 1;
+    }
+    return 0;
 }
 
 /* 12.9, Yakuza's grab as Fusion's (the lead, 2026-11-21: "Yakuza grab: Match to Fusion"): Yakuza (the primary) can

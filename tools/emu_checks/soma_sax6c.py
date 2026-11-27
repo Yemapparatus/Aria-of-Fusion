@@ -6,7 +6,9 @@ soma-sax-knock    (16.1) "Mimic Soma's sword attacks don't seem to knock back co
   flinch    He stands; the mirror's swing (the Broadsword: 49 of his 320 HP, under a quarter) is Aria's flinch on the
             ground: he stays on the ground (soma.c struct SomaState +2) for 10 frames, the hit kind KK_FLINCH (+0x3E 0),
             not thrown (struct Mx +0xC unchanged).
-  big       His most HP set to 160 (a quarter 40, under the swing's 49): its next swing throws him as Aria throws Soma for
+  big       His most HP set to four times the flinch's cost less 4 (its quarter just under the swing's cost; 160 for the
+            Broadsword's 49 before the mimic's hits became 3 / 4 of its figure, lane SX's batch 14, m14-sox.md 13.1):
+            its next swing throws him as Aria throws Soma for
             a hit of more than a quarter of his most HP (measured, tools/spikes/sax-soma/aria_bighit.py: state 13):
             off the ground the frame after; pushed away from the mirror (away from its x, Aria's rule: the hitting
             entity's x); his stored speeds the frame after as Aria's measured (vx 1.4922 px a frame, 1528 / 1024, then
@@ -234,8 +236,11 @@ def knock(t, want, r):
     want(res is not None and res["life1"]["cost"] <= maxhp >> 2 and all(q["grounded"] for q in rows)
          and all(q["kk"] == KK_FLINCH for q in rows) and len({q["y"] for q in rows}) == 1 and mx(t)["bigKnocks"] == k0,
          "flinch: a swing under a quarter of his most HP was not Aria's flinch on the ground: %r", r["flinch"])
-    # big: his most HP 160, so that the Broadsword's 49 is more than its quarter (40)
-    t.write(SH_MAXHP, 16, 160)
+    # big: his most HP so that the swing's cost is more than its quarter (160 for the Broadsword's 49 before lane SX's
+    # batch 14; the mirror's hits now 3 / 4 of its figure, numbers.h MIMIC_STR_*: four times the cost less 4)
+    most = 4 * res["life1"]["cost"] - 4 if res is not None else 160
+    r["big_most"] = most
+    t.write(SH_MAXHP, 16, most)
     t.write(X.SOMA_HP, 16, 9999)
     k0 = mx(t)["bigKnocks"]
     res = X.stand_until(t, want, r, "swingHits", 1500)
@@ -254,7 +259,7 @@ def knock(t, want, r):
     r["big"] = {"hit": res and res["life1"], "big": big, "knockDir": mx(t)["knockDir"],
                 "mirror_x": m["x"], "x0": x0, "x_end": rows[-1]["x"], "first": first, "vxs": vxs,
                 "air_frames": len([q for q in rows if not q["grounded"]]), "i_land": i_land, "anims": anims[:60]}
-    want(res is not None and res["life1"]["cost"] > 160 >> 2 and big == 1,
+    want(res is not None and res["life1"]["cost"] > most >> 2 and big == 1,
          "big: a swing over a quarter of his most HP was not counted a big hit: %r", r["big"])
     want(first is not None and rows[0]["kk"] in (KK_AIR_BACK, KK_AIR_FWD) and away > 0,
          "big: he was not thrown off the ground away from the mirror: %r", r["big"])
@@ -450,6 +455,7 @@ def cockatrice(t, want, r):
     want(res is not None and res["stone"][1] == 15 and res["mx"]["cockStones"] >= 1 and SO_COCK in kinds,
          "cockatrice: its Cockatrice beam did not petrify him (count 15): %r", r["cockatrice"])
     if res is not None:
+        fig = X.mimic_fig(fig)          # (lane SX, batch 14: the mirror's hits a little less than his figure)
         want(res["life1"]["raw"] == fig and res["life1"]["cost"] == max(1, 2 * fig - m["def"]),
              "cockatrice: the beam's hit was not Aria's figure %d for multiplier %d: %r", fig, mult, res)
     free_stone(t)

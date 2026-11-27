@@ -348,3 +348,130 @@ should heal both Soma and Samus" (`00-lead-directives.md`, 2026-11-24).
 step E was changed: Soma's record is now filled at the statue (section 12), where it expected his 55. `make test-unit`:
 OK. The full suite was not run (lane I's).
 
+## 14. Batch 14: the lead's playtest notes of 2026-11-26 (broken blocks, warps to start)
+
+The lead's words (`00-lead-directives.md`, 2026-11-26, the two playtest entries and "what a warp to start keeps", on
+m1): "Swapping characters refreshes the room state, which respawns enemies and breakable blocks. The enemies isn't a
+huge issue"; "If the player stands where a breakable block was and then swaps characters, that character will swap and
+clip inside the new blocks"; "I had the same momentum bug occur when I warped to start"; "Add an option to warp to the
+start of the castle from inside the castle"; "Add an option for Soma in the Station to warp to start without swapping
+to Samus first"; "Warp to start loses anything not done since the last save". Readings confirmed ("All correct"): a
+block that cannot be kept broken must at least never leave the hero inside solid ground after a swap; the castle's warp
+is a pause-menu entry beside SWAP, for either hero, to the castle's first room; Soma's station warp goes where Samus's
+goes. Readings recorded with the last answer: the hero who warps stays the hero; no refusals but the menus' own.
+
+### 14.1 A swap keeps the room's broken blocks
+
+- **The station** (`src/fusion/blocks.c`, called from `fusion_store_live`, `fusion_quicksave` and the room load's door
+  tail in `hooks.s`; no new site, no RAM): Fusion remembers a broken block across a room load only in its never-reform
+  list (`gNeverReformBlocks`, EWRAM 0x02036000, per area 512 bytes of {room, x, y}, Main Deck's twice that; counts at
+  IWRAM 0x03000033 + area; the room load clears each listed tile to air, `BlockRemoveNeverReformBlocks`). A swap's
+  re-entry is a room load, so every other broken block came back. As a swap leaves (the exit's target the resume
+  entry), the room's clipdata is decompressed from ROM into a scratch buffer (`RleDecompress`, into gDecompBg0Map's
+  12 KiB) and every tile that is air now and breakable in ROM (MARS's ClipdataTile 0x50-0x61 but 0x5F, 0x6B-0x6D,
+  0x70-0x77: shot, missile, bomb, power bomb, speed, screw, crumble, both bomb chains; the hidden tanks excluded) gets a
+  temporary entry, behind a marker entry {0xFE, n, 0xA5}, the area's count raised so that `SramWrite_WorldData` saves
+  them (it saves count x 3 bytes). The next ordinary room load, any other exit and a station save take them out again
+  (`fusion_swap_blocks_cleanup`), so a reforming block reforms on the next visit as Fusion's own would. VERIFIED
+  (`swap-blocks` B1, B4).
+- **The castle** (`src/aria/menu_swap.c`): Aria keeps its breakable walls (special objects 0x08 and 0x09) broken by
+  save flags (gEwramData+0x344, bit var B: Object08Create and Object09Create delete a wall whose bit is set), and the
+  swap's live copy carries them: 16 of the castle's 18 walls stay broken through a swap. The two in 05-14 (special 0x08,
+  var B 0, var A 15 and 16) have no flag and are rebuilt by every load of their room (census read from the ROM:
+  `tools/spikes/swap-anywhere/walls_census.py`); while one of them is broken (the room's entity list in ROM names it
+  and no live wall has its var A) SWAP is refused in that room (dark, A does nothing), so no swap rebuilds a wall around
+  the hero: the confirmed Reading. VERIFIED (`swap-blocks` B2, B3).
+- Enemies still come back with a swap (the lead: acceptable).
+
+### 14.2 Warps to start
+
+- **What the player sees.** The castle's START menu: row 19 holds SWAP; RIGHT shows WARP in its place, LEFT goes back
+  (the frame has no ninth row, and the two words side by side do not fit inside it); WARP alone under the rule "never".
+  Soma's menu on the station: the same on its fifth row (MARS bases only, where Samus has a warp). The help line says
+  so, on two lines ("Swap characters." / "RIGHT: warp to the start."; "Warp to the castle's start." / "LEFT: swap
+  characters."). A on WARP asks ("Lose what is not saved and" / "warp?  A: yes  B: no"); a second A warps, B or a move
+  takes the question back. Samus keeps L's dialogue (Warp, Swap, No). WARP is composed from the menu's own letters as
+  SWAP is; its R is EQUIP's P with a leg drawn by code. Pictures: `build/test/warp-start/V1-warp.png`, `V1-ask.png`,
+  `V4-ask.png`, looked at.
+- **What a warp does** (the lead's answer): the active file's checkpoint is restored exactly as a death restores it
+  (every live copy := its committed copy and the shared block; never saved: New in the same file), the hero who warped
+  stays the hero, and is set down at the start of the world the warp was made in: the castle's first room 00-00
+  (arrival `aria:castle-corridor-00-00`, through its door; `layout.json` front_end.warp_arrival_castle) or the
+  station's MARS StartingLocation (as MARS's own warp sets it: area, room, door, position, the room's track; Main Deck
+  room 0 with MARS's fixed position). Nothing is committed. Refused nowhere but where the menus are (scenes, room
+  transitions).
+- **How.** `kernel_warp_entry(arrival)` (`src/kernel/handover.s`, ARM, never returns; the arrival rides in the
+  request's high half, since QUIESCE zeroes r5-r8): `kfront_main(KFRONT_WARP)` (`front.c`) reads the hero, runs
+  `ksave_continue` (the death's restore), sets that hero active again (`kernel_hero_set_active`) and launches the
+  arrival. The castle (`src/aria/crossing.c` `aria_menu_warp_leave`, from the menu's close as the swap's) writes
+  nothing first. The station: Soma's WARP and Samus's dialogue make the warp's exit pending (0x10000 | 0x7FFB); the
+  first in-game step after the pause hands over (`fusion_leave`, which writes nothing for a warp); Fusion's new local
+  entry `KERNEL_LOCAL_WARP` (0x7FFB, accepted by the token and by `kernel_handover`) runs `fusion_warp_start`: the
+  restored live copy loaded as `fusion_load_live` loads it, with MARS's StartingLocation written into it first exactly
+  as `@ReloadAtStart` writes it (MARS's data through its reserved pointer, MARS address 0x087FF014); with no copy of
+  Fusion in the checkpoint (never saved, or saved in the castle before Fusion was ever left), Fusion's new game, which
+  MARS starts at the same place (`SetSamusExitPos`, after her record is taken: `FUSION_PLACE_WARP`). After a loaded
+  copy the hero plays Fusion's "loading a save" animation (213 frames from the first lit frame, measured), as after
+  MARS's own warp. VERIFIED (`warp-start`).
+- **Samus's L warp changed to match** (`src/fusion/menu_swap.c` `fusion_sleep_menu`): on a MARS base the moment the
+  dialogue, ours or MARS's own, is on its Yes path, the pause closes with the warp pending; MARS's `@ReloadAtStart` (a
+  reload of the EWRAM copy of her last arrival, swap or save: `m1-mars-base.md` 18) no longer runs. The vanilla base's
+  Sleep is unchanged.
+- **The momentum** (20ac12f): MARS's warp reloaded the EWRAM copy `fusion_store_live` builds, which kept the motion of
+  the hero who left (measured: Soma's walk stored at -48 a frame, Samus swapped in still, L's Warp: she slid left out
+  of the room from the first frame of play, `tools/spikes/swap-anywhere/warp_probe.py`). The copy is now built with the
+  velocities, turn, forced movement, wall-jump timer and Speed Booster counter at zero (the live state put back for the
+  ship's departure). Under the restore a castle statue save makes that copy the committed one, so the fix still
+  matters. VERIFIED (`swap-menu-moving` M4).
+- **Measured in the checks** (frames at 59.73 fps): black from the menu's last dark frame to the lit room, castle 28-29,
+  station 19-20; judged as a death's restore is (no lit frame inside; a crossing's budget does not apply).
+- **Not measured:** a never-saved warp where MARS's StartingLocation is Main Deck room 0 (the randomizer's images) was
+  run once by probe only (`tools/spikes/swap-anywhere/warp_room0_probe.py`: Fusion's new game, the ship lets her down
+  at x 1600, she walks); a warp in a boss fight or during the mimic's window (allowed; a restore leaves nothing half
+  done, INFERRED from the death path).
+- **Seen, not investigated:** after Soma takes a castle pickup, the menu swap's fade can reach the hand-over with 12-14
+  pixels still lit on its last frame (three runs of `warp-start`'s preparatory swaps, and once in `wall_probe.py` after
+  his attacks; `tools/spikes/swap-anywhere/fade_probe.py`). One frame, a few pixels; `swap-menu-castle`'s swaps reach
+  black. `warp-start` does not judge those preparatory swaps.
+
+### 14.3 Resources (granted by the coordinating session, 2026-11-26)
+
+`kernel_warp_entry` and `KFRONT_WARP` = 4 (no kernel RAM); `layout.json` front_end `local_warp` 0x7FFB (checked: no
+other local index or arrival id uses it; `build_combined` refuses a collision) and `warp_arrival_castle`; the defines
+`AOF_LOCAL_WARP` and `AOF_WARP_ARRIVAL_CASTLE`; the read of MARS address 0x087FF014 on MARS bases only; Aria's menu
+cursor byte values 8 and 9; new values of `struct Wk`'s `swap` byte in Soma's menu (0x10 WARP shown, 0x20 the
+question, 2 the warp chosen). No new patch site, RAM, OBJ tile or palette row (`m3-heroes.md` 6 updated).
+
+### 14.4 Checks and breakages
+
+| Check | What |
+|---|---|
+| `swap-blocks` | B1 the station: 1/5's shot block broken by Samus, the ball rolled into its place, L's Swap: the block still air, Soma's body in no solid tile; his menu's Swap back: the same for Samus. B2 the castle: 00-35's flagged wall broken: no wall after the swap. B3 05-14: an unflagged wall broken: SWAP dark, A does nothing. B4 power bomb, both shot kinds, both speed kinds, crumble, never-reforming bomb, both bomb chains in 0/7, 0/47, 1/37, 0/17: made air, swapped: still air, each room's control block of the same kind untouched |
+| `warp-start` | V1 castle: Soma saves at 00-36's statue, takes 00-05's pickup (flag 17), swaps to Samus; SWAP, RIGHT: WARP (also in a boss fight), A asks, B back, A, A: Samus in 00-00, the pickup's flag clear, one save, the live block naming Samus, still 60 frames. V2 castle never saved: the pickup taken, Soma's warp: 00-00, its flag clear, no save. V3 station: Samus saves at 1/1, takes 1/5's Energy Tank (199), L's Warp: at MARS's start, maximum energy 99, after the loading animation she walks; 1/5 again: the tank lies there (clip 0x62). V4 the tank again, L's Swap to Soma, his WARP: Soma at the start, 99, the tank there again |
+| `swap-menu-moving` | M4: the live copy M2's swap stored while Soma walked holds velocity 0 on the chip; Samus's L warp: still at MARS's start |
+| `swap-menu-station` D | Samus's Warp hands over to `KERNEL_LOCAL_WARP` |
+| `swap-menu-rules` R2 | rule never: row 19 holds WARP alone |
+
+Breakages (`AOF_SWAP_MENU_MUTATE=NAME`), each run on its check, each FAIL (VERIFIED, 2026-11-26):
+
+| Breakage | What it breaks | Fails (the first problems) |
+|---|---|---|
+| `swap-blocks-back` (FUSION_MUT_SWAP_BLOCKS_BACK) | nothing kept | swap-blocks B1 (the block 0x5B back under Soma, Samus unable to roll out), B4 (every room) |
+| `wall-refusal-off` (ARIA_MUT_WALL_REFUSAL_OFF) | the castle's swap not refused with an unflagged wall broken | swap-blocks B3 |
+| `store-keeps-motion` (FUSION_MUT_STORE_KEEPS_MOTION) | the copy stored with the motion | swap-menu-moving M4 (velocity -48 on the chip) |
+| `warp-no-restore` (KERNEL_MUT_WARP_NO_RESTORE) | the checkpoint not restored | warp-start V1 and V2 (the pickup's flag still set), V3 and V4 (maximum energy 199, the tank not back) |
+| `warp-checkpoint-hero` (KERNEL_MUT_WARP_CHECKPOINT_HERO) | the checkpoint's hero comes back | warp-start V1 (Soma in 00-00 for Samus), V4 (Samus for Soma) |
+| `warp-in-place` (ARIA_MUT_WARP_IN_PLACE) | the castle's warp enters the resume | warp-start V1 (entry 0xFFFD, Samus at 00-36's save spot), V2 (the kernel's screen: no live copy to resume) |
+| `warp-no-entry-aria` (ARIA_MUT_WARP_NO_ENTRY) | no WARP in the castle | warp-start V1 (RIGHT leaves SWAP; no hand-over) |
+| `warp-no-start` (FUSION_MUT_WARP_NO_START) | MARS's StartingLocation not written | warp-start V3 and V4 (at 1/1's save pad, 608, 649) |
+| `warp-mars` (FUSION_MUT_WARP_MARS) | Samus's L warp MARS's own reload | warp-start V3 (no hand-over) |
+| `warp-no-entry-soma` (SOMA_MUT_WARP_NO_ENTRY) | no WARP in his menu | warp-start V4 (RIGHT leaves SWAP; the swap's entry 0x7FFD instead) |
+
+**Runs on the code of this section** (VERIFIED, 2026-11-26): `warp-start`, `swap-blocks`, `swap-menu-castle`,
+`-station`, `-rules`, `-window`, `-moving`, `swap-heal`, `swap-lr`, `swap-statue`, `-never`, `-mars`, `swap-station`,
+`-mars`, `swap-first-station-mars`, `ship-prompt`, `ship-landing` PASS, with the checks at risk from the shared changes
+(the kernel's entries and token, Fusion's fresh start moved into `new_file_state`, the stored copy's motion):
+`adventure`, `adventure-mars`, `adventure-station`, `heroes`, `heroes-mars`, `crossing-progress`, `save-ownership`,
+`fusion-checkpoint-mars`, `mars-open`, `samus-mode`, `soma-mode`. `make test-unit`: 459 tests OK (1 expected failure).
+The full suite was not run (lane I's).
+

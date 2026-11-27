@@ -141,3 +141,4 @@ fusion_mars_reveal_resume     0x08104D18  thumb  base=mars  # MARS address: Reve
 fusion_sleep_init_resume      0x08077508  thumb  # EasySleepMenuInit after its first 8 bytes: `ldrb r1, [r0, #7]`
 fusion_sleep_keys_resume      0x0807ED28  thumb  # EasySleepMenuSubroutine after its first 8 bytes: `movs r7, #0`
 TextDrawCharacter             0x0807913C  thumb  # mf text.c: a character into tiles (dst, width, indent 0-7, colour); its bottom half 0x400 bytes on
+RleDecompress                 0x080658A4  thumb  # mf room.c RoomRleDecompress (isBg, src, dst); the same bytes on every base (R2 batch 14, lane SW, blocks.c)

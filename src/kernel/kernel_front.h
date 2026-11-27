@@ -13,6 +13,7 @@ typedef unsigned int u32;
 #define KFRONT_POWER_ON 1u   /* power-on or BIOS soft reset into kernel_boot (front-end image) */
 #define KFRONT_RESET 2u      /* kernel_reset_entry: back to the screen */
 #define KFRONT_RESTORE 3u    /* kernel_restore_entry: restore the checkpoint and enter (death) */
+#define KFRONT_WARP 4u       /* kernel_warp_entry: a warp to start; the arrival in the request's bits 16-31 (R2 lane SW) */
 
 /* The front end's RAM. No engine is alive while it runs, so it takes the top 4 KiB of EWRAM: its state and map
  * buffer at the bottom, its stack (System mode, set by kernel_front_entry) growing down from the top. kernel_launch

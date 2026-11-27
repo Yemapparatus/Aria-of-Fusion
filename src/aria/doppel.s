@@ -67,6 +67,10 @@ aria_dg_hud_hook:
 .if AOF_SAVE_LAYER && AOF_HERO_UNITS
     ldr     r3, =aria_lr_frame          @ R2 playtest, lane SW (menu_swap.c): L and R held ask for a swap
     bl      .Ldg_call_r3
+.if AOF_SHIP_DEPART
+    ldr     r3, =aria_ship_frame        @ lane X2, 2026-11-26 (ship.c): the ship in 05-07, its landing and its touch;
+    bl      .Ldg_call_r3                @ returns at once in every other room (before the landing's question below)
+.endif
     ldr     r3, =aria_swap_state        @ R1 lane S2: the ship's landing question (swap.c aria_landing_frame), only
     ldrb    r3, [r3, #5]                @ while one is pending or up (aria_swap_state +5 non-zero: never elsewhere)
     cmp     r3, #0

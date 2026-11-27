@@ -219,6 +219,7 @@ extern void souls_dk_after(s32 x, s32 y, u32 right);
 #define HALF_W    (6 * 4)           /* 12 px wide */
 #define NUDGE_MAX 4                 /* round 5: Fusion's PIXEL_SIZE, a Samus Eater's pull a frame (soma_update) */
 #define HEIGHT    (28 * 4)          /* 28 px tall */
+#define CORE_REACH (12 * 4)         /* lane PB, batch 14: his reach to a waiting Core-X over his box (soma_draw_distance) */
 #define LOW_H     (14 * 4)          /* crouched / sliding terrain and hurt height: hurt box measured 12x14 / 16x12,
                                        terrain height ASSUMED equal (must be < 16 px for 16 px tunnels) */
 /* m5: the slide, back-dash and Hippogryph as vanilla Aria does them (measured 2026-11-12, tools/spikes/backdash/
@@ -297,6 +298,7 @@ struct Up {                         /* at 0x030067E2 (lane E's round-3 reserve) 
 #define AY_FLOAT  (0x800 >> 6)      /* 1/32 a frame while A is held near the top */
 #define KNOCK_VX  (0x18000 >> 6)    /* 1.5 px/f away: the study's figure, measured in Aria in mid-air (numbers.h) */
 #define KNOCK_VY  (-(0x20000 >> 6)) /* -2.0 px/f: likewise */
+#define WET_KNOCK_T 12              /* lane PB, batch 14: Samus's hurt pose in frames, mf CONVERT_SECONDS(.2f) */
 #define STEP      (8 * 4)          /* 8 px step-up and slope-follow height: ASSUMED */
 #define IFRAMES   60                /* ASSUMED: Soma's real invincibility time not measured */
 
@@ -1721,6 +1723,38 @@ static int bat_row(s32 xc, s32 ys)
     return solid(ys, xc - BAT_HW) || solid(ys, xc) || solid(ys, xc + BAT_HW);
 }
 
+/* Lane PB, batch 14 (m15-playtest-station.md 11; the lead, 2026-11-26: "I had a lot of trouble flying Soma as bat
+ * through 1-tile gaps in the Station and would waste lots of MP"). The bat's body is 16 px high (BAT_TOP + 1 rows) and
+ * a station gap one block high is 16 px: it passes only with its feet on the gap's lowest pixel row, a window of one
+ * pixel, and its flight (2 px a frame, slowing by a quarter pixel a frame when let go) cannot be put there by hand
+ * unless a floor or a ceiling outside lines up with the gap's; meanwhile its upkeep runs (combat.c, 1 MP every
+ * BAT_DRAIN frames). The corner's help: when the move across meets a wall but the same move up to BAT_NUDGE higher or
+ * lower would go on, with neither UP nor DOWN held, the bat is moved that way, BAT_NUDGE_V a frame (its own speed), and
+ * goes on across once it lines up; likewise across, with neither LEFT nor RIGHT held, for a move up or down into a
+ * shaft. Returns the shift (sub-pixels, signed, the nearest first) that frees it, or 0. across: the move across (xs the
+ * probe column past its edge); else the move up or down (ys the row it moves into). xc, yf: its middle and feet. */
+#define BAT_NUDGE (8 * 4)
+#define BAT_NUDGE_V (2 * 4)
+static s32 bat_nudge(u32 across, s32 xc, s32 yf, s32 xs, s32 ys)
+{
+    s32 k, s;
+    for (k = 4; k <= BAT_NUDGE; k += 4)
+        for (s = -k; s <= k; s += 2 * k) {
+            if (across) {
+                if (!bat_side(xs, yf + s) && !bat_row(xc, yf + s) && !bat_row(xc, yf + s - BAT_TOP))
+                    return s;
+            } else if (!bat_row(xc + s, ys) && !bat_side(xc + s + BAT_HW, yf) && !bat_side(xc + s - BAT_HW, yf)) {
+                return s;
+            }
+        }
+    return 0;
+}
+
+static s32 bat_step(s32 s)
+{
+    return s > BAT_NUDGE_V ? BAT_NUDGE_V : s < -BAT_NUDGE_V ? -BAT_NUDGE_V : s;
+}
+
 /* The flight ends: he is himself where the bat was. If his standing body does not fit, as under a ceiling, he is
  * put lower until it does, up to 16 px (Aria's measured moves, 16 and 6.25 px); where nothing lower fits either (a gap one block high) he is
  * crouched, which fits (ASSUMED: Aria's rule in such a gap was not measured; the castle has no such gap seen). */
@@ -1851,16 +1885,40 @@ static void bat_frame(s32 *px, s32 *py, u32 in, u32 on)
         e = (nx >> 8) + (pvx > 0 ? BAT_HW : -BAT_HW);
         if (bat_side(e, y >> 8)) {
 #endif
+#ifndef SOMA_MUT_BAT_NO_NUDGE       /* the soma-bat-gap check's breakage: no corner's help, as before */
+            s32 s = (v == KEY_UP || v == KEY_DOWN) ? 0 : bat_nudge(1, x >> 8, y >> 8, e, 0);
+            if (s) {
+                y += bat_step(s) << 8;
+                pvy = 0;
+                S.vy = 0;
+                if (bat_side(e, y >> 8))    /* not lined up yet: it stays at the wall, its speed kept */
+                    nx = pvx > 0 ? ((((e >> 6) << 6) - BAT_HW - 1) << 8) : (((((e >> 6) + 1) << 6) + BAT_HW) << 8);
+                goto across;
+            }
+#endif
             nx = pvx > 0 ? ((((e >> 6) << 6) - BAT_HW - 1) << 8) : (((((e >> 6) + 1) << 6) + BAT_HW) << 8);
             S.vx = 0;
             BAT.blocked++;
         }
     }
+#ifndef SOMA_MUT_BAT_NO_NUDGE
+across:
+#endif
     x = nx;
     ny = y + pvy;
     if (pvy < 0) {
         e = (ny >> 8) - BAT_TOP;
         if (bat_row(x >> 8, e)) {
+#ifndef SOMA_MUT_BAT_NO_NUDGE
+            s32 s = (h == KEY_LEFT || h == KEY_RIGHT) ? 0 : bat_nudge(0, x >> 8, y >> 8, 0, e);
+            if (s) {
+                x += bat_step(s) << 8;
+                S.vx = 0;
+                if (bat_row(x >> 8, e))     /* not lined up yet: it waits under the mouth, its speed kept */
+                    ny = y;
+                goto placed;
+            }
+#endif
             ny = (((e >> 6) + 1) << 6) + BAT_TOP;
             ny <<= 8;
             S.vy = 0;
@@ -1869,6 +1927,16 @@ static void bat_frame(s32 *px, s32 *py, u32 in, u32 on)
     } else if (pvy > 0) {
         e = ny >> 8;
         if (bat_row(x >> 8, e + 1)) {
+#ifndef SOMA_MUT_BAT_NO_NUDGE
+            s32 s = (h == KEY_LEFT || h == KEY_RIGHT) ? 0 : bat_nudge(0, x >> 8, y >> 8, 0, e + 1);
+            if (s) {
+                x += bat_step(s) << 8;
+                S.vx = 0;
+                if (bat_row(x >> 8, e + 1)) /* not lined up yet: it waits over the mouth, its speed kept */
+                    ny = y;
+                goto placed;
+            }
+#endif
             for (k = 0; k < 64; k++)    /* onto the floor's surface (slopes give any row) */
                 if (!bat_row(x >> 8, e - k))
                     break;
@@ -1877,6 +1945,9 @@ static void bat_frame(s32 *px, s32 *py, u32 in, u32 on)
             BAT.blocked++;
         }
     }
+#ifndef SOMA_MUT_BAT_NO_NUDGE
+placed:
+#endif
     *px = x;
     *py = ny;
     if (on == 2) {
@@ -2495,6 +2566,43 @@ static void knock_bosses(volatile struct SamusData *d)
 #endif
 }
 
+/* Lane SX, batch 14 (the lead, 2026-11-26: "Ridley let me go after grabbing me (Soma) and I zipped through the wall and
+ * out of bounds"; m14-sox.md 13.3). Ridley's claw writes his place under it every frame it holds him (mf ridley.c
+ * RidleySamusGrabbed), wherever Ridley flies: in its room (Sector 1 room 27) a one-block pillar near the right wall
+ * (column 15, rows 5-9) closes a pocket behind it (column 16, rows 5-8), and the ceiling is five blocks deep, so the
+ * claw can carry his body into a wall, or through the pillar into the pocket, and let go there. His body (12 x 28 px
+ * about his feet) is now never left in solid tiles in that room while Ridley lives: a place that puts it there is
+ * moved to the nearest clear one, 4 sub-pixels at a time up to 3 blocks, at each distance first toward the room's
+ * middle across, then down, up and away from the middle. Taken before the re-seed reads the place, so it is applied
+ * on every frame of the hold (the pillar stops him at its side: the claw moves him a few sub-pixels a frame) and on
+ * the one where the claw lets go. */
+static u32 body_solid(s32 x, s32 y)
+{
+    return solid(y - 1, x - HALF_W + 1) || solid(y - 1, x + HALF_W - 1) || solid(y - HEIGHT / 2, x - HALF_W + 1)
+        || solid(y - HEIGHT / 2, x + HALF_W - 1) || solid(y - HEIGHT + 1, x - HALF_W + 1)
+        || solid(y - HEIGHT + 1, x + HALF_W - 1) || solid(y - HEIGHT / 2, x);
+}
+
+static void ridley_unwall(volatile struct SamusData *d)
+{
+    s32 x = d->xPosition, y = d->yPosition, k, i;
+    s32 mid = (s32)(*(volatile u16 *)(sa_gBackgroundsData + 0x1C)) * 32;   /* the room's middle across (sub-pixels) */
+    s32 to = x < mid ? 4 : -4;
+    if (!body_solid(x, y))
+        return;
+    for (k = 1; k <= 48; k++) {
+        static const signed char DX[4] = {1, 0, 0, -1}, DY[4] = {0, 1, -1, 0};
+        for (i = 0; i < 4; i++) {
+            s32 nx = x + DX[i] * to * k, ny = y + DY[i] * 4 * k;
+            if (!body_solid(nx, ny)) {
+                d->xPosition = (u16)nx;
+                d->yPosition = (u16)ny;
+                return;
+            }
+        }
+    }
+}
+
 /* m8-soma-mode.md 61: Catoblepas (souls.c souls_cato_step) breathes while R is held and this holds: on the ground, not
  * hurt, frozen, carried, held by Zazabi, on a ladder, a bat, at a ceiling, in an attack state, a slide or a back-dash
  * (Aria's player flags 0x1001A2 must read 0x100000, read; measured: not in the air, not during a swing, from a stand, a
@@ -2662,6 +2770,13 @@ u32 soma_update(void)
         && *(volatile u8 *)0x0300002D == *(volatile u8 *)0x030067C5) {
         S.x += ((s32)d->xPosition - (s32)S.lastx) << 8;    /* his fraction of a sub-pixel kept */
         S.lastx = d->xPosition;
+    }
+#endif
+#ifndef SOMA_MUT_RIDLEY_WALL        /* soma-ridley-wall's breakage: left wherever the claw put him, as before */
+    if (soma_f_current_area == 1) {     /* (Ridley's room is Sector 1's; one byte tested elsewhere) */
+        extern u32 boss_ridley_lives(void);
+        if (boss_ridley_lives())
+            ridley_unwall(d);           /* m14-sox.md 13.3: his body never left in Ridley's room's walls */
     }
 #endif
         /* Seed, or re-seed when Fusion moved Samus (room load, door, elevator). */
@@ -3604,6 +3719,21 @@ placed:
     /* m5: Aria's knockback in mid-air slows by 1/128 px a frame; from the landing frame on by 0.1875 px a frame, with
      * the landing's 28 + 6 frames without control (numbers.h). */
     if (S.knock == KNOCK_AIR) {
+#ifndef SOMA_MUT_WET_KNOCK_ARIA     /* the soma-water-hurt check's breakage: Aria's knockback in water too, as before */
+        /* Lane PB, batch 14 (m15-playtest-station.md 12; the lead, 2026-11-26: "When Soma is hit in water in the station,
+         * he falls really slowly and doesn't regain movement until he hits the ground. Match his 'taking damage in the
+         * water on the station' to Samus behavior instead"). Aria's air knockback lasts until he lands, then 28 + 6
+         * frames; in a liquid without Skula his fall is the slow sinking (WATER_LIFT), so control came back only at the
+         * bottom. Fusion's hurt pose (mf samus.c SamusGettingHurtGfx, read) gives Samus her mid-air control back 0.2 s
+         * (12 frames) after the hit, on the first frame after that she is falling, with no landing's wait. So in a liquid
+         * (his lower probe, WT.wet; **Reading:** with Skula too, as for her with or without the Gravity Suit) his
+         * knockback ends that way: from WET_KNOCK_T frames after the hit (Fusion's invincibility timer, SOMA_IFRAMES at
+         * the hit, counts them) on the first frame he falls or stands; then he sinks or stands under his own control. */
+        if (WT.wet) {
+            if (d->invincibilityTimer + WET_KNOCK_T <= SOMA_IFRAMES && (S.vy > 0 || S.grounded))
+                S.knock = 0;
+        } else
+#endif
         if (S.grounded) {
             S.kk = KK_LAND;
             S.knock = SOMA_KNOCK_LAND_FRAMES + SOMA_KNOCK_RISE_FRAMES;
@@ -4026,6 +4156,21 @@ void soma_draw_distance(void)
         extern u32 boss_yakuza_can_grab(void);
         if (boss_yakuza_can_grab())
             d->drawDistanceTop = (S.move == 1 || S.move == 2) ? -94 : S.grounded ? -126 : -120;
+    }
+#endif
+#ifndef SOMA_MUT_CORE_REACH_NONE    /* soma-core-reach's breakage: his own box for a waiting Core-X, as before */
+    /* Lane PB, batch 14 (m15-playtest-station.md 10; the lead, 2026-11-26: "Several Core-X become grabbable at a point
+     * slightly too high in the air for Soma to reach without any height upgrades. Make the grab point a little lower").
+     * A freed Core-X waits where the room's target puts it (mf target.c TargetCoreX), 96 px over the floor under it in
+     * six of the station's rooms (Arachnus's, Yakuza's, Nettori's among them; core_rest.py), and bobs 0 to 18 sub-pixels
+     * under its place; his plain jump's top left his head 2.5 to 7 px under its box (Arachnus, measured). While a core
+     * waits to be absorbed (boss.c), his box reaches CORE_REACH higher, so the grab comes that much lower: a plain jump
+     * from the floor under such a core takes it at every point of its bob. **Reading:** the core is not moved (Fusion's
+     * own place, for Samus too); only the height at which he takes it. */
+    if (!BAT.phase) {
+        extern u32 boss_core_x_waiting(void);
+        if (boss_core_x_waiting())
+            d->drawDistanceTop -= CORE_REACH;
     }
 #endif
     d->drawDistanceRight = HALF_W;

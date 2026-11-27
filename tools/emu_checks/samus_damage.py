@@ -156,6 +156,11 @@ def session(img, out, tag, hero, fn, P, mode="hits"):
                 hit = [e for e in h0 if e in h1 and h1[e] < h0[e]]
                 if hit and arm and not 10 <= t.read(WPN + 0x30, 16) <= 14:
                     continue                           # a beam shot still flying: only a missile's hit counts here
+                if hit and not arm and (10 <= t.read(WPN + 0x30, 16) <= 14 or t.read(WPN + 0x30, 16) == 18):
+                    continue                           # (lane GA, batch 14) a missile still flying from the step
+                                                       # before: only a beam's hit counts here (since her shots hit
+                                                       # with their own box, weapons.c, one of them reached the
+                                                       # starting beam's step: "attack 155")
                 if hit:
                     r = {"frame": f, "drops": sorted(h0[e] - h1[e] for e in hit), "slot": hit[0],
                          "numbers": numbers(t, fn, before), "attack": t.read(WPN + 0x3C, 16),

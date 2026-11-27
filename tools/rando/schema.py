@@ -63,6 +63,7 @@ GROUP_LABELS = {
     "elevator": ("Main elevators", "Main Deck to Sectors 1 to 6"),
     "transition": ("Castle area doors", "the castle's area transition rooms, the Forbidden Area's aside"),
     "forbidden": ("Forbidden Area doors", "its two transition rooms"),
+    "cemetery": ("The Cemetery's door", "the Underground Cemetery's one door out, so it is an area of its own"),
     "side-link": ("The AQA-ARC side link", "Sector 4 to Sector 5, without a tube"),
     "passage": ("One-block passages", "Main Deck to Sectors 2 and 6: Samus needs the Morph Ball; Soma his slide, "
                                      "Skeleton Blaze or the Giant Bat"),

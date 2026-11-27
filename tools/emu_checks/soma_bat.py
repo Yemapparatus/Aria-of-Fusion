@@ -15,6 +15,19 @@ soma-bat           vanilla base; the soma-life image (hero units, the test unit 
   himself and lands.
 soma-bat-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
+soma-bat-gap       Lane PB, batch 14 (m15-playtest-station.md 11; the lead, 2026-11-26: "I had a lot of trouble flying
+  Soma as bat through 1-tile gaps in the Station and would waste lots of MP"). The bat's body is 16 px high, as a gap
+  one block high is: it passed only lined up to the pixel. His record as soma-bat's with MP 200; a hand-over to the
+  Main Deck's docking hall (arrival 0x0002, room 3), put on its floor at block 15 (row 11 its floor, open to row 5). A
+  wall one block thick in column 18, from the floor's row up to the hall's ceiling, with one hole one block high in it,
+  three blocks over the floor (no floor or ceiling outside lines up with it).
+  The bat put two blocks before the wall (his place written) with its feet 5 px over the hole's lowest row (high),
+  then 5 px under it (low); RIGHT 40 frames: it goes through the hole (x past the wall) both times, and MP falls by no
+  more than the frames flown take (1 every 2 frames). Then a pit one block wide and two deep cut into the floor two
+  columns left of the wall (its cells' clip values 0, put back after): the bat over it 5 px off its middle, DOWN 30
+  frames: its feet go below the floor's top, into the pit. Mutation nonudge (SOMA_MUT_BAT_NO_NUDGE: no corner's help,
+  as before): the wall stops it (high and low) and the floor (pit).
+
 Mutations (SOMA_BAT_MUTATE) must make the check fail:
   tall  SOMA_MUT_BAT_TALL: the bat's sides as high as his standing body: the gap stops it.
   stop  SOMA_MUT_BAT_STOP: letting go stops the bat at once: it does not slow to rest as Aria's.
@@ -27,6 +40,7 @@ from . import soma_visitor as V
 from .soma_life import Play
 
 TUBE_ROOM = 0x0001
+HALL = 0x0002                     # md-docking-hall: Main Deck room 3
 GIANT_BAT = 2
 GUARD = 0x030061C4                # combat.c struct Guard: +0 on, +1 blue
 BAT = 0x03006380                  # soma.c struct Bat: +0 phase, +3 starts, +4 ends, +5 fit, +8 blocked
@@ -171,6 +185,114 @@ def session(img, out, want):
     return r
 
 
+def set_at(t, x_px, y_px):
+    """His place (soma.c follows Samus's when it changes): x, feet y in pixels; no speed."""
+    t.write(0x0300125A, 16, int(x_px * 4))
+    t.write(0x0300125C, 16, int(y_px * 4))
+    t.write(SOMA_S + 4, 32, int(x_px * 1024))
+    t.write(SOMA_S + 8, 32, int(y_px * 1024))
+    t.write(SOMA_S + 0x0C, 32, 0)
+    t.write(SOMA_S + 0x10, 32, 0)
+
+
+def gap_session(img, out, want):
+    p = Play(img, out, "tmp-g")
+    t = p.t
+    r = {}
+    try:
+        p.new()
+        p.wait_aria()
+        block = bytearray(t.mem(V.ARIA_PLAYER, 0x190))
+        block[0x0E] = GIANT_BAT
+        block[0xF8 + GIANT_BAT // 2] |= 1 << (4 * (GIANT_BAT & 1))
+        want(p.put_record(bytes(block), 100, 200) is not None, "the probe could not write his record")
+        aid = p.exit_to(HALL)
+        want(aid == HALL and p.fusion_lit(), "no arrival in the docking hall (%r)", aid)
+        set_at(t, 15 * 16 + 8, 11 * 16 - 1)
+        t.run(20)
+        x0, y0 = pos(t)
+        floor = (int(y0 * 4) + 1) // 64
+        col = 18
+        air = []
+        for k in range(1, 9):
+            if t.read(clip_addr(t, col, floor - k), 16):
+                break
+            air.append(floor - k)
+        hole = floor - 3
+        r["him"], r["floor_row"], r["air_rows"], r["hole_row"] = (x0, y0), floor, air, hole
+        want(len(air) >= 5, "the tube is not 5 blocks high at the wall's column: %r", air)
+        old = {(col, cy): t.read(clip_addr(t, col, cy), 16) for cy in air}
+        for cy in air:
+            if cy != hole:
+                t.write(clip_addr(t, col, cy), 16, SOLID)
+        wall_face = col * 16
+        aligned = hole * 16 + 15                    # the bat's feet on the hole's lowest pixel row
+        mp_k = t.read(SOMA_MP, 16)
+        run_keys(t, "R", 3)
+        run_keys(t, "none", 12)
+        want(t.read(BAT, 8) == 2, "R did not make the bat: phase %d", t.read(BAT, 8))
+        for tag, dy in (("high", -5), ("low", 5)):
+            set_at(t, wall_face - 32 + 0.5, aligned + dy)
+            run_keys(t, "none", 2)
+            t.write(SOMA_MP, 16, 200)
+            mp0 = t.read(SOMA_MP, 16)
+            rows = run_keys(t, "RIGHT", 40)
+            g = r[tag] = {"start": rows[0][:2], "end": rows[-1][:2], "mp": (mp0, rows[-1][4]),
+                          "ys": sorted({a[1] for a in rows})[:6]}
+            t.shot(os.path.join(out, "G-%s.png" % tag))
+            want(rows[-1][0] > wall_face + 16 + 6, "%s: the bat did not go through the hole one block high from %+d px: "
+                 "x %r (wall %r-%r)", tag, dy, rows[-1][0], wall_face, wall_face + 15)
+            want(mp0 - rows[-1][4] <= 40 // 2 + 1, "%s: MP fell by more than 40 frames' upkeep: %r", tag, g["mp"])
+            run_keys(t, "LEFT", 30)
+        for xy, v in old.items():
+            t.write(clip_addr(t, *xy), 16, v)
+        # the pit: one block wide, two deep, two columns left of the wall
+        pc = col - 2
+        pit = [(pc, floor), (pc, floor + 1)]
+        r["pit_cells"] = {"pit": [t.read(clip_addr(t, *c), 16) for c in pit],
+                          "under": t.read(clip_addr(t, pc, floor + 2), 16),
+                          "sides": [t.read(clip_addr(t, pc + d, floor + k), 16) for d in (-1, 1) for k in (0, 1)]}
+        want(all(r["pit_cells"]["pit"]) and r["pit_cells"]["under"] and all(r["pit_cells"]["sides"]),
+             "the floor is not solid two blocks deep about the pit's column: %r", r["pit_cells"])
+        oldp = {c: t.read(clip_addr(t, *c), 16) for c in pit}
+        for c in pit:
+            t.write(clip_addr(t, *c), 16, 0)
+        set_at(t, pc * 16 + 8 + 5 + 0.5, floor * 16 - 20)
+        run_keys(t, "none", 2)
+        rows = run_keys(t, "DOWN", 30)
+        r["pit"] = {"start": rows[0][:2], "end": rows[-1][:2]}
+        t.shot(os.path.join(out, "G-pit.png"))
+        want(rows[-1][1] > floor * 16 + 4, "pit: the bat did not go down into the pit one block wide from 5 px off its "
+             "middle: feet %r (the floor's top %r)", rows[-1][1], floor * 16)
+        run_keys(t, "UP", 20)
+        for c, v in oldp.items():
+            t.write(clip_addr(t, *c), 16, v)
+        r["mp_start"] = mp_k
+        r["bat"] = t.mem(BAT, 10).hex()
+    finally:
+        t.close()
+    return r
+
+
+def soma_bat_gap(check="soma-bat-gap"):
+    out = C.out_dir(check)
+    mut = os.environ.get("SOMA_BAT_GAP_MUTATE", "")
+    defines = {"nonudge": {"SOMA_MUT_BAT_NO_NUDGE": 1}}.get(mut)
+    img, _ = C.build_variant("soma-bat" + ("-mut-" + mut if defines else ""), units="all", front_end=True,
+                             hero_screen=True, hero_units=True, test_hooks="hero-probe", defines=defines)
+    res, problems = {"mutation": mut or None}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    res["G"] = gap_session(img, out, want)
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
 def soma_bat(check="soma-bat", base=None):
     if C.base_unavailable(base):
         return C.base_unavailable(base)
@@ -193,5 +315,5 @@ def soma_bat(check="soma-bat", base=None):
     return not problems, res
 
 
-CHECKS = {"soma-bat": soma_bat,
+CHECKS = {"soma-bat": soma_bat, "soma-bat-gap": soma_bat_gap,
           "soma-bat-mars-demo": lambda: soma_bat("soma-bat-mars-demo", "mars-demo")}
