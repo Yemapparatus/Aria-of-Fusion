@@ -4254,3 +4254,21 @@ money bag still showed:
 What this fixes: lane D checks these three spots in the game itself, not only in the seed's tables: what the room
 draws and gives, against what the spoiler log says is there. **Reading:** a money bag at a spot the spoiler log fills
 means the patcher does not reach that spot, as with the books; if the spots are not in the pool at all, they join it.
+
+## 2026-11-26: the ship's landing before Julius
+
+Given lane X2's study (`m14-ship-garden-study.md`: the flight after the Omega already sets the player down in 05-07,
+the Floating Garden room before Julius, behind a fade; option S1 a ship that lands, lowers the hero and leaves; S2 a
+ship drawn standing), the lead answered:
+
+> The ship comes down, lands, lowers the hero, and then remains there as a Save/recharge room, functioning the same way
+> it did on the Station
+
+What this fixes:
+
+- **The landing is seen:** the ship comes down into 05-07, lands, and lowers the hero (either hero; both can arrive
+  there).
+- **It stays, and works as it does on the station:** touching it refills the hero and offers the ship's save and swap,
+  as in the docking bay. **Reading:** no flight is offered there, since the station is gone by then (it fell onto
+  SR388); both heroes are refilled, as recharge rooms and statues do since 2026-11-24.
+- Hammer in 05-07 and the Charged Swing canister's break were asked in the same message and are not yet answered.
