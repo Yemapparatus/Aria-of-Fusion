@@ -304,9 +304,12 @@ class TestCrossings(unittest.TestCase):
                 self.assertEqual(to.get(a), x, (seed, x))                    # coupled: back where he was
                 if not x.startswith("aria/"):
                     continue
-                room, side = x.split("-", 1)[1].rsplit("-", 1)
-                self.assertIn("aria/%s-%s-%s" % ("nbr" if x.startswith("aria/bound-") else "bound", room, side), to,
-                              (seed, x))                                    # the boundary's other end linked too
+                if x.startswith("aria/cem-"):                # batch 14: the Cemetery's boundary, its two doors
+                    self.assertTrue({"aria/cem-07-13-left", "aria/cem-07-10-right"} <= set(to), (seed, x))
+                else:
+                    room, side = x.split("-", 1)[1].rsplit("-", 1)
+                    self.assertIn("aria/%s-%s-%s" % ("nbr" if x.startswith("aria/bound-") else "bound", room, side),
+                                  to, (seed, x))                            # the boundary's other end linked too
                 end = W.ends[x]
                 kind = "pair" if end["side"] == "far" else "near"
                 back = [e for e in W.out[end["node"]] if e.get("kind") == kind]

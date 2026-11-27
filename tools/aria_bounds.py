@@ -56,10 +56,22 @@ SECTORS = ("Castle Corridor", "Chapel", "Study", "Dance Hall", "Inner Quarters",
 # walking left at a right edge; the left edge mirrors it). y = 111 is the standing height of the transition rooms.
 X_AT = {"left": 4, "right": 236}
 Y_STAND = 111
+OPPOSITE = {"left": "right", "right": "left"}
 # Measured per end (emulator, aria-bounds): {"SS-RR-side": {"cur_sector": s, "cur_room": r, "y": y}}. Ends missing
 # here use the derived values: the transition room's own sector/room numbers (what a vanilla door entry leaves).
 MEASURED = {}
 AJSON = os.path.join(projconfig.ROOT, "crossings", "aria.json")
+# Batch 14 (the lead, 2026-11-26: "Cemetery should count as an area and be shuffled"): the Underground Cemetery is room
+# 7-13 and every room whose every way to the castle's start passes through it (the compass's own rule,
+# tools/rando/patch/compass.py): 13 rooms with one door out, 7-13's into 7-10. That door and 7-10's door back are one
+# boundary with two ends, like a side of a transition room: cem-07-13-<side> (the Cemetery's door) and
+# cem-07-10-<side> (the Reservoir room's door into it).
+CEMETERY = (7, 13)
+CEMETERY_NAME = "Underground Cemetery"
+CASTLE_START = (0, 0)
+# What a vanilla walk through the other door leaves (spike tools/spikes/x2-neighbour-ends/cemetery_measure.py):
+# {end name: (cur_sector, cur_room, y)}: control at x 4 or 236 and y 111, the room's own numbers, the door's camera + 48.
+CEMETERY_MEASURED = {"cem-07-13-left": (7, 13, 111), "cem-07-10-right": (7, 10, 111)}   # VERIFIED, Soma, 2026-11-26
 
 
 def transition_rooms(A):
@@ -136,6 +148,87 @@ def nbr_records(es):
                        "transition room %s (vanilla: into %s at its %s edge). Partner of bound-%s-%s." % (
                            nk, SECTORS[e["neighbour"][0]], e["back"]["index"], rk, rk, e["side"], rk, e["side"]),
             "door": "0x%08X" % e["back"]["record"]})
+    return arr, ext
+
+
+def cemetery_gate(A=None):
+    """The Cemetery's boundary, from the ROM's door lists: {"rooms": the Cemetery's rooms, "inner"/"outer": {"room":
+    (sector, room), "header", "door": the door record dict leading across, "side": the edge it is at}}. Raises
+    SystemExit unless the rooms behind 7-13 have exactly one door out and the room it leads to exactly one back."""
+    A = A or aria_doors.Aria()
+    rooms = A.rooms()
+    inv = {h: k for k, h in rooms.items()}
+    doors = {k: A.doors(h) for k, h in rooms.items()}
+    adj = {k: set() for k in rooms}
+    for k, ds in doors.items():
+        for d in ds:
+            if d["dest"] in inv:
+                adj[k].add(inv[d["dest"]])
+                adj[inv[d["dest"]]].add(k)
+
+    def reach(cut):
+        seen, todo = {CASTLE_START}, [CASTLE_START]
+        while todo:
+            for o in adj[todo.pop()]:
+                if o not in seen and o != cut:
+                    seen.add(o)
+                    todo.append(o)
+        return seen
+    inside = reach(None) - reach(CEMETERY)
+    out = [(k, d) for k in sorted(inside) for d in doors[k] if inv.get(d["dest"]) not in inside]
+    if len(out) != 1 or out[0][0] != CEMETERY:
+        raise SystemExit("the Cemetery's doors out: %r (want one, from %s)" % (out, aria_doors.name(CEMETERY)))
+    room, door = out[0]
+    outer = inv[door["dest"]]
+    back = [d for d in doors[outer] if d["dest"] == rooms[CEMETERY]]
+    if len(back) != 1:
+        raise SystemExit("%d doors back from %s into the Cemetery" % (len(back), aria_doors.name(outer)))
+
+    # A door beyond the left edge has cell x -1; the one it pairs with is then at the other room's right edge (the
+    # header's width is not read here: the measurement walks both doors, cemetery_measure.py).
+    if door["cell"][0] >= 0 and back[0]["cell"][0] >= 0:
+        raise SystemExit("neither of the Cemetery's two doors is at a left edge: %r %r" % (door, back[0]))
+    inner = "left" if door["cell"][0] < 0 else "right"
+    return {"rooms": sorted(inside),
+            "inner": {"room": room, "header": rooms[room], "door": door, "side": inner},
+            "outer": {"room": outer, "header": rooms[outer], "door": back[0], "side": OPPOSITE[inner]}}
+
+
+def cem_name(end):
+    return "cem-%s-%s" % (aria_doors.name(end["room"]), end["side"])
+
+
+def cemetery_records(g=None):
+    """The Cemetery's two ends: per side of its boundary an arrival where a vanilla walk through the other side's door
+    puts the hero (that door record's camera; the measured sector/room bytes and height) and an exit through the
+    side's own door."""
+    g = g or cemetery_gate()
+    arr, ext = [], []
+    for me, other in (("inner", "outer"), ("outer", "inner")):
+        e, o = g[me], g[other]
+        nm = cem_name(e)
+        cam = o["door"]["dest_camera"]
+        cur_s, cur_r, y = CEMETERY_MEASURED.get(nm, (e["room"][0], e["room"][1], Y_STAND))
+        where = "the Cemetery's door" if me == "inner" else "the Underground Reservoir's door into the Cemetery"
+        arr.append({
+            "name": nm,
+            "comment": "Cemetery end (tools/aria_bounds.py, batch 14): %s (%s, its door %d), walking %s into it, as a "
+                       "vanilla walk through %s's door %d leaves the hero (that door's camera; sector/room bytes and "
+                       "height %s). Partner of %s." % (
+                           aria_doors.name(e["room"]), where, e["door"]["index"],
+                           "right" if e["side"] == "left" else "left", aria_doors.name(o["room"]),
+                           o["door"]["index"], "measured" if nm in CEMETERY_MEASURED else "not yet measured",
+                           cem_name(o)),
+            "room": "0x%08X" % e["header"], "cur_sector": cur_s, "cur_room": cur_r,
+            "facing": 0 if e["side"] == "left" else 1, "cam_x": cam[0], "cam_y": cam[1],
+            "x": X_AT[e["side"]], "y": y, "opening": 0})
+        ext.append({
+            "name": nm,
+            "comment": "Cemetery end (tools/aria_bounds.py, batch 14): leaving %s through its door %d at its %s edge "
+                       "(vanilla: into %s). Partner of %s." % (
+                           aria_doors.name(e["room"]), e["door"]["index"], e["side"], aria_doors.name(o["room"]),
+                           cem_name(o)),
+            "door": "0x%08X" % e["door"]["record"]})
     return arr, ext
 
 
@@ -241,6 +334,8 @@ def main(argv):
         return 0
     arr, ext = records(es)
     na, nx = nbr_records(es)
+    ca, cx = cemetery_records()
+    na, nx = na + ca, nx + cx            # appended after the neighbour-door ends (ids are positional)
     if argv[0] == "records":
         arr, ext = arr + na, ext + nx
         print(json.dumps({"arrivals": arr, "exits": ext}, indent=1))
