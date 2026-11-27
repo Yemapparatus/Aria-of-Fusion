@@ -4239,3 +4239,18 @@ cannot be kept broken must at least never leave the hero inside solid ground aft
 
 What this fixes: the three are decisions, no longer Readings. SW builds them as stated; W1 writes the page's How to
 play from them.
+
+## 2026-11-26: where the money bags were
+
+Told that all 18 of vanilla Aria's money-bag spots are already checks in our pool, the lead named the spots where a
+money bag still showed:
+
+> The three I recall are:
+>
+> The far hallway at the top of Arena (behind a Final Guard)
+> The top of the Eastern Reservoir boat pushing room, behind what I think was an Arc Demon?
+> The long dead-end hallway in Dance Hall, behind the Creaking Skull, but a few rooms down all the way at the very end
+
+What this fixes: lane D checks these three spots in the game itself, not only in the seed's tables: what the room
+draws and gives, against what the spoiler log says is there. **Reading:** a money bag at a spot the spoiler log fills
+means the patcher does not reach that spot, as with the books; if the spots are not in the pool at all, they join it.
