@@ -7,7 +7,7 @@ note of the same playtest is judged by x-elevators-* (x_crossings.py).
 seed-station-pictures  "There are wrong pickup graphics on the station. Morph ball looked like a missile tank, speed
         booster looked like a pb tank. Use the sprites from MARS for those pickups", "There was also a pb tank that
         looked like a missile tank". Every station location of the seed against the item its spoiler names there (the
-        spoiler's "Every location" lines, each matched to the SeedSpec's location by its label):
+        spoiler's "Every location" lines, each matched to the SeedSpec's location by the id it ends with):
           image  a minor spot (a tank spot) holding one of MARS's items: MARS's minor table (MARS address 0x087FF004's
                  array) holds that item and MARS's own picture of it (its sprite byte; MARS draws a minor spot by it,
                  tank-majors.s LoadTankGfx); a major spot: MARS's major table holds the item (MARS draws a major by its
@@ -70,6 +70,7 @@ import projconfig  # noqa: E402
 import soma_pickups as SOMA_PK  # noqa: E402
 from rando.gen import core as gen_core  # noqa: E402
 from rando.gen import data as gen_data  # noqa: E402
+from rando.gen import spoiler as gen_spoiler  # noqa: E402
 
 SEED = 1
 BASE = "mars-demo"                       # what must be present: MARS's base patch, its patcher, its packages
@@ -114,16 +115,12 @@ def seed_spec():
 
 
 def spoiler_items(spec, spoiler):
-    """{location id: the item name the spoiler's "Every location" line gives}, matched in order by label."""
-    lines = spoiler.splitlines()
-    at = lines.index("Every location") + 1
-    out = {}
-    for loc, line in zip(spec["locations"], lines[at:]):
-        label = loc["label"] or loc["id"]
-        if not line.startswith("  " + label):
-            raise RuntimeError("the spoiler's line %r is not %s's" % (line, loc["id"]))
-        rest = line[2 + len(label):].strip()
-        out[loc["id"]] = rest[:rest.index(" (")]
+    """{location id: the item name the spoiler's "Every location" line gives}, each line matched to its location by
+    the id it ends with (lane R, batch 16: the log names places in plain words; gen/spoiler.py location_items)."""
+    out = gen_spoiler.location_items(spoiler)
+    missing = [loc["id"] for loc in spec["locations"] if loc["id"] not in out]
+    if missing:
+        raise RuntimeError("the spoiler's \"Every location\" has no line for %s" % ", ".join(missing[:5]))
     return out
 
 

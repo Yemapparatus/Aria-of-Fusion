@@ -289,3 +289,114 @@ I's batch 12, code 22ff206): 459 unit tests, `make web-equal`, `make web-firefox
 7139 rebuilt in place, seeds and images unchanged. No file under `src/` or `tools/rando` changed; on m1
 `make test-unit` passes (459, one expected failure) (VERIFIED). Not tried: real Cloudflare Pages and a Chromium-based
 browser (none on this machine).
+
+## 11. Every location reachable, the spoiler in plain names (lane R, batch 16, 2026-11-27)
+
+The lead's notes on release 344b (`00-lead-directives.md`, 2026-11-27): "All areas should be reachable in every seed",
+and "Change the spoiler log to have more comprehensible area names".
+
+### 11.1 Why the lead's seed cut four areas off
+
+- **The ring (VERIFIED, run: the seed rebuilt from its code with release 344b's bundle, data 344bdc01, and lane L's
+  sweep holding every item, from each start).** The table left 27 locations and 18 enemy drops unreached from both
+  starts. Every door out of the Chapel, the Dance Hall, the Underground Cemetery, the Forbidden Area's 10-00 side and
+  hallways 00-28, 07-38 and 03-23 led to another of them, so they formed a closed ring. The ring's only way in was the
+  Forbidden Area, entered at 10-01 from the Main Deck's elevator to Sector 4.
+- **The one-way area (VERIFIED, `third_party/fuse-logic/aria-graph.json`).** In Fuse's graph the 10-01 door
+  (`Forbidden/Door_1`) leads in only with `aria.event.forb_button`. That button is node `Forbidden/3`, reached only
+  from the 10-00 side. So the Forbidden Area entered at 10-01 leads nowhere.
+- **Why the generator kept the table (INFERRED from the code).** Lane X's `world_links.strongly_connected` judges
+  an area graph in which each area is one place, joined to all its doors both ways. The Forbidden Area is not, so the
+  graph saw a way into the ring that the game does not have. The generator then asked only that the seed be
+  beatable with every item, and it was.
+- **The rate before the fix (VERIFIED, run, the first table of each seed, data ab09f1bf without a bundle).** Tables
+  that left a location unreached with every item: default 20 of 500 (4 %), sectors 18 of 300, all 33 of 300. Every
+  default failure involves the Forbidden Area. In "all", the Main Deck's Restricted Zone (the lab elevator and the
+  Sector 6 passage) is also cut off, for the same reason.
+- **The world without crossings (VERIFIED, run).** With the default settings it reaches every location from both
+  starts. No location is out of reach in every table. With swaps "never", Soma alone leaves ten station locations
+  unreached (they need Samus's own moves), with or without crossings.
+
+### 11.2 The rule (`gen/core.py` `link_table`)
+
+- A link table is kept only when its world, holding every item (the pool's and the drops' own), meets both conditions:
+  - it is beatable from every start;
+  - from every start it reaches each location, enemy drops included, that the same settings' world without crossings
+    reaches.
+- Otherwise the next table is rolled, up to `CROSSING_ATTEMPTS` (8). A fixed table (mode "links", or a crossing seed)
+  is tried once. When no table passes, the generator raises; before, it went on with the last table.
+- The self-test after the fill asks the same of the seed's own placement. Its report and spoiler gain "unreached".
+- **Reading:** the ten locations of "never" for Soma's start are excused because the world without crossings excuses
+  them. With the default settings nothing is excused.
+- **Tables tried after the fix (VERIFIED, run, at this lane's code):**
+
+  | Settings | Seeds | Tables tried per seed | Errors |
+  |---|---|---|---|
+  | default | 500 | 489 seeds 1 table, 11 seeds 2 | 0 |
+  | sectors | 300 | 283 seeds 1, 17 seeds 2 | 0 |
+  | all | 300 | 261 seeds 1, 34 seeds 2, 5 seeds 3 | 0 |
+  | swaps never, Soma alone | 40 | 30 seeds 1, 7 seeds 2, 2 seeds 3, 1 seed 4 | 0 |
+
+  A table costs about 0.1 s on the command line, so the default seed's cost is unchanged.
+- Rolling again is enough, so `world_links`' area graph is left as it is. A connected generator would need each
+  area's inner joins taken from the logic (the Forbidden Area's button, the Restricted Zone); that remains an option
+  if a preset ever needs many tables.
+
+### 11.3 The spoiler in plain names (`gen/names.py`, `gen/spoiler.py`)
+
+- **Areas (VERIFIED in the user's ROMs, offsets only).**
+  - The castle: Aria (USA)'s string table holds the thirteen area names in the castle's own order from 0x080F8FCE.
+    They run from Castle Corridor to Chaotic Realm, then Underground Cemetery as area 12.
+  - The station: Fusion (USA)'s text, in MARS's character map, holds "Main Deck" at 0x086B5AFE and "Sector 1 (SRX)"
+    to "Sector 6 (NOC)" from 0x086B5B14. These are Randovania's region names.
+- **Fuse's areas map one to one onto the castle's (VERIFIED, run).** Each castle pickup's Fuse area is the area of the
+  room its entity lies in (convert_aria's `Castle` on the user's ROM). Every enemy place lies at a node of its room's
+  area, with the Cemetery's thirteen rooms of `m15-compass.md` 2.3 (the unit test re-checks this on aria-drops.json).
+- **Locations** read "area - place": "Castle Corridor - Short Sword" (Fuse's place, which names the vanilla item),
+  "Underground Reservoir (east) - Top Right Book" (Fuse's eastern part), "Main Deck - Operations Deck Data Room,
+  Pickup (Missile Launcher)" (Randovania's room and pickup). Drops name their enemy and its areas, the Cemetery
+  included.
+- **Crossings** are listed by area, both ways. Each door is named by its area, room and side, for example "Chapel,
+  room 01-00, right door (into hallway 01-13)  ->  Dance Hall, hallway 03-23, left door". A hallway is one of the
+  castle's transition rooms; a station door reads "Sector 3 (PYR), the tube to Sector 5 (ARC)". All 100 ends of the
+  table have distinct descriptions (unit test).
+- **The ids stay for tools.** Every "Every location" line ends with its id in brackets, and `spoiler.location_items`
+  reads those lines back. The last section is the link table by end id, as SeedSpec "links" has it.
+- **The one reader of the log:** the emulator check `seed-station-pictures` (`tools/emu_checks/playtest_seed.py`). It
+  used to match lines by the SeedSpec label and now reads them through `location_items`. That check was not run here
+  (lane I runs `make test`). The web page and `web_equal.py` pass the text through unchanged.
+- SeedSpec is unchanged: its labels, which `playtest_seed.py`'s `LEAD_SPOTS` uses, stay Fuse's and Randovania's.
+
+### 11.4 Tests
+
+`test_rando.py`:
+
+- `TestReach.test_every_location_reached`:
+  - the lead's 344b table, as a fixed table, is refused;
+  - the table kept for 40 default seeds and 20 "all" seeds reaches every location from both starts with every item,
+    checked by the test's own sweep;
+  - seeds 0 and 1 reach every location from both starts with their own placements;
+  - with the default settings nothing is excused.
+- `test_settings_that_excuse_locations`: with swaps "never" and Soma alone, the ten are named.
+- `TestSpoilerNames`: three tests on areas, locations and crossings in words. Each checks a cross-check against the
+  logic, and that the log's location lines read back as SeedSpec has them.
+- **Mutations (VERIFIED, run):**
+  - `beatable_only` (the rule before batch 16) fails `test_every_location_reached`. The lead's table is accepted again
+    ("FillError not raised"). Separately, at this lane's code 6 of the 60 tables lose locations again (default seed
+    18; "all" seeds 4, 14, 15, 17 and 18); without the mutation none does. Which tables fail moves with every data
+    version; the lead's table does not.
+  - `fuse_names` (the old labels and end ids) fails `test_areas_and_locations` and `test_crossings_in_words`.
+
+### 11.5 Seeds at this lane's code (VERIFIED, run)
+
+- The data version is ed1c74e6edad9994 with release 344b's bundle; `make rando SEED=1` rebuilt the bundle
+  byte-identical to it.
+- Seed 1 under `make rando SEED=1`: code `AOF1-vR6LNtSprtVRSk0xTFaKBQA`, image SHA-1 d2a26159; every location is held
+  and every location is reached from both starts.
+- The lead's seed 4819032776194513, same settings: code
+  `AOF1-2nmLNrEwtDQwNjI3NzO0NDE1NNapVkpOLC7JSY0vSMxJLSlJVbJSKq7MLcjIz6tUqtVRSk0xTFaKBQA`. Its spoiler is under
+  `build/lane-r/` and says every location is reachable from both starts.
+- `make test-unit`: 497 tests pass, with 1 expected failure (492 before, plus five). `make web-equal` passes (seeds 1-3,
+  the worker's images and spoilers equal the command line's).
+- Not run: the full `make test` and the emulator check `seed-station-pictures`. Its spoiler reader was run alone on
+  seed 1 and read all 450 locations as SeedSpec has them.
