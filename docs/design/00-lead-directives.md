@@ -4429,3 +4429,16 @@ Shown Hammer's two boxes in 05-07, the lead answered:
 
 What this fixes: his text in 05-07 is two boxes, "Hey there! / That's a fancy ship / ya got there." and "No wonder
 yer so popular / with the ladies!" (the comma after "there" becomes a period; "no" becomes "No").
+
+## 2026-11-26: batch 15 merged
+
+Asked whether to merge batch 15 (lane I2, tested 403fae6: Hammer in 05-07 with the lead's line and the endgame
+shop, the canisters' breaks, the bosses' resistances and Yakuza's fire effect, Mandragora at the lead's spot, the bat in
+one-block passages; 492 unit tests, 499 of 499 emulator checks, 407 guards, web-equal and web-firefox; release 344b),
+the lead answered:
+
+> Merge now
+
+What this fixes: m1 has batch 15 (aae94f4). Checked on m1 by the coordinating session: `make test-unit` 492 OK (one
+expected failure); samus-mode f803642b, demo 7c6f724a, demo-mars 0ab643ee, the same as lane I2's; `make rando SEED=1`
+gives AOF1-q82LNtSprtVRMjYxSVKKBQA, image 71b5d76f, lane I2's (VERIFIED, run on m1).
