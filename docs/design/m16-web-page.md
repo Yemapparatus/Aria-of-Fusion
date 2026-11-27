@@ -172,7 +172,7 @@ control is usable; at desktop size the column is 46 rem wide.
 ## 9. Not done
 
 - The real builder: lane W2's worker. The page has run only against the stub.
-- **Works offline once loaded** (`m14-web.md` W1's row): no service worker yet. It needs the release's whole file list
+- ~~**Works offline once loaded**~~: built since, section 12. (Was: no service worker yet. It needs the release's whole file list
   (Pyodide's included) and each release at its own address, so it fits W4 (question 4).
 - The real ROMs in the page, and the page on a real phone (W3).
 - The "How to play" text is written from the design documents, not from playing the page's image: the swap's buttons
@@ -350,3 +350,101 @@ footer say "Read before playing" too. `heroes.html` keeps its title, "The two he
 - Hippogryph: "A seed may require it: a Speed Booster block struck from straight below needs Hippogryph's jump" (the
   lead's rule; lane D adds it to the logic). The station table has no row for it yet; when lane D's
   `capabilities.json` gains one, a `data-logic` row added to the table is checked by `test_station_table_is_the_logics`.
+
+## 12. Offline use (`web/sw.js`, 2026-11-23)
+
+The lead started the rest of R3 ("ideally, but not a huge priority"). `web/sw.js`, a service worker registered by
+`app.js` (`navigator.serviceWorker.register("sw.js")`, one line, so lane W2's release build merges easily):
+
+- **Install:** reads `py/pack.json` (no-store) and opens the cache `aof:<scope>:<dataVersion>`; puts in it the page
+  (`index.html`, `app.js`, `style.css`, `site.js`, `about.html`, `heroes.html`, `LICENSE.txt`, the title art), the
+  builder (`worker/rando-worker.js`), the pack (`py/pack.json`, the zip `pack.zip.path` names), Pyodide's core files and
+  the wheel of each package `pack.pyodide.packages` names (its file name from `pyodide-lock.json`). Missing files are
+  skipped, so the development tree (no pack) installs too, as version `dev`.
+- **Activate:** removes the older caches of its own scope only (another release's folder on the same host keeps its
+  own), then takes control of the open page.
+- **Fetch:** same-origin GETs in its scope. A release's files never change, so they are served from the cache first
+  and fetched (and kept) when missing; with version `dev` the network comes first and the cache only stands in when it
+  fails, so editing `web/` is never hidden by a stale copy.
+- **Never a ROM:** the page reads the player's files and never fetches a ROM; the worker also lets any request for a
+  `.gba`, `.agb`, `.bin` or `.sav` path pass uncached. Remembered ROMs stay in IndexedDB, only when ticked.
+
+**Tested** (VERIFIED, run 2026-11-23 at this lane's head merged with m1 24f22e1; `make web-pack`: data version
+d0d23c097562b4ce, the pack's self-test seed 1 fcbf7cae):
+
+- **The desktop app's browser pane cannot run it:** registering failed there ("An unknown error occurred when fetching
+  the script"; the server never saw the request), so the pane gives no service workers.
+- **Headless Firefox** (this machine's `/usr/bin/firefox`, a scratch profile, driven over WebDriver BiDi by a scratch
+  Node script with diamondsoul's Node): the packed site served by `tools/web_serve.py --dir build/web/site` on
+  localhost. First load: the builder ready, the page controlled, one cache `aof:http://localhost:8731/:d0d23c097562b4ce`
+  holding 19 files (the page's 9, the builder, `pack.json` and the zip, Pyodide's 6 core files and the
+  typing-extensions wheel). Then the site's server stopped (`curl` to it failing) and **Firefox restarted** on the same
+  profile: the page loaded from the cache, the builder was ready in 4.5 s, the two ROMs (fed from a scratch harness on
+  another local port, so outside the worker's scope) were named "the clean dump", and **seed 1 built offline in
+  22.6 s: AOF1-6GGLNtSprtVRSjFIMVKKBQA, SHA-1 fcbf7cae**, the pack's self-test (the command line's patch path) byte for
+  byte; no cache held a ROM.
+- Not tested: a new release replacing the cache (a second data version), Chromium (the pane refuses), a phone.
+
+Test `OfflineUse.test_registered_versioned_no_roms` (the registration, the versioned and scoped cache, the ROM
+pass-through, the pre-cached files).
+
+### 11.8 Switching Samus's abilities off in the castle (the lead, 2026-11-24)
+
+"Include info in the "please read" about how to switch off Samus's abilities in the castle." As built (VERIFIED by
+reading `src/samus/life.c`, the kit page, no build guard; `m4-samus-life.md`, measured there): in the castle START opens
+Aria's status page, where her twelve abilities stand in place of Soma's stats (CHG WID PLA WAV, ICE SUP IMS DIF, VAR
+GRA, SPJ SCR; dashes when off); LEFT and RIGHT move a marker, SELECT switches the marked one, only an ability she owns
+(`KIT_OWNED`); her record carries the choice across a crossing. On `heroes.html` under "Samus in the castle". "Hold L
+and R to swap" waits for lane SW's feature in m1.
+
+### 12.1 The links under Cloudflare Pages (2026-11-24; the lead: "None of the links on the site seem to work anymore")
+
+**Cause** (the coordinating session's hypothesis, confirmed in part): Cloudflare Pages answers `x.html` with a 308 to
+`x` (its "pretty URLs") and `index.html` with one to `./`. Version 1 of `sw.js` filled its cache with `cache.add`,
+which follows those redirects and keeps the response marked "redirected", and it answered every request of a release,
+pages included, from the cache first. Chromium refuses a redirected response as the answer to a navigation (a network
+error), so every link to `heroes.html`, `about.html` or `index.html` failed. Firefox lets such a response pass (its
+document takes the final address), which is why the local runs passed. VERIFIED (run, headless Firefox 160 on release
+7139 at 5c0788c, under a Pages-like server): with version 1's two rules put back (`WEB_FIREFOX_MUTATE=sw-v1`) the cache
+held six redirected responses (`/r/heroes.html`, `/r/index.html`, `/r/heroes`, `/r/`, `/r/about.html`, `/r/about`);
+the links themselves still worked in Firefox. NOT run: Chromium (none on this machine; the desktop app's browser pane
+refuses service workers), so the failure itself was not seen here.
+
+**Fix** (`sw.js` version 2):
+- a page (a navigation) goes to the network first, its redirects followed by the browser; the cache answers only when
+  the network fails, trying the page's other address too (`x.html` / `x`, `dir/` / `dir/index.html`), then
+  `index.html`;
+- nothing marked redirected is stored or served: it is copied into a fresh `Response` first (`plain`), kept under the
+  address asked for and under the final one;
+- the cache name carries the worker's version (`aof:<scope>:v2:<dataVersion>`), so activating version 2 deletes
+  version 1's cache of the same scope; `skipWaiting` and `clients.claim` as before.
+
+**Check** (`make web-firefox`, `tools/web_firefox.py` `links_check`, also `--links-only`): the release served under
+`/r/` by a server that answers as Pages does (`/x.html` a 308 to `/x`, `/x` from `x.html`, `/dir/` from
+`dir/index.html`), headless Firefox, the service worker installed and in control; then no cached response may be
+redirected, and in a frame: `/r/index.html`, Read before playing, Back to the randomizer, the MARS Team's credit
+anchor, Back, Licence and credits, `source.zip` (a zip, 8 MB), the licence's text, and `/r/heroes` typed. VERIFIED: 10
+of 10 steps pass; the breakage `sw-v1` fails it (the six redirected responses). The whole `make web-firefox` passes
+(seed 1 ab37e455, the command line's).
+
+**What the lead does after uploading the fixed release:**
+- **A new release folder** (another data version) gets a fresh service worker: nothing to do.
+- **The same folder (7139 or 49a8) uploaded again:** open the folder's own address (`.../7139/`, not
+  `.../7139/index.html`), wait a few seconds, reload once. The browser checks `sw.js` on every visit, installs version
+  2, which takes over at once and deletes version 1's cache.
+- **If a link still fails:** clear the site's data once (Chrome: the icon left of the address, Site settings, Delete
+  data; or DevTools, Application, Clear site data), then reload. An older folder that is not uploaded again keeps its
+  version 1 worker until its data is cleared.
+
+**Where the error page comes from** (the coordinating session's question: "which URL the error page is at, and
+whether the SW or the server produces it"). The Pages-like server now records every answer (`links.json` `served`) and
+the check fails on any 4xx or 5xx for the site's own addresses. VERIFIED (run, both the fixed worker and the breakage):
+it answered only 200s and 308s under `/r/`: each `x.html` a 308, each pretty address (`/r/heroes`, `/r/about`, `/r/`)
+a 200; no 404 at a pretty URL. So under Pages' rules the server makes no error page for any of the site's links, and
+the error page the lead sees is the browser's: with version 1, Chromium refuses the cached redirected response that
+answers the click, at the clicked address (`.../7139/heroes.html`, `.../7139/about.html`, `.../7139/index.html`).
+INFERRED (Chromium not run here). Not checked: real Cloudflare Pages itself (for example an address without the
+folder's trailing slash).
+
+`make test-unit` (VERIFIED, run at this head): 457 tests, one failure, `test_mars_seed`'s pin test, from this
+worktree's `.tools/mars-pydeps` link for `make web-release`; the link removed, `test_mars_seed` passes.

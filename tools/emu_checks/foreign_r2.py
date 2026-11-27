@@ -395,6 +395,32 @@ def foreign_drains(check="foreign-drains"):
 
 # ---------------------------------------------------------------- foreign-swap
 
+def swap_inputs(out):
+    """foreign-swap's fixed inputs (the integration, R2 batch 10). The check is about the swap, so nothing a seed or a
+    table places may stand on its scripted walk. Two files in the check's folder:
+      castle-off-walk.json  seeds/samus-pickups.json with every row of the walk's rooms given back to Aria
+                     (demo_world.castle_table_off_walk): since lane D's batch 10 a canister the castle table names is
+                     its item, taken by touch, and 00-05's Gravekeeper canister (the table's Missiles) on the walk's
+                     lower floor stopped Soma at x 215 (VERIFIED: the check passes at 8cb1e17, fails at 2a7d4b6, lane
+                     D's merge).
+      seedspec.json  a SeedSpec of its own, not a generated seed: no location (every enemy drops Aria's own), the
+                     starts of the default settings (Level 0 for both, Grave Keeper for Soma), swap rule 2: the first
+                     records of New are those starts', whatever the generator makes of seed 1.
+    Returns (castle path, SeedSpec path)."""
+    from . import demo_world as W
+    castle = W.castle_table_off_walk(out, CASTLE)
+    level0 = {"hero": "world", "kind": "keycard", "name": "Level 0", "id": "fusion.L0Locks", "mars": "LEVEL_0"}
+    spec = {"format": "aof-seedspec", "version": 1, "seed": 0, "seed_code": "", "data_version": "", "swap_rule": 2,
+            "locations": [],
+            "starts": {"samus": {"arrival": "fusion/md-docking-bay-ship", "items": [level0]},
+                       "soma": {"arrival": "aria/castle-start-00-00", "items": [
+                           level0, {"hero": "soma", "kind": "ability soul", "name": "Grave Keeper", "id": "aria.801"}]}}}
+    path = os.path.join(out, "seedspec.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(spec, f, indent=1)
+    return castle, path
+
+
 def foreign_swap(check="foreign-swap"):
     """The swap itself (lane S's statue dialogue, real keys) on a --one-pool image (version 3 block, the first records
     of New): the demo's starts and links (swap-statue's walk to 00-36's statue), the bare MARS base, both tables, the
@@ -405,13 +431,14 @@ def foreign_swap(check="foreign-swap"):
     from .adventure_play import Session as Play2, choose, launch, wait_screen
     from .swap_statue import open_dialogue, swap
     import sram_trace as T  # noqa: E402
-    from .drops import seedspec, seed_build
+    from .drops import seed_build
     if C.base_unavailable(BASE):
         return C.base_unavailable(BASE)
     out = C.out_dir(check)
     mut, defs = mutation({"same-hero": "ARIA_MUT_SWAP_SAME_HERO", "no-first": "KERNEL_MUT_NO_FIRST_RECORD"})
-    img, info = seed_build(check + ("-mut-" + mut if defs else ""), seedspec(out), defs, links=W.LINKS,
-                           samus_pickups=CASTLE, **W.starts())
+    castle, spec = swap_inputs(out)     # fixed: no generated seed, no castle-table item on the walk
+    img, info = seed_build(check + ("-mut-" + mut if defs else ""), spec, defs, links=W.LINKS,
+                           samus_pickups=castle, **W.starts())
     P, res = [], {"base": BASE, "mutation": mut or None}
 
     def want(c, msg, *a):

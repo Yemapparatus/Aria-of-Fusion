@@ -472,6 +472,15 @@ static u32 kinds_rom(u8 *out, u32 a, u32 b, u32 c, u32 d) { return kinds_body(ou
  * follows her, her facing included). BALL_SEEN holds the sources already counted. SM_MUT_NO_BALLS is the check's
  * breakage. */
 #define BALL_SEEN      (*(volatile u32 *)0x0203F68Cu)
+/* Lane PA (the lead, 2026-11-23: "Samus wave beam should allow breaking the top floor dead end wrecking ball from
+ * behind"; m15-playtest-castle.md 4a): the window is Aria's 80 px each way across for Soma, whose weapon is in his hand;
+ * her Wave Beam goes through the wall of 09-18, behind which she stands 84 px from the ball (lane D, m14-drops.md 0),
+ * so for her shots it is 96 px. SM_MUT_BALL_WINDOW_80 (the samus-balls-behind check's breakage) is Aria's 80. */
+#ifndef SM_MUT_BALL_WINDOW_80
+#define BALL_WIN       0x60
+#else
+#define BALL_WIN       0x50
+#endif
 extern void sm_aria_ball_update(u8 *e);
 extern void sm_aria_spark(s32 x, s32 y, u32 z);                   /* cvaos sub_0806E664 */
 extern s32 sm_aria_rand_spread(u32 n);                           /* cvaos sub_0802D5EC */
@@ -522,7 +531,7 @@ static void balls(u32 contact, u32 pose)
             continue;
         bx = *(volatile s16 *)(ent + 0x42);
         by = *(volatile s16 *)(ent + 0x46);
-        if (bx < px - 0x50 || bx >= px - 0x50 + 0xA0 || by < py - 0x80 || by >= py - 0x80 + 0x100) {
+        if (bx < px - BALL_WIN || bx >= px + BALL_WIN || by < py - 0x80 || by >= py - 0x80 + 0x100) {
             BALL_SEEN = 0;
             continue;                                  /* the ball's own window about the hero */
         }

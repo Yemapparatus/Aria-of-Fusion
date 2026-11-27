@@ -247,6 +247,15 @@ void fusion_continue(void)
 #define SAVE_SAMUS_POSE 0x61
 static u32 resume_pose(u32 saved)
 {
+    /* The lead, 2026-11-24: "pad swaps skip the jingle": the loading pose (and with it Fusion's save-loading jingle, mf
+     * sound_event.c, and about 276 frames of its animation: tools/spikes/swap-anywhere/pad_probe.py) only where the
+     * hero needs it: the ship (Main Deck room 0), whose GunshipInit takes a loaded file's hero aboard again unless she
+     * is in that pose. A save pad's hero stands on the pad (SavePadInit's loaded-file branch leaves the pad idle after
+     * its prompt). FUSION_MUT_PAD_JINGLE (a check's breakage): the loading pose at a pad too, as before. */
+#ifndef FUSION_MUT_PAD_JINGLE
+    if (saved == 32 && !(gCurrentArea == 0 && gCurrentRoom == 0))     /* on a save pad, not the ship */
+        return SPOSE_STANDING;
+#endif
     if (saved >= 32 && saved <= 34)                 /* on a save pad, on a recharge or security pad, turning to one */
         return SPOSE_LOADING_SAVE;
     if (saved >= 52 && saved <= 56)                 /* unlocking, saving, a navigation pad, downloading, recharged */
@@ -278,6 +287,21 @@ static void fusion_resume_swap(void)
 #ifndef FUSION_MUT_ROOM0_SHIP
     if (gSamusData_pose != SPOSE_LOADING_SAVE)
         fusion_xing_resume = 2;
+#endif
+    /* R2 playtest, lane SW (the lead, 2026-11-23: "If I pause when actively walking, and then use the swap feature, the
+     * character continues moving ..."; docs/design/m15-swap-anywhere.md 10): the live copy keeps the outgoing hero's
+     * motion (its SamusState: the velocities, the forced movement, the Speed Booster's counter, the turn), and the
+     * standing pose above does not stop it: measured, Soma swapped out while walking left at 1/41 left Samus sliding
+     * at -48 a frame from the first frame of play, off the platform and down the shaft with no key held
+     * (tools/spikes/swap-anywhere/moving_probe.py). A swap's incoming hero starts still. FUSION_MUT_SWAP_KEEPS_MOTION
+     * (a check's breakage) leaves the motion as saved. */
+#ifndef FUSION_MUT_SWAP_KEEPS_MOTION
+    gSamusData_velocity[0] = 0;
+    gSamusData_velocity[1] = 0;
+    ((volatile u8 *)&gSamusData_pose)[1] = 0;       /* +0x02 turning */
+    ((volatile u8 *)&gSamusData_pose)[2] = 0;       /* +0x03 forcedMovement */
+    ((volatile u8 *)&gSamusData_pose)[3] = 0;       /* +0x04 walljumpTimer */
+    ((volatile u8 *)&gSamusData_pose)[5] = 0;       /* +0x06 speedboostingCounter */
 #endif
     gMostRecentSaveFile = (u8)file;
 #ifndef FUSION_MUT_SWAP_NO_APPLY

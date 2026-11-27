@@ -29,6 +29,7 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned u32;
 typedef signed char s8;
+typedef signed short s16;
 
 #define XING_EXIT (*(volatile u32 *)0x020334F0)          /* the Fusion unit's fusion_xing_exit (its symbols.txt) */
 #define EVENT_COUNTER (*(volatile u8 *)0x03000B87)       /* gEventCounter */
@@ -150,3 +151,53 @@ void soma_swap_leave(void)
     XING_EXIT = 0x10000u | KERNEL_ARRIVAL(KERNEL_ENGINE_FUSION, KERNEL_LOCAL_RESUME);
 #endif
 }
+
+/* ---- The lead, 2026-11-24: "Add a feature to swap characters by holding the two triggers" (docs/design/
+ * m15-swap-anywhere.md 13), on the station, as either hero: L and R held with nothing else for LR_FRAMES frames in a
+ * row, in play (sub-mode 2), ask for the swap. Fusion's own pause rules come first (ProcessPauseButtonPress: not on a
+ * pad, not while saving or dying, not with gDisablePauseFlag, gPreventMovementTimer or a power bomb; accepted, it
+ * starts the black fade and lowers the music), then the menu's refusals (soma_swap_refusal, as his menu's and her
+ * dialogue's); refused: nothing happens (as Fusion's own refused pause), until L or R is let go. Allowed: the swap's exit made pending and
+ * the room's fade-out begun (as src/fusion/swap.c fusion_station_swap: sub-mode 3, the palette copy, the sounds faded),
+ * so the next room load hands over (hooks.s fusion_hook_ingame_case0). Called every in-game frame from his HUD's draw
+ * (hud.c sa_hud_draw, either hero). Its count: Fusion EWRAM 0x020334FB (granted 2026-11-24, R2-ram.md). SOMA_MUT_LR
+ * _SHORT (a check's breakage): 4 frames are enough. */
+#define LR_COUNT (*(volatile u8 *)0x020334FB)
+#define HELD (*(volatile u16 *)0x030011E8)         /* gButtonInput */
+#define SUBMODE (*(volatile s16 *)0x03000BE0)      /* gSubGameMode1: 2 in play */
+#ifdef SOMA_MUT_LR_SHORT
+#define LR_FRAMES 4
+#else
+#define LR_FRAMES 60
+#endif
+#define LR_SPENT 0xFF
+extern u32 sa_ProcessPauseButtonPress_orig(void);
+extern void sa_ColorFadingStart(u32 type);
+extern void sa_ColorEffectCopyPalramToEwramPal2And1(void);
+extern void sa_FadeAllSounds(u32 timer);
+
+void soma_lr_frame(void)
+{
+    u32 c = LR_COUNT;
+
+    if ((HELD & 0x3FF) != 0x300 || SUBMODE != 2) {
+        if (c)
+            LR_COUNT = 0;
+        return;
+    }
+    if (c == LR_SPENT || !soma_swap_entry())
+        return;
+    if (++c < LR_FRAMES) {
+        LR_COUNT = (u8)c;
+        return;
+    }
+    LR_COUNT = LR_SPENT;
+    if (soma_swap_refusal() || !sa_ProcessPauseButtonPress_orig())
+        return;                                   /* refused: nothing, as Fusion's own refused pause */
+    XING_EXIT = 0x10000u | KERNEL_ARRIVAL(KERNEL_ENGINE_FUSION, KERNEL_LOCAL_RESUME);
+    SUBMODE = 3;                                  /* SUB_GAME_MODE_LOADING_ROOM: the fade, then the room load's hand-over */
+    sa_ColorFadingStart(2);
+    sa_ColorEffectCopyPalramToEwramPal2And1();
+    sa_FadeAllSounds(16);
+}
+

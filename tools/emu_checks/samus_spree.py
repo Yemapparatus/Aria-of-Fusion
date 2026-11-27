@@ -171,4 +171,70 @@ def screw_spree():
     return not P, res
 
 
-CHECKS = {"samus-screw-spree": screw_spree}
+SHOT_HITS = 0x0203DD1C             # weapons.c W32(0x1C): her shot hits
+
+
+def skull_bones():
+    """samus-skull-bones (the lead, 2026-11-24: "Creaking Skull's head is still shootable after death"; m15 2.3): the
+    demo image (what `make demo` builds); New as Soma, 00-14's statue, Swap; Aria's room request into 00-10 at x 60, 240
+    frames for the fight to start, the skull's body (enemy 0x21 with HP) left 1 HP, then B tapped at it for 400 frames.
+    Judged: the body dies to her shots, and none of her shots hits anything after that (measured before the fix: one
+    of the bones the body leaves, HP 0 with a handler and +0x1C on the body's emptied slot, took 15 shots).
+    Breakage AOF_SPREE_MUTATE=hit-dying (SM_MUT_HIT_DYING): the bone takes her shots again."""
+    out = C.out_dir("samus-skull-bones")
+    P, res = [], {"mutation": _mutation(), "after": []}
+    m = res["mutation"]
+    if m:
+        img, info = C.build_variant("skull-bones-mut-" + m, units="all", front_end=True, hero_screen=True,
+                                    hero_units=True, links=ST.W.LINKS, defines=dict(MUTATIONS[m]), **ST.W.starts())
+    else:
+        img, info = ST.heroes_image()
+    s = Session(out, "S", img, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+    try:
+        wait_screen(p)
+        choose(p, "A", "A", "DOWN")
+        launch(p, "aria", "New as Soma", P)
+        p.aria_ctl(300)
+        ptr = aria_room_request(t, 0, 14, 0x60, 0x80)
+        p.until(lambda r: r["a_room"] == ptr, 600)
+        p.aria_ctl(1200)
+        p.run(30)
+        ST.walk_to_statue(p)
+        S.open_dialogue(p)
+        S.swap(p, "Soma -> Samus", P)
+        p.run(30)
+        aria_room_request(t, 0, 10, 60, 150)
+        p.run(240)
+        body = next((i for i in range(0x1B, 0xD0) if t.read(ENT + 0x84 * i, 32) and t.read(ENT + 0x84 * i + 0x36, 8)
+                     == 0x21 and ST._sx(t.read(ENT + 0x84 * i + 0x34, 16)) > 0), None)
+        res["body"] = body
+        if body is not None:
+            t.write(ENT + 0x84 * body + 0x34, 16, 1)
+            dead, h0 = None, t.read(SHOT_HITS, 32)
+            for k in range(400):
+                t.keys("RIGHT+B" if k % 12 < 2 else "RIGHT" if k < 6 else "none")
+                p.run(1)
+                if dead is None and ST._sx(t.read(ENT + 0x84 * body + 0x34, 16)) <= 0:
+                    dead = k
+                h1 = t.read(SHOT_HITS, 32)
+                if h1 != h0 and dead is not None and k > dead:
+                    sl = t.read(LAST_HIT, 8)
+                    res["after"].append({"frame": k, "slot": sl, "id": t.read(ENT + 0x84 * sl + 0x36, 8)})
+                h0 = h1
+            res["dead_at"] = dead
+    finally:
+        r = s.close()
+        res["session"] = {k: r[k] for k in ("frames", "violations", "ownership")}
+    if res.get("body") is None:
+        P.append("no Creaking Skull in 00-10")
+    elif res.get("dead_at") is None:
+        P.append("the Creaking Skull did not die to her shots")
+    if res["after"]:
+        P.append("%d shots of hers hit something after the skull died: %r" % (len(res["after"]), res["after"][:3]))
+    res["problems"] = P
+    return not P, res
+
+
+CHECKS = {"samus-screw-spree": screw_spree, "samus-skull-bones": skull_bones}

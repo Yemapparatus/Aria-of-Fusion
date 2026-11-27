@@ -306,5 +306,33 @@ class CrossingsBuildTest(unittest.TestCase):
         self.assertEqual(m["rules"], "world")
 
 
+class HallwayTest(unittest.TestCase):
+    """W9 (the lead's playtest, 2026-11-23: "3 Aria hallway transition rooms in a row"; m14-crossings.md 8.9): over seeds
+    1-40 of every preset on today's ends (the generator's own data, no ROM), no link joins two castle transition
+    rooms' own doors. The test's own test, not world_links.hallways, so a generator without the rule fails here
+    (mutation: world_links.hallways made always false)."""
+
+    def test_no_transition_room_into_another(self):
+        import json
+        from rando.gen import crossing_ends as CE
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rando", "gen", "data", "crossing-ends.json")
+        with open(p, encoding="utf-8") as f:
+            w = CE.world(json.load(f))
+
+        def hall(e):
+            return e["engine"] == "aria" and e["class"] == "transition"
+        for preset in W.PRESETS:
+            for seed in range(1, 41):
+                doc = W.gen_options(w, {"preset": preset}, seed=seed)
+                bad = [(ln["exit"], ln["arrival"]) for ln in doc["links"]
+                       if hall(w.end("exit", ln["exit"])) and hall(w.end("arrival", ln["arrival"]))]
+                self.assertEqual(bad, [], "%s seed %d" % (preset, seed))
+        # and the world rules refuse such a link in a seed's table
+        a, b = sorted(k for k, e in w.table.items() if hall(e))[:2]
+        links = [{"exit": w.pref("exit", a), "arrival": w.pref("arrival", b)}]
+        errors, _ = W.check(links, w, groups=list(W.GROUPS))
+        self.assertTrue(any("W9" in e for e in errors), errors)
+
+
 if __name__ == "__main__":
     unittest.main()

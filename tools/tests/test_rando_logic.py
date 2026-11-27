@@ -540,6 +540,23 @@ class TestSomaSuits(unittest.TestCase):
         self.assertTrue(lava)
         self.assertTrue(any(self.cost(W, e, (self.GALAMOTH,)) is None for e in lava))   # lava: Galamoth too
 
+    def test_screw_attack_under_water_asks_skula(self):
+        """Lane PB (the lead, 2026-11-24: "Giant Ghost shouldn't work underwater in the station without Skula"): a
+        Screw Attack edge in a room of water (the Gravity split's rule) asks Soma the Giant Ghost and Skula; one in a dry
+        room the Giant Ghost alone. Mutation screw_water_dry (no water rule) fails it."""
+        W = load_world()
+        self.assertTrue(W.screw_split["water"] > 0 and W.screw_split["dry"] > 0, W.screw_split)
+        ghost = "aria.606"                                  # the Giant Ghost (blue soul 6)
+        # the edges where his way is the Giant Ghost (passed with everything, not without the Ghost)
+        water = [e for e in self.edges(W, "fusion.ScrewAttack", "Sector 4 (AQA)")
+                 if self.cost(W, e) is not None and self.cost(W, e, (ghost,)) is None]
+        self.assertTrue(water)
+        self.assertTrue(all(self.cost(W, e, (self.SKULA,)) is None for e in water))     # no Skula: not passed
+        dry = [e for e in self.edges(W, "fusion.ScrewAttack", "Sector 1 (SRX)")
+               if self.cost(W, e) is not None and self.cost(W, e, (ghost,)) is None]
+        self.assertTrue(dry)
+        self.assertTrue(all(self.cost(W, e, (self.SKULA,)) is not None for e in dry))   # dry: the Ghost alone
+
     def test_speed_blocks_from_below_ask_hippogryph(self):
         """The lead (2026-11-23): "Hippogryph should be logically required for vertical speed booster blocks". A room
         whose Speed Booster blocks are struck from below (Cargo Hold) asks Hippogryph and not Black Panther; one whose
@@ -558,6 +575,26 @@ class TestSomaSuits(unittest.TestCase):
         self.assertTrue(beside)
         self.assertTrue(any(self.cost(W, e, (self.PANTHER,)) is None for e in beside))
         self.assertTrue(all(self.cost(W, e, (self.HIPPOGRYPH,)) is not None for e in beside))
+
+
+class TestSamusWaveWreck(unittest.TestCase):
+    """The lead (2026-11-23): "Samus wave beam should allow breaking the top floor dead end wrecking ball from behind,
+    ensure the logic accounts for this". From the Top Floor's door to the Clock Tower (Door_3) to the ball's side (17),
+    with the wall standing (no aria.event.top_wreck): Samus passes with the Wave Beam and not without it; Soma does
+    not pass with it. Mutation wave_wreck_off (no copy for her, as before) fails it."""
+
+    def cost(self, W, e, hero, inv):
+        from rando.logic.world import Ctx
+        return X.cost(W.edge_req(e, hero), Ctx(W, hero, "aria", inv, set()))
+
+    def test_wave_beam_breaks_the_wall_from_behind(self):
+        W = load_world()
+        e = next(e for e in W.edges if (e["from"], e["to"]) == ("aria:TopFloor/Door_3", "aria:TopFloor/17"))
+        self.assertIsNotNone(self.cost(W, e, "samus", {"fusion.WaveBeam": 1}))
+        self.assertIsNone(self.cost(W, e, "samus", {}))
+        self.assertIsNone(self.cost(W, e, "soma", {"fusion.WaveBeam": 1}))
+        back = next(e for e in W.edges if (e["from"], e["to"]) == ("aria:TopFloor/17", "aria:TopFloor/Door_3"))
+        self.assertIsNone(self.cost(W, back, "samus", {"fusion.WaveBeam": 1}))   # from the ball's side: the event
 
 
 class TestVendoredData(unittest.TestCase):

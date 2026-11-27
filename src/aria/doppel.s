@@ -65,6 +65,8 @@ aria_dg_hud_hook:
     ldr     r3, =aria_compass_hud       @ the playtest batch after R2, lane CP (compass.c): the compass beside the
     bl      .Ldg_call_r3                @ HUD, either hero; nothing while the seed's table is off
 .if AOF_SAVE_LAYER && AOF_HERO_UNITS
+    ldr     r3, =aria_lr_frame          @ R2 playtest, lane SW (menu_swap.c): L and R held ask for a swap
+    bl      .Ldg_call_r3
     ldr     r3, =aria_swap_state        @ R1 lane S2: the ship's landing question (swap.c aria_landing_frame), only
     ldrb    r3, [r3, #5]                @ while one is pending or up (aria_swap_state +5 non-zero: never elsewhere)
     cmp     r3, #0

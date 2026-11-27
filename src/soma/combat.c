@@ -2222,6 +2222,11 @@ static void guard_step(void)
 #endif
                  )
 #endif
+#ifndef SOMA_MUT_GHOST_WET      /* soma-ghost-water's breakage: the Giant Ghost comes out in water, as before */
+            /* lane PB (the lead, 2026-11-24: "Giant Ghost shouldn't work underwater in the station without Skula"):
+             * no Giant Ghost with his lower probe in a liquid unless Skula is worn; one out goes when he is (below) */
+            && !(G.blue == SOUL_GIANT_GHOST && WT_WET && WTR[0] != WT_SKULA)
+#endif
             ) {
             PIC.gage = 0;               /* m8 35: the ghost's picture starts again (a leaving one is replaced) */
             PIC.gleave = 0;
@@ -2264,6 +2269,10 @@ static void guard_step(void)
         }
         return;
     }
+#ifndef SOMA_MUT_GHOST_WET
+    if (G.blue == SOUL_GIANT_GHOST && G.on == 1 && WT_WET && WTR[0] != WT_SKULA)
+        G.on = 2;                       /* lane PB: in water without Skula it goes, as R again would put it away */
+#endif
     if (G.blue == SOUL_GIANT_GHOST && G.on == 2) {
         G.on = 0;                       /* its body stops breaking at once (m8 26); its picture shrinks away (m8 35) */
         PIC.gleave = GH_LEAVE;

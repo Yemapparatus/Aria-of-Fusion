@@ -271,6 +271,16 @@
    "fusion.ScrewAttack": {
     "r": "aria.606"
    },
+   "fusion.ScrewAttack.water": {
+    "and": [
+     {
+      "r": "aria.606"
+     },
+     {
+      "r": "aria.702"
+     }
+    ]
+   },
    "fusion.VariaSuit": {
     "r": "aria.806"
    },
