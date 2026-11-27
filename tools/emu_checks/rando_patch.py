@@ -379,6 +379,12 @@ def rando_candles():
                 r["want"] = list(((code >> 8) - 5, (code & 0xFF) - 1) if canister else (code >> 8, code & 0xFF))
             got = []
             for dx in (-24, 24, -40, 40):            # beside it (on it, an item is taken at once)
+                # the last request's room change finished first (lane I2: a canister, found before its room is
+                # entered and not taken, left the change running, menu 8; a request then sent Soma astray)
+                for _ in range(600):
+                    if t.read(C.A_MENU, 8) != 8:
+                        break
+                    t.run(1)
                 aria_room_request(t, sector, room, max(x + dx, 16), _screen_y(A, sector, room, y))
                 entered = False
                 for _ in range(240):                 # every frame from the request
