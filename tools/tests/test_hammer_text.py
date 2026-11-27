@@ -13,7 +13,7 @@ import hammer_text as H  # noqa: E402
 WIDE = {c: 6 for c in set(H.CHARS.values())}          # every character the widest the font has
 NARROW = dict(WIDE)
 NARROW.update({ord("i"): 2, ord("l"): 3, ord(" "): 4, ord("!"): 4, ord("'"): 4, ord(","): 4, ord("."): 4})
-LEAD = "Hey there! That's a fancy ship ya got there, no wonder yer so popular with the ladies!"
+LEAD = "Hey there! That's a fancy ship ya got there. No wonder yer so popular with the ladies!"
 
 
 def problems(text, widths=WIDE):
@@ -100,8 +100,9 @@ class Refusals(unittest.TestCase):
 
 class CommittedFile(unittest.TestCase):
     def test_lead_words_kept_within_limits(self):
-        """The lead's line (00-lead-directives.md, 2026-11-26, "Hammer's line in the Garden"), every word and mark,
-        in boxes that fit even if every character were 6 px."""
+        """The lead's line (00-lead-directives.md, 2026-11-26, "Hammer's line in the Garden", with the period and the
+        capital "No" of "Hammer's line, punctuation"), every word and mark, in boxes that fit even if every character
+        were 6 px."""
         boxes = H.check(H.load(), WIDE)
         self.assertEqual(" ".join(line for box in boxes for line in box), LEAD)
         self.assertLessEqual(len(boxes), H.BOXES)

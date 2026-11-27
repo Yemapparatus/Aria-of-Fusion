@@ -139,7 +139,8 @@ His lines in 05-07 are the lead's since lane HD: section 8.
 ## 8. Hammer's lines in 05-07 are the lead's (lane HD, 2026-11-26)
 
 The lead (`00-lead-directives.md`, 2026-11-26): "I want to write hammer's dialogue in the Garden myself", then his line,
-"Hey there! That's a fancy ship ya got there, no wonder yer so popular with the ladies!" ("yer" came a moment later). In
+"Hey there! That's a fancy ship ya got there, no wonder yer so popular with the ladies!" ("yer" came a moment later;
+then "Hammer's line, punctuation": a period at the end of the first box and a capital "No", 8.3). In
 05-07 his lines come from `text/hammer-garden.txt`, which the lead edits. Everywhere else he keeps Aria's. The text is
 the same in every image (not per seed). It is compiled into the Aria unit, so it is also in the randomizer's release
 bundle and in the web page's images.
@@ -235,11 +236,12 @@ bundle and in the web page's images.
 
 | Box | Line 1 | Line 2 | Line 3 |
 |---|---|---|---|
-| 1 | Hey there! (54 px) | That’s a fancy ship (101 px) | ya got there, (69 px) |
-| 2 | no wonder yer so popular (130 px) | with the ladies! (77 px) | |
+| 1 | Hey there! (54 px) | That’s a fancy ship (101 px) | ya got there. (69 px) |
+| 2 | No wonder yer so popular (130 px) | with the ladies! (77 px) | |
 
-The line is split at the lead's natural breaks: a new line after "Hey there!", and a new box at the comma. Every word and
-mark is kept; the apostrophe is the font's own (curly). His shop then opens with the endgame stock. The ship's sprite
+The line is split at the lead's natural breaks: a new line after "Hey there!", and a new box where the comma was. Every
+word and mark is kept; since "Hammer's line, punctuation" (the lead, 2026-11-26) the first box ends with a period and
+the second begins "No" (lane I2, batch 15: `hammer-text-samus`, `-soma` and `-00` PASS, both pages looked at); the apostrophe is the font's own (curly). His shop then opens with the endgame stock. The ship's sprite
 stands in front of the box's darkened band and under the text; the text stays readable (looked at).
 
 ### 8.4 Checks (`tools/emu_checks/hammer_text.py`)
