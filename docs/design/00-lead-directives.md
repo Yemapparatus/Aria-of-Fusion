@@ -4531,3 +4531,13 @@ style of Aria's dialogue (the statue question's box), and the game waits for A. 
 vanilla message (lane C, bbfb528). **Reading:** a button glyph Aria's font lacks is drawn from Fusion's own glyph or
 written as the button's name, the lane's choice, shown to the lead. Whether Samus's own castle takes use the same box
 is asked.
+
+## 2026-11-27: Samus's own castle takes use the same box
+
+Asked whether Samus, taking one of her own items in the castle (where today she too sees only the item's name in
+Aria's one-line box), should get the same two-line box with the vanilla Fusion message, the lead answered:
+
+> Yes, same box
+
+What this fixes: in the castle, every Samus item shows its vanilla Fusion message in the two-line box, whichever hero
+takes it (lane C switches `AOF_FMSG_SAMUS` on). Keycards, the Metroids and the Charged Swing keep their own boxes.
