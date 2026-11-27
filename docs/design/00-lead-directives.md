@@ -4555,3 +4555,12 @@ lock), the lead answered:
 What this fixes: when a freeze begins on the Mimic Soma, no freeze can start or be renewed on him for 200 frames (the
 80 frozen, then about 2 s free); hits in that time still hurt him. Lane M builds it with the byte granted for it
 (struct Mh +0xF, IWRAM 0x03006C4F).
+
+## 2026-11-27: the vampire Metroid with 0 Metroids chosen
+
+Asked whether, with 0 Metroids chosen, the vampire Metroid behind Graham is still needed, the lead answered:
+
+> Yes, still needed
+
+What this fixes: the Reading of "playtest notes on release 344b" is confirmed. The vampire Metroid is always there
+and always needed: with N Metroids chosen go mode needs N + 1, and with 0 chosen it needs the vampire Metroid alone.
