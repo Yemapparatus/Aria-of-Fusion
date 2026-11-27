@@ -17,20 +17,28 @@ vampire-metroid  Seed 1's own image: the randomizer's composition (build_combine
        CALL); the picture V-beside.png (both on her screen; V-beside-zoom.png the two, 4 x): around the vampire one
        no pixel of the Metroid's green and some pale grey-white and some red ones; around the ordinary one green
        pixels.
+    R  its own row (the lead's "pale, red eyes"; the grant of OBJ palette row 13 in 09-00): row 13 of Aria's base
+       copy, made copy and the hardware holds its exact colours (MARS's palette 1 in the image with
+       tools/samus_pickups.py VAMPIRE_COLOURS); the OAM entries over it are drawn with row 13, the ordinary one's
+       with row 2.
     T  held on her: taken; the live foreign record's Metroid count 0 -> 1; Aria's flag 10 set; Aria's item box drawn
        with text id 0x7F3E (0x7F00 + 32 + 30), whose name in the image's text gate is "Vampire Metroid"; picture
-       T-box.png.
+       T-box.png; row 13 zero again in the three copies.
     S  the probe hands her to the station (the docking hall's arrival): MARS's count (PermanentUpgrades +3) is 1, the
        foreign record's 0 (drained into it); world flag bit 0 set by Graham's real defeat, so go mode's count and the
        shown count are both 6 (the seed's 5 and the vampire one).
     G  MARS's count 5 (four scattered and it): the Operations Deck (Main Deck room 13, by its door 27) holds no SA-X
        boss; 6: the SA-X boss (primary sprite 0xC0) is there.
   Soma walks (the lead's swap, L and R held, after the scene):
+    H  row 13 his too (as R). Another's colours written into row 13's base copy (a stand-in for another loader): within
+       3 frames it is drawn with row 2 and those colours are kept (not overwritten); row 13 zeroed and Aria's
+       graphics slot 5 marked in use in its OBJ slot table: row 2, nothing written into row 13; the slot freed again:
+       row 13 with its colours again.
     M  09-00: the vampire one is there for him too; his touch takes it: the foreign record's Metroid count 0 -> 1,
        Aria's box drawn with 0x7F3E, "Vampire Metroid"; pictures M-09-00.png, M-box.png.
 Mutations: VAMPIRE_MUTATE=uncounted (SM_PK_MUT_VAMPIRE_UNCOUNTED: the take counts nothing) fails T, S and M;
-SAMUS_PICKUPS_MUTATE=vampire-green (set for the whole run: tools/samus_pickups.py maps the vampire one with the
-infant Metroid's own colours) fails V.
+VAMPIRE_MUTATE=row2 (SM_PK_MUT_VAMPIRE_ROW2: the row-2 map always) fails R and H; SAMUS_PICKUPS_MUTATE=vampire-green
+(set for the whole run: tools/samus_pickups.py gives the vampire one the infant Metroid's own colours) fails V.
 Emulator: mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py (the kernel's screen).
 """
 import json
@@ -51,6 +59,7 @@ from .foreign_items import aria_in_play, foreign, own_trace
 from .foreign_r2 import _png_rgb
 
 import build_combined  # noqa: E402
+import samus_pickups as SAP  # noqa: E402
 import savelayout  # noqa: E402
 import sram_trace as T  # noqa: E402
 import title_art  # noqa: E402
@@ -65,9 +74,12 @@ LAST_BOX = 0x0203DCC0 + 0x2E             # src/samus/pickups.c PK +0x2E: the las
 FR_METROIDS = 0x0C                      # src/kernel/include/foreign.h
 F_PERM = 0x0300003B                     # MARS PermanentUpgrades: +3 the infant Metroids
 ONCE = 440                              # a drop-once bit no seed slot reaches (playtest_seed uses 400-428)
-MUTATIONS = {"uncounted": "SM_PK_MUT_VAMPIRE_UNCOUNTED"}
+MUTATIONS = {"uncounted": "SM_PK_MUT_VAMPIRE_UNCOUNTED", "row2": "SM_PK_MUT_VAMPIRE_ROW2"}
 BOSS, EVENTS, SUB = 0x0200037E, 0x0200033C, 0x02000064   # Aria's boss flags (bit 0 Graham), event flags, sub-state
 BEAMS = 0x02035800 + 0x1310 + 0x0A      # her gEquipment's beams, in her Fusion buffer (samus_pickups SBUF + EQ)
+VAMP_ROW, VAMP_SLOT = 13, 5             # src/samus/pickups.c: the granted OBJ palette row, Aria's slot whose row it is
+OAM, PAL_HW, PAL_MADE, PAL_BASE = 0x07000000, 0x05000200, 0x020121DC, 0x02011DDC   # Aria's OBJ rows: made, base copy
+OBJ_TAB = 0x02012FF0                    # Aria's OBJ slot table (8 bytes a slot, byte 0 in use; src/aria/ship.c)
 SOMA_UPDATE = 0x0801B0D8                # Aria's player update (vanilla): Soma is the hero
 
 
@@ -238,6 +250,41 @@ def ours_with(s, flag):
     return [k for k, v in s.pool().items() if v[0] == "ours" and v[4] == flag]
 
 
+def exact_palette(img_bytes):
+    """The vampire Metroid's 16 colours as the build makes them: MARS's palette 1 in the image's Fusion half with
+    tools/samus_pickups.py VAMPIRE_COLOURS (the lead's "pale, red eyes")."""
+    p1 = [int.from_bytes(img_bytes[SAP.ALT_TANK_PAL - 0x08000000 + 2 * i:][:2], "little") for i in range(16)]
+    return SAP.vampire_palette(p1)
+
+
+def row13(t):
+    """Row 13 of Aria's base copy, made copy and the hardware: 16 colours each."""
+    return {k: [t.read(a + VAMP_ROW * 32 + 2 * i, 16) for i in range(16)] for k, a in
+            (("base", PAL_BASE), ("made", PAL_MADE), ("hw", PAL_HW))}
+
+
+def oam_rows_at(t, x, y):
+    """The palette rows of the OAM entries drawn over the screen point (x, y - 8) (an item 16 x 16 above its place)."""
+    m = bytes(t.mem(OAM, 1024))
+    rows = set()
+    for k in range(128):
+        a0, a1, a2 = (int.from_bytes(m[8 * k + o:8 * k + o + 2], "little") for o in (0, 2, 4))
+        if a0 & 0x0300 == 0x0200 or a0 & 0x2000:
+            continue
+        ex, ey = a1 & 0x1FF, a0 & 0xFF
+        ex, ey = ex - 512 if ex >= 256 else ex, ey - 256 if ey >= 160 else ey
+        if ex - 4 <= x <= ex + 20 and ey - 4 <= y - 8 <= ey + 20:
+            rows.add(a2 >> 12)
+    return sorted(rows)
+
+
+def row_facts(t, slot, pal):
+    """Row 13 holds the exact colours in all three copies, and the item's OAM entries' rows."""
+    x, y = screen_xy(t, slot)
+    r = row13(t)
+    return {"row13": {k: v == pal for k, v in r.items()}, "oam_rows": oam_rows_at(t, x, y)}
+
+
 def _s16(v):
     return v - 0x10000 if v & 0x8000 else v
 
@@ -298,6 +345,13 @@ def samus_session(img, info, out, want, S, spec, res):
         c = r["V"]["vampire"]
         want(c["green"] == 0 and c["pale"] >= 10 and c["red"] >= 2,
              "V: the vampire one is not drawn pale with red eyes and no green: %r", r["V"])
+        # R: row 13 holds its exact colours, and it is drawn with row 13 (the ordinary one with row 2)
+        pal = exact_palette(img_bytes)
+        rf = r["R"] = row_facts(t, vslot, pal)
+        if new:
+            rf["ordinary_oam_rows"] = oam_rows_at(t, *screen_xy(t, new[0]))
+        want(all(rf["row13"].values()) and rf["oam_rows"] == [VAMP_ROW] and rf.get("ordinary_oam_rows") == [2],
+             "R: row 13 does not hold the vampire Metroid's colours, or it is not drawn with it: %r", rf)
         # T: her touch
         v0, fr0 = foreign(S, t.sram())
         n0 = fr0[FR_METROIDS] if fr0 else 0
@@ -311,6 +365,8 @@ def samus_session(img, info, out, want, S, spec, res):
              "T: her touch did not take it as the vampire Metroid (flag set, Aria's box 0x%04X drawn, its name): %r",
              TEXT_FIRST + 32 + VAMPIRE, r["T"])
         want(v1 and fr1[FR_METROIDS] == n0 + 1, "T: the foreign record's Metroid count did not rise: %r", r["T"])
+        r["T"]["row13_zero"] = {k: not any(v) for k, v in row13(t).items()}
+        want(all(r["T"]["row13_zero"].values()), "T: row 13 not given back after the take: %r", r["T"])
         # S: the station, as Samus; Graham's real defeat set world flag bit 0 (goal.c), so go mode's count is 6
         aid = s.p.exit_to(GS.fusion_arrival("md-docking-hall"))
         lit = s.p.fusion_lit()
@@ -352,6 +408,29 @@ def soma_session(img, info, out, want, S, spec, res):
         if len(mine) != 1:
             return
         t.shot(os.path.join(out, "M-09-00.png"))
+        # H: row 13 his too; held by another (its base colours someone else's, or Aria's slot 5 in use): row 2 that
+        # frame and the other's colours left as they are; given back: row 13 again
+        pal = exact_palette(img_bytes)
+        h = r["H"] = {"own": row_facts(t, mine[0], pal)}
+        other = [0x7C1F] * 16                                   # a stand-in for another's colours
+        base13 = PAL_BASE + VAMP_ROW * 32
+        for i in range(16):
+            t.write(base13 + 2 * i, 16, other[i])
+        t.run(3)
+        h["other_colours"] = dict(row_facts(t, mine[0], pal), kept=row13(t)["base"] == other)
+        for i in range(16):
+            t.write(base13 + 2 * i, 16, 0)
+        t.write(OBJ_TAB + VAMP_SLOT * 8, 8, 1)
+        t.run(3)
+        h["slot5_used"] = row_facts(t, mine[0], pal)
+        t.write(OBJ_TAB + VAMP_SLOT * 8, 8, 0)
+        t.run(3)
+        h["free_again"] = row_facts(t, mine[0], pal)
+        want(all(h["own"]["row13"].values()) and h["own"]["oam_rows"] == [VAMP_ROW]
+             and h["other_colours"]["oam_rows"] == [2] and h["other_colours"]["kept"]
+             and h["slot5_used"]["oam_rows"] == [2] and not h["slot5_used"]["row13"]["base"]
+             and all(h["free_again"]["row13"].values()) and h["free_again"]["oam_rows"] == [VAMP_ROW],
+             "H: row 13 for him, given up when another holds it, taken again: %r", h)
         v0, fr0 = foreign(S, t.sram())
         n0 = fr0[FR_METROIDS] if fr0 else 0
         taken, box = take(s, mine[0], out, "M-box.png")

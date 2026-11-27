@@ -56,9 +56,9 @@ Fuse's `TopFloor - Boss Black Panther` is `aria.loc.item_66`, entity record 0x08
   - `mars.patch_data` gives MARS's own `required_metroid_count` at most 20, its schema's limit. No code of a seed's
     image reads that byte: its five reads are pointed at our counts (`m14-goal-station.md` 2; VERIFIED by grep of
     mars-fusion-asm, five `ldr =RequiredMetroidCount`).
-- **Seed 1** (default settings, `make rando SEED=1` on this branch): `AOF1-YqqLNtSprtVRSkxLtVSKBQA`. Every code
-  changes with the generator's sources. The spoiler: "5 Metroids scattered, 6 needed", the vampire Metroid at TopFloor
-  - Boss Black Panther, Black Panther at Restricted Airlock - Pickup (Power Bomb Tank).
+- **Seed 1** (default settings, `make rando SEED=1` on this branch, after row 13): `AOF1-JUKLNtSprtVRSk41NlGKBQA`.
+  Every code changes with the generator's and the patcher's sources. The spoiler: "5 Metroids scattered, 6 needed",
+  the vampire Metroid at TopFloor - Boss Black Panther, Black Panther at Spaceboost Alley - Pickup (Power Bomb Tank 2).
 
 ## 4. The game
 
@@ -75,26 +75,29 @@ Fuse's `TopFloor - Boss Black Panther` is `aria.loc.item_66`, entity record 0x08
 - **No new resource:** no RAM, patch site, OBJ tile, palette row or seed-region range. Id 30 uses a row that was free
   in each existing 32-entry table (`sm_pk_rows`, `sm_pk_luts`, `sm_pk_texts_more`).
 
-## 5. The colours (the proposal, for the lead)
+## 5. The colours (the lead's choice, 2026-11-27: "3: pale, red eyes")
 
-The castle has no free OBJ palette row while Samus can be drawn (`m3-heroes.md` 6). So the vampire one is drawn the
-way every castle item is drawn: in her row 2 or 3, through a colour map made at build time.
+The first proposal (5.1) was mapped into Samus's row 2 and read as a dim purple Metroid. The lead chose the
+alternative in exact colours. The coordinating session granted Aria's OBJ palette row 13 in room 09-00 only, while the
+vampire Metroid stands there untaken (R2-ram.md). As built (5.3):
 
 - The source palette is the Metroid's own: MARS's palette 1, read from the ROM.
 - Some of its indices are replaced by our colours (`VAMPIRE_COLOURS`, 5-bit RGB, committed).
-- Each index is then mapped to the nearest colour of the row (`her_row_maps`; row 2 wins).
+- In 09-00 they are drawn exactly, in row 13.
+- Anywhere else, or when row 13 is held, each index is mapped to the nearest colour of Samus's row 2 (`her_row_maps`),
+  as every castle item is.
 
-The picture's parts were VERIFIED by drawing each index in its own colour: 9 the shell's rim, 8 the membrane, 7 its
-darkest, 14 and 15 the nuclei, 12 and 13 the fangs; 2 to 6 the item box, kept.
+The picture's parts were VERIFIED by drawing each index in its own colour: 9 the dome's outer ring, 8 its inner ring
+(around a transparent inside), 7 the darkest, 14 and 15 the nuclei, 12 and 13 the fangs; 2 to 6 the item box, kept.
 
-| Part | Ours | Drawn as (row 2) |
+| Part | Ours (exact, row 13) | Row-2 map (the fallback) |
 |---|---|---|
-| shell (9) | pale grey-white (24, 26, 26) | (21, 24, 23) |
-| membrane (8) | dark crimson (12, 0, 10) | (10, 0, 12) |
-| inside (7) | black (4, 4, 8) | (4, 4, 9) |
-| nuclei rims (14) | (12, 0, 12) | (10, 0, 12) |
-| eyes (15) | red (31, 8, 8) | (31, 9, 9) |
-| fangs (13), their shadow (12) | white, grey (16, 16, 16) | (31, 31, 31), (14, 14, 14) |
+| shell, outer ring (9) | white (31, 31, 31) | (31, 31, 31) |
+| inner ring (8) | pale grey-white (24, 25, 26) | (21, 24, 23) |
+| inside (7) | dark crimson (14, 0, 4) | (10, 0, 12) |
+| nuclei rims (14) | dark red (16, 0, 0) | (10, 0, 12) |
+| eyes (15) | red (31, 4, 4) | (31, 9, 9) |
+| fangs (13), their shadow (12) | white, grey (14, 14, 16) | (31, 31, 31), (14, 14, 14) |
 
 The ordinary Metroid's map is unchanged (lane G works on a station Metroid's colours; nothing of the station is
 touched here).
@@ -123,7 +126,7 @@ frame 3 at screen (112, 111), all 141 opaque pixels equal to the castle's map. I
   castle would draw it (the eyes come out dark purple there), and the alternative in exact colours. It reads as a pale
   Metroid with dark red eyes.
 
-### 5.2 A free OBJ palette row in 09-00 (measured; not taken)
+### 5.2 A free OBJ palette row in 09-00 (measured; row 13 granted and taken, 5.3)
 
 `tools/spikes/vampire-metroid/rows.py`, for each hero:
 
@@ -143,10 +146,43 @@ Results (`build/vampire-metroid/rows-samus.json`, `rows-soma.json`):
 - Several are claimed elsewhere: 6 is Aria's effects row; 14 is Samus's frozen row and the save statue's; 8-13 are
   Aria's graphics slots' rows (8 + slot), and 09-00 loads none.
 - **Row 13** is all zero and drawn with by nothing, for both heroes.
-- Not covered: Soma's red souls and familiars (seed 1 starts him with Grave Keeper alone), and a soul canister broken
-  in the room.
 
-The request is in the lane's report; nothing uses the row.
+**Extended for the grant's first condition** (2026-11-27; `rows.py samus|soma canister`):
+
+- The image is built with `SM_PK_MUT_VAMPIRE_ROW2`, so row 13 is left to Aria and only the others are measured.
+- The seed is changed so that 09-00's other pickup (x 64) is an Aria red soul canister (Zombie Soldier's, swapped in
+  from `aria.loc.item_00`).
+- Every frame, Aria's slot 5 (row 13's) is read from its OBJ slot table, beside the OAM rows. Every 20 frames, the base
+  copy is read too.
+- **Samus:** her shots break the canister and its soul is taken. Rows drawn with: 0, 1, 2, 5, 6, 7, 8, 15.
+- **Soma:**
+  - red souls by UP+B, 120 frames each: Skeleton (bones seen), Axe Armor, Killer Doll;
+  - blue souls by R, 160 frames each: Imp, Death;
+  - then put beside the canister: his swings break it ("Zombie Soldier", its box seen).
+  - Rows drawn with: 0, 1, 2, 3, 7, 8.
+  - The pictures were looked at (`build/vampire-metroid/rows-soma-sheet.png`). Whether Imp and Death were out is not
+    clear from them.
+- **Both:** slot 5 never in use. Row 13 never drawn with, and zero in the base copy throughout.
+
+### 5.3 As built (`src/samus/pickups.c` `vamp_row`; granted row 13)
+
+- Each frame the vampire Metroid's update asks whether row 13 is free. It is free when all of these hold:
+  - the room is 09-00;
+  - Aria's slot 5 is not in use in its OBJ slot table (0x02012FF0);
+  - row 13 of Aria's base copy (0x02011DDC) is all zero, or already its own.
+- When the row is free:
+  - its exact colours (`sm_pk_vampire_pal`, emitted by `tools/samus_pickups.py` before the table's one variable-length
+    list, so its label never moves) are written into the base copy, the made copy (0x020121DC) and the hardware, as
+    the ship's rows are;
+  - its tiles go into its cache cell unmapped;
+  - its entity is drawn with row 13.
+- When the row is not free, the row-2 map is used that frame and row 13 is left alone. The entity's row is its +0x5A
+  bits 3-6: Aria's `sub_0803B924` sets them only at the frame's first setup (read in cvaos), so a change of row writes
+  them.
+- Row 13 is zeroed again at its take, and whenever one of our items updates in another room. In a room with none of
+  our items, the colours stay in the base copy until a load of slot 5 writes its own. INFERRED harmless: nothing
+  draws with row 13 without loading it.
+- `make samus-mode` (one-pool off) is byte for byte as before: `f803642b`, VERIFIED before and after.
 
 ## 6. Checks and tests (VERIFIED, run 2026-11-27)
 
@@ -170,12 +206,20 @@ Then Samus:
 
 - 09-00's canister is our item;
 - the colours: no green pixel around it, pale and red ones; the ordinary Metroid beside it is green;
-- her take: the foreign record's Metroid count 0 -> 1, flag 10 set;
+- R: row 13 holds its exact colours in the base copy, the made copy and the hardware; the OAM entries over it use row
+  13, the ordinary one's row 2;
+- her take: the foreign record's Metroid count 0 -> 1, flag 10 set, and row 13 zero again;
 - **Aria's item box drawn with 0x7F3E, "Vampire Metroid"** (`T-box.png`);
 - on the station: MARS's count 1, both counts 6 (Graham's real defeat set world flag bit 0);
 - MARS's count 5: no SA-X boss in the Operations Deck; 6: the SA-X boss.
 
-Soma: the same take, count and box (`M-box.png`). Every chip store is owned in both sessions.
+Soma: the same take, count and box (`M-box.png`). Every chip store is owned in both sessions. Before his take, H (the
+grant's second condition):
+
+- row 13 is his as R;
+- another's colours written into row 13's base copy: within 3 frames it uses row 2, and those colours are kept;
+- row 13 zeroed and Aria's slot 5 marked in use: row 2, and nothing is written into row 13;
+- slot 5 freed: row 13 with its colours again.
 
 **Aria's area banner.** On entering 09-00, even from 09-04 after the fight, Aria shows "Top Floor" and holds the
 room's entities for about 190 frames. A drop is not set up meanwhile, and a take came no sooner (measured). The check
@@ -186,7 +230,8 @@ Breakages (rerun on the real walk):
 | Breakage | Result |
 |---|---|
 | `VAMPIRE_MUTATE=uncounted` (`SM_PK_MUT_VAMPIRE_UNCOUNTED`) | FAIL at T, S and M (counts 0) |
-| `SAMUS_PICKUPS_MUTATE=vampire-green` | FAIL at V (26 green pixels) |
+| `VAMPIRE_MUTATE=row2` (`SM_PK_MUT_VAMPIRE_ROW2`: the row-2 map always) | FAIL at R and H |
+| `SAMUS_PICKUPS_MUTATE=vampire-green` | FAIL at V (green pixels) |
 
 **The shortcuts tried first** (`tools/spikes/vampire-metroid/probe.py`, `walk.py`; given up for the real walk):
 
@@ -229,6 +274,6 @@ Run and PASS on this branch:
 
 - Graham's fight is shortened, and fought by Samus, with beams written. A full fight, and Soma fighting him, were not
   run; his walk follows the swap.
-- The colours: the lead's choice between today's, the alternative (5.1), or row 13 (5.2).
+- Row 13 in a room with none of our items keeps the colours until slot 5 loads (5.3; INFERRED harmless).
 - The station's message after the last Metroid when the vampire one comes last. It is drained at the next start of
   Fusion, so the station's next Metroid message counts it (INFERRED, `m14-goal-station.md` 12).

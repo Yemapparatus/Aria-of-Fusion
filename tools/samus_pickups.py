@@ -71,14 +71,16 @@ GRAPHIC = {28: 30}
 # baby metroid' ... Change the colors of this Metroid to look like a little vampire"; --one-pool only): id 30, no MARS
 # upgrade's (src/samus/pickups.c U_VAMPIRE), drawn with the infant Metroid's picture (30) in colours of ours, and taken
 # as an infant Metroid (the station's count, whoever takes it). Its colours: the Metroid's own palette (MARS's palette
-# 1, read from the ROM at build time) with the indices below replaced by ours (5-bit RGB), then mapped to her row's
-# nearest as every item is (her_row_maps): a pale grey-white shell, a dark crimson membrane over a black inside, red
-# eyes, white fangs. The indices are the picture's parts (VERIFIED 2026-11-27 by drawing its four frames with each
-# index its own colour: 9 the shell's rim, 8 the membrane, 7 its darkest, 14 and 15 the nuclei, 12 and 13 the fangs;
-# 2-6 the item box, kept). The lane's proposal, for the lead to approve.
+# 1, read from the ROM at build time) with the indices below replaced by ours (5-bit RGB). The indices are the
+# picture's parts (VERIFIED 2026-11-27 by drawing its four frames with each index its own colour: 9 the dome's outer
+# ring, 8 its inner ring, around a transparent inside; 7 the darkest, 14 and 15 the nuclei, 12 and 13 the fangs; 2-6
+# the item box, kept). The lead's choice (2026-11-27, "3: pale, red eyes"): a white shell, a pale grey-white inner
+# ring, a dark crimson inside, red eyes, white fangs. In 09-00 it is drawn in these exact colours in a row of its own
+# (row 13, src/samus/pickups.c vamp_row; asm() gives sm_pk_vampire_pal); anywhere else, or when that row is held, its
+# colours are mapped to her row's nearest as every item's are (her_row_maps).
 METROID["Vampire Metroid"] = 30
 GRAPHIC[30] = 30
-VAMPIRE_COLOURS = {9: (24, 26, 26), 8: (12, 0, 10), 7: (4, 4, 8), 14: (12, 0, 12), 15: (31, 8, 8), 12: (16, 16, 16),
+VAMPIRE_COLOURS = {9: (31, 31, 31), 8: (24, 25, 26), 7: (14, 0, 4), 14: (16, 0, 0), 15: (31, 4, 4), 12: (14, 14, 16),
                    13: (31, 31, 31)}
 if os.environ.get("SAMUS_PICKUPS_MUTATE") == "vampire-green":    # the breakage: the ordinary Metroid's colours
     VAMPIRE_COLOURS = {}
@@ -363,6 +365,11 @@ def asm(seed_file, from_, A=None, one_pool=False):
               "    .byte " + ", ".join("%d" % maps[u]["row"] for u in range(32)),
               "    .global sm_pk_luts", "sm_pk_luts:           @ by MARS upgrade id: its 16 colour indices in that row"]
     lines += ["    .byte " + ", ".join("%d" % v for v in maps[u]["lut"]) for u in range(32)]
+    if one_pool:     # lane V: the vampire Metroid's exact colours, for its own row in 09-00 (pickups.c vamp_row); here,
+        #              before the rooms' list, whose length differs from seed to seed, so its label never moves
+        lines += ["    .global sm_pk_vampire_pal", "    .balign 4",
+                  "sm_pk_vampire_pal:    @ the vampire Metroid's 16 colours: MARS's palette 1 with VAMPIRE_COLOURS",
+                  "    .hword " + ", ".join("0x%04X" % c for c in vampire_palette(_pal(from_, ALT_TANK_PAL)))]
     lines += ["    .global sm_pk_pal1_rooms", "    .balign 4",
               "sm_pk_pal1_rooms:     @ count, then sector, room, u16 flag: the rooms where the one row holds palette 1"]
     p1 = palette1_rooms(pairs)

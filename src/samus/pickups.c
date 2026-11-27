@@ -278,12 +278,21 @@ static u32 pk_item(const u8 *e)
     return u <= U_LAST ? u : 0;
 }
 
+#if AOF_ONE_POOL
+static u32 vamp_row(void);              /* lane V, below */
+#define VAMP_ROW       13u                               /* Aria's OBJ palette row (granted, R2-ram.md) */
+#endif
+
 static u32 pk_row(u32 up)
 {
 #ifdef SM_PK_OWN_ROW
     (void)up;
     return SM_PK_OWN_ROW;
 #else
+#if AOF_ONE_POOL
+    if (up == U_VAMPIRE && vamp_row())
+        return VAMP_ROW;
+#endif
     return sm_pk_rows[up];
 #endif
 }
@@ -294,6 +303,67 @@ static void copy32(u32 src, u32 dst, u32 bytes)
     for (i = 0; i < bytes; i += 4)
         *(volatile u32 *)(dst + i) = *(const volatile u32 *)(src + i);
 }
+
+#if AOF_ONE_POOL
+/* Lane V, 2026-11-27 (the lead chose "pale, red eyes"; R2-ram.md's grant: Aria's OBJ palette row 13, in room 09-00
+ * only, while the vampire Metroid stands there untaken; docs/design/m14-vampire-metroid.md 5.3): the vampire Metroid
+ * in its exact colours (sm_pk_vampire_pal, made by tools/samus_pickups.py from VAMPIRE_COLOURS) in row 13, Aria's
+ * graphics slot 5's row (8 + slot). In 09-00 nothing drew with it and it stayed zero, for both heroes, with Soma's red
+ * souls and familiars out and a canister broken there (measured, tools/spikes/vampire-metroid/rows.py). Whenever
+ * anything else holds it (slot 5 in use in Aria's OBJ slot table, or its base colours neither zero nor ours) the
+ * vampire Metroid is drawn through its row-2 map that frame and row 13 is left alone. Its colours go into Aria's base
+ * copy (from which Aria makes each frame's rows, fades included), its made copy and the hardware, as the ship's rows do
+ * (src/aria/ship.c colours()); they are taken out when it is taken, and when one of our items updates in another room.
+ * SM_PK_MUT_VAMPIRE_ROW2 (vampire-metroid's breakage): the row-2 map always. */
+#define VAMP_SLOT      5u
+#define VAMP_ROOM      0x0009u                           /* ROOM_NOW in 09-00: sector 9 (low byte), room 0 */
+#define OBJ_PALBASE    0x02011DDCu                       /* Aria's base copy of the OBJ rows (src/aria/ship.c) */
+#define OBJ_USED(i)    (*(volatile u8 *)(0x02012FF0u + (i) * 8))   /* Aria's OBJ slot table (src/aria/ship.c) */
+#define OBJ_PAL_HW     0x05000200u
+extern const u16 sm_pk_vampire_pal[16];
+
+/* Row 13 of a copy of Aria's OBJ rows holds `pal` (0: all zero). */
+static u32 vamp_row_is(u32 copy, const u16 *pal)
+{
+    u32 i;
+    for (i = 0; i < 16; i++)
+        if (*(const volatile u16 *)(copy + VAMP_ROW * 32 + 2 * i) != (pal ? pal[i] : 0))
+            return 0;
+    return 1;
+}
+
+/* 1 when the vampire Metroid is drawn in row 13 this frame (its colours put there first when the row is empty). */
+static u32 vamp_row(void)
+{
+#ifdef SM_PK_MUT_VAMPIRE_ROW2
+    return 0;
+#else
+    if (ROOM_NOW != VAMP_ROOM || OBJ_USED(VAMP_SLOT))
+        return 0;
+    if (!vamp_row_is(OBJ_PALBASE, sm_pk_vampire_pal)) {
+        if (!vamp_row_is(OBJ_PALBASE, 0))
+            return 0;                    /* another's colours: left alone, the row-2 map this frame */
+        copy32((u32)sm_pk_vampire_pal, OBJ_PALBASE + VAMP_ROW * 32, 32);
+        copy32((u32)sm_pk_vampire_pal, ARIA_PALBUF + VAMP_ROW * 32, 32);
+        copy32((u32)sm_pk_vampire_pal, OBJ_PAL_HW + VAMP_ROW * 32, 32);
+    }
+    return 1;
+#endif
+}
+
+/* Its colours taken out of row 13 again (only when they are ours). */
+static void vamp_row_clear(void)
+{
+    u32 i;
+    if (!vamp_row_is(OBJ_PALBASE, sm_pk_vampire_pal))
+        return;
+    for (i = 0; i < 32; i += 4) {
+        *(volatile u32 *)(OBJ_PALBASE + VAMP_ROW * 32 + i) = 0;
+        *(volatile u32 *)(ARIA_PALBUF + VAMP_ROW * 32 + i) = 0;
+        *(volatile u32 *)(OBJ_PAL_HW + VAMP_ROW * 32 + i) = 0;
+    }
+}
+#endif
 
 #ifdef SM_PK_OWN_ROW
 /* The palette the own row holds in this room: 1 while the room's palette-1 item is there to be taken. */
@@ -339,16 +409,23 @@ static void pk_frame(void)
         if (PK8(0x30) != 0xFF)
             PK8(0x30)++;
     }
+    if (ROOM_NOW != VAMP_ROOM)
+        vamp_row_clear();                /* lane V: row 13 is the vampire Metroid's in 09-00 only */
 #endif
     PK8(3) = (u8)((f / 5) & 3);
 }
 
-/* What the entity's tiles must show now: the animation frame (and, SM_PK_OWN_ROW, the palette that row holds). */
-static u32 pk_want(void)
+/* What the entity's tiles must show now: the animation frame (and, SM_PK_OWN_ROW, the palette that row holds; and,
+ * lane V, bit 6: the vampire Metroid drawn in row 13). */
+static u32 pk_want(u32 up)
 {
 #ifdef SM_PK_OWN_ROW
+    (void)up;
     return PK8(3) | (PK8(0x23) ? 0x80u : 0u);
+#elif AOF_ONE_POOL
+    return PK8(3) | (up == U_VAMPIRE && vamp_row() ? 0x40u : 0u);
 #else
+    (void)up;
     return PK8(3);
 #endif
 }
@@ -361,8 +438,13 @@ static void pk_tiles(u8 *e, u32 up)
 {
     u32 cell = e[0x10] & 7, ph = PK8(3), src = sm_pk_mars[0] + PK_GFX(up) * 512 + ph * 128, i;
     u32 top = ICON_BUF + cell * 0x40, bot = ICON_BUF + 0x200 + cell * 0x40;
+#if AOF_ONE_POOL && !defined(SM_PK_OWN_ROW)
+    u32 want = pk_want(up);
+#endif
 #ifdef SM_PK_OWN_ROW
     const u8 *lut = sm_pk_pal1[up] != PK8(0x23) ? sm_pk_lut + 16 * PK8(0x23) : (const u8 *)0;
+#elif AOF_ONE_POOL
+    const u8 *lut = (want & 0x40) ? (const u8 *)0 : sm_pk_luts + 16 * up;     /* lane V: row 13, its own colours */
 #else
     const u8 *lut = sm_pk_luts + 16 * up;
 #endif
@@ -376,7 +458,15 @@ static void pk_tiles(u8 *e, u32 up)
         copy32(src, top, 64);
         copy32(src + 64, bot, 64);
     }
-    e[0x0C] = (u8)pk_want();
+#if AOF_ONE_POOL && !defined(SM_PK_OWN_ROW)
+    /* lane V: row 13 taken or given up: drawn in the other row from now. The row is the entity's +0x5A bits 3-6,
+     * where Aria's sub_0803B924 puts it when the frame is set up (read in cvaos; it sets it only once) */
+    if (e[0x0C] != 0xFF && ((e[0x0C] ^ want) & 0x40))
+        e[0x5A] = (u8)((e[0x5A] & ~0x78u) | (((want & 0x40) ? VAMP_ROW : sm_pk_rows[up]) & 15) << 3);
+    e[0x0C] = (u8)want;
+#else
+    e[0x0C] = (u8)pk_want(up);
+#endif
     if (PK32(0x14) != FRAME || !(ICON_FLAGS & 2)) {
         PK32(0x14) = FRAME;
         ICON_FLAGS &= (u8)~2;
@@ -576,7 +666,7 @@ void sm_pk_update(u8 *e)
     if (e[0x59] & 8)
         return;
     pk_fall(e);
-    if (e[0x0C] != pk_want())
+    if (e[0x0C] != pk_want(up))
         pk_tiles(e, up);
 }
 
@@ -604,6 +694,8 @@ static void pk_foreign_take(u8 *e, u32 up, u32 f)
 #endif
     fr_add_samus(r, up == U_VAMPIRE ? U_METROID : up);   /* lane V: the vampire one is an infant Metroid */
 #endif
+    if (up == U_VAMPIRE)
+        vamp_row_clear();                /* lane V: row 13 is the vampire Metroid's only while it stands there */
     PK8(0x2D) = (u8)(((PK8(0x2D) + 1) & 0x7F)
                      | (kernel_hero_write(KERNEL_ENGINE_ARIA, KERNEL_HERO_FOREIGN, r) ? 0x80 : 0));
     PK8(0x2B) = (u8)up;

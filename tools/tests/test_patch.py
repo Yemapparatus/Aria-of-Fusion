@@ -645,7 +645,7 @@ class CastleSwingTest(unittest.TestCase):
 class VampireTableTest(unittest.TestCase):
     """The vampire Metroid (lane V, 2026-11-27; docs/design/m14-vampire-metroid.md) in seed 1's tables: the castle's
     table gives 09-00's canister (flag 10, Fuse's TopFloor - Boss Black Panther) MARS id 30, which is drawn with the
-    infant Metroid's picture through a colour map of its own: none of the Metroid's green, its shell pale, its eyes red;
+    infant Metroid's picture in the lead's "pale, red eyes" (its exact colours for row 13, its row-2 map): no green;
     the station's goal table counts 6 (5 scattered and it) and MARS's own byte stays within MARS's 0-20. Needs the ROMs
     and the MARS base (skipped without them). Breakage SAMUS_PICKUPS_MUTATE=vampire-green (the infant Metroid's own
     colours) fails it."""
@@ -684,16 +684,27 @@ class VampireTableTest(unittest.TestCase):
         def colours(u):
             return {i: SPK._rgb(pal[rows[u]][luts[u][i]]) for i in range(1, 16)}
         metroid, vampire = colours(28), colours(30)
-        shell, membrane, eyes, fangs = (vampire[i] for i in (9, 8, 15, 13))
         tiles = SPK.find_tank_tiles(fb)
         pic = fb[tiles - 0x08000000 + 512 * 30:tiles - 0x08000000 + 512 * 31]       # the picture's own indices
         used = sorted(({b & 15 for b in pic} | {b >> 4 for b in pic}) - {0})
-        greenish = [i for i in used if vampire[i][1] > vampire[i][0] + 6 and vampire[i][1] > vampire[i][2] + 6]
-        self.assertEqual(greenish, [], vampire)                                 # no green left
-        self.assertTrue(min(shell) >= 18 and max(shell) - min(shell) <= 4, shell)     # pale grey-white
-        self.assertTrue(max(membrane) <= 14 and membrane[1] <= 4, membrane)          # dark, no green
-        self.assertTrue(eyes[0] >= 28 and eyes[1] <= 12 and eyes[2] <= 12, eyes)     # red
-        self.assertEqual(fangs, (31, 31, 31))                                        # white
+        # the lead's "pale, red eyes" (2026-11-27): its exact colours, for its own row in 09-00 (sm_pk_vampire_pal),
+        # and the row-2 map it falls back on (sm_pk_luts row 30): white shell, pale inner ring, dark inside, red eyes
+        lines = texts["samus_pickups"].splitlines()
+        k = next(i for i, l in enumerate(lines) if l.startswith("sm_pk_vampire_pal:"))
+        exact = [int(v, 16) for v in lines[k + 1].split(".hword", 1)[1].split(",")]
+        self.assertEqual(exact, SPK.vampire_palette(SPK._pal(fb, SPK.ALT_TANK_PAL)))
+        exact = {i: SPK._rgb(c) for i, c in enumerate(exact)}
+        self.assertLess(k, next(i for i, l in enumerate(lines) if l.startswith("sm_pk_pal1_rooms:")))   # fixed place
+        for got in (vampire, exact):
+            shell, ring, inside, eyes, fangs = (got[i] for i in (9, 8, 7, 15, 13))
+            greenish = [i for i in used if got[i][1] > got[i][0] + 6 and got[i][1] > got[i][2] + 6]
+            self.assertEqual(greenish, [], got)                                     # no green left
+            self.assertEqual(shell, (31, 31, 31))                                   # white
+            self.assertTrue(min(ring) >= 18 and max(ring) - min(ring) <= 4, ring)   # pale grey-white
+            self.assertTrue(max(inside) <= 14 and inside[1] <= 4, inside)           # dark, no green
+            self.assertTrue(eyes[0] >= 28 and eyes[1] <= 12 and eyes[2] <= 12, eyes)  # red
+            self.assertEqual(fangs, (31, 31, 31))                                   # white
+        self.assertEqual(exact[15], (31, 4, 4))
         self.assertTrue(metroid[9][1] > 25 and metroid[9][0] < 10, metroid[9])       # the ordinary one: green
         self.assertEqual({i: metroid[i] for i in (2, 3, 4, 5, 6)}, {i: vampire[i] for i in (2, 3, 4, 5, 6)})
         got = goal_fusion.decode(goal_fusion.encode(spec, 256))
