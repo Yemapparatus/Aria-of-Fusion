@@ -1067,6 +1067,15 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
             if (!sw && *(volatile u8 *)0x03006C41 && !(s[0x34] & ((1 << 3) | (1 << 6))) && mirror_any_weapon(i))
                 sw = 1;
         }
+#ifndef SOMA_MUT_OMEGA_SOULS_OLD    /* the sox-omega-souls check's breakage: the Omega's own weakness alone, as before */
+        /* Lane SX (the lead, 2026-11-22: "Make the Omega Metroid weak to all soul abilities, so that the Mimic using
+         * Lightning Doll is consistent"; m14-sox.md 12.3): after the X the Omega's weakness is the beam's alone (boss.c,
+         * round 5), which his swing carries and no soul's attack does (a red soul's is the missile's). Now every attack
+         * of his souls that comes here (red, blue, yellow, the dive kick) hurts it as his swing does, from the same
+         * moment: its immune bit gone (before, nothing of his or hers hurts it). */
+        if (!sw && s[0x1D] == 0xC3 && !(s[0x34] & (SP_SECONDARY | SP_SOLID_PROJ | SP_IMMUNE_PROJ)))
+            sw = 1;
+#endif
         /* Lane O, round 6 (the lead, 2026-11-20: "Killer Mantle: One-shot kill on: Gold Space Pirates, Kagos, Rippers,
          * Namihe, Fune, Gerubus, Powamp ... Regular damage on other enemies and bosses"; sight.c's list): Killer
          * Mantle's cape kills a sprite of the list at once, whatever its weakness (a Ripper's Screw Attack rule above
@@ -2213,6 +2222,11 @@ static void guard_step(void)
 #endif
                  )
 #endif
+#ifndef SOMA_MUT_GHOST_WET      /* soma-ghost-water's breakage: the Giant Ghost comes out in water, as before */
+            /* lane PB (the lead, 2026-11-24: "Giant Ghost shouldn't work underwater in the station without Skula"):
+             * no Giant Ghost with his lower probe in a liquid unless Skula is worn; one out goes when he is (below) */
+            && !(G.blue == SOUL_GIANT_GHOST && WT_WET && WTR[0] != WT_SKULA)
+#endif
             ) {
             PIC.gage = 0;               /* m8 35: the ghost's picture starts again (a leaving one is replaced) */
             PIC.gleave = 0;
@@ -2255,6 +2269,10 @@ static void guard_step(void)
         }
         return;
     }
+#ifndef SOMA_MUT_GHOST_WET
+    if (G.blue == SOUL_GIANT_GHOST && G.on == 1 && WT_WET && WTR[0] != WT_SKULA)
+        G.on = 2;                       /* lane PB: in water without Skula it goes, as R again would put it away */
+#endif
     if (G.blue == SOUL_GIANT_GHOST && G.on == 2) {
         G.on = 0;                       /* its body stops breaking at once (m8 26); its picture shrinks away (m8 35) */
         PIC.gleave = GH_LEAVE;
@@ -3330,6 +3348,27 @@ static u32 gs_set_free(void)
         extern u32 boss_fusion_slots(void);
         used |= boss_fusion_slots();
     }
+#ifndef SOMA_MUT_SHEET_SLOTS_OLD    /* the sox-monster-head check's breakage: the room's set alone, as before */
+    /* Lane SX (the lead, 2026-11-22: "The second phase monster gets some odd graphics at the top of its head when hit";
+     * m14-sox.md 12.2): a sprite Fusion makes outside the room's set has its own sheet from its graphics slot
+     * (SpriteData +0x1F), which the set does not count. The SA-X's monster (0xC1, not in the Operations Deck's set) has
+     * 0x4000 bytes from slot 0, every slot (measured: tiles 0x212-0x3FE drawn), so the element hit effects took slot 7
+     * and wrote their frame over tiles of its head, which stay so (Fusion copies a sheet once). Every live primary
+     * whose id the set does not hold now counts its sheet as the set's entries do. */
+    for (i = 0; i < 24; i++) {
+        volatile u8 *q = sa_gSpriteData + i * 0x38;
+        u32 id = q[0x1D], first = q[0x1F] & 7, n, j;
+        if (!(*(volatile u16 *)q & 1) || (q[0x34] & SP_SECONDARY) || id == DEBUG_SPRITE || id < 0x10)
+            continue;
+        for (j = 0; j < 15 && SET_IDS[j] != id; j++)
+            ;
+        if (j < 15)
+            continue;
+        n = (sa_f_sSpritesGraphicsLength[id - 0x10] + 0x7FF) >> 11;
+        for (s = first; s < first + n && s < 8; s++)
+            used |= 1u << s;
+    }
+#endif
     return ~used & 0xFF;
 }
 

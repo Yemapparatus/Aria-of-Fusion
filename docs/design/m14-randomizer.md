@@ -204,3 +204,88 @@ New shared resources: a 64 KiB **seed region** at 0x097E0000-0x097F0000 (taken f
 where every per-seed table lives with a pure-Python writer; and the shared block's version 3 on `--one-pool` images
 (used 0x2C0: drops taken once, and world flags for Graham's defeat, the destruct sequence and the ship's flight). The
 ledger is the coordinating session's shared notes, `R2-ram.md`.
+
+**Batch 1 merged into m1 (2026-11-22, e8dfbc9; the lead: "Merge now").** Lanes D, P, GF and X2 as lane I's batch 1
+(`m14-integration.md` 5): 385 unit tests and 423 of 423 emulator checks at the tested code abec917. m1's merged tree
+differs from it only in `00-lead-directives.md`; on m1 `make test-unit` passes (385, one expected failure) and the
+images rebuild identical: `make samus-mode` 2d11cdce, `make demo` da7ff46f, `make demo-mars` ce11ee8d (VERIFIED).
+Batch 2 (GA, SX, D's drops by kind, P's follow-ups) is on lane I's branch; batch 3 holds the lead's latest answers.
+
+**Batch 2 merged into m1 (2026-11-22, 552148d; the lead: "3: Yes").** Lanes GA, SX, D's drops by kind and P's
+follow-ups as lane I's batch 2 (`m14-integration.md` 6): 398 unit tests and 436 of 436 emulator checks at the tested
+tree f9542a9. m1's merged tree differs from it only in documents; on m1 `make test-unit` passes (398, one expected
+failure) and the images rebuild identical: `make samus-mode` 54a9d842, `make demo` 6fff0bdb, `make demo-mars`
+3299228c (VERIFIED). Seed 1 at that tree: AOF1-Q3qLNtSprtVRMjewNFKKBQA, image 00b57066, every location held.
+
+**Batch 3 merged into m1 (2026-11-22, 8ee230b; the lead: "Merge now").** Lane D's every-enemy soul and the prefixes
+gone, lane GA's barrier smoke and the room check, lane SX's fixes (the core's low rest, the monster's head, the Omega
+hurt by every soul), and the data version over the generator's code, as lane I's batch 3 (tested 99d3853): 400 unit
+tests and 439 of 439 emulator checks. m1's merged tree differs from it only in documents; on m1 `make test-unit`
+passes (400, one expected failure) and the images rebuild identical: `make samus-mode` 19bcde52, `make demo` 86ca9165,
+`make demo-mars` 7c4f5ffe (VERIFIED). Seed 1: AOF1-8C6LNtSprtVRMrawSFSKBQA, image 1892b125. The playtest batch
+(lanes PA, PB, PC, SW, CP; the lead's notes of 2026-11-22) runs on top of it.
+
+**The playtest batch merged into m1 (2026-11-22, 5fe7640; the lead: "Merge now").** The lead's notes on seed 1
+(`00-lead-directives.md`, "three answers, the R2 seed's playtest notes, swap anywhere" and after), as lane I's batch 4
+(tested e3b87de; pages `m15-playtest-castle.md`, `m15-playtest-station.md`, `m15-playtest-seed.md`,
+`m15-swap-anywhere.md`, `m15-compass.md`): 409 unit tests and 455 of 455 emulator checks. m1's merged tree differs from
+it only in `00-lead-directives.md`; on m1 `make test-unit` passes (409, one expected failure) and the images rebuild
+identical: `make samus-mode` 6cf83e98, `make demo` f0d209ed, `make demo-mars` 2a302810 (VERIFIED). Seed 1:
+AOF1-VX6LNtSprtVRSrVINlGKBQA, image aac8d5c8, swap anywhere. The lead's eight answers on it go to lanes PA, PB and CP.
+
+**Batch 5 merged into m1 (2026-11-23, 0f6c32e; the lead: "Merge it now").** Lanes PA's, PB's and CP's follow-ups to
+the lead's eight answers (bosses immune to every contact attack and their touch hurting her while she screws; the
+Winged Skeleton in the pool and the every-side missile souls; the Cemetery as its own compass area), as lane I's
+batch 5 (tested 4418730): 410 unit tests and 455 of 455 emulator checks. m1's merged tree differs from it only in
+`00-lead-directives.md`; on m1 `make test-unit` passes (410, one expected failure) and the images rebuild identical:
+`make samus-mode` fc0ecc7c, `make demo` 24e573d6, `make demo-mars` 4610a27e (VERIFIED). Seed 1:
+AOF1-4K2LNtSprtVRMko1NFaKBQA, image 5cf55388. Still open: the hatch softlock (lane PB) and the lead's missile and
+power-bomb rule of 2026-11-23 (lane PB).
+
+**Batches 6 and 7 merged into m1 (2026-11-23, 9aab24d and 4113479; the lead: "Merge M6 now", "Merge batch 7").** Batch 6:
+lane PB's missile rule and R3's page and browser builder; batch 7: the page's notes, lane D's drop fixes, lane PA's
+dying-enemy rule (`m14-integration.md` 10, 11). After each merge m1's tree differed from the tested one only in
+documents; on m1 `make test-unit` passes (431, then 438; one expected failure) and the images rebuild identical:
+after batch 7 `make samus-mode` 9a4b4e65, `make demo` 96569c7a, `make demo-mars` 6ec38b3f (VERIFIED). Seed 1 after
+batch 7: AOF1-4OKLNtSprtVRMk42MFOKBQA, image 8956c3f6. Batch 8 (the lead's 2026-11-23 answers: drop-only items and
+Aria's drops in the pool, Soma's heat, cold, Ice-X and lava as the game does, the page's credits, JonataGuitar's
+palette option) is being built.
+
+**Batch 8 merged into m1 (2026-11-23, 037b65c; the lead: "Merge batch 7 with these fixes").** Lane D's pool (drop-only
+items and Aria's own drops shuffled in) and Soma's suits as the game does them (Galamoth for heat, cold and the Ice-X;
+Skula under water; Galamoth with Skula in lava), lane W1's credits section and "Read before playing", lane P's castle
+palette (JonataGuitar's Symphony of the Colors v1.0, re-encoded), as lane I's batch 8 (tested 236edef): 447 unit tests
+and 456 of 456 emulator checks, `make web-equal` with the palette on for one seed. m1's tree equals the tested one;
+on m1 `make test-unit` passes (447, one expected failure) and the images rebuild identical (`make samus-mode`
+9a4b4e65, `make demo` 96569c7a, `make demo-mars` 6ec38b3f: batch 8 changed no game code) (VERIFIED). Seed 1:
+AOF1-qyiLNtSprtVRSjYyM1KKBQA, image 329ce5b5. Waiting for the weekly reset (2026-11-25): R3's W3 and W4, the hallway
+rule for crossings; open: the lead's Screw Attack crash (not reproduced).
+
+**Batch 9 merged into m1 (2026-11-23, 4c98521; the lead: "Merge now").** Lane D's Hippogryph for Speed Booster blocks
+struck from below and lane W1's wording, as lane I's batch 9 (tested 4f9d9e1): 448 unit tests, `rando-equal`,
+`rando-boot`, `make web-equal`; no file under `src/` changed since batch 8, so its images stand. On m1 `make test-unit`
+passes (448, one expected failure) (VERIFIED). Seed 1: AOF1-6GGLNtSprtVRSjFIMVKKBQA, image fcbf7cae.
+
+**Batch 10 merged into m1 (2026-11-24, 692732a; the lead: "Merge now").** The hallway rule, offline use, the wrecking
+ball from behind, the swap's still start, castle canisters showing their item and station pictures after a swap, and
+the release build with MARS's files under `third_party/mars/` (lane I's batch 10, code 018479f): 455 unit tests and
+459 of 459 emulator checks, `make web-equal`, `make web-firefox`; release candidate 49a8 (23 files, 23.6 MB). m1's
+tree differs from the tested one only in `00-lead-directives.md`; on m1 `make test-unit` passes (455, one expected
+failure) and the images rebuild identical: `make samus-mode` 1f787b88, `make demo` 7c5cede7, `make demo-mars` f648676d
+(VERIFIED). Seed 1 on the release's
+bundle: AOF1-PcmLNtSprtVRMrFMtFCKBQA, image 7028d270.
+
+**Batch 11 merged into m1 (2026-11-24, bfc837a; the lead: "Merge now").** The lead's 2026-11-24 notes (lane I's batch
+11, tested 4b5c7a0): 456 unit tests and 463 of 463 emulator checks, `make web-equal`, `make web-firefox`; release
+candidate 7139 (23 files, 23.6 MB). m1's tree differs from the tested one only in `00-lead-directives.md`; on m1
+`make test-unit` passes and the images rebuild identical: `make samus-mode` 7e940a39, `make demo` 8d38176c,
+`make demo-mars` ec7eabfc (VERIFIED). Seed 1: AOF1-qZqLNtSprtVRMjc0tlSKBQA, image ab37e455. Open: the boss door after a
+castle swap, the hatch softlock and Sector 2's canister picture (none reproduced; each waits for the lead's next
+sighting).
+
+**Batch 12 merged into m1 (2026-11-24, 808f081; the lead: "Merge now").** Service worker v2 (the dev site's links
+failed on Cloudflare Pages: redirected answers cached by v1) and the release rule allowing a page-only rebuild (lane
+I's batch 12, code 22ff206): 459 unit tests, `make web-equal`, `make web-firefox` with a Pages-like link walk; release
+7139 rebuilt in place, seeds and images unchanged. No file under `src/` or `tools/rando` changed; on m1
+`make test-unit` passes (459, one expected failure) (VERIFIED). Not tried: real Cloudflare Pages and a Chromium-based
+browser (none on this machine).

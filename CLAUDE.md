@@ -78,7 +78,7 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 385 unit tests (1 an expected failure), rebuild, then 423 emulator checks (~21 min with JOBS=10;
+make test           # 459 unit tests (1 an expected failure), rebuild, then 463 emulator checks (~25 min with JOBS=10;
                     # EMU_SLOTS must be >= JOBS)
 make test-unit      # unit tests only, no ROMs needed
 make demo           # build/demo/aria-of-fusion-demo.gba: the title, the new/continue screen, then the chosen hero's start
@@ -120,8 +120,9 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
   only its own rows and the kernel only its own. Any new code that touches the chip must keep the write trace clean
   (`save-ownership`, `crossing-progress`): reads run from RAM, writes from ROM, bytes only, WAITCNT set first.
 - The Fusion half has two bases (`layout.json` "fusion_bases"): `vanilla`, the default, and `mars`, the ROM with
-  MARS's base patch applied at build time from the local file named by `MARS_BASE_PATCH` (git-ignored, checked by
-  SHA-1, never committed, no byte of it in any committed file). A patch whose site differs between bases carries a
+  MARS's base patch applied at build time, checked by SHA-1: the local file named by `MARS_BASE_PATCH`, or the copy
+  committed under `third_party/mars/` with MARS's patcher (the lead, 2026-11-21 and 2026-11-23: MARS's files may be
+  copied as far as the project needs, credited, each scanned against both ROMs first; no ROM byte in them). A patch whose site differs between bases carries a
   guard per base; `symbols.txt` lines may carry `base=NAME`. The vanilla-based image must stay byte-identical when
   you work on MARS (`make demo` prints its SHA-1). The `mars-*` checks are skipped when the patch file is absent
   and fail when it is the wrong file.

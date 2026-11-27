@@ -1,0 +1,156 @@
+/* The randomizer's page (docs/design/m16-web-page.md). Plain CSS, no framework; dark by default, light on request. */
+:root {
+  --bg: #0b0d1a;
+  --panel: #151a2e;
+  --panel-edge: #2a3150;
+  --text: #e8e9f2;
+  --muted: #a3a8c3;
+  --accent: #f0a640;
+  --accent-text: #1a1206;
+  --link: #8fc4ff;
+  --ok: #6fd48b;
+  --bad: #ff7b7b;
+  --bad-bg: #3a1620;
+  --field-bg: #0f1324;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f4f3ef;
+    --panel: #ffffff;
+    --panel-edge: #d6d3ca;
+    --text: #1d1f2a;
+    --muted: #5a5e70;
+    --accent: #b5600a;
+    --accent-text: #ffffff;
+    --link: #1a5fb4;
+    --ok: #1d7a3a;
+    --bad: #b3261e;
+    --bad-bg: #fbe9e7;
+    --field-bg: #fbfaf7;
+    color-scheme: light;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+a { color: var(--link); }
+code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+
+.masthead, main, footer { max-width: 46rem; margin: 0 auto; padding: 0 16px; }
+.masthead { padding-top: 16px; text-align: center; }
+/* The picture's own PRESS START (art/title.json press_start_box, from y 134 of 160) is cut off below. */
+.title-art { aspect-ratio: 240 / 132; overflow: hidden; border-radius: 10px; background: #000; }
+.title-art img { display: block; width: 100%; height: auto; }
+h1 { font-size: 1.5rem; line-height: 1.25; margin: 0.75rem 0 0.25rem; }
+.lede { color: var(--muted); margin: 0 0 1rem; }
+
+section {
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: 10px;
+  padding: 12px 16px 16px;
+  margin: 0 0 16px;
+}
+h2 { font-size: 1.2rem; margin: 0.25rem 0 0.5rem; display: flex; align-items: center; gap: 0.5rem; }
+.step {
+  display: inline-grid; place-items: center;
+  width: 1.6rem; height: 1.6rem; border-radius: 50%;
+  background: var(--accent); color: var(--accent-text); font-size: 0.95rem;
+}
+.small, .help { font-size: 0.875rem; color: var(--muted); margin: 0.25rem 0; }
+
+.rom { margin: 0.75rem 0; }
+.rom label, .field > label, .field > .label, fieldset legend { display: block; font-weight: 600; margin-bottom: 0.25rem; }
+.rom-status { margin: 0.25rem 0; font-size: 0.9rem; color: var(--muted); }
+.rom-status.ok { color: var(--ok); }
+.rom-status.bad { color: var(--bad); }
+input[type=file] { max-width: 100%; color: var(--muted); }
+
+.tick { display: flex; gap: 0.5rem; align-items: flex-start; margin: 0.25rem 0; cursor: pointer; }
+.tick input { margin-top: 0.3rem; }
+
+fieldset { border: 0; border-top: 1px solid var(--panel-edge); margin: 0.75rem 0 0; padding: 0.5rem 0 0; min-width: 0; }
+fieldset legend { padding: 0; font-size: 1.05rem; }
+.field { margin: 0.6rem 0; }
+.field.locked { opacity: 0.7; }
+select, input[type=text], input[type=number], textarea {
+  width: 100%; max-width: 100%;
+  font: inherit; color: var(--text);
+  background: var(--field-bg);
+  border: 1px solid var(--panel-edge); border-radius: 6px;
+  padding: 0.45rem 0.5rem;
+}
+textarea { min-height: 5rem; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.875rem; }
+.choices { display: grid; gap: 0.15rem; }
+.field-error { color: var(--bad); font-size: 0.875rem; margin: 0.25rem 0; }
+details { margin: 0.5rem 0 0; }
+details > summary { cursor: pointer; color: var(--link); }
+details.group { border-top: 1px solid var(--panel-edge); margin: 0.5rem 0 0; padding: 0.25rem 0 0; }
+details.group > summary { color: var(--text); font-weight: 600; font-size: 1.05rem; padding: 0.35rem 0;
+  min-height: 44px; display: flex; align-items: center; }
+details.group > summary::before { content: "\25B8"; margin-right: 0.5rem; color: var(--muted); }
+details.group[open] > summary::before { content: "\25BE"; }
+details.group > summary::-webkit-details-marker { display: none; }
+details.group > summary { list-style: none; }
+
+button, .button {
+  display: inline-block;
+  font: inherit; font-weight: 600;
+  padding: 0.6rem 1rem; min-height: 44px;
+  border-radius: 8px; border: 1px solid var(--accent);
+  background: var(--accent); color: var(--accent-text);
+  text-decoration: none; text-align: center; cursor: pointer;
+}
+button.secondary, .button.secondary { background: transparent; color: var(--text); border-color: var(--panel-edge); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+#build-btn { width: 100%; }
+.seed-row { display: flex; gap: 8px; }
+.seed-row input { flex: 1 1 auto; min-width: 0; }
+.seed-row button { flex: 0 0 auto; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 0.75rem 0; }
+.buttons > * { flex: 1 1 12rem; }
+
+progress { width: 100%; height: 1rem; accent-color: var(--accent); }
+.notice { padding: 0.5rem 0.75rem; border-radius: 6px; border: 1px solid var(--panel-edge); }
+.notice.error { color: var(--bad); background: var(--bad-bg); border-color: var(--bad); }
+.code-line { font-size: 1.05rem; margin: 0.5rem 0 0; }
+.code-line code { font-size: 1.1rem; font-weight: 600; }
+
+.how { padding-left: 1.25rem; margin: 0; }
+.how li { margin: 0.35rem 0; }
+
+footer { padding-bottom: 24px; text-align: center; }
+footer p { margin: 0.25rem 0; }
+
+/* "Read before playing": the call-out to heroes.html, above step 1 (the lead, 2026-11-23) */
+.callout {
+  display: block; margin: 0 0 16px; padding: 14px 16px; min-height: 44px;
+  border-radius: 10px; border: 2px solid var(--accent);
+  background: var(--accent); color: var(--accent-text);
+  font-size: 1.35rem; font-weight: 700; line-height: 1.25; text-align: center; text-decoration: none;
+}
+.callout span { display: block; margin-top: 4px; font-size: 0.9rem; font-weight: 500; }
+.callout:hover, .callout:focus-visible { filter: brightness(1.08); outline: 3px solid var(--text); outline-offset: 2px; }
+
+/* The two heroes page */
+.toc { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; margin: 0 0 1rem; }
+table.equiv { width: 100%; border-collapse: collapse; margin: 0.5rem 0 1rem; font-size: 0.95rem; }
+table.equiv th, table.equiv td { text-align: left; vertical-align: top; padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--panel-edge); }
+table.equiv th { color: var(--muted); font-weight: 600; }
+table.equiv td:first-child { width: 38%; font-weight: 600; }
+.facts { padding-left: 1.1rem; margin: 0.25rem 0; }
+.facts li { margin: 0.45rem 0; }
+h3 { font-size: 1.05rem; margin: 1rem 0 0.25rem; }
+
+/* The licence and credits page */
+.credits { padding: 0; list-style: none; margin: 0; }
+.credits li { margin: 0 0 0.9rem; }
+.credits b { display: block; }

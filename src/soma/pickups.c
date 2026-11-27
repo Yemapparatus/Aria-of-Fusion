@@ -55,14 +55,14 @@ struct Pk {                 /* at 0x03006400 */
 /* m14, the one item pool (docs/design/m14-foreign-items.md; --one-pool only): struct Pk +0x10, IWRAM
  * 0x03006410-0x0300641F (granted to R1's lane F). Zero at every start of Fusion (its start-up clears IWRAM). */
 struct Fg {                 /* at 0x03006410 */
-    u8 whose;               /* +0 the box being made or shown: 1 his things taken by Samus (the "Soma: " prefix),
-                             * 2 a Samus item taken by him (the "Samus: " box), 0 neither */
-    u8 k0, i0;              /* +1 +2 the first thing of a "Soma: " box (its name takes the prefix) */
+    u8 whose;               /* +0 the box being made or shown: 1 his things taken by Samus, 2 a Samus item taken by
+                             * him (her item's name box), 0 neither */
+    u8 free1, free2;        /* +1 +2 free since 2026-11-22 (lane D): they held the first thing of a "Soma: " box */
     u8 spots;               /* +3 station spots of his that Samus took (into the foreign record) */
-    u8 samusItems;          /* +4 Samus items he took here (MARS's own, with the "Samus: " box) */
+    u8 samusItems;          /* +4 Samus items he took here (MARS's own, with her item's name box) */
     u8 drains;              /* +5 arrivals that gave him what the foreign record held */
-    u8 lastUp;              /* +6 the upgrade id of the last "Samus: " box */
-    u8 renders;             /* +7 "Samus: " lines rendered */
+    u8 lastUp;              /* +6 the upgrade id of the last box of her item's name */
+    u8 renders;             /* +7 lines of those boxes rendered */
     u8 writes;              /* +8 foreign-record writes; bit 7 the kernel's result of the last */
     u8 lastSpot;            /* +9 the last spot Samus took for him: minor index, or 0x80 + major number */
     u8 drained;             /* +A spots the last drain gave him */
@@ -277,22 +277,13 @@ static u32 thing_text(u8 *d, u32 kind, u32 i, u32 desc)
         static const char NM[] = "Charged Swing",
                           DS[] = "Hold B to charge; let go to strike as a charged beam. Works only on the station";
         (void)i;
-#if AOF_ONE_POOL
-        if (!desc && FG.whose == 1 && kind == FG.k0)
-            return append(d, append(d, 0, (const u8 *)"Soma: ", 6), (const u8 *)NM, sizeof NM - 1);
-#endif
         return desc ? append(d, 0, (const u8 *)DS, sizeof DS - 1) : append(d, 0, (const u8 *)NM, sizeof NM - 1);
     }
     if (!desc) {
-        u32 at = 0;
-#if AOF_ONE_POOL
-        /* m14: a thing of his that Samus took: its name says whose it is (the box's first thing, "Soma: Short
-         * Sword"); every width and line of the box is measured on this same text */
-        if (FG.whose == 1 && kind == FG.k0 && i == FG.i0)
-            at = append(d, 0, (const u8 *)"Soma: ", 6);
-#endif
+        /* (m14's "Soma: " before a thing of his that Samus took is gone: the lead, 2026-11-22, "Every item and pickup
+         * is pretty explicitly Samus or Soma's") */
         n = aria_name(NAME[kind] + i, &p);
-        return append(d, at, p, n);
+        return append(d, 0, p, n);
     }
     id = DESC[kind] + i;
     if (!(p = soma_text_override(id))) {
@@ -708,10 +699,10 @@ static void cb_room(void);
  *  - A spot of the table (his things) taken while he cannot take them himself (Samus is the hero, or his record was
  *    not valid at the arrival): MARS's own call for the jingle and the message box, her kit put back as for him
  *    (nothing of it is hers), the spot's bit set in the foreign record's Soma part (fg_spot), and the box naming his
- *    things, the first as "Soma: <name>". He gets them when he is next built in play (soma_pk_foreign_drain here,
+ *    things (no prefix since 2026-11-22). He gets them when he is next built in play (soma_pk_foreign_drain here,
  *    the Aria unit's in the castle). MARS's collected bit is MARS's own, as for him: the spot is gone for both.
  *  - A spot the table does not name (MARS's own item, Samus's) taken by him: MARS's own call, which puts it in her
- *    kit (src/soma/life.c writes her record at his exit or save, as before), and the box "Samus: <name>"
+ *    kit (src/soma/life.c writes her record at his exit or save, as before), and a box with its name alone
  *    (fg_samus_box). Security levels, the story's consoles and the Metroids are the station's: MARS's box. */
 #include "kernel.h"
 #include "foreign.h"
@@ -747,14 +738,13 @@ static void fg_spot(u32 off, u32 bit)
 static void fg_message(const u8 *t, u32 n)
 {
     FG.whose = 1;
-    FG.k0 = t[0];
-    FG.i0 = t[1];
     message(t, n);
     PK.pending = 1;
 }
 
-/* The upgrades MARS can give at a spot, by its id (enums.inc), in our words. 0: no "Samus: " box (none, the security
- * levels, the ice trap, the Metroids: the station's own). */
+/* The upgrades MARS can give at a spot, by its id (enums.inc), in our words. 0: no box of ours (none, the security
+ * levels, the ice trap, the Metroids: the station's own). The box names the item alone (lane D, 2026-11-22: no
+ * "Samus: " prefix, the lead: "Every item and pickup is pretty explicitly Samus or Soma's"). */
 static const char *const FG_NAMES[29] = {
     0, 0, "Missiles", "Morph Ball", "Charge Beam", 0, "Bombs", "Hi-Jump", "Speed Booster", 0, "Super Missiles",
     "Varia Suit", 0, "Ice Missiles", "Wide Beam", "Power Bombs", "Space Jump", "Plasma Beam", "Gravity Suit", 0,
@@ -769,7 +759,7 @@ static void fg_samus_box(u32 up)
     u32 m, k;
     if (!s)
         return;
-    k = append(d, 0, (const u8 *)"Samus: ", 7);
+    k = 0;
     while (*s && k < TXT_MAX)
         d[k++] = (u8)*s++;
     if ((PK.page & 0x80) && TX[126] < 16)          /* a box of ours still up: its colour back first (as message) */
@@ -873,8 +863,6 @@ void soma_pk_obtain(u32 idx)
         FG.lastSpot = (u8)idx;
         if (on_station() && HT.lazy) {               /* the box's text once the break is prepared, as his (defer) */
             FG.whose = 1;
-            FG.k0 = soma_pk_things[2 * soma_pk_minor[2 * idx]];
-            FG.i0 = soma_pk_things[2 * soma_pk_minor[2 * idx] + 1];
             HT.defer |= 1;
             HT.deferFirst = soma_pk_minor[2 * idx];
             HT.deferN = (u8)n;
@@ -1144,8 +1132,14 @@ void soma_pk_room_pictures(void)
      * picture she takes by touch, as every station item; a canister (2026-11-22) is drawn whole for her too and
      * broken by her hit, with the break and its souls flying to her, as his (soma_pk_step_her, soma_pk_draw_her) */
     her = kernel_hero_active() == KERNEL_HERO_SAMUS;
+#ifdef SOMA_MUT_PK_PIC_SWAP             /* the foreign-pictures check's breakage (swap): his unit's own gate, as before */
     if (!her && (!SOMA_ON || !SH_RECVALID))
         return;
+#endif
+    /* (lane D, 2026-11-23, the lead: "I had an issue where Skula appeared as a missile tank"): a swap in place (or a
+     * Continue) re-enters Fusion and loads the room before his unit is on (SOMA_ON, IWRAM, is clear until his first
+     * update), so his gate kept MARS's tank there (the spot's vanilla sprite: a Missile Tank) until the next room.
+     * In the one pool the pictures are the seed's whoever plays: no gate on the hero */
 #else
     if (!SOMA_ON || !SH_RECVALID)
         return;

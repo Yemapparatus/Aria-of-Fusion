@@ -5,8 +5,8 @@ library.
 
 The hero in play walks the graph from its start; whatever a reached location holds is collected (into its owner's
 inventory: Samus's, Soma's or the world's), whatever event a reached node gives is set (one world: both heroes see it).
-Where the swap rule allows (a save room by default), the other hero takes over at a place either has reached and walks
-from there. Repeated until nothing more is reached. The point of no return (the destruct sequence) is crossed only once
+Where the swap rule allows (a save room, or anywhere but the windows World.swap_ok refuses), the other hero takes over at
+a place either has reached and walks from there. Repeated until nothing more is reached. The point of no return (the destruct sequence) is crossed only once
 everything before it has been reached; after it, only the nodes behind it are walked.
 
 Samus's damage on the station (Randovania's damage requirements): with the setting energy "per_edge" each edge is
@@ -161,7 +161,10 @@ def sweep(W, placement=None, start_hero="samus", starting=(), start_node=None, s
                 for o in heroes:
                     if o == h:
                         continue
-                    seeds = reached[h] if swap == "anywhere" else (reached[h] & W.saves)
+                    if swap == "anywhere":         # R2 lane SW: anywhere but in a refused window (W.swap_ok)
+                        seeds = [n for n in reached[h] if W.swap_ok(n, events)]
+                    else:
+                        seeds = reached[h] & W.saves
                     for n in seeds:
                         if n not in reached[o] and allowed(n):
                             if reach_node(o, n):

@@ -140,7 +140,8 @@ import verify_roms  # noqa: E402
 KEY_BITS = {"A": 0, "B": 1, "SELECT": 2, "START": 3, "RIGHT": 4, "LEFT": 5, "UP": 6, "DOWN": 7, "R": 8, "L": 9}
 HOOK_UNITS = ("fusion", "aria")
 HERO_NAMES = ("samus", "soma")       # hero 0, 1: the native heroes of engine 0 (Fusion) and 1 (Aria)
-SWAP_RULES = ("never", "save-rooms")  # the seed's swap rule, by value (kernel.h KERNEL_SWAP_*; docs/design/m14-swap.md 4)
+SWAP_RULES = ("never", "save-rooms", "anywhere")  # the seed's swap rule, by value (kernel.h KERNEL_SWAP_*; m14-swap.md 4,
+# m15-swap-anywhere.md: "anywhere" is the pause menu's Swap, R2 playtest lane SW)
 LIMITATIONS = ("Each engine is confined to its rows of the save chip. Leaving through a crossing writes the hero's live "
                "copy and an arrival resumes from it (docs/design/m1-shared-save.md section 16). The kernel has "
                "checkpoints (commit, restore, the new/continue screen; docs/design/m1-front-end.md): a castle statue "
@@ -352,7 +353,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     data symbols, for a literal pointed at a table's byte.
 
     swap_rule: the seed's swap rule (docs/design/m14-swap.md 4), one of SWAP_RULES: "save-rooms" (the default: a save
-    room's dialogue offers the swap, in images with the hero units) or "never"; None: the SeedSpec's, else
+    room's dialogue offers the swap, in images with the hero units), "anywhere" (also the pause menu's Swap, anywhere
+    but in the refused windows: docs/design/m15-swap-anywhere.md) or "never"; None: the SeedSpec's, else
     "save-rooms". The seed region's header holds it (AOF_SEED_HEADER_SWAP_RULE, read by kernel_swap_rule(); R2 step
     2, docs/design/m14-patcher.md); combined.json "swap_rule" names its value and address.
 
@@ -431,6 +433,19 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         rel = f.read()
     if len(rel) != len(roms["aria"]):
         raise BuildError("%s has the wrong size" % rel_path)
+    if seedspec is not None:
+        # batch 8 (lane P): the seed's castle palette, applied to the clean Aria before the relocation, as the patcher
+        # does (tools/rando/patch/palette.py); every guard is still checked against the clean bytes
+        from rando.patch import palette
+        import reloc_aria
+        value = palette.value_of(seedspec)
+        if value != palette.DEFAULT:
+            try:
+                look = palette.recolour(roms["aria"], value, palette.read_files(projconfig.ROOT))
+                sites = reloc_aria.read_relink(projconfig.require(cfg, "ARIA_RELINK_DATA"), L.relink)
+                rel = bytes(reloc_aria.relocate(look, sites, L.aria_delta))
+            except (seedpatch.PatchError, reloc_aria.RelinkError) as e:
+                raise BuildError("the castle palette: %s" % e)
     hook_units = parse_units(units) if isinstance(units, str) or units is None else tuple(units)
     test_hooks = tuple(t for t in (test_hooks.split(",") if isinstance(test_hooks, str) else test_hooks) if t)
 

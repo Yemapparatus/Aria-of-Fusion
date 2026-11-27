@@ -26,7 +26,7 @@ alone with swaps off about 1.3 s.
 | `game` | `"Metroidvania: Aria of Fusion Randomizer"` (the lead, 2026-11-21) |
 | `header` | `{"title": "AOF RANDO", "game_code": "AOFE"}`: the GBA header's 12-character title and 4-character code (the lead, 2026-11-21). The directive says the code is checked unused by any released game before it is used: that check is R2's (ASSUMED free) |
 | `seed`, `seed_code` | the seed and the seed code (section 8.4) |
-| `data_version` | a hash of the generator's version and its data files (`tools/rando/gen/data.py`, lane L's documents included): the output is fixed by (settings, seed, data version) |
+| `data_version` | a hash of the generator's version, its data files (`tools/rando/gen/data.py`, lane L's documents included) and, since R2 batch 3, the Python source of everything that decides placements (`SOURCE_DIRS`, `SOURCE_FILES`): the output is fixed by (settings, seed, data version) |
 | `graph` | which logic made it |
 | `settings` | the full settings, defaults included (section 8.3) |
 | `swap_rule` | lane S's swap-rule byte, written into the image as is: **0 = never, 1 = save rooms** (the default; the ship counts as one); 2-255 kept for later rules. Named after the byte: lane S's `kernel_swap_rule_byte`, which `build_combined.py --swap-rule never|save-rooms` sets and `combined.json` reports as `swap_rule` (`lane-S-R1.md`) |
@@ -35,6 +35,7 @@ alone with swaps off about 1.3 s.
 | `goal` | section 4 |
 | `chaos_ring` | whether this seed holds the Chaos Ring (drawn in 1 seed in 32; the lead, 2026-11-21) |
 | `left_out` | items the counts force out of the pool, restoratives first (section 2; empty with the defaults) |
+| `compass` | (the playtest batch after R2, lane CP, `m15-compass.md`) `{"on": the setting, "locations": [ids]}`: the locations the HUD's compass counts, decided from what they hold (`tools/rando/gen/compass.py`); optional in the schema, always written by the generator |
 | `locations` | every location of both worlds, each with its item |
 
 ## 2. Locations and items
@@ -204,12 +205,22 @@ Grave Keeper (a setting).
 | `start_items` | Soma: Grave Keeper | each hero's items from New |
 | `chaos_ring` | `"rare"` (1 in 32) | rare, never, always |
 | `logic` | `{}` | lane L's world options, passed through (`drops` is always on) |
+| `compass` | `true` (a Reading of the lead's 2026-11-22 answer; lane CP) | the number beside each hero's HP; decides nothing of the fill (`m15-compass.md`) |
+| `castle_palette` | `"aria"` (batch 8, lane P) | `"aria"` (Aria's own) or `"symphony"` (JonataGuitar's Symphony of the Colors v1.0, re-encoded); decides nothing of the fill (`m14-patcher.md` 13) |
 
 ### 8.4 Determinism, the seed code, the browser
 
 - The output is fixed by (settings, seed, data version; the data version hashes the generator's own version string
   with its data files): every random stream is seeded from a hash of the three, and nothing depends on Python's hash
   order (the test runs the generator under two `PYTHONHASHSEED`s).
+- **The data version hashes the placement-deciding code too** (R2 batch 3, the coordinating session's decision,
+  2026-11-22; `m14-integration.md` 7.1). Beside `GENERATOR` and the data files it hashes, as bytes in sorted path
+  order, every `.py` file directly in `tools/rando/gen` and `tools/rando/logic` and `tools/world_links.py` (which makes
+  the seed's links), read from the package's own files (`data.source_texts()`; the web page ships them, since it
+  imports them). So any change to the fill, the logic or the link generator changes every seed code, and a code always
+  names the same placements within a release. **This replaces bumping `GENERATOR` by hand** (which a fill change of
+  batch 3 had missed). Unit test `test_rando.TestOutput.test_data_version_hashes_the_sources`: one changed byte of
+  `fill.py`'s text, in memory, changes the data version and the code's tag.
 - **The seed code** (`AOF1-...`): base64url of a raw deflate of `[seed, the settings that differ from the defaults,
   the data tag]` with a 16-bit check. With default settings it is 27 characters (seed 1: `AOF1-KRmLNtSprtVRMkw1NlWKBQA`);
   a fixed link table in the settings makes it long (about 600 characters for `links-world.json`); lane X's options
@@ -544,6 +555,25 @@ The JSON Schema (draft 2020-12) of SeedSpec version 1, as `tools/rando/gen/seeds
       "type": "string"
      },
      "mars": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "compass": {
+   "type": "object",
+   "required": [
+    "on",
+    "locations"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "on": {
+     "type": "boolean"
+    },
+    "locations": {
+     "type": "array",
+     "items": {
       "type": "string"
      }
     }

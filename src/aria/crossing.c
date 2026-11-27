@@ -179,8 +179,10 @@ static void aria_arrive(unsigned local, const struct AriaArrival *a)
 #endif
         {
             aria_set_event_flag(EVENT_OPENING_SEEN);
+#if !AOF_ONE_POOL || defined(ARIA_MUT_OPENING_SOUL)    /* lane PB: no opening soul in the randomizer (below) */
             aria_soul_counts[0] = (aria_soul_counts[0] & 0xF0) | OPENING_SOUL_COUNT;
             aria_equipped_red_soul = OPENING_RED_SOUL;
+#endif
         }
         /* m5: the image's Soma start (data: tools/build_combined.py --soma-start, the demo images' seeds/
          * soma-demo-100.json; an empty table elsewhere): byte writes on the player block, only when Soma is the hero
@@ -773,8 +775,32 @@ static void swap_heal(unsigned hero)
     b[6] = 0xA0;
     kernel_hero_write(KERNEL_ENGINE_ARIA, hero, b);
 }
+/* The lead, 2026-11-24: "Recharge rooms and Aria save rooms should heal both Soma and Samus" (lane SW,
+ * docs/design/m15-swap-anywhere.md 12). At a statue's touch (its prompt opening: swap.c aria_swap_prompt, every rule)
+ * the hero standing there is healed by the statue as always; the other hero's record is healed as swap_heal heals the
+ * incoming hero's, written only when something changes (a full record costs no chip store). ARIA_MUT_NO_HEAL_OTHER (a
+ * check's breakage): the other hero is left as recorded. */
+void aria_heal_other(void)
+{
+    u32 r[KERNEL_HERO_SOMA_SIZE / 4];
+    u8 *b = (u8 *)r, *p = b + SR_HDR;
+    unsigned hero = kernel_hero_active() == KERNEL_HERO_SOMA ? KERNEL_HERO_SAMUS : KERNEL_HERO_SOMA;
+    u32 n = hero == KERNEL_HERO_SOMA ? SR_PAYLOAD : 0x20;
+
+#ifdef ARIA_MUT_NO_HEAL_OTHER
+    return;
+#endif
+    if (!aria_in_adventure() || !kernel_hero_read(hero, r) || b[0] != hero + 1 || b[1] != 1
+        || (b[2] | (u32)b[3] << 8) != n || (b[4] | (u32)b[5] << 8) != sr_crc16(p, n))
+        return;
+    if (hero == KERNEL_HERO_SOMA ? (p[0x1E] == p[0x22] && p[0x1F] == p[0x23] && p[0x20] == p[0x24] && p[0x21] == p[0x25])
+                                 : (p[0] == p[2] && p[1] == p[3] && p[4] == p[6] && p[5] == p[7] && p[8] == p[9]))
+        return;
+    swap_heal(hero);
+}
 #else
 static void swap_heal(unsigned hero) { (void)hero; }
+void aria_heal_other(void) {}
 #endif
 
 /* The outgoing hero faces left? Soma: slot 0's +0x58 bit 6. Samus: her own gSamusData.direction (KEY_LEFT 0x20), in
@@ -890,6 +916,73 @@ static void swap_leave_to(unsigned target)
     if (target == 0)
         target = KERNEL_ARRIVAL(KERNEL_ENGINE_ARIA, left ? KERNEL_LOCAL_RESUME_LEFT : KERNEL_LOCAL_RESUME);
     kernel_handover(target);
+}
+
+/* ---- R2 playtest, lane SW (docs/design/m15-swap-anywhere.md 3): the pause menu's Swap (menu_swap.c), kept apart
+ * from the statue's path above. The same steps and the same re-entry (KERNEL_LOCAL_RESUME, or _LEFT: the facing
+ * kept), with two differences:
+ *  - the spot is the one every room entry records (sub_0801083C: the camera's y less 0x30 in every room), not the
+ *    statue's (sub_08012688 takes the 0x30 off only in rooms one screen tall, the statue rooms among them; elsewhere
+ *    its spot comes back outside the room's bounds: m14-swap.md 10.3, landing_probe.py), so the incoming hero stands
+ *    where the outgoing one stood in any room;
+ *  - nobody is healed: a swap away from a save room is not a save room's rest (no VISITOR_STATUE, no swap_heal).
+ * Nothing is committed. ARIA_MUT_MENU_SAME_HERO (a check's breakage): the active hero is not changed. */
+void aria_room_spot(void *unk60);
+void aria_menu_swap_leave(void) __attribute__((noreturn));
+void aria_menu_swap_leave(void)
+{
+    unsigned out = kernel_hero_active(), file = aria_current_save_slot >> 1, ok, left = swap_facing_left(out);
+    unsigned in = out == KERNEL_HERO_SOMA ? KERNEL_HERO_SAMUS : KERNEL_HERO_SOMA;
+
+    if (file < KERNEL_SAVE_FILES)
+        kernel_save_set_active_file(file);
+    file = kernel_save_active_file();
+    aria_room_spot((void *)0x02000060);             /* gEwramData->unk_60 */
+    aria_statue_summary((void *)0x02000060);
+    aria_visitor(VISITOR_HOST);
+    kernel_save_clear_live(KERNEL_ENGINE_ARIA);
+    ok = aria_save_slot_raw(LIVE_SLOT(file)) == 0;
+    if (ok) {
+        aria_visitor(VISITOR_RECORD);
+        soma_native_store();
+        kernel_save_mark_live(KERNEL_ENGINE_ARIA);
+    }
+    if (!ok)
+        kernel_restore_entry();
+#ifndef ARIA_MUT_MENU_SAME_HERO
+    kernel_hero_set_active(KERNEL_ENGINE_ARIA, in);
+#endif
+    kernel_handover(KERNEL_ARRIVAL(KERNEL_ENGINE_ARIA, left ? KERNEL_LOCAL_RESUME_LEFT : KERNEL_LOCAL_RESUME));
+}
+#endif
+
+#if AOF_ONE_POOL
+/* Lane PB (docs/design/m15-playtest-station.md 2; the lead, 2026-11-22: "Soma shouldn't have a starting red soul
+ * anymore, since red souls act as missiles now"). In the randomizer's images (the one item pool) the opening's first
+ * red soul (soul 0, owned once and worn: the opening scenes in 00-00 grant it, m1-aria-track.md 2.3) is not his. A new
+ * game that starts elsewhere skips it above; at the castle's start the opening plays (its arrival's `opening`) and
+ * grants it itself, inside a step of its script (script 3): mode.c's scene hook takes soul 0's count and the worn red
+ * soul before each such step (n0, w0) and calls this after it, which undoes what that step gave of them. Since the
+ * lead's answer of 2026-11-22 ("Yes": the Winged Skeleton goes into the pool) soul 0 can be a seed's item, given by a
+ * pickup or a drop and never by the scene's script, so only the step's own change is undone. ARIA_MUT_OPENING_SOUL (a
+ * check's breakage): the soul kept, as before. */
+void aria_opening_soul_undo(u32 n0, u32 w0)
+{
+#if defined(ARIA_MUT_OPENING_DROP_ALL)    /* soma-own-moves' breakage: soul 0 dropped whoever gave it (as before) */
+    (void)n0;
+    (void)w0;
+    aria_soul_counts[0] &= 0xF0;
+    if (aria_equipped_red_soul == OPENING_RED_SOUL)
+        aria_equipped_red_soul = 0;
+#elif !defined(ARIA_MUT_OPENING_SOUL)
+    if ((aria_soul_counts[0] & 0x0F) > (n0 & 0x0F))
+        aria_soul_counts[0] = (u8)((aria_soul_counts[0] & 0xF0) | (n0 & 0x0F));
+    if (aria_equipped_red_soul != w0 && aria_equipped_red_soul == OPENING_RED_SOUL)
+        aria_equipped_red_soul = (u8)w0;
+#else
+    (void)n0;
+    (void)w0;
+#endif
 }
 #endif
 

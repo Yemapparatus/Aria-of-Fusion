@@ -151,13 +151,14 @@ def links_file(out):
     return path
 
 
-def image(name, defines=None, links=None, spec=None, soma_pickups=None):
+def image(name, defines=None, links=None, spec=None, soma_pickups=None, samus_pickups=None):
     """The goal image (module docstring), with breakage defines; spec: another SeedSpec, soma_pickups: another station
-    table. Returns (path, build info)."""
+    table, samus_pickups: another castle table. Returns (path, build info)."""
     sm = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["samus_mode"]
     opts = dict(units="all", front_end=True, hero_screen=True, hero_units=True, fusion_base="mars",
                 start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
-                samus_pickups="seeds/samus-pickups.json", soma_pickups=soma_pickups or "seeds/soma-pickups.json",
+                samus_pickups=samus_pickups or "seeds/samus-pickups.json",
+                soma_pickups=soma_pickups or "seeds/soma-pickups.json",
                 one_pool=True, ship_depart=True, seed_tables=spec or seedspec(), links=links or sm["links"])
     if defines:
         opts["defines"] = dict(defines)
@@ -602,7 +603,9 @@ def goal_mimic():
         return C.base_unavailable("mars")
     out = C.out_dir("goal-mimic")
     mut = _mutation("GOAL_MIMIC_MUTATE", MIMIC_MUTATIONS)
-    img, info = image("goal-mimic" + ("-mut-" + mut if mut else ""), {MIMIC_MUTATIONS[mut]: 1} if mut else None)
+    # the castle table with nothing of hers on the statue walk (the integration, R2 batch 10: lane D's castle canisters)
+    img, info = image("goal-mimic" + ("-mut-" + mut if mut else ""), {MIMIC_MUTATIONS[mut]: 1} if mut else None,
+                      samus_pickups=DW.castle_table_off_walk(out))
     res, problems = {"mutation": mut or None}, []
 
     def want(cond, msg, *a):

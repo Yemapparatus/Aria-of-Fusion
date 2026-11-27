@@ -185,8 +185,11 @@ def start_items(spec, hero):
 # build/dbg-drops; tools/emu_checks/drops.py "drops-first-records" compares every byte with the engine's own on each
 # run): cvaos sub_08014548's level 1 kit (sub_08033DA4: level 1, HP 320, MP 80, STR 10, CON 12, INT 11, LCK 9; the
 # first weapon and armour owned and worn, no accessory: +0x11 0xFF), sub_08046A18's soul sets (+0x174-+0x18B 0xFF),
-# sub_0804C3C8's buttons, and what the opening leaves (the first red soul owned once and worn). Numbers only.
-SOMA_NEW_GAME = {0x0D: 1, 0x11: 0xFF, 0x1D: 1, 0x58: 1, 0x93: 1, 0xC0: 1,
+# sub_0804C3C8's buttons. Not what the opening leaves (the first red soul owned once and worn, +0xC0 low nibble and
+# +0x0D): lane PB (the lead, 2026-11-22: "Soma shouldn't have a starting red soul anymore"; m15-playtest-station.md 2)
+# took it out of the randomizer's new game (src/aria/crossing.c aria_opening_soul_drop), so his first record has none.
+# Numbers only.
+SOMA_NEW_GAME = {0x11: 0xFF, 0x1D: 1, 0x58: 1, 0x93: 1,
                  0x13C: 2, 0x13E: 1, 0x141: 2, 0x143: 1}
 SOMA_NEW_GAME_U16 = {0x1E: 320, 0x20: 80, 0x22: 320, 0x24: 80, 0x26: 10, 0x28: 12, 0x2A: 11, 0x2C: 9}
 SOMA_SOUL_SETS = (0x174, 0x18C)

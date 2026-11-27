@@ -1,0 +1,279 @@
+# The playtest batch after R2: Soma on the station, and the hatch (lane PB)
+
+Lane PB of the playtest batch after round R2 (2026-11-22). Three of the lead's notes on R2's seed 1
+(`00-lead-directives.md`, "2026-11-22: three answers, the R2 seed's playtest notes, swap anywhere"):
+
+> * Soma should not have slide on the station by default, and air slide should be linked to it
+> * Soma shouldn't have a starting red soul anymore, since red souls act as missiles now. Make sure missile blocks are
+>   weak to all red souls, I was unable to break a missile block with Giant Skeleton
+> * I entered a door in Fusion, then turned around instantly as the hatch was closing again and I got stuck in the
+>   hatch and softlocked
+
+Base: m1 at 8ee230b (R2 batch 3), merged into the lane's branch before the suite. Addresses are vanilla.
+
+## 1. His slide on the station only from Skeleton Blaze, the air slide with it
+
+**What it was** (VERIFIED by reading `src/soma/hero.c`, `soma.c` and `tools/build_combined.py` `RANDO_OPTIONS`): the
+Soma playtest mode's station rules (the lead, 2026-11-17: "Free back dash, no free slide"; the slide begun in the air,
+m8-soma-mode.md 17; the Buer hop, 2026-11-18) were built only into images with `AOF_SAMUS_MODE`. The randomizer's
+composition is not the playtest mode, so a randomizer Soma got the visitor's grant (`SOMA_VISITOR_ABILITIES` 0x03:
+back-dash and slide) from New, had no slide in the air at all and no Buer hop.
+
+**Fix.** `numbers.h` `SOMA_OWN_MOVES` = `AOF_SAMUS_MODE || AOF_ONE_POOL` (the one item pool: every randomizer image)
+replaces `AOF_SAMUS_MODE` at the three places: the grant (`hero.c`: the back-dash only, the slide from his record's
+Skeleton Blaze, owned and switched on), the slide begun in the air (`soma.c`: with the slide's bit, before a one-tile
+opening), the Buer hop (`soma.c` `hop_wanted`). Lane X2's slide out of a passage he is stuck in (`passage_stuck`) is
+untouched and holds in every image. The Buer hop came with the same switch (Soma's answer to the bomb jump into a
+lidded one-block hole, which the logic's `Can Use Bombs` with the slide stands for); the lead (2026-11-22, answer 4:
+"Yes") keeps it.
+
+**The logic** (VERIFIED by reading): nothing counted a slide he does not own. `tools/soma_logic.py` gives `slide` only
+for Skeleton Blaze or the Giant Bat (`GATE_SOULS["slide"]`; the walker's slide on the ground and in the air both ask
+`kit["slide"]`), the capability table translates `fusion.MorphBall` to the same two souls, and a Fusion passage asks
+`fusion.MorphBall` of either hero (`world.py`). Unchanged.
+
+**Check** `soma-own-moves` (MARS base; a one-pool image with both tables, the way back and New as Soma at the castle's
+start, as the randomizer's): with no Skeleton Blaze his abilities are 0x09 (Grave Keeper, Kicker Skeleton), DOWN+A
+never slides, no slide in the air before a laid one-tile opening; with Skeleton Blaze in his record 0x0B, DOWN+A
+slides, one slide in the air (10 frames of the slide's body off the ground), and DOWN, R with Buer one hop.
+VERIFIED: passes; mutations `slide` (`SOMA_MUT_MODE_SLIDE`), `noairslide` (`SOMA_MUT_NO_AIR_SLIDE`), `nohop`
+(`SOMA_MUT_NO_HOP`) each fail it at the step named (run 2026-11-22, `build/mut-own-*`).
+
+## 2. No red soul from New; every red soul breaks missile blocks
+
+### 2.1 The opening's red soul
+
+**What it was** (VERIFIED by reading and by the check): Aria's opening in 00-00 leaves Soma the first red soul (soul 0,
+the Winged Skeleton, owned once and worn: `m1-aria-track.md` 2.3). In the randomizer New as Soma starts at the
+castle's start, whose arrival plays the opening, so the scene gave it him; a start anywhere else gave it in
+`crossing.c`; and lane D's first record (the hero who does not start, `tools/rando/patch/drops.py` `SOMA_NEW_GAME`)
+copied it (+0xC0 low nibble 1, +0x0D 1). The generator's starts (`settings.py`: Grave Keeper) and the station table's
+(`seeds/soma-pickups.json`: Grave Keeper, Kicker Skeleton) hold no red soul; `seeds/soma-demo-100.json` is the demo
+images' only (no randomizer code reads it).
+
+**Fix** (one-pool images only; the playtest mode and the demos keep Aria's opening as it is):
+- `src/aria/crossing.c`: a start elsewhere no longer gives the soul. At the castle's start the opening's script
+  (script 3) gives it inside one of its own steps (VERIFIED by `soma-own-moves`: undone with no door passed), so
+  `mode.c`'s scene hook (`AOF_WAY_BACK`, which every randomizer image has) takes soul 0's count and the worn red soul
+  before each step of that script and `aria_opening_soul_undo()` undoes only what the step gave. The lead (2026-11-22,
+  answer 5: "Yes") put the Winged Skeleton into the pool as one more red soul (`tools/rando/gen/data/pool.json`, red
+  souls 0-54; seed 1 places it at the Forbidden Area's Joyeuse spot), so a Winged Skeleton a pickup or a drop gives
+  stays his (the first build's drop at every door and after every step is gone).
+- `tools/rando/patch/drops.py`: the first record has no red soul.
+- `tools/soma_logic.py`: a Missile Geron needs a red soul owned (it was always his). The playtest mode's walk keeps the
+  opening's soul in its start (`before`), as that mode's new game does.
+
+**Checks.** `soma-own-moves` step `start`: after the opening his block owns no red soul and wears none, and a Winged
+Skeleton then put in his block (owned and worn, as a pickup gives it) while the opening's scene still runs is his 60
+frames later (VERIFIED; mutations `opening`, `ARIA_MUT_OPENING_SOUL`, and `dropall`, `ARIA_MUT_OPENING_DROP_ALL`, the
+first build's rule, each fail it). Unit tests `test_soma_no_red_soul_from_new` (VERIFIED: fails
+with `SOMA_NEW_GAME` given +0x0D and +0xC0 back, 2 failures) and `test_kit` (no Missile Geron from New).
+
+### 2.2 Missile blocks against every red soul
+
+**Measured** (spike `tools/spikes/m15-playtest-station/reds_missile.py`, Sector 1 room 21, each red soul thrown with
+UP+B against missile blocks, clip 0x54, laid in the room's clipdata; VERIFIED 2026-11-22):
+- the lead's case: the Giant Skeleton (byte 41) breaks **nothing** at a two-block wall right before him. Its skull's
+  middle, the only point that met blocks (`reds.c`: the thrower's frame box was `aria_box(..., 0)`), rises from 26 px
+  up to about 40 px over the floor while it passes the wall, so it goes over a block its 32 x 32 box covers;
+- with the rule as it was (the check's ring layout below, mutation `point`), 18 of the 51 red souls with a hit broke
+  no block at all: Rock Armor, Student Witch, Fleaman, Evil Butcher, Werewolf, Harpy, Une, Ukoback, Disc Armor,
+  Ripper, Werejaguar, Weretiger, Biphron, Skull Millione, Gladiator, Red Minotaur, Balore, Killer Mantle. Their hit
+  boxes met the station's sprites but not its blocks (only boxes passed `blocks` did), a thrown knife or dagger turned
+  back at a wall's probe 5-6 px before its box, a runner turned round at one, and a fire made inside a block was
+  deleted.
+
+**Fix** (`src/soma/reds.c`):
+- `aria_box`: every red soul's box is a missile to the cells it covers (`missile_box`), as its hit is to the sprites.
+  The thrower's small box (the boulder, the dish, the bomb and grenade before their blast) keeps its own checked rule
+  (`BOX_OWN_RULE`: its middle as it flies, the dish after the lead's 41 frames, the blast's box), which
+  `soma-reds-thrower` measures; the Giant Skeleton's frame box is not that one and now breaks.
+- `wall_hit`: a wall a soul's object meets (the room move's side probe, the knife's and the Harpy's dagger's probe, the
+  Biphron runner's turn) takes a missile's hit before the object turns, stops, bounces or goes.
+- `o4_made_in_block`: the Werewolf's and the Biphron's fire made inside a block gives it a missile's hit first.
+- `REDS_MUT_BOX_POINT` restores the rule as before.
+
+Four red souls have **no hit** at all (Aria's own: Killer Doll's decoy, Nemesis, Kyoma Demon's invincibility,
+Chronomage's clock; combat.c's "souls with no box") and break nothing. **Reading:** they are not missiles.
+
+### 2.3 The logic's missiles: the red souls that reach a block from every side
+
+The lead (2026-11-22, answer 6): "Yes, logically, but all souls should break em": in play every red soul breaks
+missile blocks (2.2), and the logic counts as missiles only the red souls that reach a block from every side.
+**Measured** (spike `tools/spikes/m15-playtest-station/reds_sides.py` with the check's layouts; VERIFIED 2026-11-22):
+each red soul against a block on one side at a time, `ahead` (a two-block wall right before him), `above` (the row
+right over his head, over him and a cell each side) and `below` (the floor beside him, two cells before him and one
+behind), up to three throws a side (some souls' ways are Aria's chance: the Slime broke the row over him on one throw
+of two). Nine broke a block on all three: **Bat, Ghost, Tiny Devil, Cockatrice, Needles, Disc Armor, Slime, Mandragora,
+Giant Skeleton** (`soma_logic.py` `MISSILE_SOULS`, `GATE_SOULS["missile"]`; the walk passes a missile block from any
+side for them, as for the Slime before). The other 42 with a hit reach one or two sides (most go ahead and over him,
+not down). Missile Gerons are sprites and stay any red soul with a hit (`HIT_SOULS`, 51; `kit["geron_missile"]`).
+`make_caps.py`: `fusion.Missiles`, `fusion.MissileData` and `fusion.DiffusionMissileData` from `MISSILE_SOULS`,
+`fusion.tpl.Can Kill Geron` and `Can Kill Stabilizer Geron` from `HIT_SOULS`; `capabilities.json` regenerated.
+`python3 tools/soma_logic.py check` passes on `seeds/soma-pickups.json` (VERIFIED). Seeds 1-40: section 4.
+
+**Then five, and the two power bombs** (the lead, 2026-11-23): "Lets remove Ghost, Needles, and Cockatrice from the
+\"is missiles\" pool. I don't think they will be reliable enough. Also, Mandragora and Bomber Armor, as \"power
+bombs\" shouldn't break missile blocks, only reveal them". `MISSILE_SOULS` is now **Bat, Tiny Devil, Disc Armor, Slime,
+Giant Skeleton**. Mandragora and Bomber Armor stay his power bombs in the logic (`GATE_SOULS` "bomb" and "pbomb",
+`POWER_BOMB_SOULS`). Missile Gerons are unchanged (`HIT_SOULS`, the 51 with a hit: a Geron is a sprite; the walk
+already passes every Geron with a power bomb, so the two make no difference there). Capability table regenerated.
+
+**In play** (VERIFIED by reading mf `block.c` and by the check): Fusion's power bomb (`CAA_POWER_BOMB`) reveals a
+missile block (its clip value becomes the revealed tilemap value 0x8006, still solid: `BlockCheckRevealOrDestroy
+NonBombBlock`) and breaks Power Bomb and bomb blocks; a missile block's weakness is the missile's alone. Mandragora's
+end is Fusion's own power bomb (`combat.c` `md_blast_begin`; its scream breaks nothing since round 6), so it already
+only revealed: the 2.3 survey had counted a reveal as a break. Bomber Armor's bomb is Fusion's power bomb too
+(`sc_pb_blast`), but it was a missile to the walls it met (`wall_hit` in the move), at its middle as it flew, and in its
+own blast's box when Fusion's could not start. Now (`reds.c`): its move hits no wall as a missile (`th_move_hit`), it
+breaks nothing as it flies, and its own blast is a power bomb to its box (`th_pb_box`). Every other red soul with a hit
+still breaks missile blocks (**Reading**: Ghost, Needles and Cockatrice too, by the lead's "all souls should break em").
+
+**Checks** `soma-reds-missile-a` (bytes 1-28) and `-b` (29-55), vanilla base: each red soul in a ring of blocks one
+free cell around him (and Needles, the Ukoback and the Giant Skeleton also at the two-block wall right before him;
+the logic's nine on each of the three sides of 2.3, up to three throws a side): every soul with a hit breaks one within
+240 frames, the Giant Skeleton breaks the wall, the four without a hit break none, the logic's missiles break one on
+every side. VERIFIED: both pass; mutation `point` (`REDS_MUT_BOX_POINT`) fails both (8 souls in -a, 10 and the Giant
+Skeleton's wall in -b; `build/mut-reds-point`); mutation `logic` (the Winged Skeleton judged as a logic missile: it
+reaches ahead only) fails -a. Since the lead's 2026-11-23 answer the check tells a revealed block (0x8006) from a
+broken one (any other value: 0 once it is gone), judges the five on every side, and judges Mandragora and Bomber Armor:
+no block of the ring broken, at least one revealed (VERIFIED: both pass; each revealed the ring's 20 cells and broke
+none). Mutation `pbmissile` (`REDS_MUT_PB_MISSILE`: Bomber Armor's bomb a missile as before) fails -b (Bomber Armor
+broke a block of the ring; VERIFIED, `build/mut-reds-pb`). `soma-reds-thrower` still passes with
+`BOX_OWN_RULE` (it failed on the dish's 41-frame delay and the boulder's landing before that rule; VERIFIED).
+
+## 3. The hatch: not reproduced
+
+### 3.1 Sector 2's save and navigation rooms (the lead's answer 7)
+
+The lead (2026-11-22): "Between a save and navigation room I think sector 2, Soma". On both bases (spike
+`tools/spikes/m15-playtest-station/s2_hatches.py`, the rooms' sprite lists and door lists read from each base ROM;
+VERIFIED) Sector 2's navigation room is room 2 and its save rooms 1, 16, 38, 40 and 49; the one door between them is
+room 2's right (door 8, block x 16) to room 1's left (door 7, block x 2), both HATCH_CAN_LOCK, the hatch at block x 15
+in room 2 and x 3 in room 1. Every other sector's pair is the same shape (rooms 1 and 2).
+
+Tried (spike `tools/spikes/m15-playtest-station/hatch_s2.py`, the probe's hand-over to Sector 2's elevator room 29,
+through room 2 into room 1 and back, an attempt at each pass, `build/m15-s2/`; VERIFIED 2026-11-22), on the vanilla and
+the bare MARS base (the randomizer's), Soma with Skeleton Blaze and the blue soul named:
+
+| Way back (pressed n frames after the room change) | Bases | End of every attempt |
+|---|---|---|
+| walk (held from 0) | both | room 1 x 280 (in the hatch at x 243 when it shut, right of its middle: out by the room side) or back in room 2 |
+| slide at 44, 47, 49, 51, 53, 55 | both (49-55 MARS) | back through into room 2 (x 901), or room 1 x 297-309 |
+| back-dash at 44, 47, 49, 51, 53, 55 | both (49-55 MARS) | back through (room 2 x 901-919), or room 1 x 280-309 |
+| jump at 0, 46, 50 | both (46, 50 MARS) | room 1 x 288-315 |
+| the Giant Bat (R, then the way back) at 0, 44, 47, 49-55 | both (49-55 MARS) | room 1 x 280-332 |
+| Black Panther (R and the way back) at 0, 44, 47, 49-55 | both (49-55 MARS) | back through to room 2 (x 776-912, down its slope), or room 1 x 280-440 |
+
+No attempt left him in a shut hatch's block or unable to move. The navigation room's own hatches did not close behind
+him on either base at the game's state from New (state 2, open); only the save room's hatch (x 3) closes. **A
+navigation lock** (Fusion locks a navigation room's hatches at some story events, mf `sNavigationRoomHatchLockEvents`:
+17 events lock Sector 2's): gEventCounter set to 0x4E (EVENT_PLASMA_BEAM_ABILITY_RECOVERED, both hatches) on the
+vanilla base: entering from the save room and walking back, the hatch shut on him and put him back in the room (x 935);
+on its navigation pad he took Fusion's navigation pose (0x36) and the event went on to 0x4F; after it he left by
+the right door (a swing at its hatch, as at any shut hatch). On the MARS base the same events locked nothing (0x4E and 0x0D: the hatch stayed open, he
+walked back through). **Not tried:** seed 1's own event counter on arriving there, the lead's exact keys, other
+sectors' pairs, Main Deck's save and navigation rooms (no door joins one of each there).
+
+### 3.3 The lead's own image, every sector (the lead, 2026-11-23)
+
+The lead: "From the navigation room into the save room, then turned around in the save room and got stuck. Fairly
+early in the seed." The image the lead played (seed 1, `AOF1-Q3qLNtSprtVRMjewNFKKBQA`, SHA-1 00b57066, from
+`build/playtest` of the main checkout, copied to this worktree's `build/m15-lead/`; R2 batch 2's code, Soma with the
+free slide as then). Spike `tools/spikes/m15-playtest-station/lead_save_room.py` (VERIFIED 2026-11-23, rows in
+`build/m15-lead/`): New as SOMA, through the opening, Mina's "Go to the station?" and Yes (the image's own way, no test
+unit), the release under the ship; then each sector's save room 1 loaded through its door from navigation room 2
+(Sectors 1, 2, 3, 5, 6: room 1's left door, x 288 on arrival; Sector 4: its right door, x 928) as Fusion's area
+connection loads a room (gCurrentArea, gLastDoorUsed, a black fade, gSubGameMode1 3), Soma as from New (Grave Keeper,
+the free slide of that tree's code, INFERRED by reading it; no other soul), and the way back pressed from the room's first frame of play:
+
+| Way back (frames after the first frame of play) | Attempts | End |
+|---|---|---|
+| walk, held from 0, 3, 6, 9 | 24 | in the save room beside the shut hatch (x 280 / 935), or back in room 2 |
+| slide at 0, 2, 4, 6, 8, 10 | 36 | the same |
+| back-dash at 0, 2, 4, 6, 8, 10 | 36 | the same |
+| jump at 0, 3, 6; standing still | 24 | the same |
+| into the room toward the save pad 40-58 frames, then back | 30 | x 280-282 (the hatch shut), RIGHT walks |
+| to the pad and standing 150 frames, then B or A, then back | 36 | the same (the pad did not take him: he stopped 25-85 sub-pixels past its middle) |
+
+Each attempt ended with LEFT and RIGHT for 30 frames each: in every one of the 186 he moved (or the shut hatch held
+him on one side and the other side walked), no hatch block held him, Fusion stayed in play (sub-mode 2) and his pose
+was ordinary. **Not reproduced** on the lead's image either. **Not tried:** the lead's own keys and state on arrival
+(a soul equipped, the bat or a slide carried through the door, a fight), the save pad's prompt and the swap
+question taken there (the pad never took him in these attempts), Main Deck's rooms.
+
+### 3.2 Sector 1 (the first try)
+
+Tried (spike `tools/spikes/m15-playtest-station/hatch_turn.py`, MARS demo base, soma-hatch's image: Sector 1 save room
+19's left hatch into room 21, whose hatch at block x 15 closes about 11 frames after the game resumes; VERIFIED
+2026-11-22, rows in `build/m15-hatch/`):
+
+| Hero, way back | In the hatch when it shut | Then |
+|---|---|---|
+| Soma, RIGHT held from the room change | x 971 (inside, left of its middle) | out by the room side (x 935), walks away |
+| Soma, back-dash (L) at frames 44 / 47 | 901 / never (back through before it shut) | free / in room 19 |
+| Soma, slide (RIGHT, DOWN+A) at 44 / 47 | 802 / 1007 (right of its middle) | free / out by the door side, room 19 32 frames later |
+| Soma, slide while turning (DOWN+RIGHT+A) at 40 / 46 | 961 / 996 | free / room 19 |
+| Samus, RIGHT held; RIGHT+A at 40 / 46 | 925-929 (stopped at its face: her turn is slower) | free |
+| Soma and Samus put at x 1000 while it closed | inside | out by the door side, room 19 about 33 frames later (Samus is left inside until she moves, as Fusion does) |
+
+Neither hero was stuck: m5's rule (`soma.c`, a body's middle inside a shut block goes out by the nearer side, the
+soma-hatch check) and Fusion's own both hold, and from the gap behind the shut hatch the door takes the hero back.
+**Not tried:** other hatches (an arrival nearer its hatch, a hatch that locks for an event, MARS's level hatches), the
+Giant Bat, Black Panther's dash, Samus's speed booster or morph ball, seed 1's own rooms. **Check**
+`hatch-turn-mars-demo` keeps three of the cases (Soma walking and sliding back, Samus walking back): never lifted, never
+in the shut block for more than 2 frames, free or back in room 19. VERIFIED: passes; `HATCH_TURN_MUTATE=lift`
+(`SOMA_MUT_HATCH_LIFT`) fails it (soma-slide lifted from y 2495 to 2398).
+
+## 4. Seed 1, and seeds 1-40
+
+VERIFIED (`make rando-bundle`, then `python3 -m tools.rando patch --seed 1`; the bundle's ROM scan passed each time):
+
+| Base | Seed 1's code | Image SHA-1 |
+|---|---|---|
+| 552148d (R2 batch 2, the lead's playtest) | `AOF1-Q3qLNtSprtVRMjewNFKKBQA` | 00b57066af27702ebdd73d33720ff19f41b6219e |
+| 8ee230b (R2 batch 3) | `AOF1-8C6LNtSprtVRMrawSFSKBQA` | 1892b1251e8aadfa8ba03eb6444122bf6a8cfbed |
+| 059ee06 (this lane's first head: every red soul with a hit a logic missile) | `AOF1-prWLNtSprtVRMkxNNlWKBQA` | 65e6bbd16d564093b20bb3977cd4f85d7aef5a7d |
+| this lane on m1 5fe7640 (the lead's four answers: the Winged Skeleton in the pool, the every-side missiles) | `AOF1-4K2LNtSprtVRMko1NFaKBQA` | 6e9bacc2fddb93dda010f98b77e62d8ea820f1e5 |
+| this lane on m1 694599f (five missiles, the power bombs reveal) | `AOF1-4OKLNtSprtVRMk42MFOKBQA` | c8fcb99672df7e6e59ed7d6fa0c1cde792e5602d |
+| this lane on m1 12f7621 (the Giant Ghost needs Skula under water) | `AOF1-IAaLNtSprtVRSrYwSVWKBQA` | 0be488d61e9460adf4616d82d4ce3dbfc093bc5f |
+
+Seeds 1-40 at each of the last three heads (`python3 -m tools.rando generate --seed N`, then `patch --seed N`; VERIFIED
+2026-11-22, 23 and 24):
+each is beatable from Samus's start and from Soma's, and every location of each is held (the patcher's report: 0 not
+held).
+
+## 5. Resources
+
+No RAM, patch site, OBJ tile, palette row or save byte taken: the code is in `reds.c`, `hero.c`, `soma.c` (the Soma
+unit's ROM) and in `crossing.c` and `mode.c` (the Aria unit's ROM), called from an existing hook (the scene script's).
+`m3-heroes.md` section 6 is unchanged.
+
+## 6. The lead's answers (2026-11-22, `00-lead-directives.md` "eight answers on the playtest batch")
+
+1. **The Buer hop in the randomizer:** "Yes" (kept, section 1).
+2. **The Winged Skeleton:** "Yes": into the pool as one more red soul (2.1).
+3. **Which red souls are missiles in the logic:** "Yes, logically, but all souls should break em": in play every red
+   soul with a hit breaks them (2.2), the logic counts the nine that reach a block from every side (2.3).
+4. **The hatch:** "Between a save and navigation room I think sector 2, Soma": tried there, not reproduced (3.1);
+   then "From the navigation room into the save room, then turned around in the save room and got stuck. Fairly early
+   in the seed": tried on the lead's own image at every sector, not reproduced (3.3).
+5. (2026-11-23) **Five missile souls; Mandragora and Bomber Armor reveal missile blocks, never break them** (2.3).
+
+Run at the last head: `make test-unit` and the `soma-*`, `hatch-*` and `rando-*` emulator checks (the lane's report);
+the full suite is lane I's.
+
+## 7. The Giant Ghost under water (the lead, 2026-11-24)
+
+The lead: "Giant Ghost shouldn't work underwater in the station without Skula".
+
+- **In play** (`combat.c`): with his lower probe in a liquid and Skula not worn, R brings no Giant Ghost out, and one
+  already out goes (as R again would put it away), like the Giant Bat and Black Panther. `SOMA_MUT_GHOST_WET` restores
+  the rule as before. Check `soma-fixes-1118` step `wet` (the room given water 40 px over his feet): without Skula R
+  brings none out; with Skula it comes out, and it goes once Skula is off. VERIFIED: passes; mutation `ghostwet` fails
+  it (it came out and stayed out).
+- **In the logic** (`world.py` `_soma_water`, beside lane D's `_soma_gravity` and its rule for a room of water): where
+  Fusion's database asks the Screw Attack in a room of water, Soma is asked the table's `fusion.ScrewAttack.water`
+  (the Giant Ghost and Skula; `make_caps.py`); 24 such edges, 90 dry ones. Unit test
+  `test_screw_attack_under_water_asks_skula` (Sector 4's edges the Ghost decides need Skula, Sector 1's do not);
+  mutation `AOF_RANDO_MUTATE=screw_water_dry` fails it (VERIFIED).

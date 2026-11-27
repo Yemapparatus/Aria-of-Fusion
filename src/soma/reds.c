@@ -366,10 +366,25 @@ static u32 any_sprite(s32 l, s32 r, s32 t, s32 b, u32 skip)
     return 0;
 }
 
+/* Lane PB (docs/design/m15-playtest-station.md 2; the lead, 2026-11-22: "Make sure missile blocks are weak to all red
+ * souls, I was unable to break a missile block with Giant Skeleton"): every box of a red soul is a missile to the
+ * cells it covers, as its hit is to the sprites. Before, only the boxes passed `blocks` were (Bomber Armor's and Zombie
+ * Soldier's blast, Crow's, Curry's...); the others broke blocks at their middle only, so the Giant Skeleton's skull,
+ * whose middle arcs over a two-block wall right before him, passed over a missile block its 32 x 32 box covered, and
+ * the souls whose middle never enters a block (a body in contact, a fire that stays by him) broke none (measured by
+ * the check soma-reds-missile, both layouts). One kind keeps its own rule (BOX_OWN_RULE): the thrower's small box of
+ * the boulder, the dish and the bomb and grenade before their blast, which break at their middle as they fly, the dish
+ * after the lead's delay (th_curry) and the blast in its box, as built and checked (soma-reds-thrower).
+ * REDS_MUT_BOX_POINT: the rule as before. */
+#define BOX_OWN_RULE 2
 static u32 aria_box(u32 k, s32 x, s32 y, s32 bx, s32 by, s32 w, s32 h, u32 hf, u32 vf, u32 blocks)
 {
     s32 l = hf ? x - bx - w + 1 : x + bx, t = vf ? y - by - h + 1 : y + by;
-    if (blocks)
+#ifdef REDS_MUT_BOX_POINT
+    if (blocks == 1)
+#else
+    if (blocks != BOX_OWN_RULE)
+#endif
         missile_box(PX(l), PX(l + w), PX(t), PX(t + h));
 #ifndef REDS_MUT_HITS_ALWAYS    /* (cost measurements only: every box through sc_red_hits, as in round 4) */
     if (!OWN) {
@@ -899,9 +914,30 @@ static u32 solid_px(s32 x, s32 y)
     return (sa_ClipdataProcessForSamus((u16)(y * 4), (u16)(x * 4)) >> 24) & 1;
 }
 
+/* Lane PB (aria_box, docs/design/m15-playtest-station.md 2): a red soul's object that meets a wall (its side probe,
+ * whole pixels px, py) gives the wall's cell a missile's hit before it turns, stops, bounces or goes, so a missile
+ * block it strikes breaks (Aria's walls it meets this way are its own breakable ones, which take its hit). */
+static void wall_hit(s32 px, s32 py)
+{
+#ifndef REDS_MUT_BOX_POINT
+    missile_box(PX(px), PX(px) + 1, PX(py), PX(py) + 1);
+#else
+    (void)px;
+    (void)py;
+#endif
+}
+
 /* One move of Aria's sub_0806C828 with the probe table p: returns its flags (1 left wall, 2 right wall, 4 ceiling, 8
  * floor). vx, vy in 1/1024 px a frame (vy updated: 0 on a ceiling or the floor). */
+/* Lane PB (the lead, 2026-11-23: "Mandragora and Bomber Armor, as \"power bombs\" shouldn't break missile blocks, only
+ * reveal them"): `hit` 0 for Bomber Armor's bomb, whose walls take no missile's hit (th_step). */
+static u32 th_move_hit(volatile struct Spear *sp, const u8 *p, s32 vx, s32 *vy, u32 hit);
 static u32 th_move(volatile struct Spear *sp, const u8 *p, s32 vx, s32 *vy)
+{
+    return th_move_hit(sp, p, vx, vy, 1);
+}
+
+static u32 th_move_hit(volatile struct Spear *sp, const u8 *p, s32 vx, s32 *vy, u32 hit)
 {
     s32 n = (s16)rd16(p), top = (s16)rd16(p + 2), bot = (s16)rd16(p + 4), side = (s16)rd16(p + 6), i, x, y;
     u32 r = 0;
@@ -912,6 +948,8 @@ static u32 th_move(volatile struct Spear *sp, const u8 *p, s32 vx, s32 *vy)
         s32 py = y + (s16)rd16(p + 8 + 2 * i), px = vx < 0 ? x - side : x + side;
         if (solid_px(px, py)) {
             s32 d = vx < 0 ? ((px | 15) + 1) - px : (px & ~15) - 1 - px;     /* out of the cell, whole pixels */
+            if (hit)
+                wall_hit(px, py);                    /* lane PB: the wall it meets takes a missile's hit */
             sp->x += PX(d);
             r |= vx < 0 ? 1 : 2;
             break;
@@ -944,6 +982,24 @@ static u32 th_move(volatile struct Spear *sp, const u8 *p, s32 vx, s32 *vy)
  * screen stays (the lead named the Power Bomb blocks). Once, when the blast goes off. */
 #define CAA_POWER_BOMB 9
 #define BEH_PB_BLOCK 25
+/* Lane PB: the cells of a box (1/1024 px) through Fusion's ClipdataProcess with the power bomb's action, as
+ * missile_box does with the missile's: a missile block is revealed (mf block.c BlockCheckRevealOrDestroyNonBombBlock),
+ * a Power Bomb or bomb block breaks. */
+static void th_pb_box(s32 l, s32 r, s32 t, s32 b)
+{
+    s32 bx, by, w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C), h = *(volatile u16 *)(sa_gBackgroundsData + 0x1E);
+    volatile u16 *clip = *(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18);
+    if (OWN)
+        return;
+    for (by = (t >> 14) < 0 ? 0 : t >> 14; by <= (b - 1) >> 14; by++)
+        for (bx = (l >> 14) < 0 ? 0 : l >> 14; bx <= (r - 1) >> 14; bx++)
+            if (bx < w && by < h && clip[by * w + bx]) {
+                sa_gCurrentClipdataAffectingAction = CAA_POWER_BOMB;
+                sa_ClipdataProcess((u16)(by * 64 + 32), (u16)(bx * 64 + 32));
+            }
+    sa_gCurrentClipdataAffectingAction = CAA_NONE;
+}
+
 static void th_screen_pb(void)
 {
     s32 w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C), h = *(volatile u16 *)(sa_gBackgroundsData + 0x1E);
@@ -1075,7 +1131,13 @@ static void th_step(u32 k, volatile struct Spear *sp)
                 vy += g;
                 if (vy > TH_CAP)
                     vy = TH_CAP;
-                r = th_move(sp, (fl & 0x400) ? soma_a_th_probe_rest : soma_a_th_probe, vx, &vy);
+                r = th_move_hit(sp, (fl & 0x400) ? soma_a_th_probe_rest : soma_a_th_probe, vx, &vy,
+#ifndef REDS_MUT_PB_MISSILE     /* soma-reds-missile's breakage: Bomber Armor's bomb a missile to blocks, as before */
+                                !(fl & 0x20)        /* (lane PB: Bomber Armor's bomb hits no wall as a missile) */
+#else
+                                1
+#endif
+                                );
                 if (fl & 0x02) {
                     if (r & 3)
                         stop = TH_STOP;
@@ -1127,17 +1189,32 @@ static void th_step(u32 k, volatile struct Spear *sp)
             ;
         else
 #endif
-        if (st == 2 || st == 4 || (st == 3 && TH_ST(w) == 4))
+        if (st == 2 || st == 4 || (st == 3 && TH_ST(w) == 4)) {
+#ifndef REDS_MUT_PB_MISSILE
+            if (fl & 0x20) {                        /* lane PB: Bomber Armor's own blast (when Fusion's did not start)
+                                                     * is a power bomb to the cells of its box, as Fusion's: it reveals
+                                                     * a missile block and breaks Power Bomb and bomb blocks */
+                s32 l = !sp->right ? cx + 28 - 56 + 1 : cx - 28, t = cy - 30;
+                th_pb_box(PX(l), PX(l + 56), PX(t), PX(t + 40));
+                aria_box(k, cx, cy, -28, -30, 56, 40, !sp->right, 0, BOX_OWN_RULE);
+            } else
+#endif
             aria_box(k, cx, cy, -28, -30, 56, 40, !sp->right, 0, 1);       /* 0x2838E2E4, live from the blast */
+        }
     } else {
         if (fl & 0x200) {
             const u8 *spr = sprite_of(v[0xC]), *b = frame_box(spr, v[0xD]);
             if (b)
                 aria_box(k, cx, cy, (signed char)b[0], (signed char)b[1], b[2], b[3], !sp->right, 0, 0);
         } else {
-            aria_box(k, cx, cy, -8, -8, 16, 16, !sp->right, 0, 0);          /* 0x1010F8F8 */
+            aria_box(k, cx, cy, -8, -8, 16, 16, !sp->right, 0, BOX_OWN_RULE);   /* 0x1010F8F8 */
         }
-        if (st == 1)
+        if (st == 1
+#ifndef REDS_MUT_PB_MISSILE
+            && !(fl & 0x20)                         /* lane PB: Bomber Armor's bomb, a power bomb, breaks no missile
+                                                     * block as it flies */
+#endif
+            )
             missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
 #ifndef REDS_MUT_CURRY_NONE     /* the soma-reds-thrower check's breakage: the resting dish breaks nothing */
         if ((fl & 0x400) && st == 1 && stop)
@@ -2771,6 +2848,7 @@ static void knife_step(u32 k, volatile struct Spear *sp)
         push = 0;
 #endif
         if (push) {
+            wall_hit(px, y);            /* lane PB: the block it strikes takes a missile's hit before it bounces */
             sp->x += PX(push);
             st = 2;
             d = KNIFE_BOUNCE;
@@ -3000,6 +3078,18 @@ static u32 o4_drop(volatile struct Spear *sp)
     return 0;
 }
 
+/* Lane PB (aria_box): a fire or runner made inside a block (and so deleted at once, as Aria does) gives that block a
+ * missile's hit first: a missile block right before him breaks (y0 the place it was made at, before o4_drop). */
+static void o4_made_in_block(volatile struct Spear *sp, s32 y0)
+{
+#ifndef REDS_MUT_BOX_POINT
+    missile_box(sp->x, sp->x + 1, y0, y0 + 1);
+#else
+    (void)sp;
+    (void)y0;
+#endif
+}
+
 static void wolf_begin(volatile struct Spear *sp, s32 hx, s32 hy)
 {
     u32 k = (u32)(sp - sp0_of());
@@ -3008,6 +3098,7 @@ static void wolf_begin(volatile struct Spear *sp, s32 hx, s32 hy)
     sp->dy = -1;
 #ifndef REDS_MUT_WOLF_AIR       /* the soma-reds5c check's breakage: the fire stays where it is made */
     if (!o4_drop(sp)) {
+        o4_made_in_block(sp, hy - PX(WOLF_UP));
         sp->on = 0;                                 /* (Aria deletes it at once; the MP is spent) */
         return;
     }
@@ -3097,8 +3188,10 @@ static void harpy_step(u32 k, volatile struct Spear *sp)
         if (w & O4_HIT)
             st = 4;
 #ifndef REDS_MUT_HARPY_NO_WALL  /* the soma-reds5c check's breakage: walls do nothing to the daggers */
-        else if (solid_px(sp->right ? x + HARPY_PROBE : x - HARPY_PROBE, y))
+        else if (solid_px(sp->right ? x + HARPY_PROBE : x - HARPY_PROBE, y)) {
+            wall_hit(sp->right ? x + HARPY_PROBE : x - HARPY_PROBE, y);
             st = 2;
+        }
 #endif
     } else if (st == 2) {
         d = HARPY_BLINK;
@@ -3733,6 +3826,7 @@ static void biph_begin(volatile struct Spear *sp, s32 hx, s32 hy)
     sp->y = hy - PX(BIPH_UP);
     sp->dy = -1;
     if (!o4_drop(sp)) {
+        o4_made_in_block(sp, hy - PX(BIPH_UP));
         sp->on = 0;
         return;
     }
@@ -3759,6 +3853,7 @@ static void biph_step(u32 k, volatile struct Spear *sp)
         x = sp->x >> 10;
         y = sp->y >> 10;
         if (solid_px(sp->right ? x + 5 : x - 5, y - 7)) {
+            wall_hit(sp->right ? x + 5 : x - 5, y - 7);
             sp->x = ox;
 #ifndef REDS_MUT_BIPH_NO_TURN   /* the soma-reds5c check's breakage: a wall does not turn it */
             sp->right ^= 1;

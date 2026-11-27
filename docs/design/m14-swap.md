@@ -419,6 +419,8 @@ No OBJ tile, no OBJ palette row, no save-chip row and no kernel RAM is taken.
 - **Kept after a save.** Site `swap-statue-case99` (0x08054904, Object1CUpdate's entry 99, granted): with the swap rule
   on, `aria_swap_keep` does vanilla case 99's steps without +0x59 bit 3 and puts the statue back to state 0: UP opens
   the dialogue again (and Save saves again). VERIFIED (`swap-statue` C and F: the dialogue right after a save).
+  (The playtest batch after R2, lane PA: the kept statue is now reset as its create leaves it, and the dialogue leaves
+  the statue's own text window, so a second save and the room's tiles are right: `m15-playtest-castle.md` 1.)
 - **The facing.** A new kernel entry id, `KERNEL_LOCAL_RESUME_LEFT` (0x7FFC; layout.json front_end.local_resume_left;
   token.s, handover.s and build_combined.py accept it): as `KERNEL_LOCAL_RESUME`, the incoming hero facing left. The
   Aria swap hands over to it when the outgoing hero faces left (Soma: slot 0 +0x58 bit 6; Samus: her gSamusData

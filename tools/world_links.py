@@ -36,6 +36,8 @@ Rules (architecture 7.2), checked on a links file whose "rules" is "world":
   (W8, one end per transition room, is gone since round R2: each side of a transition room is now one boundary with
      two ends, the room's door and the neighbour's door, linked together like a Fusion tube's two ends, so both
      sides of a room may cross and no castle door is one-way; docs/design/m14-crossings.md 8);
+  W9 (a seed's table, one with crossing settings) no link between two transition rooms' own doors: no hallway leads
+     straight into another (the lead's playtest, 2026-11-23; m14-crossings.md 8.9);
   warning: a linked end whose vanilla partner keeps its vanilla door (an orphan: the partner then leads one way into
      the linked end's room). The randomizer's tables (gen_options) never have one.
 End metadata (direction, area, partner) comes from the ROM through the world study's connector inventory
@@ -308,6 +310,9 @@ def check(links, world, groups=None):
         elif not facing_ok(x, y):
             errors.append("%s: W4 facing: the hero walks %s out of %s but %s into %s" % (
                 what, x["out"], x["label"], y["in"], y["label"]))
+        if groups is not None and hallways(x, y):
+            errors.append("%s: W9 a transition room straight into another (%s into %s): a run of hallways" % (
+                what, x["label"], y["label"]))
         pairs.add((x["key"], y["key"]))
     for (xk, yk) in sorted(pairs):
         if (yk, xk) not in pairs:
@@ -558,11 +563,20 @@ def _pool(world, cfg):
     return pool, unlinked
 
 
+def hallways(x, y):
+    """W9 (the lead's playtest, 2026-11-23: "3 Aria hallway transition rooms in a row"): both ends are a castle
+    transition room's own door (class "transition", a `bound-*` end), so a link between them leads from one transition
+    room straight into another, and a run of hallways follows. A transition room is entered only from a neighbour's
+    door or the station, and left only into a neighbour room or the station."""
+    return x["engine"] == y["engine"] == "aria" and x.get("class") == y.get("class") == "transition"
+
+
 def _compatible(x, y):
     """May ends x and y be linked to each other (two coupled one-way links)? Not an end with itself or its own vanilla
     partner (that is the vanilla link); facing-correct both ways (W4, elevators with an Aria end in the mixed form);
     inside Fusion the same kind and never two ends of one area (a loop inside a sector); inside the castle never two
-    ends of one transition room (its two doors joined to each other would make a loop of one screen)."""
+    ends of one transition room (its two doors joined to each other would make a loop of one screen), and never two
+    transition rooms' own doors (W9: no hallway straight into another)."""
     if x["key"] == y["key"] or x.get("partner") == y["key"]:
         return False
     if not (facing_ok(x, y) and facing_ok(y, x)):
@@ -570,7 +584,7 @@ def _compatible(x, y):
     if x["engine"] == y["engine"] == "fusion":
         return x["kind"] == y["kind"] and x["area_from"] != y["area_from"]
     if x["engine"] == y["engine"] == "aria":
-        return x["key"][1] != y["key"][1]
+        return x["key"][1] != y["key"][1] and not hallways(x, y)
     return True
 
 

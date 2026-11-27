@@ -5,6 +5,7 @@ Each source's own answers are reproduced: Randovania's Fusion test layouts (its 
 placements for 40 seeds (each placement reachable when Fuse made it, each seed completable), samus_random.py's seeds
 (its defs-b check with Samus's equivalents). Each check has a mutation, run here: the same check on a world with one
 requirement broken must fail (it does, VERIFIED by these tests themselves)."""
+import collections
 import copy
 import json
 import os
@@ -247,18 +248,22 @@ class TestCombinedWorld(unittest.TestCase):
         self.assertNotIn("fusion.event.Controls", r.events)
         self.assertTrue(sweep(W, {}, start_hero="samus", heroes=["samus"], starting=self.ALL).beatable)
 
-    def test_soma_climbs_to_the_core_x(self):
-        """R2 (lane GF, m14-goal-station.md 7; lane SX, m14-sox.md 10.4): at the end of the mimic fight the core X rests
-        on a platform of the Operations Deck, whose doors stay locked until it flees; Soma climbs there only with what
-        his table counts as Fusion's Hi-Jump (Malphas's double jump, or flight), with the SO-X's taken souls not held:
-        the Giant Bat's flight (blue soul 0x602) does not count, Hippogryph (ability 0x805) does. Samus is asked
-        nothing more. His yellow souls (Undine 0x701, Skula 0x702) are among the taken ones, and the Omega's edge asks
-        him nothing, so the way from the mimic to the Omega needs none of them. Mutation core_x_floor (the climb not
-        asked) fails it."""
+    def test_soma_reaches_the_core_x(self):
+        """R2 (lane GF, m14-goal-station.md 7; lane SX, m14-sox.md 10.4 and 12.1): at the end of the mimic fight the
+        core X rests low when Soma owns neither Malphas nor Hippogryph (lane SX's sox-rest), so the route from the
+        mimic to the Flight Controls asks him nothing for the climb (the integration, R2 batch 3: the old
+        SOMA_CORE_X_CLIMB rule dropped) and Samus nothing more than the room's own chain: Soma alone without Malphas
+        and Hippogryph passes the mimic to the Flight Controls and the Omega (the castle's finale still asks more of
+        him elsewhere). The SO-X's taken souls are still not held on that way: his yellow souls (Undine 0x701,
+        Skula 0x702) are among them, and the Omega's edge asks him nothing, so the way from the mimic to the Omega needs
+        none of them. Mutation core_x_climb (the old rule asked again) fails it."""
         from rando.logic import world as WM
         W = load_world()
         route = next(e for e in W.edges if e["from"] == WM.SAX)
+        self.assertNotIn("hero_req", route)
+        self.assertEqual(tuple(route.get("souls_taken", ())), ("soma",))
         self.assertEqual(W.edge_req(route, "samus"), route["req"])
+        self.assertEqual(W.edge_req(route, "soma"), route["req"])
         self.assertTrue(W.taken_soul("aria.701") and W.taken_soul("aria.702"))
         omega = [e for e in W.edges if e["to"] == "goal:omega"]
         self.assertTrue(omega and all(W.edge_req(e, "soma") is True for e in omega))
@@ -267,12 +272,11 @@ class TestCombinedWorld(unittest.TestCase):
 
         def soma_alone(without):
             return sweep(W, {}, start_hero="soma", heroes=["soma"], starting=[i for i in self.ALL if i not in without])
-        r = soma_alone((malphas, hippogryph))
-        self.assertFalse(r.beatable)
+        r = soma_alone((malphas, hippogryph))      # past the mimic to the Flight Controls and the Omega without them
         self.assertIn("fusion.event.SA-X", r.events)
-        self.assertNotIn("fusion.event.Controls", r.events)
-        self.assertTrue(soma_alone((hippogryph,)).beatable)
-        self.assertTrue(soma_alone((malphas,)).beatable)
+        self.assertIn("fusion.event.Controls", r.events)
+        self.assertIn("fusion.event.OmegaMetroid", r.events)
+        self.assertTrue(soma_alone(()).beatable)
         self.assertTrue(sweep(W, {}, start_hero="samus", heroes=["samus"], starting=self.ALL).beatable)
 
     def test_mimic_fighter_fights_the_omega(self):
@@ -296,6 +300,56 @@ class TestCombinedWorld(unittest.TestCase):
         W.edge_cost = blocked({("soma", WM.SAX)})
         self.assertTrue(sweep(W, {}, start_hero="soma", starting=self.ALL, swap="save_rooms").beatable)
 
+    def test_no_swap_from_the_mimic_to_the_omega_anywhere(self):
+        """R2 playtest, lane SW (m15-swap-anywhere.md 5): with the rule "anywhere" too, the hero who fights the mimic is
+        the hero at the Omega (the window's nodes refuse the swap). The world of the test above: lost with "anywhere";
+        won where Samus can do both. Mutation window_swap (the window left out) fails it."""
+        from rando.logic import world as WM
+        W = load_world()
+        orig = W.edge_cost
+
+        def blocked(rule):
+            def cost(e, h, inv, events):
+                if (h, e["to"]) in rule:
+                    return None
+                return orig(e, h, inv, events)
+            return cost
+        W.edge_cost = blocked({("soma", WM.SAX), ("samus", "goal:omega")})
+        for h in ("samus", "soma"):
+            self.assertFalse(sweep(W, {}, start_hero=h, starting=self.ALL, swap="anywhere").beatable, h)
+        W.edge_cost = blocked({("soma", WM.SAX)})
+        self.assertTrue(sweep(W, {}, start_hero="soma", starting=self.ALL, swap="anywhere").beatable)
+
+    def test_no_swap_in_a_boss_fight(self):
+        """R2 playtest, lane SW (m15-swap-anywhere.md 5): with "anywhere" the other hero does not take over inside a
+        Fusion boss's arena before its event (the game refuses the swap while the arena's hatches are locked). A world
+        where only Soma may enter Arachnus's arena and only Samus may fight Arachnus: the event is not set; when
+        Samus may enter too, it is; after the event, the arena's nodes take a swap. Mutation boss_swap (no boss
+        rooms) fails it."""
+        W = load_world()
+        arena = "fusion:Main Deck/Arachnus Arena/"
+        ev = "fusion.event.Arachnus"
+        self.assertEqual({n for n, e in W.boss_room.items() if e == ev},
+                         {n for n in W.nodes if n.startswith(arena)})
+        inside = next(n for n in W.boss_room if n.startswith(arena))
+        self.assertFalse(W.swap_ok(inside, set()))
+        self.assertTrue(W.swap_ok(inside, {ev}))
+        orig = W.edge_cost
+
+        def cost(rule):
+            def c(e, h, inv, events):
+                into = e["to"].startswith(arena) and not e["from"].startswith(arena)
+                if (h == "samus" and into and rule) or (h == "soma" and W.event_node.get(e["to"]) == ev):
+                    return None
+                return orig(e, h, inv, events)
+            return c
+        W.edge_cost = cost(True)
+        r = sweep(W, {}, start_hero="soma", starting=self.ALL, swap="anywhere")
+        self.assertTrue(any(n.startswith(arena) for n in r.reached["soma"]))
+        self.assertNotIn(ev, r.events)
+        W.edge_cost = cost(False)
+        self.assertIn(ev, sweep(W, {}, start_hero="soma", starting=self.ALL, swap="anywhere").events)
+
     def test_graham_by_either_hero(self):
         """The lead, 2026-11-21: Samus equips the rolled souls from Soma's menu, so either hero beats Graham when Soma's
         inventory holds them and the books are found."""
@@ -308,10 +362,12 @@ class TestCombinedWorld(unittest.TestCase):
         self.assertNotIn("aria.event.grahm_beat", r.events)
 
     def test_the_swap_rule(self):
-        """Samus starts with nothing of hers; Soma holds everything of his: only a swap at a save room gets on."""
+        """Samus starts with nothing of hers; Soma holds everything of his: only a swap (at a save room, or anywhere)
+        gets on."""
         his = [i for i in self.ALL if self.W.owner(i) in ("soma", "world")]
         self.assertFalse(sweep(self.W, {}, start_hero="samus", swap="never", starting=his).beatable)
         self.assertTrue(sweep(self.W, {}, start_hero="samus", swap="save_rooms", starting=his).beatable)
+        self.assertTrue(sweep(self.W, {}, start_hero="samus", swap="anywhere", starting=his).beatable)
 
     def test_soma_on_the_station_and_its_mutation(self):
         r = sweep(self.W, {}, start_hero="soma", heroes=["soma"], starting=self.ALL)
@@ -433,6 +489,112 @@ class TestForTheGenerator(unittest.TestCase):
         first = set(sp[0])                    # sphere 0: reachable with nothing found
         r0 = sweep(W, {}, start_hero="samus", starting=L["starting"], start_node=L["start"], heroes=["samus"])
         self.assertEqual(first, {l for l in r0.locations_reached if l in L["placement"]})
+
+
+class TestSomaSuits(unittest.TestCase):
+    """The lead (2026-11-23, "Match the game"; src/soma/life.c, xpar.c soma_blue_x): for Soma on the station the Varia
+    Suit is Galamoth (heat rooms, cold rooms, the Ice-X), and the damages it stops are asked of him (heat, cold, the
+    Ice-X); the Gravity Suit is Galamoth with Skula against lava (and where the database cannot tell), Skula alone
+    under water. Mutations (AOF_RANDO_MUTATE): damage_free (no damage asked of him, as before) fails the first;
+    gravity_all_lava (every Gravity edge the lava side) fails the second."""
+    GALAMOTH, SKULA = "aria.806", "aria.702"
+    HIPPOGRYPH, PANTHER = "aria.805", "aria.603"
+
+    def cost(self, W, e, drop=()):
+        from rando.logic.world import Ctx
+        inv = dict(collections.Counter(i for i in everything(W) if i not in drop))
+        return X.cost(W.edge_req(e, "soma"), Ctx(W, "soma", "fusion", inv, set(W.events)))
+
+    def edges(self, W, term, room=""):
+        return [e for e in W.edges if e["game"] == "fusion" and term in {t for _, t in X.terms(e["req"])}
+                and room in e["from"]]
+
+    def test_varia_heat_cold_and_ice_x_ask_galamoth(self):
+        W = load_world()
+        for term, room in (("fusion.VariaSuit", ""), ("fusion.dmg.HeatDamage", ""),
+                           ("fusion.dmg.ColdDamage", "Frozen Tower"), ("fusion.dmg.BlueXDamage", "")):
+            es = self.edges(W, term, room)
+            self.assertTrue(es, term)
+            asked = [e for e in es if self.cost(W, e) is not None and self.cost(W, e, (self.GALAMOTH,)) is None]
+            self.assertTrue(asked, "%s: no edge where Galamoth decides for him" % term)
+        # the damage itself (every such edge also offers the Varia Suit, and its damage run asks a trick): Galamoth
+        # stops it, and without him it is not taken at all (he is never asked a damage run)
+        from rando.logic.world import Ctx
+        inv = dict(collections.Counter(everything(W)))
+        bare = {i: n for i, n in inv.items() if i != self.GALAMOTH}
+        for kind in ("fusion.dmg.HeatDamage", "fusion.dmg.ColdDamage", "fusion.dmg.BlueXDamage"):
+            expr = {"dmg": kind, "n": 80}
+            self.assertIsNotNone(X.cost(expr, Ctx(W, "soma", "fusion", inv, set(W.events))), kind)
+            self.assertIsNone(X.cost(expr, Ctx(W, "soma", "fusion", bare, set(W.events))), kind)
+
+    def test_gravity_by_the_room(self):
+        W = load_world()
+        g = W.gravity_split
+        self.assertEqual(sum(g.values()), 87)
+        self.assertTrue(g["lava"] > 0 and g["water"] > 0, g)
+        water = [e for e in self.edges(W, "fusion.GravitySuit", "Sector 4 (AQA)")
+                 if self.cost(W, e) is not None and self.cost(W, e, (self.SKULA,)) is None]
+        self.assertTrue(water)
+        self.assertTrue(all(self.cost(W, e, (self.GALAMOTH,)) is not None for e in water))   # Skula alone
+        lava = [e for e in self.edges(W, "fusion.GravitySuit", "Lava Lake") if self.cost(W, e) is not None]
+        self.assertTrue(lava)
+        self.assertTrue(any(self.cost(W, e, (self.GALAMOTH,)) is None for e in lava))   # lava: Galamoth too
+
+    def test_screw_attack_under_water_asks_skula(self):
+        """Lane PB (the lead, 2026-11-24: "Giant Ghost shouldn't work underwater in the station without Skula"): a
+        Screw Attack edge in a room of water (the Gravity split's rule) asks Soma the Giant Ghost and Skula; one in a dry
+        room the Giant Ghost alone. Mutation screw_water_dry (no water rule) fails it."""
+        W = load_world()
+        self.assertTrue(W.screw_split["water"] > 0 and W.screw_split["dry"] > 0, W.screw_split)
+        ghost = "aria.606"                                  # the Giant Ghost (blue soul 6)
+        # the edges where his way is the Giant Ghost (passed with everything, not without the Ghost)
+        water = [e for e in self.edges(W, "fusion.ScrewAttack", "Sector 4 (AQA)")
+                 if self.cost(W, e) is not None and self.cost(W, e, (ghost,)) is None]
+        self.assertTrue(water)
+        self.assertTrue(all(self.cost(W, e, (self.SKULA,)) is None for e in water))     # no Skula: not passed
+        dry = [e for e in self.edges(W, "fusion.ScrewAttack", "Sector 1 (SRX)")
+               if self.cost(W, e) is not None and self.cost(W, e, (ghost,)) is None]
+        self.assertTrue(dry)
+        self.assertTrue(all(self.cost(W, e, (self.SKULA,)) is not None for e in dry))   # dry: the Ghost alone
+
+    def test_speed_blocks_from_below_ask_hippogryph(self):
+        """The lead (2026-11-23): "Hippogryph should be logically required for vertical speed booster blocks". A room
+        whose Speed Booster blocks are struck from below (Cargo Hold) asks Hippogryph and not Black Panther; one whose
+        blocks are beside him (Reservoir East) Black Panther and not Hippogryph. Mutation speed_all_beside (Black
+        Panther everywhere, as before) fails it."""
+        W = load_world()
+        g = W.speed_split
+        self.assertEqual(sum(g.values()), 120)
+        self.assertTrue(g["below"] > 0 and g["both"] > 0 and g["beside"] > 0, g)
+        below = [e for e in self.edges(W, "fusion.SpeedBooster", "Cargo Hold") if self.cost(W, e) is not None]
+        self.assertTrue(below)
+        for e in below:
+            self.assertIsNone(self.cost(W, e, (self.HIPPOGRYPH,)), e["from"])
+            self.assertIsNotNone(self.cost(W, e, (self.PANTHER,)), e["from"])
+        beside = [e for e in self.edges(W, "fusion.SpeedBooster", "Reservoir East") if self.cost(W, e) is not None]
+        self.assertTrue(beside)
+        self.assertTrue(any(self.cost(W, e, (self.PANTHER,)) is None for e in beside))
+        self.assertTrue(all(self.cost(W, e, (self.HIPPOGRYPH,)) is not None for e in beside))
+
+
+class TestSamusWaveWreck(unittest.TestCase):
+    """The lead (2026-11-23): "Samus wave beam should allow breaking the top floor dead end wrecking ball from behind,
+    ensure the logic accounts for this". From the Top Floor's door to the Clock Tower (Door_3) to the ball's side (17),
+    with the wall standing (no aria.event.top_wreck): Samus passes with the Wave Beam and not without it; Soma does
+    not pass with it. Mutation wave_wreck_off (no copy for her, as before) fails it."""
+
+    def cost(self, W, e, hero, inv):
+        from rando.logic.world import Ctx
+        return X.cost(W.edge_req(e, hero), Ctx(W, hero, "aria", inv, set()))
+
+    def test_wave_beam_breaks_the_wall_from_behind(self):
+        W = load_world()
+        e = next(e for e in W.edges if (e["from"], e["to"]) == ("aria:TopFloor/Door_3", "aria:TopFloor/17"))
+        self.assertIsNotNone(self.cost(W, e, "samus", {"fusion.WaveBeam": 1}))
+        self.assertIsNone(self.cost(W, e, "samus", {}))
+        self.assertIsNone(self.cost(W, e, "soma", {"fusion.WaveBeam": 1}))
+        back = next(e for e in W.edges if (e["from"], e["to"]) == ("aria:TopFloor/17", "aria:TopFloor/Door_3"))
+        self.assertIsNone(self.cost(W, back, "samus", {"fusion.WaveBeam": 1}))   # from the ball's side: the event
 
 
 class TestVendoredData(unittest.TestCase):

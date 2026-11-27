@@ -70,9 +70,9 @@ extern volatile u8 gSpriteData[];
 #if AOF_GOAL_FUSION
 extern void fusion_goal_banner(u32 id);                  /* gomode.c: the destruct sequence's banner (R2, lane GF) */
 extern u32 fusion_goal_swap_locked(void);                /* gomode.c 5: from the mimic's defeat to the Omega's */
-#define SWAP_OFFERED() (kernel_swap_rule() == KERNEL_SWAP_SAVE_ROOMS && !fusion_goal_swap_locked())
+#define SWAP_OFFERED() (kernel_swap_rule() != KERNEL_SWAP_NEVER && !fusion_goal_swap_locked())   /* R2 SW */
 #else
-#define SWAP_OFFERED() (kernel_swap_rule() == KERNEL_SWAP_SAVE_ROOMS)
+#define SWAP_OFFERED() (kernel_swap_rule() != KERNEL_SWAP_NEVER)   /* R2 SW: save rooms or anywhere */
 #endif
 #if AOF_SHIP_DEPART
 extern u32 fusion_ship_depart(void);                     /* crossing.c: 1 = the departure has begun */

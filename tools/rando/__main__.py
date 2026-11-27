@@ -1,5 +1,5 @@
 """The generator's command line (see tools/rando/gen/__init__.py). Writes SEEDSPEC and the spoiler into OUT (default
-build/rando/<seed>/): seedspec.json and spoiler.txt."""
+build/rando/<seed>/): seedspec.json and spoiler.txt. `schema` prints the settings schema for the web page."""
 import argparse
 import json
 import os
@@ -34,6 +34,8 @@ def main(argv=None):
     g.add_argument("--code", help="a seed code (gives the seed and the settings)")
     g.add_argument("--settings", help="a settings JSON file (only what differs from the defaults)")
     g.add_argument("--out", help="output directory (default build/rando/<seed>)")
+    g.add_argument("--bundle", help="the release's code bundle, part of the data version (default %s, if it is "
+                                    "there)" % D.DEFAULT_BUNDLE)
     pt = sub.add_parser("patch", help="the image and its spoiler from your two ROMs and a seed (R2 lane P; "
                                       "docs/design/m14-patcher.md 6)")
     pt.add_argument("--seed", type=int)
@@ -45,8 +47,17 @@ def main(argv=None):
     c = sub.add_parser("code", help="print the seed code for a seed and settings")
     c.add_argument("--seed", type=int, required=True)
     c.add_argument("--settings")
+    c.add_argument("--bundle", help="the release's code bundle, part of the data version (default %s, if it is "
+                                    "there)" % D.DEFAULT_BUNDLE)
+    sub.add_parser("schema", help="print the settings schema the web page builds its form from (JSON; "
+                                  "docs/design/m16-web-page.md 3)")
     a = ap.parse_args(argv)
-    data = D.load_dir()
+    if a.cmd == "schema":
+        from . import schema
+        print(schema.schema_json())
+        return 0
+    # the data version covers the code bundle the image is made with (gen/data.py): the one given, else the default
+    data = D.load_dir(bundle_sha256=D.bundle_hash(a.bundle or os.path.join(D.repo_root(), D.DEFAULT_BUNDLE)))
     try:
         if a.cmd == "code":
             print(S.encode(a.seed, S.resolve(load_settings(a.settings)), data.tag))

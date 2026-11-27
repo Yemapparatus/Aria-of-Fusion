@@ -367,6 +367,27 @@ def samus_statue_to_0004(p, P, what, ledges=False):
     return out
 
 
+# The rooms of soma_start_to_statue's walk.
+STATUE_WALK_ROOMS = ("00-00", "00-03", "00-05", "00-36")
+
+
+def castle_table_off_walk(out, src="seeds/samus-pickups.json"):
+    """A castle table for an image whose check walks soma_start_to_statue's way (the integration, R2 batch 10): src
+    with every row in STATUE_WALK_ROOMS given back to Aria ("gets": null), written into out. Since lane D's batch 10
+    (m14-drops.md) a canister the castle table names is its item, taken by touch, and the playtest table puts Missiles
+    in 00-05's Gravekeeper canister on the walk's lower floor, which stopped Soma at x 215 in 00-05. Returns the path."""
+    with open(os.path.join(C.projconfig.ROOT, src), encoding="utf-8") as f:
+        doc = json.load(f)
+    for r in doc["pickups"]:
+        if r["room"] in STATUE_WALK_ROOMS:
+            r["gets"] = None
+    doc["name"] = "%s with no Fusion item on the walk to 00-36's statue" % src
+    path = os.path.join(out, "castle-off-walk.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(doc, f, indent=1)
+    return path
+
+
 def soma_start_to_statue(p, P, what):
     """Soma from the castle's first room 00-00: 00-03, 00-05 (dropping to its lower floor), the save room 00-36 and
     the statue (the castle survey's run A2).

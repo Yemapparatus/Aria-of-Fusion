@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Two Heroes</title>
+<meta name="description" content="What each hero uses in the other world: Soma on the station, Samus in the castle, and what else is good to know.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="masthead">
+  <h1>The two heroes</h1>
+  <p class="lede">Either hero can go anywhere. Where the other world asks for something the hero does not have, one of
+    the hero's own abilities stands in for it. The tables list what the randomizer's logic counts: a seed may require
+    exactly those. Where more works in play, it is listed as working, but no seed needs it.</p>
+  <p class="lede"><a href="index.html">Back to the randomizer</a></p>
+  <nav class="toc" aria-label="On this page">
+    <a href="#soma">Soma on the station</a>
+    <a href="#samus">Samus in the castle</a>
+    <a href="#also">Also good to know</a>
+  </nav>
+</header>
+
+<main>
+  <section id="soma" aria-labelledby="soma-h">
+    <h2 id="soma-h">Soma on the station</h2>
+    <p>What the station asks of Samus, and what Soma uses instead:</p>
+    <table class="equiv">
+      <thead><tr><th scope="col">Station needs</th><th scope="col">Soma uses</th></tr></thead>
+      <tbody>
+        <tr><td>Missiles</td><td data-logic="fusion.Missiles">Bat, Tiny Devil, Disc Armor, Slime, Giant Skeleton</td></tr>
+        <tr><td>Super Missiles</td><td data-logic="fusion.SuperMissileData">Disc Armor, Nightmare, Werejaguar, Weretiger,
+          Beam Skeleton, Skull Millione, Giant Skeleton, Gladiator, Demon Lord, Flame Demon, Lightning Doll, Valkyrie,
+          Bomber Armor, Red Minotaur, Legion, Balore, Killer Mantle, Shadow Knight</td></tr>
+        <tr><td>Ice Beam, Ice Missiles</td><td data-logic="fusion.IceBeam">Catoblepas, Cockatrice</td></tr>
+        <tr><td>Wave Beam</td><td data-logic="fusion.WaveBeam">Altair, Arachne, Axe Armor, Beam Skeleton, Creaking Skull,
+          Demon Lord, Legion, Lightning Doll, Nightmare, Siren, Tiny Devil, Valkyrie</td></tr>
+        <tr><td>Charge Beam</td><td data-logic="fusion.ChargeBeam">Charged Swing</td></tr>
+        <tr><td>Bombs</td><td data-logic="fusion.MorphBallBombData">Buer, Mandragora, Bomber Armor</td></tr>
+        <tr><td>Power Bombs</td><td data-logic="fusion.PowerBombs">Mandragora, Bomber Armor</td></tr>
+        <tr><td>Morph Ball</td><td data-logic="fusion.MorphBall">Skeleton Blaze (his slide), Giant Bat</td></tr>
+        <tr><td>Hi-Jump</td><td data-logic="fusion.Hi-Jump">Malphas, Hippogryph, Giant Bat</td></tr>
+        <tr><td>Space Jump</td><td data-logic="fusion.SpaceJump">Hippogryph, Giant Bat</td></tr>
+        <tr><td>Speed Booster (blocks beside him)</td><td data-logic="fusion.SpeedBooster">Black Panther</td></tr>
+        <tr><td>Speed Booster (blocks struck from below)</td><td data-logic="fusion.SpeedBooster.below">Hippogryph</td></tr>
+        <tr><td>Screw Attack</td><td data-logic="fusion.ScrewAttack">Giant Ghost</td></tr>
+        <tr><td>Varia Suit (heat, cold, the Ice-X)</td><td data-logic="fusion.VariaSuit">Galamoth</td></tr>
+        <tr><td>Gravity Suit</td><td data-logic="fusion.GravitySuit">Galamoth, Skula (Skula alone where the station
+          asks it for moving under water)</td></tr>
+        <tr><td>Wide and Plasma Beams</td><td>nothing: the logic never asks him for them</td></tr>
+      </tbody>
+    </table>
+
+    <h3>His moves and souls there</h3>
+    <ul class="facts">
+      <li><b>Ledge grab.</b> On the station Soma grabs ledges as Samus does: the station is built for it, and his jump
+        is lower than hers. With Skeleton Blaze he can pull up into a one-block gap.</li>
+      <li><b>Missile blocks.</b> A seed may require: Bat, Tiny Devil, Disc Armor, Slime, Giant Skeleton (they reach a
+        block from every side). Also work, never required: <span data-play="missile-blocks">Winged Skeleton, Skeleton,
+        Merman, Axe Armor, Skull Archer, Killer Fish, Blue Crow, Zombie Soldier, Ghost, Siren, Durga, Rock Armor,
+        Student Witch, Arachne, Fleaman, Evil Butcher, Waiter Skeleton, Altair, Mudman, Cockatrice, Werewolf, Harpy,
+        Une, Needles, Man-Eater, Ukoback, Fish Head, Nightmare, Dryad, Ripper, Werejaguar, Weretiger, Biphron, Beam
+        Skeleton, Skull Millione, Gladiator, Demon Lord, Flame Demon, Lightning Doll, Valkyrie, Red Minotaur, Legion,
+        Balore, Killer Mantle</span>: each breaks a missile block its hit meets. Mandragora and Bomber Armor only
+        reveal missile blocks, as a Power Bomb does. Killer Doll, Nemesis, Kyoma Demon and Chronomage have no hit and
+        break nothing.</li>
+      <li><b>Super Missile blocks and Gerons.</b> The red souls in the table hit as Super Missiles, and so does the
+        blue Shadow Knight. Mandragora and Bomber Armor (as Power Bombs) and the Giant Ghost also kill Super Missile
+        Gerons.</li>
+      <li><b>Core-X.</b> Only red souls hurt a Core-X: not Mandragora's or Bomber Armor's blast, no blue soul, no
+        kick.</li>
+      <li><b>Charged Swing.</b> An item to find. Hold B to charge, as Samus charges her beam; the charged swing hits as
+        her Charge Beam does and hurts what it hurts. It works on the station only. Mega Core-X and its shields take
+        nothing else, so the logic gives you the Charged Swing before that fight.</li>
+      <li><b>Ice.</b> A seed may require Catoblepas or Cockatrice: Catoblepas's clouds and Cockatrice's beam freeze
+        enemies as Samus's Ice Missiles do. Catoblepas works in mid-air too. Also works, never required:
+        <span data-play="freeze">Milican's Sword</span>, whose stone freezes what ice freezes.</li>
+      <li><b>Wave gates.</b> A seed may require the twelve souls in the table. Also works, never required: any other
+        soul attack that reaches a gate's switch, from either side of the gate, except Mandragora's and Bomber Armor's
+        blast. His weapons do not reach through a gate.</li>
+      <li><b>Buer.</b> Its wheels break bomb blocks. Hold DOWN and press R with Buer to hop, as Samus's bomb jump
+        does.</li>
+      <li><b>Slide.</b> He has no slide until he finds Skeleton Blaze. With it he slides through Morph Ball passages,
+        and DOWN+A in the air slides straight into a one-block opening right ahead at his height: the air slide
+        stands in for Samus's mid-air morph.</li>
+      <li><b>Black Panther.</b> His Speed Booster: its dash breaks Speed Booster blocks beside him, with no run-up. Of
+        enemies it kills only Rippers.</li>
+      <li><b>Hippogryph.</b> A seed may require it where the station's Speed Booster blocks are above him: a Speed
+        Booster block struck from straight below needs Hippogryph's jump. Black Panther keeps the ones beside him.</li>
+      <li><b>Mandragora and Bomber Armor.</b> His Power Bombs: their blast is the station's own Power Bomb.</li>
+      <li><b>Giant Ghost.</b> His Screw Attack, on the station: while the ghost is out he kills on touch what the
+        Screw Attack kills, the grown ghost turns enemy shots away, and his body breaks the blocks the Screw Attack
+        breaks (bomb blocks among them).</li>
+      <li><b>B.O.X. and X-B.O.X.</b> The logic gives you the dive kick first (Kicker Skeleton with Malphas's double
+        jump). Ten dive kicks kill either.</li>
+      <li><b>Killer Mantle.</b> Also works, never required: its cape kills these at once, whatever their weakness:
+        <span data-play="mantle">Gold Space Pirates, Kagos, Rippers, Namihe, Fune, Gerubus, Powamps</span> (not a
+        Kago's insects or the shots). Other enemies and bosses take its ordinary damage.</li>
+      <li><b>Skula.</b> Water no longer slows him, as the Gravity Suit frees Samus, and Black Panther and the Giant Bat
+        work under water.</li>
+      <li><b>Undine.</b> He walks on the water's surface. No location is known to need it.</li>
+      <li><b>Heat, cold, lava and acid.</b> Galamoth, switched on, is his Varia Suit: no damage from heat or cold, and
+        less from lava and acid. Galamoth with Skula equipped is his Gravity Suit: no lava damage and a quarter of the
+        acid's. Skula alone protects from none of them.</li>
+    </ul>
+  </section>
+
+  <section id="samus" aria-labelledby="samus-h">
+    <h2 id="samus-h">Samus in the castle</h2>
+    <p>What the castle asks of Soma's souls, and what Samus uses instead:</p>
+    <table class="equiv">
+      <thead><tr><th scope="col">Castle needs</th><th scope="col">Samus uses</th></tr></thead>
+      <tbody>
+        <tr><td>Skeleton Blaze (the slide, low passages)</td><td>Morph Ball</td></tr>
+        <tr><td>Malphas (the double jump)</td><td>Hi-Jump</td></tr>
+        <tr><td>Hippogryph, the Giant Bat (height, flight)</td><td>Space Jump</td></tr>
+        <tr><td>Black Panther and the other rushing souls</td><td>Speed Booster</td></tr>
+        <tr><td>Skula (under water)</td><td>Gravity Suit</td></tr>
+        <tr><td>Galamoth (stopping time)</td><td>Ice Beam</td></tr>
+        <tr><td>Flying Armor, Undine, Grave Keeper</td><td>nothing: her own jump and suit do it</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Her moves there</h3>
+    <ul class="facts">
+      <li><b>Freezing.</b> Her Ice Beam, Ice Missiles and Diffusion Missiles freeze the castle's enemies as on the
+        station: a frozen enemy cannot hurt her and is something to stand on. Bosses do not freeze.</li>
+      <li><b>The Screw Attack and the bosses.</b> Headhunter, Death, Legion, Balore, Graham, Julius and Chaos take no
+        damage from her Screw Attack, her Speed Booster, her shinespark or her charged spin, and their touch hurts her
+        even while she screws. Her shots, bombs and Power Bombs hurt them. Creaking Skull, Manticore, Great Armor and
+        Big Golem take the Screw Attack as other enemies do.</li>
+      <li><b>Speed Booster and shinespark.</b> Both work as on the station. On the castle's stairs her feet follow the
+        steps; a run and a stored shinespark last through the castle's area doors (not through a crossing into the
+        station); a sideways shinespark that ends at a slope becomes a run if you hold its direction.</li>
+      <li><b>Water.</b> While she speed-boosts she runs on the water's surface.</li>
+      <li><b>The waterfall.</b> To pass it she needs the Gravity Suit and must be speed-boosting or shinesparking.</li>
+      <li><b>No levels.</b> Her power comes from her pickups alone. Her kills still give Soma his experience.</li>
+      <li><b>Switching her abilities off.</b> In the castle press START: the status page lists her abilities, three
+        letters each (CHG WID PLA WAV, ICE SUP IMS DIF, VAR GRA, SPJ SCR), and dashes for one that is off. LEFT and
+        RIGHT move the marker; SELECT switches the marked ability off, or on again. Only abilities she has can be
+        switched, and the choice stays across crossings.</li>
+      <li><b>Soul menu.</b> In the castle her START menu is the castle's: SOUL SET equips Soma's souls, and that is
+        how she faces Graham with his three souls equipped.</li>
+    </ul>
+  </section>
+
+  <section id="also" aria-labelledby="also-h">
+    <h2 id="also-h">Also good to know</h2>
+    <ul class="facts">
+      <li><b>Swapping heroes.</b> From the pause menu, where the seed allows it: SWAP in the castle's START menu and in
+        Soma's menu on the station; as Samus on the station, the warp prompt offers Swap. Or hold L and R together for
+        a second. It is refused in a boss fight, in a scene, from the SA-X's defeat until the Omega Metroid is beaten,
+        and, with the "save rooms" rule, outside a save room. The swap happens in place; nobody is healed.</li>
+      <li><b>One item pool.</b> Items of both games are shuffled together. Whoever finds an item, it goes to the hero
+        who uses it. Keycards, Infant Metroids and the books are shared.</li>
+      <li><b>Enemy drops.</b> A castle enemy's soul drop holds a soul. Its item drops may hold Samus items such as
+        tanks; a Samus item at a drop comes once, while the castle's own drops repeat. Samus's kills in the castle drop
+        souls too, and they go to Soma.</li>
+      <li><b>The compass.</b> With it on, the number beside each hero's HP is what is left to find in the current
+        area.</li>
+      <li><b>The goal.</b> The three books each name one of Graham's souls and the enemy that drops it; each soul is
+        also somewhere in a canister. Defeat Graham with the three equipped, and find every Infant Metroid, in either
+        order. Then go mode: the SA-X, the destruct sequence, the Omega Metroid, the ship, then Julius and Chaos.</li>
+      <li><b>The finale's rules.</b> No swap from the SA-X's defeat until the Omega is beaten. No saving from the
+        start of the destruct sequence until the Omega is beaten. Boarding the ship after the Omega saves and offers a
+        swap. The destruct sequence is the point of no return: nothing the seed needs lies beyond it.</li>
+      <li><b>One-block passages</b> (the "Everything shuffled" preset). If Soma comes through one with no slide and no
+        Giant Bat, he can slide back out of it, but no further.</li>
+      <li><b>Crossings go both ways.</b> A door that leads into the other world leads back the same way.</li>
+    </ul>
+  </section>
+
+  <section id="credits" class="credits-short" aria-labelledby="credits-h">
+    <h2 id="credits-h">Credits</h2>
+    <ul class="facts">
+      <li><a href="about.html#credit-mars"><b>The MARS Team</b></a>: MARS's base patch and per-seed patcher for Metroid
+        Fusion; its art under CC-BY-SA-4.0.</li>
+      <li><a href="about.html#credit-randovania"><b>Randovania</b></a>: the Metroid Fusion logic.</li>
+      <li><a href="about.html#credit-fusecv"><b>fusecv</b></a>: Aria of Sorrow Randomizer 2's logic and the relink
+        list.</li>
+      <li><a href="about.html#credit-jonataguitar"><b>JonataGuitar</b></a>: "Symphony of the Colors" v1.0, the
+        castle's palette option.</li>
+    </ul>
+    <p>Made with coding assistance from Claude Opus 5.5, and human tested.</p>
+    <p class="small">Not affiliated with Nintendo, Konami or the MARS Team. <a href="about.html">Full credits and the
+      licence</a>.</p>
+  </section>
+</main>
+
+<footer>
+  <p><a href="index.html">Back to the randomizer</a> · <a href="about.html">Licence and credits</a></p>
+</footer>
+</body>
+</html>

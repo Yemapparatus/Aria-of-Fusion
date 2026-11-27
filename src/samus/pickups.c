@@ -190,7 +190,8 @@ const char *const sm_pk_texts[32] = {
 #if AOF_ONE_POOL
 /* m14: the same names as Soma's box shows them when he takes one of hers (text id TEXT_FIRST + 32 + id; the gate
  * answers 64 ids in a --one-pool image, pickups_hook.s), and the Metroid's. The table above stays as it was. */
-#define SNAME(s)       ("\x01\x00" "Samus: " s "\x06\x0a")
+/* (2026-11-22: no "Samus: " before her items' names any more, the lead: "Every item and pickup is pretty explicitly
+ * Samus or Soma's"; the ids stay, so the box of his take of hers is this table's, its names now hers alone) */
 static const char n_metroid[] = NAME("Infant Metroid");
 /* R2 (lane D): the security levels (MARS's upgrades 1, 5, 9, 12, 19) may lie in the castle too; shared by both heroes
  * (the lead, 2026-11-21), so their box names the level alone, as the Metroid's does */
@@ -200,14 +201,24 @@ static const char n_l0[] = NAME("Security Level 0"), n_l1[] = NAME("Security Lev
 /* lane D, 2026-11-22: the charged swing, whoever takes it; the lead: "The charged attack box should probably mention
  * about how it only works on the station". Aria's box holds one short line (measured: "Charged Swing: station only"
  * wrapped and showed its last letters; a first letter "C" lost its left edge), so it is named as the station's, as
- * "Samus: " names hers; the station's box gives the whole sentence (src/soma/pickups.c) */
+ * the keycards' are; the station's box gives the whole sentence (src/soma/pickups.c) */
 static const char n_swing[] = NAME("Station: Charged Swing");
+/* Lane PC (2026-11-22, docs/design/m15-playtest-seed.md 2): the lead's "pb tank pickup in corridor with no text label"
+ * was this table's "Samus: Power Bomb Tank" before batch 3: 114 px by Aria's glyph widths, more than Aria's one-line
+ * box holds (measured: "Samus: Diffusion Missiles", 110 px, drawn whole; 114 px drawn as an empty box; cvaos
+ * sub_08040C60 wraps past its window's 19th 6-px cell, so 113 px is the most, INFERRED). seed-castle-boxes measures
+ * every name here. SM_PK_MUT_PREFIX (its breakage) puts the prefix back. */
+#ifdef SM_PK_MUT_PREFIX
+#define HNAME(s)       NAME("Samus: " s)
+#else
+#define HNAME(s)       NAME(s)
+#endif
 const char *const sm_pk_texts_more[32] = {
-    n_none, n_l0, SNAME("Missiles"), SNAME("Morph Ball"), SNAME("Charge Beam"), n_l1, SNAME("Bombs"),
-    SNAME("Hi-Jump"), SNAME("Speed Booster"), n_l2, SNAME("Super Missiles"), SNAME("Varia Suit"), n_l3,
-    SNAME("Ice Missiles"), SNAME("Wide Beam"), SNAME("Power Bombs"), SNAME("Space Jump"), SNAME("Plasma Beam"),
-    SNAME("Gravity Suit"), n_l4, SNAME("Diffusion Missiles"), SNAME("Wave Beam"), SNAME("Screw Attack"),
-    SNAME("Ice Beam"), SNAME("Missile Tank"), SNAME("Energy Tank"), SNAME("Power Bomb Tank"), n_none, n_metroid,
+    n_none, n_l0, HNAME("Missiles"), HNAME("Morph Ball"), HNAME("Charge Beam"), n_l1, HNAME("Bombs"),
+    HNAME("Hi-Jump"), HNAME("Speed Booster"), n_l2, HNAME("Super Missiles"), HNAME("Varia Suit"), n_l3,
+    HNAME("Ice Missiles"), HNAME("Wide Beam"), HNAME("Power Bombs"), HNAME("Space Jump"), HNAME("Plasma Beam"),
+    HNAME("Gravity Suit"), n_l4, HNAME("Diffusion Missiles"), HNAME("Wave Beam"), HNAME("Screw Attack"),
+    HNAME("Ice Beam"), HNAME("Missile Tank"), HNAME("Energy Tank"), HNAME("Power Bomb Tank"), n_none, n_metroid,
     n_swing, n_none, n_none,
 };
 #endif
@@ -456,6 +467,11 @@ u8 *sm_pk_drop(s32 x, s32 y, u32 up, u32 once)
     *(volatile u16 *)(e + 0x30) = 0;
     e[0x0B] = 0;
     e[0x36] = (u8)up;
+#ifndef SM_PK_MUT_DROP_ON_SCREEN         /* the drops check's breakage: it stays on the screen, as before 2026-11-23 */
+    e[0x59] |= 2;                        /* placed in the room: Aria moves it with the camera (cvaos sub_08000F60), as
+                                          * its own create marks its pickups; without it the drop kept its place on
+                                          * the screen and followed Samus (the lead's playtest, 2026-11-23) */
+#endif
     e[0x0A] = PK_DROP;
     e[0x0C] = 0xFF;
     PK16(4)++;
@@ -561,8 +577,8 @@ void sm_pk_update(u8 *e)
                                                           * five, not compared by ear) */
 /* m14 (docs/design/m14-foreign-items.md 4): one of hers taken by Soma, or a Metroid taken by either hero. Into the
  * foreign record (fr_add_samus: her part, or the station's Metroid count), written to the kernel at once; her kit is
- * not touched (she is not in play, or the Metroid is not hers). The box names it as hers ("Samus: Missile Tank") or
- * as the Metroid; Aria's own item sound for him, her jingle for her Metroid; Aria's flag set as for every take, and a
+ * not touched (she is not in play, or the Metroid is not hers). The box names it ("Missile Tank": no "Samus: " since
+ * 2026-11-22) or as the Metroid; Aria's own item sound for him, her jingle for her Metroid; Aria's flag set as for every take, and a
  * canister's own soul let out too (it flies to whoever plays, as Aria's souls do). Her part reaches her when she is
  * next built in play: Fusion's arrival (src/fusion/crossing.c fusion_foreign_drain) or the castle's (sm_pk_drain). */
 static void pk_foreign_take(u8 *e, u32 up, u32 f)

@@ -342,6 +342,10 @@ world flags.
   double jump (`sox-reach`): the low platform, the wall step, a middle platform. A higher rise (the Hippogryph, the
   Giant Bat) is INFERRED to do too. The same climb is likely what leaving the room asks of him (its exits are at
   the middle platforms' height or above, `room13.py`'s map; ASSUMED, not walked).
+- **Since the lead's answer 11 (12.1)** the core rests low enough to reach from the floor when he owns neither Malphas
+  nor Hippogryph, so reaching it needs nothing of him. The logic's climb (`world.py` `SOMA_CORE_X_CLIMB`, the
+  Hi-Jump) still asks one of them: stricter than the game, never too lenient. Whether to drop it is lane GF's (told
+  to the coordinating session, 12.1). Leaving the room afterwards is unchanged (ASSUMED as above).
 
 ## 9. Not done
 
@@ -438,3 +442,147 @@ beside the ROM). Power on, then:
   here: the code is the hero units', and the two bases' Fusion code differs only by the seed.
 - The walk from room 13 to the Omega as Soma was not run by any check of this lane (the checks set event 0x68 and
   load the room). The lead played it as Soma on the playtest image before (`m8-soma-bosses.md` 13).
+
+### 11.1 The same save on the playtest mode's image (2026-11-22, the lead: "the save from just before the SO-X fight")
+
+The lead asked for the whole sequence with the ship after the Omega, on lane I's integrated R2 batch 2 (9fda06c,
+fast-forwarded into this branch).
+
+- **Build line: `make sox-playtest-mode`.** It runs `make samus-mode` unchanged (SHA-1
+  5987797c0811681af0870dc356a18154ecb81115 at 9fda06c; with section 12's changes on lane I's aaa808d, at 26a0001,
+  19bcde52c24b317037aa78774fedf3294dc65274, the same .sav and its Continue check passing on it) and copies the image to
+  `build/sox-playtest-mode/aria-of-fusion-sox-mode.gba`. Beside it, `aria-of-fusion-sox-mode.sav` is
+  `tools/gomode_save.py --souls 46,3,7`'s save: the tool's own way (Mina's question to the station), the same full save,
+  level, gear and souls as in 11, and room 44's station before the mimic fight, with nothing stolen. A zip holds both.
+- **Go mode** is the playtest mode's own: lane GF's `fusion_goal_required` (`m14-goal-station.md` 2). This image has
+  no seed and no Graham requirement.
+- **After the Omega** the ship plays the flight: the station falls onto SR388, and the landing is the castle's 05-07
+  (`m14-goal-station.md` 5; `--samus-mode` implies `--ship-depart`).
+- **Its check, VERIFIED on this image on two runs** (the .sav's SHA-1 both times
+  8132ca3c98bbcf76181b6fa53fbb59441110e215): the same Session C as in 11, every item holding:
+  - Continue brings Soma into room 44 with his record as saved.
+  - His souls are 46, 3, 7 in his record and his live state, and Malphas's double jump is on.
+  - He walks 44, 81, 13; the SA-X boss is waiting, and the mirror takes it 93 frames after the ledge.
+  - No title, logo or file-select frame appeared.
+- **Also on 9fda06c, VERIFIED:** `sox-steal` and `sox-omega` PASS (`test_emu.py`, the two alone). No full suite was
+  run here.
+
+**From power-on to the Omega.**
+1. At the title, press START. On the files, press A on FILE 1, then A on Continue.
+2. Step off room 44's pad. Its station still offers Save / Swap / Cancel, because the mimic is not beaten yet; stay
+   Soma for the SO-X.
+3. Go RIGHT through the recharge room 81 into the Operations Deck (room 13) and climb to the top-left ledge. Then come
+   the mirror, the monster (the charged swing), the core at rest, the climb to it (Malphas from the floor) and the
+   steal. From the steal on his red, blue and yellow souls are refused.
+4. From the mimic's defeat (MARS's `SaxDefeated`) no Swap is offered (lane GF, `m14-goal-station.md` 8). Stations
+   still save until the destruct sequence.
+5. Through the Operations Deck's top-left door, the Operations Room (Main Deck room 82) and its pad: "Orbit change
+   implemented. Escape the station." (event 0x67). This is the destruct sequence: from here no save and no swap until
+   the Omega is defeated, and every elevator, tube and passage brings him back (only the Main Deck can be walked).
+6. Then to the docking bay. MARS's **countdown starts at the door into the Omega's room (Main Deck room 63): 3
+   minutes** (`m8-soma-bosses.md` 13.3). Inside it come the Omega, the SO-X, its swipe, the burst and his souls back,
+   then the Omega's kill and the ship.
+
+**Not run.**
+- No check walks from room 13 to room 63 after the steal, through the Operations Room's pad and the docking bay. The
+  checks set the event and load the room; the lead played that way as Soma before the SO-X existed.
+- The steal and the Omega were run by their checks (with their pokes), not from this save.
+- The SO-X's part of the countdown was not measured against the timer. INFERRED short: its body was drawn for 236
+  frames in `sox-omega`, about Fusion's own SA-X scene.
+- The flight and the landing after an Omega beaten by Soma: lane GF's `goal-flight` runs them, not with this save.
+- This branch's full suite at 9fda06c: lane I's to run.
+
+## 12. The lead's answer 11 and two notes from the first SO-X file (2026-11-22, `00-lead-directives.md` on m1, 2c4d5cd)
+
+The lead: "11: Yes" (the mimic room), and two notes:
+
+> The second phase monster gets some odd graphics at the top of its head when hit
+>
+> Make the Omega Metroid weak to all soul abilities, so that the Mimic using Lightning Doll is consistent
+
+### 12.1 The core rests low when he cannot climb
+
+**The rule.** When Soma starts the mimic fight owning neither Malphas nor Hippogryph, the blue core X rests low enough
+to reach from the floor; otherwise it rests at Fusion's own place (5.1, the lead's answer 4).
+
+- **What counts.** The souls he owns, as the logic counts them. Lane GF's climb requirement (`world.py`
+  `SOMA_CORE_X_CLIMB`, the Hi-Jump) is Malphas, Hippogryph or the Giant Bat. The Giant Bat is a blue soul that the
+  steal takes, so it does not count.
+- **What is read.** His record's owned nibbles of Aria's ability souls 2 and 4 (player block +0x136). An owned soul
+  counts whether it is switched on or not, since he can switch it on in his menu.
+- **When it is read.** While the core goes to rest (poses 0x5C and 0x5D), which is still the fight. Nothing he owns
+  can change between the fight's start and then: the doors are shut and the arena has no pickup. INFERRED equal to
+  reading it at the start.
+- **The low place** is (1100, 1679): 3 blocks less a quarter above his feet on the floor, above the arena's middle.
+  This was the first build's place (aeb98dc). Fusion's own near test (3 blocks both ways) is met when he walks under
+  it.
+- **How it is set.** The room's target sprite writes Fusion's own place every frame; `sox.c` `sox_core_x` writes the
+  low place over it on each frame the core goes to rest (`gAbilityRestingY` and `X`, symbols back in `symbols.txt`).
+
+Checks (`tools/emu_checks/sox.py`), VERIFIED on this branch:
+
+| Check | Case | Result | Mutation that fails it |
+|---|---|---|---|
+| `sox-rest` A | owns neither | rests at (1102, 1674); walking under it on the floor begins the steal | `neverlow` (SOX_MUT_REST_NEVER_LOW): rests at (1054, 891), not met |
+| `sox-rest` B | owns Hippogryph alone | rests at Fusion's place; his floor jump does not meet it | `moved` (SOX_MUT_REST_MOVED, low whatever he owns): rests low, met |
+| `sox-reach`, `sox-steal` | own Malphas (`to_core` now gives it) | Fusion's place, as before | `moved` fails `sox-reach` |
+
+**For the logic** (section 8): reaching the core now needs nothing. The climb requirement in the logic is stricter
+than the game, and dropping it is lane GF's decision.
+
+### 12.2 The monster's head
+
+**Cause** (VERIFIED, `tools/spikes/sox/monster_head.py` and `sox-monster-head`):
+
+- Fusion's SA-X monster (0xC1) is not in the Operations Deck's sprite set. Its sheet is 0x4000 bytes (read in both
+  ROMs' `sSpritesGraphicsLength`: all eight graphics slots), loaded from its graphics slot 0.
+- Over its animation it draws from OBJ tiles 0x212-0x3FE (palette row 8).
+- `combat.c` `gs_set_free` counted only the room's set, where the SA-X boss holds two slots. So it took slot 7 as
+  free.
+- The element hit effect of each charged swing on the monster (`elemfx.c`) wrote its frame into slot 7's tiles
+  0x3C8, 0x3C9, 0x3E8 and 0x3E9. Those tiles are part of the monster's head.
+- Fusion copies a sheet once, so the tiles kept the effect's pixels after the effect ended: yellow specks at the top
+  of its head from the first hit on.
+
+**Repair** (`combat.c` `gs_set_free`): every live primary sprite whose id the room's set does not hold now counts its
+own sheet from its graphics slot (SpriteData +0x1F), as the set's entries do. While the monster lives no slot is free,
+so the element effects, the LEVEL UP sign, the bonk pieces and the axe have no slot there. They are dropped, as
+anywhere with no free slot. Hits on the monster therefore show no element effect.
+
+**Check `sox-monster-head`**, VERIFIED:
+- Two charged swings hit the monster (health 600, 498, 396).
+- No tile it draws from changes (counted over its whole animation, 401 tiles), and its row 8 does not change.
+- No effect is drawn while it lives (2 dropped).
+- Mutation `sheets` (SOMA_MUT_SHEET_SLOTS_OLD) fails it: those four tiles change, and 2 effects are drawn.
+- Looked at: `before-zoom.png` and `after-zoom.png` (build/test/sox-monster-head/). With the mutation, the head
+  carries yellow specks after the hits; with the repair it is as before them.
+
+### 12.3 The Omega hurt by every soul
+
+**Before the change** (VERIFIED, `sox-omega-souls` with mutation `omegasouls`, and `tools/spikes/sox/omega_red.py`).
+After the X the Omega's weakness is the beam's alone (boss.c, round 5), and each attack passes its own weakness bits
+to `combat.c` `attack_box`:
+
+| Attack | Weakness bits it passes | Hurt the vulnerable Omega before | After the change |
+|---|---|---|---|
+| his swing (weapon) | the beam's, every weapon | yes (15 a hit, measured) | yes, unchanged |
+| a red soul (thrown, `reds.c` kinds, Mandragora's and Bomber Armor's blasts) | the missile's (the blasts the power bomb's) | **no** (the bone through its box: 0; Lightning Doll: 0) | yes (the bone 16, Lightning Doll 17) |
+| a blue soul (`sc_blue_box`, `blue_touch`: Buer, the guardians, Shadow Knight) | `WEAK_ANY` (the beam's among them) | yes (Buer 17) | yes, unchanged |
+| the dive kick (Kicker Skeleton's) | `WEAK_ANY` | yes (INFERRED from the bits; not run) | yes |
+| a yellow soul | no hit of its own: Dead Warrior makes a swing the red soul's throw, Succubus heals on his hits | through the red throw: no | through the red throw: yes |
+
+**The change** (`combat.c` `attack_box`, beside lane S's rule for the mirror): every soul attack that meets the Omega
+(0xC3, its primary) once its immune bit is gone hurts it as his swing does. Each attack keeps its own worth on the
+bosses' scale. Before the X nothing of his or hers hurts it, as before. The SO-X's Lightning Doll against the Omega
+(5.3) is thus one of the attacks that would hurt it if it were his.
+
+**Check `sox-omega-souls`** (VERIFIED):
+- After the SO-X, with the Omega vulnerable, four attacks each took health from it: his swing 15, the Skeleton's
+  bone 16, Lightning Doll 17, Buer 17.
+- He is held on the floor before it, with tries at a few distances, because the Omega's box is 45 to 89 px above his
+  feet.
+- Mutation `omegasouls` (SOMA_MUT_OMEGA_SOULS_OLD) fails it on the bone and the doll (0 each); the swing and Buer
+  hurt it there too.
+
+**Not run:** every one of the 55 red souls and 24 blue ones on the Omega. They share the one path (`attack_box`),
+so INFERRED the same. The dive kick was not run either.
