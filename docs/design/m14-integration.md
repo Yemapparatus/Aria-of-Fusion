@@ -1104,3 +1104,36 @@ all followed; seed 1 ab37e455, the command line's).
 worker takes over); if a link still fails, clear the site's data once.
 
 Count lines (`CLAUDE.md`, `tools/README.md`) at 459 and 463.
+
+## 17. Batch 13 (2026-11-24 to 26): PB's height fix
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` b91df0d (batch 12 in m1; the lead's directives) | 2a9655d | none |
+| 2 | Lane PB (`worktree-agent-abd2eb6204be6d267` 4683afc): Soma's heights from Randovania's coordinates (`tools/rando/logic/make_heights.py`, build-time, reading `ref/randovania`), `capabilities.json` regenerated, `world.py` `_soma_height` (33 edges Samus-only, 63 needing flight, the elevator rooms' 44 left as they were), Giant Ghost's water rule | 46c0037 | none |
+| 3 | `m1/crossing-prototype` 183999e (two directive entries) | 82f67c1 | none |
+
+The first suite of this batch stopped on an expired session token before it ran; this is the re-run. No `src/` file
+changed since batch 12 (VERIFIED, `git diff --name-only dd138fc 82f67c1 -- src/` empty).
+
+**Checked at 82f67c1** (VERIFIED, run):
+- `make test JOBS=10`: **461 unit tests OK (one expected failure, 2.6); 463 of 463 emulator checks PASS** in one run
+  (32 min 28 s, other lanes on the machine), judged against `--list` (463 names, each named once by a PASS line).
+  `samus-speed-mars-demo` 80.9 (budget 84), hit pass 6.5; `soma-cost-mars-demo` 9.03, 10.18. About 18 GB of images
+  deleted after the run.
+- Seeds 1-40 with the default settings: all 40 generated and beatable from every start (the generator's own report).
+- `make guards` 406 of 406. `make web-equal` PASS (data version 265e25a3fa1e6795; seeds 1-3 91bedc0a, 86b1dde2 with
+  the palette, a1fbf8a2). `make web-firefox` PASS on the new release (the link walk under the Pages-like server: 10
+  steps, all followed; seed 1 91bedc0a, the command line's).
+- **The images are batch 11's**, unchanged (no `src/` change): `make samus-mode`
+  7e940a39879238e818b7bf07e5b38a6fb872e95c, `make demo` 8d38176c96630987f129c4b563c26a165b7bb676, `make demo-mars`
+  ec7eabfc4db784187a272ad9dea0230e5dc57049.
+- **Seed 1** (`make rando SEED=1` on the release's bundle): code **`AOF1-sKyLNtSprtVRMjIzTVWKBQA`**, image
+  **91bedc0a92a81e550f7251099f369b59f369471e**, `seedspec.json` d503de3bd46d29f94483c59d8ae91037088b6118, `spoiler.txt`
+  1f2eac8694f435425d9b16e51051194f3cefdb6c, unsupported 0. Lane PB's branch named seed 1 AOF1-eJuLN...: the data version
+  hashes the bundle file (W2's design, 14.2), and the bundle differs between the two trees, so the code differs.
+- **The release** (`make web-release` at 82f67c1): a new data version, folder `build/web/release/265e` (23 files,
+  23.7 MB); zip copied to **`build/playtest/aria-of-fusion-web-265e.zip`**, 15,142,857 bytes (15.1 MB), SHA-1
+  777573f7e4102210314d4e4203ebc2b5149fe4b4.
+
+Count lines (`CLAUDE.md`, `tools/README.md`) at 461 and 463.
