@@ -557,6 +557,30 @@ class TestSomaSuits(unittest.TestCase):
         self.assertTrue(dry)
         self.assertTrue(all(self.cost(W, e, (self.SKULA,)) is not None for e in dry))   # dry: the Ghost alone
 
+    def test_morph_ball_in_a_wet_passage_asks_skula_for_the_bat(self):
+        """Lane PB, batch 15 (the lead, 2026-11-26: "Logic should count bat"): a Morph Ball edge in a room whose
+        one-block passage lies in its liquid (capabilities.json "morph_wet_rooms") is passed by Soma with Skeleton
+        Blaze, or with the Giant Bat and Skula (the bat flies in a liquid only with Skula); one in a dry room with the
+        Giant Bat alone. Mutation morph_wet_dry (no wet rule) fails it."""
+        W = load_world()
+        self.assertTrue(W.morph_split["wet"] > 0 and W.morph_split["dry"] > 0, W.morph_split)
+        slider, bat = "aria.802", "aria.602"                # Skeleton Blaze (ability soul 1), the Giant Bat (blue 2)
+        wet = W.morph_wet_rooms
+
+        def room(e):
+            n = W.nodes.get(e["from"], {})
+            return {"%d/%d" % (n["area_id"], r) for r in n.get("rooms", ())} if "area_id" in n else set()
+        es = [e for e in self.edges(W, "fusion.MorphBall") if self.cost(W, e) is not None
+              and self.cost(W, e, (slider,)) is not None and self.cost(W, e, (slider, bat)) is None]
+        wet_es = [e for e in es if room(e) & wet]
+        dry_es = [e for e in es if not room(e) & wet]
+        self.assertTrue(wet_es and dry_es, (len(wet_es), len(dry_es)))
+        self.assertTrue(all(self.cost(W, e, (slider, self.SKULA)) is None for e in wet_es))   # the bat without Skula
+        # dry: Skula is asked of the bat no more than of the slide (a water room asks it for other moves too)
+        self.assertTrue(all((self.cost(W, e, (slider, self.SKULA)) is None) == (self.cost(W, e, (self.SKULA,)) is None)
+                            for e in dry_es))
+        self.assertTrue(any(self.cost(W, e, (slider, self.SKULA)) is not None for e in dry_es))
+
     def test_tanks_alone_fire_nothing(self):
         """The lead (2026-11-24): "missile tanks without missile launcher, and pb tanks without power bombs, do not let
         you fire the weapon". Samus's Missiles need the Missile Launcher, her Power Bombs the Power Bomb data; tanks

@@ -643,6 +643,65 @@ def station(rom):
     return W
 
 
+LIQUIDS = (1, 2, 3, 4)                       # mf RoomEffect: water, lava, lava with heat haze, acid
+
+
+def room_liquids(rom):
+    """{(area, room): its liquid's top row} for every room whose entry names a liquid (mf RoomEntryRom +0x37 effect,
+    +0x38 effectY in blocks, 0xFF none; room.c: the line is the block's top). The ROM's line: a room whose water an
+    event lowers (Sector 4's pump) has it at its higher place, the safe side."""
+    u32 = lambda a: struct.unpack_from("<I", rom, a - 0x08000000)[0]  # noqa: E731
+    out = {}
+    for a in range(7):
+        for r in range(ROOMS[a]):
+            e = u32(ROOM_PTRS + 4 * a) - 0x08000000 + 0x3C * r
+            if rom[e + 0x37] in LIQUIDS and rom[e + 0x38] != 0xFF:
+                out[(a, r)] = rom[e + 0x38]
+    return out
+
+
+def passages(W, kit=None):
+    """{(area, room): {(x, y)}}: the one-block passages of every room (lane PB, batch 15): the cells his walk reaches
+    from the room's doors only in his low form (`kit`, default every soul) with solid clipdata on both sides across (a
+    breakable block is no wall: it is broken first): above and below (a passage across) or left and right (a shaft).
+    The Giant Bat goes through them as the slide does (GATE_SOULS "slide"; soma.c bat_passage shrinks it there)."""
+    if kit is None:
+        kit = {g: True for g in GATE_SOULS}
+        kit.update(slide_breaks=True, wave=True, levels=frozenset({1, 2, 3, 4}), charged=True, geron_missile=True,
+                   geron_super=True, dj=True, kick=True, kicker=True, fly=True, speed_below=True)
+    out = {}
+    for (a, r), rm in W["rooms"].items():
+        starts = set()
+        for d in W["doors"][a]:
+            if d["room"] == r:
+                starts |= set(door_cells(d, rm))
+        if not starts:
+            continue
+        cells, upright = _walk(rm, kit, starts, W["gates"].get((a, r)), set(), set())
+        w, h, k = rm["w"], rm["h"], rm["k"]
+
+        def op(x, y):
+            return 0 <= x < w and 0 <= y < h and k[y * w + x] in ("air", "ladder")
+
+        def so(x, y):
+            return not (0 <= x < w and 0 <= y < h) or k[y * w + x] in ("solid", "elev")
+        got = {(x, y) for (x, y) in cells - upright
+               if op(x, y) and ((so(x, y - 1) and so(x, y + 1)) or (so(x - 1, y) and so(x + 1, y)))}
+        if got:
+            out[(a, r)] = got
+    return out
+
+
+def wet_passage_rooms(rom, W=None):
+    """["area/room"]: the rooms with a one-block passage (passages) in their liquid (room_liquids: a cell at or under
+    the liquid's top row). The Giant Bat flies in a liquid only with Skula (combat.c guard_step, soma.c), so there the
+    logic asks Skeleton Blaze, or the Giant Bat with Skula (world.py _soma_morph)."""
+    W = W or station(rom)
+    liq = room_liquids(rom)
+    return sorted("%d/%d" % ar for ar, cells in passages(W).items()
+                  if ar in liq and any(y >= liq[ar] for (_, y) in cells))
+
+
 def room_uses(rm, gated, powamps=False, gerons=False):
     """The parts of a kit a walk of this room can depend on (its cache key, world_reach): the moves always, a breakable
     kind only where the room has it, the hatch levels it has, the Wave Beam where it has a gate, what kills a Powamp
