@@ -4420,3 +4420,12 @@ no MP), or whether the logic should ask for enough MP or Skeleton Blaze for long
 
 What this fixes: the logic stays as PB built it in batch 15 (edb2c68): the Giant Bat passes one-block passages, with
 Skula under liquid; no MP is counted.
+
+## 2026-11-26: Hammer's line, punctuation
+
+Shown Hammer's two boxes in 05-07, the lead answered:
+
+> Looks good, but add a period at the end of the first box and  capitilize "No"
+
+What this fixes: his text in 05-07 is two boxes, "Hey there! / That's a fancy ship / ya got there." and "No wonder
+yer so popular / with the ladies!" (the comma after "there" becomes a period; "no" becomes "No").
