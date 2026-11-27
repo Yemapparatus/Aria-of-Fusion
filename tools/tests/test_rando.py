@@ -28,6 +28,10 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
   fuse_names           the spoiler names places by Fuse's and Randovania's labels, crossings by end id (before batch
                        16)                                          -> TestSpoilerNames.test_areas_and_locations,
                                                                        test_crossings_in_words
+  vampire_in_pool      the vampire Metroid placed by the fill       -> TestVampire.test_behind_graham_in_every_seed
+  vampire_uncounted    go mode on the scattered Metroids alone      -> TestVampire.test_go_mode_needs_it_and_it_is_behind_graham
+  vampire_not_alone    with 0 chosen no Metroid at all (the answer  -> TestVampire.test_none_chosen
+                       the lead did not give, 2026-11-27)
 """
 import ast
 import collections
@@ -384,8 +388,11 @@ class TestReach(unittest.TestCase):
                 goal = F.roll_goal_souls(cat, core._stream(seed, s, DATA, "graham"), s)
                 links, _, W, base = core.link_table(s, seed, DATA, goal, cat, pool)
                 self.assertEqual(base, {"samus": [], "soma": []}, seed)
+                # the placements made before the fill (lane V: the vampire Metroid behind Graham, never in the pool,
+                # which go mode needs) stand where they are, as in the generator's own sweep (Filler.run)
+                fixed = {lid: it.id for lid, it in cat.fixed(s).items()}
                 for h in s["starts"]:
-                    r = sweep(W, {}, start_hero=h, starting=_every(W, cat, s, pool), swap=s["swap"])
+                    r = sweep(W, fixed, start_hero=h, starting=_every(W, cat, s, pool), swap=s["swap"])
                     self.assertTrue(r.beatable, (settings, seed, h))
                     self.assertEqual(sorted(set(W.locations) - r.locations_reached), [], (settings, seed, h))
         for seed in (0, 1):
@@ -575,6 +582,7 @@ class TestOutput(unittest.TestCase):
         want = collections.Counter(it.id for it in pool)
         want.update(it.id for it in F.drop_items(r.world))          # 2026-11-23: Aria's drop items join the pool
         want.update(cat.get("soma", s["soul"]).id for s in r.spec["goal"]["graham"]["souls"].values())
+        want.update([cat.vampire.id])                               # lane V: placed before the fill, not a pool item
         want.subtract(collections.Counter(i["id"] for i in r.spec["left_out"]))
         extra = got - want
         self.assertEqual(want - got, collections.Counter())
@@ -690,6 +698,72 @@ class TestCompass(unittest.TestCase):
         self.assertEqual(off.spec["locations"], on.spec["locations"])
         with self.assertRaises(S.SettingsError):
             S.resolve({"compass": 1})
+
+
+class TestVampire(unittest.TestCase):
+    """The vampire Metroid (lane V, 2026-11-27; docs/design/m14-vampire-metroid.md). The lead: "Always replace the
+    vanilla Black Panther canister behind Graham with an 'Evil vampire baby metroid' So if the player chooses 5 metroids
+    to win, 5 will be scattered as usual, but they will need 5 + the 1 vampire metroid behind Graham to win"."""
+    WHERE = "aria.loc.item_66"                    # Fuse's TopFloor - Boss Black Panther (room 09-00)
+    VAMPIRE = "fusion.Vampire Metroid"
+
+    def test_behind_graham_in_every_seed(self):
+        """The location holds the vampire Metroid, outside the fill (no needed copy of the fill's there); go mode's
+        count is the scattered ones and it (5 chosen: 6); Black Panther is placed elsewhere; the spoiler names it in
+        the goal and at its location. Mutation vampire_in_pool (the fill places it, anywhere) fails it."""
+        cat = I.Catalogue(DATA.json("pool"))
+        self.assertEqual((cat.vampire.id, cat.vampire_location), (self.VAMPIRE, self.WHERE))
+        for settings, seed in (({}, 1), (SOMA_ALONE, 0), ({}, 2)):
+            with self.subTest(seed=seed, settings=settings):
+                r = gen(settings, seed)
+                locs = {l["id"]: l for l in r.spec["locations"]}
+                self.assertEqual(locs[self.WHERE]["label"], "TopFloor - Boss Black Panther")
+                self.assertEqual(locs[self.WHERE]["item"], {"hero": "world", "kind": "metroid",
+                                                            "name": "Vampire Metroid", "id": self.VAMPIRE,
+                                                            "mars": "INFANT_METROID"})
+                self.assertFalse(locs[self.WHERE]["foreign"])
+                self.assertEqual([i for i, l in locs.items() if l["item"]["id"] == self.VAMPIRE], [self.WHERE])
+                self.assertEqual(r.spec["goal"]["metroids"], {"count": 6, "required": 6, "vampire": self.WHERE})
+                self.assertNotIn(self.WHERE, r.needed_locs)
+                self.assertTrue([i for i, l in locs.items() if l["item"]["name"] == "Black Panther"])
+                # in lane R's plain names (batch 16's integration): the goal's line and the location's, which
+                # location_items reads like every other
+                self.assertIn("The vampire Metroid: Top Floor - Boss Black Panther (behind Graham), one of the 6",
+                              r.spoiler)
+                self.assertIn("5 Metroids scattered, 6 needed", r.spoiler)
+                self.assertRegex(r.spoiler, r"\n    Top Floor - Boss Black Panther +Vampire Metroid \(the world's "
+                                            r"metroid\) +\[aria\.loc\.item_66\]\n")
+                from rando.gen import spoiler as SP
+                self.assertEqual(SP.location_items(r.spoiler)[self.WHERE], "Vampire Metroid")
+
+    def test_go_mode_needs_it_and_it_is_behind_graham(self):
+        """In the seed's own world (the generator's settings): with every other item go mode is not reached without
+        the vampire Metroid, and is with it at its location; its location is reached only once Graham is beaten (with
+        one of his rolled souls missing it is not). Mutation vampire_uncounted (the world's goal on the scattered
+        ones alone) fails it."""
+        r = gen({}, 1)
+        W = r.world
+        rest = [i for i in W.items if i not in (self.VAMPIRE, "fusion.Nothing")]
+        rest += ["fusion.EnergyTank", "fusion.MissileTank", "fusion.PowerBombTank"] * 19
+        for hero in ("samus", "soma"):
+            with self.subTest(start=hero):
+                self.assertFalse(sweep(W, {}, start_hero=hero, starting=rest).beatable)
+                self.assertTrue(sweep(W, {self.WHERE: self.VAMPIRE}, start_hero=hero, starting=rest).beatable)
+                soul = r.spec["goal"]["graham"]["souls"]["blue"]["soul"]
+                no_soul = [i for i in rest if i != I.Catalogue(DATA.json("pool")).get("soma", soul).id]
+                res = sweep(W, {self.WHERE: self.VAMPIRE}, start_hero=hero, starting=no_soul)
+                self.assertNotIn("aria.event.grahm_beat", res.events)
+                self.assertNotIn(self.WHERE, res.locations_reached)
+
+    def test_none_chosen(self):
+        """The case of 0 Metroids chosen (settings.VAMPIRE_WITH_NONE, the one place): the lead's answer (2026-11-27,
+        relayed), "Yes, still needed": with 0 chosen the vampire Metroid alone is needed. Mutation vampire_not_alone
+        (the other answer: none needed) fails it."""
+        self.assertEqual([S.metroids_needed(S.resolve({"metroids": n})) for n in (0, 1, 5, 20)], [1, 2, 6, 21])
+        r = gen({"metroids": 0}, 1)
+        self.assertEqual(r.spec["goal"]["metroids"], {"count": 1, "required": 1, "vampire": self.WHERE})
+        self.assertEqual([l["id"] for l in r.spec["locations"] if l["item"]["kind"] == "metroid"], [self.WHERE])
+        self.assertIn("0 Metroids scattered, 1 needed", r.spoiler)
 
 
 if __name__ == "__main__":

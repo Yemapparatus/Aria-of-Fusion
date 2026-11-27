@@ -67,8 +67,9 @@ def world_for(s, goal_souls, data, links):
     (each one way, its exit's vanilla way cut: lane L's _link; lane X2's tables link both ends of every boundary, so
     no way is left one-way)."""
     ls = dict(s["logic"])
+    vm = I.vampire_id(data.json("pool")) if S.vampire(s) else None      # lane V: the vampire Metroid counts
     ls.update({"goal": "combined", "swap": s["swap"], "metroids": s["metroids"], "drops": True,
-               "graham_souls": [goal_souls[c].id for c in ("red", "blue", "yellow")]})
+               "vampire_metroid": vm, "graham_souls": [goal_souls[c].id for c in ("red", "blue", "yellow")]})
     W = load_world(settings=ls, links=links or None, docs=data.logic_docs())
     if F.MUTATION == "neighbour_doors_open" and links:      # a unit test's mutation: R1's one-way neighbours
         V = load_world(settings=ls, links=None, docs=data.logic_docs())

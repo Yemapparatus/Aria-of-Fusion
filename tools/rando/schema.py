@@ -13,7 +13,8 @@ Kinds (each field has `key`, `path`, `section`, `label`, `kind`, `default` or `d
 below 2^53, so a browser reads each one exactly.
   choice   one value of `choices` ([{value, label, help}])
   multi    a list of values of `choices`, in the choices' order; `min_count` the fewest allowed
-  int      a whole number from `min` to `max`; `optional`: empty means null
+  int      a whole number from `min` to `max`; `optional`: empty means null; `total` {add, add_at_zero, text}: the
+           help also shows `text` with {n} the value plus `add` (plus `add_at_zero` when the value is 0)
   bool     true or false
   names    a list of free-text names (comma-separated on the page)
   json     any JSON value, edited as text (for experts)
@@ -94,6 +95,17 @@ CHAOS_LABELS = {
     "always": ("Always", None),
 }
 HERO_LABELS = {"samus": "Samus, under her ship", "soma": "Soma, at the castle's start"}
+# Lane V, 2026-11-27: the vampire Metroid behind Graham comes on top of the scattered ones (gen/settings.py vampire);
+# the page shows the total beside the number ("total": the field's value plus `add`, or plus `add_at_zero` at 0)
+VAMPIRE_HELP = ("Go mode needs every one, one more always behind Graham (the vampire Metroid), and Graham's three "
+                "souls.")
+
+
+def metroids_total():
+    """The Metroids needed in all for a number scattered, as the page computes it (settings.metroids_needed)."""
+    return {"add": S.metroids_needed(S.resolve({"metroids": 1})) - 1,
+            "add_at_zero": S.metroids_needed(S.resolve({"metroids": 0})),
+            "text": "Needed in all: {n}."}
 
 # The presets the page offers: whole settings over the defaults, each written as the page would write it (canonical:
 # test_web checks). Recommended to the lead in docs/design/m16-web-page.md 7; changing this list needs no page code.
@@ -157,8 +169,8 @@ def fields():
          "optional": True, "min": 0, "max": 2 ** 31 - 1, "default": None,
          "label": "The crossings' own seed (empty: drawn from the seed)", "advanced": True},
         {"key": "metroids", "path": ["metroids"], "section": "goal", "kind": "int", "min": 0, "max": S.MAX_METROIDS,
-         "default": d["metroids"], "label": "Infant Metroids to find",
-         "help": "Go mode needs every one, and Graham's three souls."},
+         "default": d["metroids"], "label": "Infant Metroids scattered",
+         "help": VAMPIRE_HELP, "total": metroids_total()},
         {"key": "chaos_ring", "path": ["chaos_ring"], "section": "goal", "kind": "choice",
          "label": "The Chaos Ring in the pool", "choices": _choices(CHAOS_LABELS, list(I.CHAOS_CHANCES)),
          "default": d["chaos_ring"]},

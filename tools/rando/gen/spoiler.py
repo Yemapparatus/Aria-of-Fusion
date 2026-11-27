@@ -35,10 +35,11 @@ def text(spec, W, placement, report, prog, starting, counted, ends=None):
     w("")
     w("Seed %d    code %s" % (spec["seed"], spec["seed_code"]))
     w("Data version %s; logic: %s" % (spec["data_version"], spec["graph"]))
-    w("Settings: crossings %s (%d crossings, each both ways); %d Metroids; swaps %s (rule byte %d); starts %s; "
-      "Chaos Ring %s" % (
+    w("Settings: crossings %s (%d crossings, each both ways); %d Metroids scattered, %d needed; swaps %s (rule byte "
+      "%d); starts %s; Chaos Ring %s" % (
         s["crossings"].get("preset", s["crossings"].get("mode")), len(spec["links"]["links"]) // 2, s["metroids"],
-        s["swap"].replace("_", " "), spec["swap_rule"], " or ".join(HERO_NAME[h] for h in s["starts"]),
+        spec["goal"]["metroids"]["required"], s["swap"].replace("_", " "), spec["swap_rule"],
+        " or ".join(HERO_NAME[h] for h in s["starts"]),
         "placed" if spec["chaos_ring"] else "not placed"))
     if s.get("castle_palette", "aria") != "aria":     # batch 8, lane P: the recolour and its credit
         w("Castle palette: Symphony of the Colors v1.0 by JonataGuitar, re-encoded for this project (the same "
@@ -57,6 +58,9 @@ def text(spec, W, placement, report, prog, starting, counted, ends=None):
     w("  Graham with the three souls, and all %d Metroids, in either order; then go mode: the mimic, the destruct "
       "sequence" % g["metroids"]["count"])
     w("  (the point of no return), the Omega, the ship, the sealed room, Julius, the Chaotic Realm, Chaos.")
+    vampire = g["metroids"].get("vampire")          # lane V, 2026-11-27: the vampire Metroid behind Graham
+    if vampire:
+        w("  The vampire Metroid: %s (behind Graham), one of the %d" % (N.location(vampire), g["metroids"]["count"]))
     if spec["links"]["links"]:
         w("")
         w("Crossings, by area: each door, and where walking through it puts you (every crossing works both ways)")
@@ -76,7 +80,7 @@ def text(spec, W, placement, report, prog, starting, counted, ends=None):
         w("A way through from %s's start (lane L's spheres: what each sphere's items open; progression items only)"
           % HERO_NAME[sh])
         for k, sphere in enumerate(sph):
-            rows = [l for l in sphere if placement[l].id in prog]
+            rows = [l for l in sphere if placement[l].id in prog or l == vampire]
             if rows:
                 w("  Sphere %d" % k)
                 for lid in rows:

@@ -47,6 +47,8 @@ DEFAULTS = {
                                  # since 2026-11-22; swap_ok's windows refused), "never"
     "graham_souls": VANILLA_GRAHAM_SOULS,
     "metroids": 5,               # Infant Metroids 1..N to find before go mode (Randovania's default: 5)
+    "vampire_metroid": "fusion.Vampire Metroid",   # lane V, 2026-11-27: one more, the world's, that go mode needs too
+                                 # (the generator places it behind Graham, outside the fill); None: no such Metroid
     "ship_to_castle": True,      # the ship's dialogue: return to the castle (the lead, 2026-11-21)
     "castle_to_ship": True,      # Mina's or Arikado's "Return to the station?" (the playtest modes); Reading
     "resources": {},             # overrides of the games' settings: tricks, misc, flags ({"fusion.trick.WallJump": 2})
@@ -384,7 +386,13 @@ class World:
         mimic, SA-X or SO-X); the destruct sequence (Flight Controls) is the point of no return; then the Omega, the
         ship, the flight to the room before Julius (sealed until then), Julius, the Chaotic Realm, Chaos."""
         n = self.settings["metroids"]
-        self.templates["goal.metroids"] = X.all_of(*[X.res("fusion.Infant Metroid %d" % i) for i in range(1, n + 1)])
+        need = [X.res("fusion.Infant Metroid %d" % i) for i in range(1, n + 1)]
+        vm = self.settings["vampire_metroid"]
+        if vm:        # lane V (the lead, 2026-11-27): the vampire Metroid behind Graham counts with the scattered ones
+            self.items.setdefault(vm, {"name": vm.split(".", 1)[1], "owner": "world", "max": 1})
+            if MUTATION != "vampire_uncounted":     # the mutation: go mode on the scattered ones alone, as before
+                need.append(X.res(vm))
+        self.templates["goal.metroids"] = X.all_of(*need)
         self.templates["fusion.tpl.All Infants Collected"] = {"t": "goal.metroids"}
         self.templates["goal.graham"] = X.res("aria.event.grahm_beat")
         self.templates["goal.go_mode"] = X.all_of({"t": "goal.graham"}, {"t": "goal.metroids"})
