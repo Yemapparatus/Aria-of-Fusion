@@ -4283,3 +4283,14 @@ checks, 406 guards, web-equal and web-firefox; release 265e), the lead answered:
 What this fixes: m1 has batch 13 (aee3dea). Checked on m1 by the coordinating session: `make test-unit` 461 OK (one
 expected failure); samus-mode 7e940a39, demo 8d38176c, demo-mars ec7eabfc, the same as lane I's; `make rando SEED=1`
 gives AOF1-sKyLNtSprtVRMjIzTVWKBQA, image 91bedc0a, lane I's (VERIFIED, run on m1).
+
+## 2026-11-26: which orbs
+
+Told that lane GA had made the small orbs of Chaos's first phase hittable (the red statue's shots, which no beam could
+hit), the lead answered:
+
+> That's all good, but I was talking about the small blue homing orbs on Chaos phase 2
+
+What this fixes: the note "Chaos mini-orbs were really hard to hit when shooting with a fully upgraded beam" is about
+**the small blue homing orbs of Chaos's second phase**. GA's first-phase fix stays; GA now measures and fixes the
+second phase's orbs against her beams, plain and fully upgraded.
