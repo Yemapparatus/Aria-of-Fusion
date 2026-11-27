@@ -29,6 +29,9 @@ OWN = {L.to_combined("aria", a) | 1: n for a, n in ((0x080A2B90, "statue"), (0x0
                                                        (0x080A4340, "chaos"))}
 WPN = 0x0203DD00
 FRAMES, KEYS, HOLD = int(E("FRAMES", "700")), E("KEYS", ""), E("HOLD", "none")
+EVERY = int(E("EVERY", "8"))                        # KEYS on 2 frames of every EVERY (80 with HOLD=B: a charged shot)
+PHASE = E("PHASE", "1")                             # 2: his first phase ended (his death sequence) into 11-22
+FIRST = 0x1B if PHASE == "2" else 0x49
 
 P, seen, hits = [], collections.OrderedDict(), collections.Counter()
 t, p = SL.castle(img, out, "k", P)
@@ -39,13 +42,31 @@ try:
         t.keys("A" if i % 8 < 2 else "none")
         p.run(1)
     t.keys("none")
+    if PHASE == "2":                                # as samus-chaos-arrival: his own death sequence takes the hero on
+        chaos = SL.P0 + 0x1B * SL.SLOT
+        t.write(chaos + 0x0B, 8, 0)
+        t.write(chaos + 0x0A, 8, 3)
+        for i in range(900):
+            if i % 40 == 0:
+                t.write(0x0201327A, 16, 99)
+            p.run(1)
+            if t.read(0x0200009E, 16) == (11 | 22 << 8):
+                break
+        p.run(int(E("SETTLE", "120")))
+        print("phase 2 room", "%04X" % t.read(0x0200009E, 16), flush=True)
     if E("BEAMS"):
         t.write(SL.SB_WORDS, 8, int(E("BEAMS"), 0))
+    keep = {L.to_combined("aria", a) | 1 for a in (0x080A6ED4, 0x080A4E80)}   # his second phase's core and pods
     for f in range(FRAMES):
         if f % 40 == 0:
             t.write(0x0201327A, 16, 99)
+        if E("KEEP"):                               # his core's and pods' HP kept up: her hits do not pace his fight
+            for e in range(0x1B, 0x80):
+                a = SL.P0 + e * SL.SLOT
+                if t.read(a, 32) in keep and SL.hp(t, a) > 0:
+                    t.write(a + 0x34, 16, 3000)
         if KEYS:
-            t.keys(KEYS if f % 8 < 2 else HOLD)
+            t.keys(KEYS if f % EVERY < 2 else HOLD)
         n = t.read(WPN + 0x1C, 32)
         p.run(1)
         if t.read(WPN + 0x1C, 32) != n:
@@ -53,7 +74,7 @@ try:
             sl = t.read(0x0203B000 + 0x47, 8)
             ku = "%08X" % (t.read(SL.P0 + sl * SL.SLOT, 32) | 1)
             hits[(OWN.get(int(ku, 16), ku), t.read(WPN + 0x30, 16))] += t.read(WPN + 0x1C, 32) - n
-        for e in range(0x49, 0xD0):
+        for e in range(FIRST, 0xD0):
             a = SL.P0 + e * SL.SLOT
             u = t.read(a, 32)
             if not u:
@@ -67,11 +88,24 @@ try:
                            "x72": t.read(a + 0x72, 8), "slot_frames": 0}
             s = seen[k]
             s["slot_frames"] += 1
+            x72 = "%02X" % t.read(a + 0x72, 8)
+            s.setdefault("x72_seen", {})
+            s["x72_seen"][x72] = s["x72_seen"].get(x72, 0) + 1
             s["hp_max"] = max(s["hp_max"], hp)
             if t.read(a + 0x80, 32) and s["hit"] == "00000000":
                 s["hit"] = "%08X" % t.read(a + 0x80, 32)
         if f % 100 == 50:
             t.shot(os.path.join(out, "f%04d.png" % f))
+            if E("PLACES"):                         # each kind's entities on screen at the shot: (screen x, y, HP)
+                pl = collections.defaultdict(list)
+                for e in range(FIRST, 0xD0):
+                    a = SL.P0 + e * SL.SLOT
+                    u = t.read(a, 32)
+                    if u:
+                        sxv, syv = t.read(a + 0x42, 16), t.read(a + 0x46, 16)
+                        pl["%08X" % (u | 1)].append((sxv - 0x10000 if sxv & 0x8000 else sxv,
+                                                     syv - 0x10000 if syv & 0x8000 else syv, SL.hp(t, a)))
+                print("f%04d" % f, dict(pl), flush=True)
 finally:
     t.keys("none")
     t.close()

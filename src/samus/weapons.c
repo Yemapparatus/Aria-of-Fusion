@@ -1088,10 +1088,18 @@ void sw_hit_pass(u8 *player)
         }
     }
 
-    for (i = 0; i < 16; i++) {
+    /* Lane GA, batch 14 (the lead, 2026-11-26: "I was talking about the small blue homing orbs on Chaos phase 2";
+     * docs/design/m14-goal-castle.md 5.6): a shot reaches what its own box meets, as in Fusion (mf
+     * ProjectileCheckHittingSprite: the projectile's hitboxTop/Bottom/Left/Right, +0x16-+0x1C, sub-pixels, against
+     * the sprite's box), not what its centre point lies in. Her beam's box is 5 px each way (MARS's, measured); Chaos's
+     * small homing orbs (cvaos sub_080A537C) have a 6 x 6 box, which a point had to land in on the frame it passed:
+     * measured, no shot of any beam hit one in 900 frames of his second phase (tools/spikes/goal-castle/chaos2_orbs.py).
+     * The bomb and the flare keep their fixed reach. And with nothing in the room to hit, no shot is looked at.
+     * SM_MUT_SHOT_POINT (the samus-chaos2-orbs check's breakage): the centre point, as before. */
+    for (i = 0; i < 16 && ne; i++) {
         volatile u8 *pr = (volatile u8 *)(SAMUS_BUF + 0x960 + i * 0x20);
         u32 t = pr[0x0F];
-        s32 px, py, rx = 0, ry = 0;
+        s32 px, py, sx0, sy0, sx1, sy1;
         if (!(pr[0] & 1) || t == 17)
             continue;                                  /* a laid power bomb hurts nothing: its blast does */
         px = *(volatile u16 *)(pr + 0x0A) / 4 - X_OFF;
@@ -1101,24 +1109,32 @@ void sw_hit_pass(u8 *player)
              * environment" set, cleared one frame later), in the reach of its explosion: 16 px each way. */
             if (pr[0x12] != 3 || !(pr[0] & 0x10) || (W8(0x2F) & T_NOBLAST))
                 continue;
-            rx = 16; ry = 16;
+            sx0 = px - 16; sx1 = px + 16; sy0 = py - 16; sy1 = py + 16;
         } else if (t == 15) {
-            rx = 16; ry = 16;                          /* the flare: Fusion's box is one block each way */
+            sx0 = px - 16; sx1 = px + 16; sy0 = py - 16; sy1 = py + 16;   /* the flare: one block each way */
         } else if ((t == 14 || t == 18) && !(pr[0] & 0x10))
             continue;                                  /* m7: Fusion hits only with a projectile that can affect
                                                         * its surroundings (mf ProjectileCheckHittingSprite: EXISTS
                                                         * and CAN_AFFECT_ENVIRONMENT): a charged diffusion missile
                                                         * that has burst into flakes is their invisible centre, and a
                                                         * flake not yet set up has no box */
+        else {
+#ifdef SM_MUT_SHOT_POINT
+            sx0 = sx1 = px; sy0 = sy1 = py;
+#else
+            sx0 = px + *(volatile s16 *)(pr + 0x1A) / 4; sx1 = px + *(volatile s16 *)(pr + 0x1C) / 4;
+            sy0 = py + *(volatile s16 *)(pr + 0x16) / 4; sy1 = py + *(volatile s16 *)(pr + 0x18) / 4;
+#endif
+        }
         rule = ice_rule(t);
         for (j = 0; ; j++) {
-            j = IW_PICK(fast, hit_reach_iw, hit_reach_rom)(box, j, ne, px - rx, py - ry, px + rx, py + ry);
+            j = IW_PICK(fast, hit_reach_iw, hit_reach_rom)(box, j, ne, sx0, sy0, sx1, sy1);
             if (j >= ne)
                 break;
             e = live[j];
             if (!(ent = enemy_box(e, &x0, &y0, &x1, &y1)))
                 continue;
-            if (px + rx < x0 || px - rx > x1 || py + ry < y0 || py - ry > y1)
+            if (sx1 < x0 || sx0 > x1 || sy1 < y0 || sy0 > y1)
                 continue;
             if ((*(volatile u8 *)(ent + 0x72) & 4) && chronomage(ent)) {
                 /* out of the player's reach by Aria's own bit: only her ice holds him (above) */
