@@ -1246,3 +1246,90 @@ branch, merged the three fixes (rows 16-18), made three check-side fixes of its 
   0364c86aa5f821913000ba704746afc38f79d510.
 
 Count lines (`CLAUDE.md`, `tools/README.md`) at 475 and 487.
+
+## 19. Batch 15 (2026-11-26): Hammer in the Garden, the canisters' breaks, the bosses' resistances, the bat in passages
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` c6d6363 (batch 14 in m1, e8ab143; the lead's directives since) | f20fc8e | none |
+| 2 | Lane HD (`worktree-agent-aad54f5c944cc015e` 9ffe802), with lane X2's 6f0aa2c (and dd0965a, its spike): Hammer in 05-07 with his endgame shop (Aria's special object 0x20, scene 26, made by `ship.c` with flags 0x20 and 0x2E set for that call only; patch `hammer-shop-pool` 0x080673C8 selling pool 2 there; checks `hammer-garden-samus`, `hammer-garden-soma`, `hammer-pool`); his lines the lead's (`text/hammer-garden.txt`, `tools/hammer_text.py`, `src/aria/text.c` through `goal-text`, whose define is now `AOF_ARIA_TEXT`, the goal or the ship; the Makefile's dependency on `text/`; checks `hammer-text-samus`, `-soma`, `-00`, `-books`; `test_hammer_text.py`) | c8a8642 | none |
+| 3 | Lane PC (`worktree-agent-a50182503b2842709` 60fea4e over 9663243): the Charged Swing's canister breaks open with no soul; soul canisters break in the rooms with no free slot too, in the message box's two slots (`seed-swing-break`, `seed-soul-break`; `soma-canisters`' expectation) | 7465ac5 | none |
+| 4 | Lane SX (`worktree-agent-a20eddbba3644e23f` 9842bff over 0a8a020): the bosses' resistances by sector, Yakuza resisting nothing; Yakuza's fire hit effect drawn in Main Deck room 86 in OBJ tiles 0x148-0x15F and 0x168-0x17F with row 13, written back from `sCommonSpritesGfx` (`soma-yakuza-fx`; the elements checks updated) | 1cf36bd | none (`docs/design/m3-heroes.md`, `tools/README.md` merged by themselves) |
+| 5 | Lane PB (`worktree-agent-abd2eb6204be6d267` edb2c68): Mandragora and Bomber Armor end a slide under a one-block ceiling; the bat's small body in one-block passages; wet passages need Skula in the logic (`capabilities.json` regenerated; `soma-mandragora-s2-mars`, `soma-bat-passage-mars`; one test in `test_rando_logic.py`) | 253f5b0 | none (`docs/README.md`, `tools/README.md` merged by themselves) |
+| - | The integration: Hammer's line with the lead's punctuation (19.1) | 403fae6 | - |
+
+**No conflict at all.** The `src/soma` files the four lanes share (PC's `pickups.c`, PB's `soma.c` and `combat.c`, SX's
+`elemfx.c` and `elements.c`) and the two indexes were merged by git; the merged rows of `docs/README.md`,
+`tools/README.md` and `m3-heroes.md` section 6 hold both sides (VERIFIED, read after the merges), and the images build
+and pass (19.2).
+
+**Where the lanes meet** (VERIFIED, read in the diffs and `m3-heroes.md` 6, unless marked):
+- No lane but HD adds a patch site (`hammer-shop-pool`, 0x080673C8; `make guards` 407 = 406 + 1). No lane claims new
+  RAM: HD uses bit 0x10 of X2's `aria_ship_state` +4 and reads and sets Aria's own event flags (gEwramData+0x33C)
+  for its one call; the `src/soma` diffs name no new fixed RAM address.
+- OBJ graphics: HD's Hammer is Aria's (castle, 05-07: slots 6-7, tiles 0x110-0x11F and 0x190-0x19F, row 11), apart
+  from X2's ship (slots 8-9, rows 12-13). SX's Yakuza effect (station, Main Deck room 86: tiles 0x148-0x17F, row 13,
+  the common sprites' tiles) and PC's breaks in rooms with no free slot (the message box's two graphics slots and
+  their rows) are both Fusion's. A break needs a canister and the effect a live Yakuza; room 86's one pickup is the
+  Space Jump spot left by Yakuza's death, so the two do not meet there (INFERRED; Randovania's Fusion graph names that
+  one pickup in "Yakuza Arena").
+
+### 19.1 Hammer's line with the lead's punctuation (403fae6)
+
+The lead (relayed by the coordinating session, m1's directive "Hammer's line, punctuation"): a period at the end of
+the first box and a capital "No". `text/hammer-garden.txt` now holds "Hey there! / That's a fancy ship / ya got
+there." and "No wonder yer so popular / with the ladies!"; `test_hammer_text`'s `LEAD` and `m14-ship-garden.md` 8 and
+8.3 follow (the file's header names no directive, so it is unchanged). VERIFIED, run: `python3 tools/hammer_text.py
+check` fits (69 and 130 px, as before); `test_hammer_text` 16 OK; `hammer-text-samus`, `-soma` and `-00` PASS, both
+pages looked at. The first full run had started on 253f5b0; it was stopped about five minutes in, on the coordinating
+session's word, and the run below is the whole run again on 403fae6.
+
+### 19.2 Checked (VERIFIED, run at 403fae6)
+
+- `make test-unit`: **492 tests OK (one expected failure, 2.6)**; 492 = 475 + `test_hammer_text.py`'s 16 + PB's one.
+- `make test-emu JOBS=10`: **499 of 499 emulator checks PASS** in one run (23 min 26 s), judged against `--list` (499
+  names, each named once by a PASS line, no SKIP). 499 = 487 + `hammer-garden-samus`, `hammer-garden-soma`,
+  `hammer-pool`, `hammer-text-00`, `hammer-text-books`, `hammer-text-samus`, `hammer-text-soma`, `seed-soul-break`,
+  `seed-swing-break`, `soma-bat-passage-mars`, `soma-mandragora-s2-mars`, `soma-yakuza-fx`; none removed.
+  `samus-speed-mars-demo` 79.1 (budget 84), hit pass 4.5; `soma-cost-mars-demo` 9.08, 10.22. About 20 GB of images
+  deleted after the run.
+- `make guards` 407 of 407.
+- `make web-equal` PASS (data version 344bdc01f5aded68; seeds 1-3 71b5d76f, 60a3e18e from its code, 9c35dca9). `make
+  web-firefox` PASS on the release (the link walk under the Pages-like server with the service worker active: 10
+  steps, all followed; Firefox 160 headless, seed 1 in 12.8 s, 71b5d76f, the command line's).
+- Seeds 1-40 with the default settings and the release's bundle: all 40 generated and beatable from both starts
+  (the generator's own report).
+- **Seed 1** (`make rando SEED=1` on the release's bundle): code **`AOF1-q82LNtSprtVRMjYxSVKKBQA`**, image
+  **71b5d76f2bbc819b837e3fd89b8848f5807d8f1a** (the worker's under Node and Firefox too), `seedspec.json`
+  47618c2986d227ba428585d541d9723d48c6ce83, `spoiler.txt` dee82ef2db26648ca20d18d080b1343b6eea2bbf, unsupported 0.
+- **The release** (`make web-release` at 403fae6, a clean tree): a new data version, folder
+  **`build/web/release/344b`** (23 files, 24.0 MB); no ROM window in our files (1794 blobs), Pyodide's windows
+  reported; zip copied to **`build/playtest/aria-of-fusion-web-344b.zip`**, 15,425,043 bytes (15.4 MB), SHA-1
+  13eea65394e8b02c6c1ab5bbee77dab6be3711d3.
+
+### 19.3 The images, and which merge changed each (VERIFIED, built)
+
+| Built at | `make samus-mode` | `make demo` | `make demo-mars` |
+|---|---|---|---|
+| f20fc8e (m1; batch 14's) | a9e6cbd4 | 6d9fd387 | 86395053 |
+| c8a8642 (HD) | dac59f5a | 6d9fd387 | 86395053 |
+| 7465ac5 (PC) | 5ba86a5c | 6d9fd387 | 86395053 |
+| 1cf36bd (SX) | d4a8832c | 58200dad | d587b7bc |
+| 253f5b0 (PB) | f7f06070 | 7c6f724a | 0ab643ee |
+| **403fae6 (the text)** | **f803642b3fd5091b9efa3d3c2333625506fd5878** | **7c6f724af4343cef2d796070f86ee6653a8903b1** | **0ab643ee3ebf3aba8906c9c544d11c58dd6a1a0a** |
+
+The m1 row is batch 14's images (18.2); `make demo` from a `git archive` copy of f20fc8e in a scratch folder gave
+6d9fd387 again, so such copies build as the worktree does. The HD, PC, SX and PB rows were built from such copies;
+the last row in the worktree.
+- **HD** changes only `samus-mode`: Hammer's code and text are under `AOF_SHIP_DEPART` and `AOF_ARIA_TEXT` (the ship
+  or the goal), which the demos do not have (HD's own record says the same, `m14-ship-garden.md` 8.2).
+- **PC** changes only `samus-mode`: `src/soma/pickups.c` is compiled under `SOMA_PICKUPS` (`--soma-pickups`), which
+  the playtest mode has and the demos do not.
+- **SX** and **PB** change all three: `elements.c`, `elemfx.c`, `soma.c` and `combat.c` are the Soma hero unit's,
+  in every image with the hero units (both demos and the playtest mode).
+- **The text edit** changes only `samus-mode` (the ship's image), not the demos.
+
+The samus-mode image zipped for playtest: **`build/playtest/aria-of-fusion-samus-mode-b15.zip`**, 9,373,680 bytes,
+SHA-1 88e83b07102b88fc9e44cd1005b26bcf525d4adf.
+
+Count lines (`CLAUDE.md`, `tools/README.md`) at 492 and 499.

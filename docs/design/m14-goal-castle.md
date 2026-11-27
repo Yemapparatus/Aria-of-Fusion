@@ -78,7 +78,7 @@ landing's record): they are named where they come.
 
 ### 3.2 The code (`src/aria/goal.c`, `goal.s`)
 
-- **`goal-text`** (0x08041462, the tail of Aria's string lookup `sub_08041434`, long jump through r0): entries
+- **`goal-text`** (0x08041462, the tail of Aria's string lookup `sub_08041434`, long jump through r0; since lane HD, 2026-11-26, the table's read is `src/aria/text.c` `aria_goal_text`, which asks `goal.c` `aria_goal_entry` and, in images with the ship, serves Hammer's lines in 05-07: `m14-ship-garden.md` 8): entries
   374-376 and 28 come from the table when its bits are set, everything else from Aria's table. The lookup's entry is
   already the Samus unit's gate (`samus-pickups-text`), so the hook takes the tail: both stand (VERIFIED: the image
   builds, the guards do not overlap, and `goal-books` reads the seed's text).
@@ -439,7 +439,7 @@ landing's room from its record (05-07); `test_save` and `test_patch` for the blo
 
 ## 7. Resources taken
 
-- **Aria patch sites** (`"define": "AOF_GOAL"`): 0x08041462 (10 B, guard 14), 0x080D4CEC (8 B, guard 36).
+- **Aria patch sites** (`"define": "AOF_GOAL"`): 0x08041462 (10 B, guard 14), 0x080D4CEC (8 B, guard 36). Since lane HD (2026-11-26): 0x08041462 (`goal-text`) is applied with `AOF_ARIA_TEXT` (the goal or the ship) and also serves Hammer's lines in 05-07 (`src/aria/text.c`, `m14-ship-garden.md` 8); the books and the scene stay the goal's.
   `m3-heroes.md` 6. No other unit names a site near them (VERIFIED: the build refuses overlaps; `samus-pickups-text`
   at 0x08041434-0x0804143B is next to it and apart).
 - **Seed region**: table `castle_goal`, all of GA's range 0x097EA000-0x097EBFFF (used up to +0x300 + the scene).

@@ -26,7 +26,7 @@ Mutation (SOMA_KNOCK_MUTATE=air-flinch, the build define SOMA_MUT_AIR_FLINCH, ne
 reaction, the ground flinch everywhere with the speed set to 0 at once: G, F and B fail.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 
-soma-water-hurt      Lane PB, batch 14 (m15-playtest-station.md 12; the lead, 2026-11-26: "When Soma is hit in water in
+soma-water-hurt      Lane PB, batch 14 (m15-playtest-station.md 10.5; the lead, 2026-11-26: "When Soma is hit in water in
   the station, he falls really slowly and doesn't regain movement until he hits the ground. Match his 'taking damage in
   the water on the station' to Samus behavior instead"). The soma-knock S session's start (room 21, its sprite); his
   yellow soul none. Hit F (a standing jump, the sprite in front) twice: dry, then with the room given water 100 px over

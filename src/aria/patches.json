@@ -271,12 +271,12 @@
       "kind": "longjump",
       "reg": "r0",
       "to": "aria_goal_text_hook",
-      "define": "AOF_GOAL",
+      "define": "AOF_ARIA_TEXT",
       "guard": {
         "len": 14,
         "sha1": "11eea25da01acb7d90f44c7f791ceb178c1222e3"
       },
-      "why": "R2 lane GA (docs/design/m14-goal-castle.md; goal.c 1): the tail of Aria's string lookup sub_08041434(i), where r2 = i and r1 = the language's offset (0 in the USA game): a long jump through r0 over 0x08041462-0x0804146B (`ldr r0, =0x08506B38` / `adds r1, r2, r1` / `lsls r1, r1, #2` / `adds r1, r1, r0` / `ldr r0, [r1]`); aria_goal_text answers the seed table's text for entries 374-376 (the Ancient Books: the lead, 2026-11-21, \"Gladiator (Biphron)\") and 28 (the scene after Graham with the souls, Arikado's message), else the table's entry as Aria does, and the hook ends with the function's own `pop {r1}` / `bx r1`. The entry's first 8 bytes stay free for the Samus unit's gate (samus-pickups-text). The guard covers the replaced instructions and the tail."
+      "why": "R2 lane GA (docs/design/m14-goal-castle.md; goal.c 1): the tail of Aria's string lookup sub_08041434(i), where r2 = i and r1 = the language's offset (0 in the USA game): a long jump through r0 over 0x08041462-0x0804146B (`ldr r0, =0x08506B38` / `adds r1, r2, r1` / `lsls r1, r1, #2` / `adds r1, r1, r0` / `ldr r0, [r1]`); aria_goal_text answers the seed table's text for entries 374-376 (the Ancient Books: the lead, 2026-11-21, \"Gladiator (Biphron)\") and 28 (the scene after Graham with the souls, Arikado's message), else the table's entry as Aria does, and the hook ends with the function's own `pop {r1}` / `bx r1`. The entry's first 8 bytes stay free for the Samus unit's gate (samus-pickups-text). The guard covers the replaced instructions and the tail. Since lane HD (2026-11-26, granted by the coordinating session): applied with AOF_ARIA_TEXT (the goal or the ship); text.c aria_goal_text also answers Hammer's conversations 0x29-0x2D in 05-07 with the lead's text (text/hammer-garden.txt) in images with the ship, while the books and the scene stay the goal's (AOF_GOAL)."
     },
     {
       "name": "goal-graham-souls",
@@ -329,6 +329,19 @@
         "sha1": "dda0f69f84c28855fd68e81fa7d921993fc87e5c"
       },
       "why": "R2 playtest, lane SW. The same table, entry 7 (vanilla 0x08047A9E, the menu's close): with the cursor on SWAP the menu fades out as vanilla's and the hero swaps in place (crossing.c aria_menu_swap_leave); otherwise the vanilla case."
+    },
+    {
+      "name": "hammer-shop-pool",
+      "at": "0x080673C8",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "aria_shop_pool_hook",
+      "define": "AOF_SHIP_DEPART",
+      "guard": {
+        "len": 42,
+        "sha1": "dde62433a9450eae004e09914dfb09c8e7af3d82"
+      },
+      "why": "Lane X2, batch 15 (the lead, 2026-11-26: Hammer in 05-07 \"with his normal endgame shop option\"; granted by the coordinating session, R2-ram.md). The shop's setup (sub_08067310) chooses its stock from the event flags at gEwramData+0x37E; the hook (hammer.s) re-does 0x080673C8-0x080673CF and in 05-07 chooses pool 2, the endgame stock (0x08526C40), resuming at 0x080673F0; in every other room it resumes at the vanilla tests (0x080673D0). r3 is written by the displaced instructions, so it is free at the entry. The guard covers the whole choice, 0x080673C8-0x080673F1, and both resume points."
     }
   ]
 }

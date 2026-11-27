@@ -69,6 +69,7 @@ enum { P_NONE = 0, P_DOWN = 1, P_LOWER = 2, P_STAND = 3 };
 #define F_INROOM  0x02                  /* in 05-07 the frame before */
 #define F_INSIDE  0x04                  /* the hero under the hatch the frame before */
 #define F_WINDOW  0x08                  /* WIN0 on */
+#define F_HAMMER  0x10                  /* batch 15: Hammer made in this visit to the room (hammer()) */
 #define L_PENDING 1
 /* "The ship has landed in the castle" is kernel.h's KERNEL_WORLD_LANDED, the save's world row bit 4 (granted by the
  * coordinating session, 2026-11-26): it outlasts Aria's boots (a swap's re-entry, a death's restore, a Continue each
@@ -322,6 +323,37 @@ static void unclaim(void)
     FLAGS &= (u8)~F_CLAIMED;
 }
 
+/* Batch 15 (the lead, 2026-11-26: Hammer in 05-07 "with his normal endgame shop option"; granted by the coordinating
+ * session, R2-ram.md). Hammer is Aria's own: special object 0x20, scene 26 (his talk, sub_08065DB8, and his shop). He is
+ * made once a visit to the room while the ship stands, from a record of our own (no ROM bytes: these are its values)
+ * by Aria's own routine, as a room load makes 00-00's: on the ramp left of the ship, his feet at the ramp's height
+ * (x 64, y 175: clear of the ship from x 112, the lift's column x 96-128, the pillar and the barrier at Julius's door,
+ * which pushes back from x 36; measured, hammer_probe.py), spawn index 2 (05-07's own records use 0 and 1). Scene 26's
+ * create (0x08065CD8) deletes him unless event flags 0x20 (a game's start) and 0x2E (met in 02-05) are set: both are
+ * set for that one call and put back at once (only those of them that were clear), so no flag outlives it. His
+ * graphics: NPC set 3, by Aria's allocator (slots 6-7 and palette row 11 in 05-07, measured). His stock: pool 2, by
+ * the shop's own setup (hammer.s, patch hammer-shop-pool). ARIA_MUT_HAMMER_NONE (hammer-garden's breakage): not made. */
+struct Record { s16 x, y; u8 index, type, object, flags; u16 var, var2; };
+static const struct Record HAMMER = {64, 175, 2, 2, 0x20, 1, 26, 0};
+#define EVENT_FLAGS_20_3F (*(volatile u32 *)0x02000340)   /* gEwramData+0x33C, word 1: event flags 0x20-0x3F */
+s32 aria_room_record_spawn(const void *record);         /* sub_0800F1FC (symbols.txt) */
+
+static void hammer(void)
+{
+    u32 set;
+
+    if (FLAGS & F_HAMMER)
+        return;
+    FLAGS |= F_HAMMER;
+#ifdef ARIA_MUT_HAMMER_NONE
+    return;
+#endif
+    set = (1u | 1u << 14) & ~EVENT_FLAGS_20_3F;          /* flags 0x20 and 0x2E, those not set */
+    EVENT_FLAGS_20_3F |= set;
+    aria_room_record_spawn(&HAMMER);
+    EVENT_FLAGS_20_3F &= ~set;
+}
+
 static u32 landed(void)
 {
     return MAGIC == LANDED || (kernel_world_flags() & KERNEL_WORLD_LANDED);
@@ -352,7 +384,7 @@ void aria_ship_frame(void)
         if (FLAGS & (F_INROOM | F_CLAIMED | F_WINDOW)) {
             window(-1);
             unclaim();
-            FLAGS &= (u8)~(F_INROOM | F_INSIDE);
+            FLAGS &= (u8)~(F_INROOM | F_INSIDE | F_HAMMER);
             if (PHASE != P_STAND)
                 PHASE = MAGIC == LANDED ? P_STAND : P_NONE;
         }
@@ -411,6 +443,7 @@ void aria_ship_frame(void)
         return;
     }
     draw(-1);
+    hammer();                               /* batch 15: Hammer beside the standing ship, once a visit */
     /* Standing: touching it (under the hatch, from outside) refills both heroes and asks the landing's question. */
     if (LANDING != 0) {
         if (LANDING == L_PENDING)

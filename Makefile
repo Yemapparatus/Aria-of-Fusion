@@ -171,10 +171,11 @@ rando-bundle: aria-reloc
 
 # The bundle as a file (the integration, R2 batch 6, on the coordinating session's word): rando and web-pack depend on
 # it, so neither can use a bundle older than its inputs (src, tools without its spikes, tests and emulator checks,
-# crossings, seeds, art, third_party, layout.json, this Makefile, config.local.env); it is rebuilt only when one of
-# them is newer. rando-bundle above always rebuilds. A failed build leaves no bundle.json behind.
+# crossings, seeds, art, text (Hammer's lines, lane HD), third_party, layout.json, this Makefile, config.local.env); it
+# is rebuilt only when one of them is newer. rando-bundle above always rebuilds. A failed build leaves no bundle.json
+# behind.
 RANDO_BUNDLE := build/rando/bundle/bundle.json
-RANDO_BUNDLE_INPUTS := $(shell find src tools crossings seeds art third_party -type f -not -path '*/__pycache__/*' \
+RANDO_BUNDLE_INPUTS := $(shell find src tools crossings seeds art text third_party -type f -not -path '*/__pycache__/*' \
 	-not -path 'tools/spikes/*' -not -path 'tools/tests/*' -not -path 'tools/emu_checks/*') layout.json Makefile \
 	$(wildcard config.local.env)
 

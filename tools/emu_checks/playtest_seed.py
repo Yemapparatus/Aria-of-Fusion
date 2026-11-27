@@ -43,6 +43,11 @@ seed-canister-slots (batch 14, m15-playtest-seed.md 7-9): the Charged Swing's ca
         Charge Core Arena's canister keeps out of the Charge Beam Core-X's slots and colours, and a canister with no
         slot shows the whole canister halved; its own docstring has the steps and its three mutations
         (SOMA_CANISTERS_MUTATE=swing, =loaders; AOF_TEST_MUTATE=check:half-canister).
+seed-swing-break (batch 15, m15-playtest-seed.md 10): the Charged Swing's canister breaks open as a canister breaks,
+        with no soul, in three kinds of room, for both heroes; its own docstring has the steps and its mutation
+        (SOMA_SWING_MUTATE=nobreak).
+seed-soul-break (batch 16, m15-playtest-seed.md 11): a soul canister breaks open where its room's set leaves no slot,
+        with and without the box in the set, for both heroes; mutation SOMA_SOUL_MUTATE=noslot.
 Emulator: mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py (the kernel's screen).
 """
 import json
@@ -607,5 +612,269 @@ def seed_canister_slots(check="seed-canister-slots"):
     return not P, res
 
 
+# ---------------------------------------------------------------- seed-swing-break (batch 15)
+
+CB_ = 0x0201A000                                 # src/soma/pickups.c struct Cb: +0 on, +1 souls, +4 t, +8 held,
+                                                 # +9 puffs, +0x20 starts, +0x24 entries, +0xBC slots
+HABITATION = (0, 69)                             # its set leaves no slot and holds the box (sprite 0x21, slots 2-3)
+SWING_ROOMS = (CATACOMBS, COURTYARD, HABITATION)
+REC_CHG = 0x0203E800 + 0x10 + 0x190 + 8          # src/soma/charge.c R_CHG: his record's status byte +8, bit 0 the swing
+BANNER_ID, BANNER_POPUP = 0x21, 2                # mf PSPRITE_MESSAGE_BANNER and its pop-up pose
+LAST_TANK = 0x03004FA4                           # MARS LastTankCollected
+F_POSE, SPOSE_STANDING, SPOSE_ON_SAVE_PAD = 0x03001245, 0, 32   # mf gSamusData.pose; its poses
+
+
+def swing_spec():
+    """Seed 1 with the Charged Swing (the SeedSpec's item, copied) at the first tank spot of each of SWING_ROOMS."""
+    spec, _ = seed_spec()
+    swing = next(x for x in spec["locations"] if x["item"]["id"] == "aria.charged_swing")["item"]
+    for room in SWING_ROOMS:
+        loc = next(x for x in spec["locations"] if x["ref"].get("mars") == "minor" and
+                   (x["ref"]["area"], x["ref"]["room"]) == room)
+        loc["item"], loc["foreign"] = dict(swing), True
+    return spec
+
+
+def her_shot(t, bx, by):
+    """Samus two blocks beside the canister, the camera at rest, facing it, and her beam (foreign-canister-break's
+    way)."""
+    side = next((d for d in (-2, 2, -3, 3) if Q.block(t, 0x18, bx + d, by) == 0), -2)
+    t.write(Q.F_X, 16, (bx + side) * 64 + 32)
+    t.write(Q.F_Y, 16, (by + 1) * 64 - 1)
+    if t.read(F_POSE, 8) == SPOSE_ON_SAVE_PAD:      # New as Samus on a randomizer image: the ship's pad pose, kept
+        t.write(F_POSE, 8, SPOSE_STANDING)          # through the room loads; she stands, as after any step off it
+    still, last = 0, None
+    for _ in range(150):
+        t.run(1)
+        cam = (t.read(0x03001228, 16), t.read(0x0300122A, 16))
+        still = still + 1 if cam == last else 0
+        last = cam
+        if still >= 10:
+            break
+    t.keys("RIGHT" if side < 0 else "LEFT")
+    t.run(1)
+    t.keys("none")
+    t.run(4)
+    t.keys("B")
+    t.run(2)
+    t.keys("none")
+    return side
+
+
+def box_sprite(t):
+    for i in range(24):
+        a = 0x03000140 + 0x38 * i
+        if t.read(a, 16) & 1 and t.read(a + 0x1D, 8) == BANNER_ID:
+            return a
+    return None
+
+
+SOUL_KINDS = {4: "red soul", 5: "blue soul", 6: "yellow soul", 7: "ability soul"}   # the station table's kind codes
+
+
+def spot_souls(img_bytes, info, idx):
+    """The souls the station's table gives at minor spot idx, as (kind, index) (soma_canister_break.give_model's)."""
+    sym = {k: int(v, 16) - 0x08000000 for k, v in info["seed"]["symbols"].items()}
+    first, n = img_bytes[sym["soma_pk_minor"] + 2 * idx], img_bytes[sym["soma_pk_minor"] + 2 * idx + 1]
+    t = img_bytes[sym["soma_pk_things"] + 2 * first:sym["soma_pk_things"] + 2 * (first + n)]
+    return [(SOUL_KINDS[t[2 * i]], t[2 * i + 1]) for i in range(n) if t[2 * i] in SOUL_KINDS]
+
+
+def swing_break_room(s, hero, room, ref, img_bytes, out, P, S, idx, souls=()):
+    """One room: the canister struck (his swing) or shot (her beam); the break watched to its end; then the take, the
+    box and what is left drawn. souls: the souls the spot gives (none: the Charged Swing's canister). Returns facts."""
+    from .soma_pickups import strike
+    from .foreign_items import foreign
+    from .soma_canister_break import give_model
+    t = s.t
+    tag = "%s %d/%d" % (hero, room[0], room[1])
+    r = {"loaded": Q.load_room_from(t, room[0], room_door(img_bytes, *room))}
+    t.run(20)
+    r["cn"] = cn(t)
+    starts0 = t.read(CB_ + 0x20, 16)
+    rec0 = bytes(t.mem(REC_CHG - 0x1A8 + 0x10, 0x190))
+    bx, by = ref["block_x"], ref["block_y"]
+    r["hit"] = strike(t, bx, by) if hero == "soma" else {"side": her_shot(t, bx, by)}
+    seen = {"on": 0, "n": 0, "arrived": 0, "bursts": 0, "puffs": 0, "slots": None, "held": 0, "frames": 0}
+    ended = None
+    for f in range(400):
+        cb = bytes(t.mem(CB_, 0x100))
+        if cb[0]:
+            seen["on"] = 1
+            seen["frames"] += 1
+            seen["n"] = max(seen["n"], cb[1])
+            seen["arrived"] = max(seen["arrived"], cb[3])
+            seen["bursts"] = max(seen["bursts"], cb[0xC])
+            seen["puffs"] = max(seen["puffs"], cb[9])
+            seen["held"] = max(seen["held"], cb[8])
+            seen["slots"] = "%02X" % cb[0xBC]
+            if seen["frames"] == 12:
+                t.shot(os.path.join(out, "%s-%d-%02d-break.png" % (hero, room[0], room[1])))
+        elif seen["on"]:
+            ended = f
+            break
+        t.run(1)
+    seen["starts"] = t.read(CB_ + 0x20, 16) - starts0
+    r["break"] = seen
+    # the box: it shows, with its own graphics in its slots (the break may have drawn there), then closes with A
+    box, popped = None, None
+    for f in range(240):
+        a = box_sprite(t)
+        if a and t.read(a + 0x24, 8) == BANNER_POPUP and t.read(a + 6, 16) == 0:
+            box, popped = a, f
+            break
+        t.run(1)
+    if box:
+        g = t.read(box + 0x1F, 8) & 7
+        u32 = lambda x: struct.unpack_from("<I", img_bytes, x - 0x08000000)[0]  # noqa: E731
+        p = u32(GFX_PTRS + 4 * (BANNER_ID - 0x10)) - 0x08000000
+        want = img_bytes[p:p + 0x1000]
+        r["box"] = {"slot": g, "own_graphics": bytes(t.mem(OBJ_SLOTS + 0x800 * g, 0x1000)) == want}
+    for _ in range(12):
+        if not box_sprite(t):
+            break
+        t.press("A", 4, 20)
+    t.run(30)
+    k = r["cn"]["k"]
+    r["after"] = {"cn": cn(t), "cb_on": t.read(CB_, 8), "cb_entries": t.read(CB_ + 0x24, 16),
+                  "bg_picture_blank": not any(t.mem(SLOT_VRAM + 0x80 * k, 0x80)), "taken": bool(t.read(LAST_TANK, 16))}
+    t.shot(os.path.join(out, "%s-%d-%02d-after.png" % (hero, room[0], room[1])))
+    if hero == "soma" and souls:
+        r["given"] = bytes(t.mem(REC_CHG - 0x1A8 + 0x10, 0x190)) == give_model(rec0, list(souls))
+    elif hero == "soma":
+        r["given"] = bool(t.read(REC_CHG, 8) & 1)
+    else:
+        _, fr = foreign(S, t.sram())
+        r["given"] = bool(fr and fr[0x10 + idx // 8] >> (idx % 8) & 1)
+    # judged
+    b, n = r["break"], len(souls)
+    what = "the soul canister" if souls else "the swing's canister"
+    if not (b["starts"] == 1 and b["n"] == n and b["arrived"] == n and b["bursts"] == n and b["puffs"] == 9
+            and ended is not None):
+        P.append("%s: %s did not break open as a canister breaks (%d soul(s) flying out): %r" % (tag, what, n, b))
+    if not r["given"]:
+        P.append("%s: %s was not given (%s)" % (tag, "its souls" if souls else "the Charged Swing", (
+            "his record, as Aria's own taking gives them" if souls else "his record's status byte +8")
+            if hero == "soma" else "the foreign record's spot %d" % idx))
+    if box is None or not r["box"]["own_graphics"]:
+        P.append("%s: MARS's box did not show with its own graphics after the break: %r" % (tag, r.get("box")))
+    a = r["after"]
+    if a["cn"]["entries"] or a["cb_on"] or a["cb_entries"] or not a["bg_picture_blank"]:
+        P.append("%s: something of %s is left drawn after the break: %r" % (tag, what, a))
+    return r
+
+
+def break_sessions(img, info, spec, rooms, out, P, res, souls):
+    """For Soma (his record made valid, the probe's hand-over to the station) and Samus (New as Samus), each room's
+    first tank spot broken and judged (swing_break_room); MARS's Yakuza bit set first (Data Courtyard's second set)."""
+    import savelayout
+    with open(img, "rb") as f:
+        img_bytes = f.read()
+    S = savelayout.load(one_pool=True)
+    refs = {room: next(x["ref"] for x in spec["locations"] if x["ref"].get("mars") == "minor" and
+                       (x["ref"]["area"], x["ref"]["room"]) == room) for room in rooms}
+    for hero in ("soma", "samus"):
+        s = D.Session(img, info, out, "tmp-break-" + hero)
+        t = s.t
+        r = res[hero] = {}
+        try:
+            aid = s.p.new(soma=(hero == "soma"))
+            if hero == "soma":
+                aria_in_play(t)
+                s.p.put_record(bytes(t.mem(V.ARIA_PLAYER, 0x190)), 320, 80)   # his record valid (his own take)
+                arr = next(a for a in info["arrivals"]["fusion"]["arrivals"] if a["name"] == "s4-s5-tube-s4")
+                s.p.exit_to(int(arr["id"], 16))
+            if not s.p.fusion_lit():
+                P.append("%s: not on the station (%r)" % (hero, aid))
+                continue
+            t.write(MISC_MAJORS, 32, t.read(MISC_MAJORS, 32) | YAKUZA_BIT)     # Data Courtyard's second set
+            for room in rooms:
+                idx, _ = minor_index(img_bytes, refs[room])
+                things = spot_souls(img_bytes, info, idx) if souls else ()
+                if souls and not things:
+                    P.append("%s %d/%d: the spot gives no soul" % ((hero,) + room))
+                    continue
+                r["%d/%d" % room] = swing_break_room(s, hero, room, refs[room], img_bytes, out, P, S, idx, things)
+        finally:
+            s.close()
+
+
+def seed_swing_break(check="seed-swing-break"):
+    """Batch 15 (the lead, 2026-11-26: taking the Charged Swing's canister breaks it open, as a soul canister breaks,
+    with no soul flying out; m15-playtest-seed.md 10). Seed 1's image (the probe) with the Charged Swing at the tank
+    spots of three kinds of room: Catacombs (Sector 6 room 26: free slots), Data Courtyard (Sector 2 room 31 with
+    MARS's Yakuza bit: no slot and no box in the set, the whole canister halved in the BG) and Habitation Deck (Main
+    Deck room 69: no slot, the box in the set). For Soma (his swing, src/soma: the probe's hand-over to the station)
+    and Samus (her beam from two blocks, New as Samus), in each room: struck, the break runs as a canister's (struct Cb:
+    begun once, no soul, nine puffs, to its end); MARS's box then shows with its own graphics in its slots (the
+    image's) and closes; the swing is given (his record's status byte +8 bit 0, or the foreign record's bit of the
+    spot for her); and nothing of the canister is left drawn (struct Cn's and Cb's entries none, the spot's BG
+    picture blank). Mutation SOMA_SWING_MUTATE=nobreak (SOMA_MUT_PK_SWING_NO_BREAK, as before batch 15): fails."""
+    na = _unavailable()
+    if na:
+        return na
+    out = C.out_dir(check)
+    P = []
+    mut = os.environ.get("SOMA_SWING_MUTATE")
+    defines = {"SOMA_MUT_PK_SWING_NO_BREAK": 1} if mut == "nobreak" else None
+    spec = swing_spec()
+    img, info = seed_image(check, spec, defines=defines)
+    res = {"seed": SEED, "mutation": mut}
+    break_sessions(img, info, spec, SWING_ROOMS, out, P, res, souls=False)
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+# ---------------------------------------------------------------- seed-soul-break (batch 16)
+
+SOUL_ROOMS = (COURTYARD, HABITATION)
+
+
+def soul_spec():
+    """Seed 1 with a red soul at the first tank spot of each of SOUL_ROOMS: swapped in from other station tank spots
+    (a soul is given once in a seed, so none is copied)."""
+    spec, _ = seed_spec()
+    locs = spec["locations"]
+    for room in SOUL_ROOMS:
+        loc = next(x for x in locs if x["ref"].get("mars") == "minor" and (x["ref"]["area"], x["ref"]["room"]) == room)
+        if loc["item"]["kind"] == "red soul":
+            continue
+        src = next(x for x in locs if x["ref"].get("mars") == "minor" and x["item"]["kind"] == "red soul" and
+                   (x["ref"]["area"], x["ref"]["room"]) not in SOUL_ROOMS)
+        loc["item"], src["item"] = src["item"], loc["item"]
+        loc["foreign"], src["foreign"] = src["foreign"], loc["foreign"]
+    return spec
+
+
+def seed_soul_break(check="seed-soul-break"):
+    """Batch 16 (the lead, 2026-11-26: "Yes", soul canisters break open in every station room, the rooms whose sprite
+    set leaves no slot included, in the message box's slots as the swing's break; m15-playtest-seed.md 11). Seed 1's
+    image (the probe) with a red soul at the tank spots of Data Courtyard (Sector 2 room 31 with MARS's Yakuza bit: no
+    slot, no box in the set) and Habitation Deck (Main Deck room 69: no slot, the box in the set at slot 2); for Soma
+    (his swing) and Samus (her beam), each room: the break runs as a canister's (begun once, one soul, which flies out
+    and is taken, its burst, nine puffs, to its end); MARS's box then shows with its own graphics in its slots and
+    closes; the soul is given (his record as Aria's own taking gives it, or the foreign record's bit of the spot for
+    her); nothing of the canister is left drawn. Mutation SOMA_SOUL_MUTATE=noslot (SOMA_MUT_PK_SOULS_NO_SLOT: souls keep
+    P9's rule, no break where no slot is free, as before batch 16): fails."""
+    na = _unavailable()
+    if na:
+        return na
+    out = C.out_dir(check)
+    P = []
+    mut = os.environ.get("SOMA_SOUL_MUTATE")
+    defines = {"SOMA_MUT_PK_SOULS_NO_SLOT": 1} if mut == "noslot" else None
+    spec = soul_spec()
+    img, info = seed_image(check, spec, defines=defines)
+    res = {"seed": SEED, "mutation": mut}
+    break_sessions(img, info, spec, SOUL_ROOMS, out, P, res, souls=True)
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
 CHECKS = {"seed-station-pictures": seed_station_pictures, "seed-castle-boxes": seed_castle_boxes,
-          "seed-canister-slots": seed_canister_slots}
+          "seed-canister-slots": seed_canister_slots, "seed-swing-break": seed_swing_break,
+          "seed-soul-break": seed_soul_break}

@@ -1723,7 +1723,7 @@ static int bat_row(s32 xc, s32 ys)
     return solid(ys, xc - BAT_HW) || solid(ys, xc) || solid(ys, xc + BAT_HW);
 }
 
-/* Lane PB, batch 14 (m15-playtest-station.md 11; the lead, 2026-11-26: "I had a lot of trouble flying Soma as bat
+/* Lane PB, batch 14 (m15-playtest-station.md 10.4; the lead, 2026-11-26: "I had a lot of trouble flying Soma as bat
  * through 1-tile gaps in the Station and would waste lots of MP"). The bat's body is 16 px high (BAT_TOP + 1 rows) and
  * a station gap one block high is 16 px: it passes only with its feet on the gap's lowest pixel row, a window of one
  * pixel, and its flight (2 px a frame, slowing by a quarter pixel a frame when let go) cannot be put there by hand
@@ -1753,6 +1753,33 @@ static s32 bat_nudge(u32 across, s32 xc, s32 yf, s32 xs, s32 ys)
 static s32 bat_step(s32 s)
 {
     return s > BAT_NUDGE_V ? BAT_NUDGE_V : s < -BAT_NUDGE_V ? -BAT_NUDGE_V : s;
+}
+
+/* Lane PB, batch 15 (m15-playtest-station.md 12; the lead, 2026-11-26: "Logic should count bat, but enlarging the
+ * passages or shrinking the bat in those cases would help"; **Reading** (the coordinating session): shrink the bat in
+ * one-block passages, no room edit). A move the bat's own body (16 x 12 px) cannot make goes on with a small body,
+ * 10 x 10 px about the same middle (BAT_MID over its feet), when the block its leading side moves into is a one-block
+ * passage: open, with solid blocks above and below it (a passage across) or left and right of it (a shaft); the bat is
+ * then drawn toward the passage's own line (its feet on the passage's lowest row, or its middle on the shaft's), at
+ * most BAT_NUDGE_V a frame, so that its own body fits again within a few frames. So it enters a passage with its
+ * middle anywhere within 3 px of the passage's while UP or DOWN is held too (the corner's help, bat_nudge, takes 8 px
+ * with no such key). Elsewhere its body is Aria's. */
+#define BAT_MID (BAT_TOP / 2)
+#define BAT_SMALL_HH (5 * 4)
+#define BAT_SMALL_HW (5 * 4)
+static int bat_passage(s32 xs, s32 ys)
+{
+    s32 cx = ((xs >> 6) << 6) + 32, cy = ((ys >> 6) << 6) + 32;
+    if (solid(cy, cx))
+        return 0;
+    return (solid(cy - 64, cx) && solid(cy + 64, cx)) || (solid(cy, cx - 64) && solid(cy, cx + 64));
+}
+
+static int bat_small_hits(s32 xc, s32 yf)
+{
+    s32 ym = yf - BAT_MID, t = ym - BAT_SMALL_HH, b = ym + BAT_SMALL_HH, l = xc - BAT_SMALL_HW, r = xc + BAT_SMALL_HW;
+    return solid(t, l) || solid(t, xc) || solid(t, r) || solid(ym, l) || solid(ym, r) || solid(b, l) || solid(b, xc)
+        || solid(b, r);
 }
 
 /* The flight ends: he is himself where the bat was. If his standing body does not fit, as under a ceiling, he is
@@ -1885,6 +1912,15 @@ static void bat_frame(s32 *px, s32 *py, u32 in, u32 on)
         e = (nx >> 8) + (pvx > 0 ? BAT_HW : -BAT_HW);
         if (bat_side(e, y >> 8)) {
 #endif
+#ifndef SOMA_MUT_BAT_NO_SHRINK      /* the soma-bat-passage check's breakage: the bat's own body in passages too */
+            if (bat_passage(e, (y >> 8) - BAT_MID) && !bat_small_hits(nx >> 8, y >> 8)) {
+                s32 line = (((((y >> 8) - BAT_MID) >> 6) << 6) + 63) - (y >> 8);
+                y += bat_step(line) << 8;   /* toward the passage's line, its feet on its lowest row */
+                pvy = 0;
+                S.vy = 0;
+                goto across;        /* into or along a one-block passage: the small body goes on */
+            }
+#endif
 #ifndef SOMA_MUT_BAT_NO_NUDGE       /* the soma-bat-gap check's breakage: no corner's help, as before */
             s32 s = (v == KEY_UP || v == KEY_DOWN) ? 0 : bat_nudge(1, x >> 8, y >> 8, e, 0);
             if (s) {
@@ -1901,7 +1937,7 @@ static void bat_frame(s32 *px, s32 *py, u32 in, u32 on)
             BAT.blocked++;
         }
     }
-#ifndef SOMA_MUT_BAT_NO_NUDGE
+#if !defined(SOMA_MUT_BAT_NO_NUDGE) || !defined(SOMA_MUT_BAT_NO_SHRINK)
 across:
 #endif
     x = nx;
@@ -1909,6 +1945,13 @@ across:
     if (pvy < 0) {
         e = (ny >> 8) - BAT_TOP;
         if (bat_row(x >> 8, e)) {
+#ifndef SOMA_MUT_BAT_NO_SHRINK
+            if (bat_passage(x >> 8, e) && !bat_small_hits(x >> 8, ny >> 8)) {
+                x += bat_step((((x >> 8) >> 6) << 6) + 32 - (x >> 8)) << 8;    /* toward the shaft's middle */
+                S.vx = 0;
+                goto placed;
+            }
+#endif
 #ifndef SOMA_MUT_BAT_NO_NUDGE
             s32 s = (h == KEY_LEFT || h == KEY_RIGHT) ? 0 : bat_nudge(0, x >> 8, y >> 8, 0, e);
             if (s) {
@@ -1927,6 +1970,13 @@ across:
     } else if (pvy > 0) {
         e = ny >> 8;
         if (bat_row(x >> 8, e + 1)) {
+#ifndef SOMA_MUT_BAT_NO_SHRINK
+            if (bat_passage(x >> 8, e + 1) && !bat_small_hits(x >> 8, ny >> 8)) {
+                x += bat_step((((x >> 8) >> 6) << 6) + 32 - (x >> 8)) << 8;
+                S.vx = 0;
+                goto placed;
+            }
+#endif
 #ifndef SOMA_MUT_BAT_NO_NUDGE
             s32 s = (h == KEY_LEFT || h == KEY_RIGHT) ? 0 : bat_nudge(0, x >> 8, y >> 8, 0, e + 1);
             if (s) {
@@ -1945,7 +1995,7 @@ across:
             BAT.blocked++;
         }
     }
-#ifndef SOMA_MUT_BAT_NO_NUDGE
+#if !defined(SOMA_MUT_BAT_NO_NUDGE) || !defined(SOMA_MUT_BAT_NO_SHRINK)
 placed:
 #endif
     *px = x;
@@ -3223,7 +3273,33 @@ u32 soma_update(void)
         S.vx = (d->direction & KEY_RIGHT) ? S.bdv : -S.bdv;
         S.bdv = S.bdv > SLIDE_DEC ? S.bdv - SLIDE_DEC : 0;
 #endif
+#if !defined(SOMA_MUT_SLIDE_GAP_THROW_NONE) && !defined(SC_MUT_MISSILE)
+        /* Lane PB, batch 15 (m15-playtest-station.md 11; the lead, 2026-11-26: Mandragora failed while crouched in
+         * "Sector 2 behind the power bomb block in the big main upper room"). There (Sector 2 room 0, the one-block
+         * tunnel from its right door over the Power Bomb block) he moves by sliding, and a slide lasts its 33 frames
+         * even after the tunnel's end has stopped it (Aria: nothing cancels it), so UP+B while he lay at the end
+         * looking still did nothing. Now a new UP+B on the ground under a one-block ceiling, with Mandragora or Bomber
+         * Armor equipped, ends the slide (crouched, still) and is the crouch's UP+B: the soul thrown from the crouch,
+         * or the crouched swing where it is refused. Any other soul, and in the open, the slide goes on as Aria's. */
+        if ((nw & KEY_B) && (in & KEY_UP) && !CHG_GO && !locked && !sc_busy() && S.grounded && !AIR_SLIDE
+            && row_solid(x >> 8, (y >> 8) - HEIGHT)) {
+            extern u32 sc_crouch_soul(void);
+            extern u32 sc_crouch_throw(void);
+            if (sc_crouch_soul()) {
+                S.move = 1;
+                S.moveT = 0;
+                S.vx = 0;
+                S.bdv = 0;
+                if (sc_crouch_throw() == 1)
+                    E6.gapThrows++;
+                else
+                    swing_start(2);
+            }
+        }
+        if (S.move == 2 && (--S.moveT == 0 || (!S.grounded && !AIR_SLIDE))) {
+#else
         if (--S.moveT == 0 || (!S.grounded && !AIR_SLIDE)) {
+#endif
             /* m5: he ends crouched with DOWN held, else stands up at once (Aria: 31, then 10, not a crouch frame
              * between), unless a ceiling keeps him down (a one-block passage). */
             S.move = ((in & KEY_DOWN) || row_solid(x >> 8, (y >> 8) - HEIGHT)) ? 1 : 0;
@@ -3720,7 +3796,7 @@ placed:
      * the landing's 28 + 6 frames without control (numbers.h). */
     if (S.knock == KNOCK_AIR) {
 #ifndef SOMA_MUT_WET_KNOCK_ARIA     /* the soma-water-hurt check's breakage: Aria's knockback in water too, as before */
-        /* Lane PB, batch 14 (m15-playtest-station.md 12; the lead, 2026-11-26: "When Soma is hit in water in the station,
+        /* Lane PB, batch 14 (m15-playtest-station.md 10.5; the lead, 2026-11-26: "When Soma is hit in water in the station,
          * he falls really slowly and doesn't regain movement until he hits the ground. Match his 'taking damage in the
          * water on the station' to Samus behavior instead"). Aria's air knockback lasts until he lands, then 28 + 6
          * frames; in a liquid without Skula his fall is the slow sinking (WATER_LIFT), so control came back only at the

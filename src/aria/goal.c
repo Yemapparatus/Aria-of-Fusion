@@ -7,12 +7,13 @@
  *
  * 1. The text (patch "goal-text"): Aria's string lookup sub_08041434(i) returns the string table's entry i (plus a
  *    language offset, 0 in the USA game: gEwramData+0x4D0 is 0 there). Its last step, the table's read, is replaced
- *    through a long jump (its entry is the Samus unit's gate, samus-pickups-text) by aria_goal_text below, which
- *    answers the seed's text for entries 374-376 (the
+ *    through a long jump (its entry is the Samus unit's gate, samus-pickups-text) by text.c aria_goal_text (since
+ *    lane HD, 2026-11-26, it also serves Hammer's lines in 05-07), which asks aria_goal_entry below: the seed's text
+ *    for entries 374-376 (the
  *    Ancient Books' descriptions: "Gladiator (Biphron)", the lead, 2026-11-21) and 28 (the scene after Graham beaten
  *    with the souls, with Arikado's last box saying another evil must be defeated before the Chaotic Realm opens: the
- *    lead, 2026-11-21, "Arikado shoud deliver that message after Graham is defeated, not Graham himself"), and Aria's
- *    own entry for everything else.
+ *    lead, 2026-11-21, "Arikado shoud deliver that message after Graham is defeated, not Graham himself"), and 0 (Aria's
+ *    own entry) for everything else.
  *
  * 2. Graham's souls (patch "goal-graham-souls"): Aria decides the true ending in the hit handler of Graham's first
  *    form (sub_080D4C98, measured: tools/spikes/goal-castle/graham.py): when that form falls it compares the equipped
@@ -49,7 +50,6 @@ typedef unsigned short u16;
 typedef unsigned u32;
 
 /* Engine data (symbols.txt). */
-extern const u8 *const aria_string_table[];          /* ROM: the string table's pointers */
 extern volatile u8 aria_cur_sector, aria_cur_room;
 
 #define ARIA_BLOCKS    ((volatile u32 *)0x0200F0C0u)   /* gEwramData+0xF0C0: the 16 px block bitmap */
@@ -75,15 +75,15 @@ static u32 has(u32 bit)
     return T_VERSION == 1 && (T_HAS & bit);
 }
 
-/* 1. The end of sub_08041434 (goal.s aria_goal_text_hook): the string of entry i (the language's offset added; the
- * USA game's is 0, so the entries named here are only ever asked with it). */
-const u8 *aria_goal_text(u32 i)
+/* 1. For the end of sub_08041434 (text.c aria_goal_text): the seed's string of entry i (the language's offset added;
+ * the USA game's is 0, so the entries named here are only ever asked with it), or 0 for Aria's own. */
+const u8 *aria_goal_entry(u32 i)
 {
     if (i - 374u < 3u && has(AOF_SEED_CASTLE_GOAL_HAS_BOOKS))
         return T_BOOKS + (i - 374u) * AOF_SEED_CASTLE_GOAL_BOOK_SIZE;
     if (i == 28u && has(AOF_SEED_CASTLE_GOAL_HAS_SCENE))
         return T_SCENE;
-    return aria_string_table[i];
+    return 0;
 }
 
 /* 2. Graham's first form has fallen (goal.s aria_goal_graham_hook): eq = gEwramData+0x1325C, ctl = his controller. */

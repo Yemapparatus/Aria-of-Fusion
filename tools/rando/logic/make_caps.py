@@ -23,6 +23,8 @@ from rando.logic import expr as X  # noqa: E402
 CHARGED_SWING = "aria.charged_swing"         # the Soma mode's charged swing (soma_pickups SPECIAL 0), his item
 GALAMOTH = ("ability soul", 5)              # src/soma/life.c (Aria's name for ability soul 5, read from the ROM)
 SKULA = ("yellow soul", 1)                  # yellow soul 1 (aria.702)
+SLIDER = ("ability soul", 1)                # Skeleton Blaze, his slide
+GIANT_BAT = ("blue soul", 2)                # the Giant Bat
 # 2026-11-23, the lead: "Hippogryph should be logically required for vertical speed booster blocks". The station's
 # rooms (Fusion area/room) by their Speed Booster blocks, as tools/spikes/hero-gates/speed_below.py classes them from
 # the user's vanilla ROM (m8-soma-pickups.md 26; INFERRED, a block-grid model; room numbers only): blocks struck from
@@ -61,6 +63,9 @@ def soma_on_station():
     galamoth, skula = X.res(code(*GALAMOTH)), X.res(code(*SKULA))
     t = {
         "fusion.MorphBall": G["slide"],                    # one-block passages: Skeleton Blaze, the Giant Bat's form
+        # lane PB, batch 15 (the lead, 2026-11-26: "Logic should count bat"): in a room whose one-block passage lies in
+        # its liquid (world.py _soma_morph, MORPH_WET_ROOMS) the Giant Bat flies only with Skula
+        "fusion.MorphBall.wet": X.any_of(X.res(code(*SLIDER)), X.all_of(X.res(code(*GIANT_BAT)), skula)),
         "fusion.MorphBallBombData": G["bomb"],             # bomb blocks: Buer, Mandragora, Bomber Armor
         "fusion.PowerBombData": G["pbomb"], "fusion.PowerBombs": G["pbomb"],   # Mandragora, Bomber Armor
         "fusion.MissileData": G["missile"], "fusion.Missiles": G["missile"],   # missile blocks: the red souls
@@ -128,6 +133,19 @@ def soma_heights():
     return {k: ("hi" if v == "dj" else "fly" if v == "unplaced" else v) for k, v in sorted(out.items())}
 
 
+def wet_rooms():
+    """Lane PB, batch 15: ["area/room"] of the station's rooms with a one-block passage in their liquid
+    (tools/soma_logic.py wet_passage_rooms, from the MARS base read at run time); the previous table's when the ROM is
+    not here."""
+    try:
+        import fusion_base
+        import soma_logic as L
+        return L.wet_passage_rooms(fusion_base.rom("mars"))
+    except Exception:                                       # no ROM: keep what the table had
+        with open(os.path.join(HERE, "data", "capabilities.json"), encoding="utf-8") as f:
+            return json.load(f).get("morph_wet_rooms", {}).get("soma@fusion", [])
+
+
 def samus_in_castle():
     import samus_random as SR
     t = {}
@@ -152,6 +170,8 @@ def main(argv):
            "damage": {"soma@fusion": "ignored but the kinds the table names", "samus@aria": "ignored"},
            "soma_items": soma_items,
            "speed_rooms": {"soma@fusion": SPEED_ROOMS},
+           # lane PB, batch 15: the rooms whose one-block passages lie in their liquid (world.py _soma_morph)
+           "morph_wet_rooms": {"soma@fusion": wet_rooms()},
            # lane PB (2026-11-24): the station's edges Samus's base jump climbs and his does not (make_heights.py,
            # from the MARS base's rooms and Randovania's node places: INFERRED, a model of his moves)
            "height_edges": {"soma@fusion": soma_heights()}}
