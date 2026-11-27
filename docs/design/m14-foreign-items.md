@@ -455,6 +455,12 @@ the floor she left in 12 frames. VERIFIED (run): PASS. Breakage `CASTLE_MESSAGES
 (`ARIA_MUT_FMSG_NO_STOP`, the hero held alone) FAILS: 7 problems (5 entities moved for each hero, Soma's Energy Tank
 taken under the box, Samus falling through it); `name-box` still FAILS.
 
+Two older checks met a box they did not know: `compass` (its room request into 07-03 sets Soma down on a Samus item
+there) and `rando-candles` (two of seed 1's candles hold her tanks); with the world stopped, their next take or candle
+waited for ever. Both now press A as a player would (`compass.py` `close_fmsg`) and PASS. The one-pool castle checks
+(the drops-, foreign-, hammer-, goal- station and castle, seed-, ship-garden-, swap- and warp-start checks, all
+with those above: 58) PASS on this branch. VERIFIED (run, 4 jobs).
+
 ### 14.4 Not done, not run
 
 - The full suite; a drop's take (the same `sm_pk_touch`); the vanilla base (one-pool images are MARS-based).
