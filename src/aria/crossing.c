@@ -879,7 +879,30 @@ void aria_landing_commit(void)
         blk[0x1E / 2] = blk[0x22 / 2];
         blk[0x20 / 2] = blk[0x24 / 2];
     }
+    aria_heal_other();              /* lane X2, 2026-11-26: the ship refills both heroes, as a save room does */
     aria_native_save(COMMITTED_SLOT(file));
+}
+
+/* Lane X2 (2026-11-26, "the ship's landing before Julius"; ship.c): touching the castle's ship refills the hero in play
+ * as the ship's save does (Soma's HP and MP to their maxima; Samus by VISITOR_STATUE, as a statue heals her) and the
+ * other hero's record (aria_heal_other), before its question; nothing is saved here (Stay saves, aria_landing_commit).
+ * ARIA_MUT_SHIP_NO_REFILL (ship-refill's breakage): nothing refilled. */
+void aria_ship_refill(void)
+{
+    volatile u16 *blk = (volatile u16 *)aria_player_block;
+
+#ifdef ARIA_MUT_SHIP_NO_REFILL
+    return;
+#endif
+    if (!aria_in_adventure())
+        return;
+    if (kernel_hero_active() == KERNEL_HERO_SOMA && aria_visitor_hook[0] != VISITOR_MAGIC) {
+        blk[0x1E / 2] = blk[0x22 / 2];
+        blk[0x20 / 2] = blk[0x24 / 2];
+    } else {
+        aria_visitor(VISITOR_STATUE);
+    }
+    aria_heal_other();
 }
 #endif
 
