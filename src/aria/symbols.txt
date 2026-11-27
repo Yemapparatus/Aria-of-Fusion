@@ -129,6 +129,10 @@ aria_adventure_word         0x0203F7FC  data    # u32, this unit's own: ARIA_ADV
 aria_input_repeat           0x02000018  data    # u16 inputData.repeatedInput (cvaos ewram.h)
 aria_dg                     0x0203F2F0  data    # Lane D: u8[16], the castle's copy of set B (doppel.c struct Dg). Free EWRAM as aria_adventure_word's line says; zero at every boot
 aria_ship_state             0x0203F2A8  data    # Lane X2, 2026-11-26: u8[16], the castle's ship (ship.c). Granted by the coordinating session (R2-ram.md); CP's compass follows at 0x0203F2B8
+aria_room_record_spawn      0x0800F1FC  thumb   # sub_0800F1FC(record): one room entity record (12 B: x, y, spawn index, type, object, flags, var, var) made into an entity, as a room load does; its spawn index marked in the room's bitmask (gEwramData+0x3D4), so a second call does nothing (lane X2: Hammer in 05-07)
+aria_gewram_ptr             0x084F0B14  data    # the ROM word holding gEwramData's address (0x02000000), as the code's literals load it
+aria_shop_pool_resume       0x080673D0  thumb   # sub_08067310 (the shop's setup) at its pool tests (ldrh r1, [r0]: r0 = gEwramData+0x37E, r2 = the pool byte, r3 0x37E, r4 = aria_gewram_ptr)
+aria_shop_pool_done         0x080673F0  thumb   # the same after its pool is chosen (ldrb r0, [r6, #0xa]; r4 = aria_gewram_ptr)
 aria_swap_state             0x0203F2E8  data    # Lane S, round R1: u8[8], the statue dialogue's state (swap.c). Granted by the coordinating session (R1-ram.md); zero at every boot
 
 # --- IWRAM ------------------------------------------------------------------------------------------------------------

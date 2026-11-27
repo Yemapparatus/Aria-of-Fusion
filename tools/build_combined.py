@@ -123,6 +123,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import crossings  # noqa: E402
+import hammer_text  # noqa: E402
 import fusion_base as fbase  # noqa: E402
 import layout  # noqa: E402
 import patchspec  # noqa: E402
@@ -326,7 +327,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
           start_arrival_samus=None, start_arrival_soma=None, cold_boot_hero=None, hero_screen=True, soma_start=None,
           hero_units=False, samus_mode=False, samus_pickups=None, soma_pickups=None, one_pool=False,
           swap_rule=None, ship_depart=False, seedspec=None, bundle=False, header=None, bundle_scan=True,
-          seed_tables=None, station_goal=None, goal=False):
+          seed_tables=None, station_goal=None, goal=False, hammer_text_file=None):
     """Build one image variant. Returns the info dict also written to <out_dir>/combined.json.
 
     goal: the combined randomizer's goal on the castle side (docs/design/m14-goal-castle.md): defines AOF_GOAL and
@@ -383,7 +384,13 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     table to the Aria unit as well (it gives Soma's things to his block in the castle).
 
     front_end: None = the screen whenever possible (save layer on and no cold-boot arrival); False = never (the v0
-    selector, or the cold-boot arrival); True = required (an error if the image cannot have it)."""
+    selector, or the cold-boot arrival); True = required (an error if the image cannot have it).
+
+    hammer_text_file: Hammer's lines in 05-07 (lane HD; the lead, 2026-11-26; docs/design/m14-ship-garden.md 8): the
+    text file, checked against Aria's box by tools/hammer_text.py (an error names the line and the limit) and compiled
+    into the Aria unit (gen/aria_hammer_text.h) in every image with the ship (ship_depart); None: text/hammer-garden.txt.
+    The same in every image (not per seed). AOF_ARIA_TEXT (goal or ship_depart) applies the goal-text patch, the tail
+    of Aria's string lookup, that serves it."""
     out_dir = os.path.abspath(out_dir or projconfig.BUILD)
     if not projconfig.under_build(out_dir):
         raise BuildError("refusing to write outside build/: %s" % out_dir)
@@ -559,7 +566,10 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 "AOF_MODE_RETURN_ARRIVAL": mode_ids[1],
                 "AOF_SHIP_DEPART": 1 if ship_depart else 0, "AOF_SHIP_LANDING_ARRIVAL": ship_ids[1],
                 "AOF_WAY_BACK": 1 if ship_depart else 0, "AOF_GOAL_FUSION": 1 if goal_fusion else 0,
-                "AOF_GOAL_SEED": 1 if goal_seed else 0, "AOF_GOAL": 1 if goal else 0}
+                "AOF_GOAL_SEED": 1 if goal_seed else 0, "AOF_GOAL": 1 if goal else 0,
+                # lane HD (the coordinating session, 2026-11-26): the tail of Aria's string lookup (patch goal-text)
+                # serves the goal's text (AOF_GOAL) and Hammer's in 05-07 (AOF_SHIP_DEPART)
+                "AOF_ARIA_TEXT": 1 if (goal or ship_depart) else 0}
     # m6: the title art, in front-end images (region front_art; the kernel's screen draws it from AOF_FRONT_ART)
     art_region = next((r for r in L.regions if r["name"] == "front_art"), None)
     if art_region is None:
@@ -642,6 +652,21 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     for name, asm in (("aof_save_layout.h", False), ("aof_save_layout.inc", True)):
         with open(os.path.join(gen, name), "w") as f:
             f.write(S.header(asm=asm))
+    # lane HD: Hammer's lines in 05-07, from the lead's text file (src/aria/text.c includes the header)
+    hammer_info = None
+    if ship_depart:
+        hpath = None
+        if hammer_text_file not in (None, ""):
+            hpath = hammer_text_file if os.path.isabs(hammer_text_file) else os.path.join(projconfig.ROOT,
+                                                                                         hammer_text_file)
+        try:
+            hdata, hboxes, hname = hammer_text.build(roms["aria"], hpath)
+        except (hammer_text.TextError, OSError) as e:
+            raise BuildError("Hammer's text: %s" % e)
+        with open(os.path.join(gen, "aria_hammer_text.h"), "w") as f:
+            f.write(hammer_text.c_header(hdata, hname))
+        hammer_info = {"file": hname, "boxes": hboxes, "bytes": len(hdata),
+                       "sha1": hashlib.sha1(hdata).hexdigest()}
 
     # R2 (lane P, step 2): the generated tables are no longer assembled into the units. They are the sources of lane
     # P's seed tables (tools/rando/patch/asmtables.py), written into the seed region after assembly; every unit that
@@ -821,6 +846,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                     "linked": {n: b["seed_tables"] for n, b in built.items() if b["seed_tables"]}}
     info["ship"] = ({"depart_arrival": "0x%04X" % ship_ids[0], "landing_arrival": "0x%04X" % ship_ids[1]}
                     if ship_depart else None)
+    info["hammer_text"] = hammer_info
     if pickups_asm:
         info["samus_pickups"] = (dict(pickups_info) if seedspec is not None else
                                  dict(pickups_info, seed=rel_(samus_pickups_lib.seed_path(samus_pickups))))
@@ -882,6 +908,9 @@ def main():
     ap.add_argument("--ship-depart", action="store_true",
                     help="the ship's departure and the flight after the Omega (layout.json ship; needs --hero-units;"
                          " --samus-mode implies it)")
+    ap.add_argument("--hammer-text", default=None,
+                    help="Hammer's lines in 05-07 (images with the ship; default text/hammer-garden.txt; "
+                         "tools/hammer_text.py)")
     ap.add_argument("--rando", action="store_true",
                     help="the randomizer image's composition (RANDO_OPTIONS; docs/design/m14-patcher.md 7): with "
                          "--seedspec the seed's image, without it the release's bundle build (with --bundle)")
@@ -906,7 +935,8 @@ def main():
               cold_boot_hero=a.cold_boot_hero, hero_screen=not a.no_hero_screen, hero_units=a.hero_units,
               soma_start=a.soma_start, samus_mode=a.samus_mode, samus_pickups=a.samus_pickups,
               soma_pickups=a.soma_pickups, one_pool=a.one_pool, swap_rule=a.swap_rule, ship_depart=a.ship_depart,
-              seedspec=a.seedspec, bundle=a.bundle, seed_tables=a.seed_tables, goal=a.goal)
+              seedspec=a.seedspec, bundle=a.bundle, seed_tables=a.seed_tables, goal=a.goal,
+              hammer_text_file=a.hammer_text)
     except BuildError as e:
         raise SystemExit("build_combined: %s" % e)
 
