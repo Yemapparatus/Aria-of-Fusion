@@ -4402,5 +4402,10 @@ The lead wrote Hammer's dialogue for 05-07:
 
 > "Hey there! That's a fancy ship ya got there, no wonder you're so popular with the ladies!"
 
-What this fixes: this is his text in 05-07 (lane HD's text file), in place of the placeholder, for either hero. It is
-split into boxes and lines at natural breaks within the box's limits; the lead's wording is kept exactly.
+Then, a moment later:
+
+> change you're to "yer"
+
+What this fixes: his text in 05-07 (lane HD's text file), in place of the placeholder, for either hero, is
+"Hey there! That's a fancy ship ya got there, no wonder yer so popular with the ladies!" It is split into boxes
+and lines at natural breaks within the box's limits; the lead's wording is kept exactly.
