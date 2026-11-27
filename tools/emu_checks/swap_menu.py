@@ -97,7 +97,8 @@ MUTATIONS = {"aria-no-entry": "ARIA_MUT_MENU_NO_SWAP", "aria-no-refusal": "ARIA_
              "room0-ship": "FUSION_MUT_ROOM0_SHIP", "swap-keeps-motion": "FUSION_MUT_SWAP_KEEPS_MOTION",
              "no-heal-other": "ARIA_MUT_NO_HEAL_OTHER",
              "soma-no-heal-other": "SOMA_MUT_NO_HEAL_OTHER", "lr-short-aria": "ARIA_MUT_LR_SHORT",
-             "lr-short-soma": "SOMA_MUT_LR_SHORT", "swap-blocks-back": "FUSION_MUT_SWAP_BLOCKS_BACK"}
+             "lr-short-soma": "SOMA_MUT_LR_SHORT", "swap-blocks-back": "FUSION_MUT_SWAP_BLOCKS_BACK",
+             "wall-refusal-off": "ARIA_MUT_WALL_REFUSAL_OFF"}
 
 
 def _mutation():
@@ -1027,8 +1028,11 @@ def swap_blocks():
     SAMUS; Sector 1's room 1/5 loaded through its door; her walk right until the shot block (19, 10), the mouth of a
     one-block morph-ball passage, stops her; crouched shots until it breaks (its clip tile air); the ball, rolled into
     its place; L's Swap: Soma. Judged: the block is still air after the swap, Soma is where she was, and the tile at his
-    feet is air; then his swap back from his menu: the same for Samus. Breakage: swap-blocks-back
-    (FUSION_MUT_SWAP_BLOCKS_BACK, nothing kept) fails both."""
+    feet is air; then his swap back from his menu: the same for Samus. The castle (the demo with rule anywhere), New as SOMA: B2 00-35's breakable wall
+    broken as Aria records it (its flag), the room loaded: no wall; the menu's Swap: still no wall, the flag kept. B3
+    05-14, whose two walls carry no flag: one wall's entity removed (broken): SWAP is dark and A does nothing.
+    Breakages: swap-blocks-back (FUSION_MUT_SWAP_BLOCKS_BACK, nothing kept) fails B1; wall-refusal-off
+    (ARIA_MUT_WALL_REFUSAL_OFF) fails B3."""
     name = "swap-blocks"
     na = C.base_unavailable(MARS_DEMO_BASE)
     if na:
@@ -1120,8 +1124,66 @@ def swap_blocks():
     finally:
         res["B1_session"] = s.close()
         res["B1_session"].pop("final", None)
+
+    # B2, B3: the castle (the demo with rule anywhere)
+    from .crossing_progress import aria_room_request
+    img, info = image("anywhere")
+    s = Session(out, "B2", img, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+    try:
+        wait_screen(p)
+        choose(p, "A", "A", "DOWN")
+        res["B2_new"] = launch(p, "aria", "B2 New as Soma", P)
+        p.aria_ctl(300)
+        # B2: 00-35's breakable wall (var B 32: its flag bit 0 of gEwramData+0x348) broken as Aria records it
+        t.write(WALL_FLAGS, 32, t.read(WALL_FLAGS, 32) | 1)
+        ptr = aria_room_request(t, 0, 35, 0x40, 0x180)
+        p.until(lambda r: r["a_room"] == ptr, 600)
+        p.aria_ctl(1200)
+        p.run(60)
+        res["B2_walls"] = w0 = castle_walls(t)
+        aria_menu_onto_swap(p)
+        press_a_swap(p, P, "B2 Soma -> Samus", "aria")
+        res["B2_after"] = w1 = castle_walls(t)
+        res["B2_at"] = a = at(t)
+        want(not w0 and not w1 and a["samus"] and t.read(WALL_FLAGS, 32) & 1,
+             "B2: 00-35's broken wall is back after the swap (or was there): %r %r %r", w0, w1, a)
+        # B3: 05-14 (its two walls have no flag): one wall's entity gone (broken): the swap is refused there
+        ptr = aria_room_request(t, 5, 14, 0x40, 0x80)
+        p.until(lambda r: r["a_room"] == ptr, 600)
+        p.aria_ctl(1200)
+        p.run(60)
+        res["B3_walls"] = w = castle_walls(t)
+        if w:
+            t.write(A_ENT_BASE + A_ENT_SZ * w[0]["slot"], 32, 0)     # the wall's entity removed, as broken
+        p.run(4)
+        res["B3_menu"] = m = aria_menu_onto_swap(p)
+        moved = refused_a(p)
+        t.shot(os.path.join(out, "B3-refused.png"))
+        want(len(w) == 2 and m["cursor"] == 7 and m["dark"] and not moved,
+             "B3: with an unflagged wall broken in 05-14 the swap is not refused: %r %r %r", w, m, moved)
+        p.press("B", 3, 40)
+    finally:
+        res["B2_session"] = s.close()
+        res["B2_session"].pop("final", None)
     res["problems"] = P
     return not P, res
+
+
+WALL_FLAGS = 0x02000348                # gEwramData+0x344 + 4: the breakable walls' flag bits 32-63
+A_ENT_BASE, A_ENT_SZ = 0x020004E4, 0x84
+
+
+def castle_walls(t):
+    """The live breakable walls (Object08Update 0x0805008C): their slots and var A, var B."""
+    up = C.layout.load().to_combined("aria", 0x0805008C) | 1
+    out = []
+    for i in range(0x80):
+        e = A_ENT_BASE + A_ENT_SZ * i
+        if (t.read(e, 32) | 1) == up:
+            out.append({"slot": i, "varA": t.read(e + 0x30, 16), "varB": t.read(e + 0x32, 16)})
+    return out
 
 
 def M_door(t):

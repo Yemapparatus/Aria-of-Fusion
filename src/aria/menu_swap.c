@@ -47,6 +47,7 @@ typedef unsigned short u16;
 typedef unsigned u32;
 typedef int s32;
 typedef signed char s8;
+typedef signed short s16;
 
 /* Engine code (symbols.txt). */
 void aria_play_song(u32 song);
@@ -92,7 +93,48 @@ extern const u8 aria_statue_update[];
 #define CHAOS_AREA 0x0B                                /* Chaos's room (Reading; m15-swap-anywhere.md 3) */
 #define CHAOS_ROOM 0x14
 
-enum { R_NONE = 0, R_ROOMS, R_WINDOW, R_FIGHT, R_SCENE };
+enum { R_NONE = 0, R_ROOMS, R_WINDOW, R_FIGHT, R_SCENE, R_WALL };
+
+/* R2 playtest batch 14, lane SW (the lead, 2026-11-26: a swap keeps the room's broken blocks; confirmed: "a block that
+ * can't be kept broken must at least never leave the hero inside solid ground"; m15-swap-anywhere.md 14). The castle's
+ * breakable walls (special objects 0x08 and 0x09) are kept broken by Aria's own save flags (gEwramData+0x344, bit var
+ * B: Object08Create and Object09Create delete a wall whose bit is set), and the swap's live copy holds them, so a swap
+ * leaves them broken. Of the 18, only two have no flag (special 0x08 with var B 0: 05-14's two; measured,
+ * tools/spikes/swap-anywhere/walls_census.py), and are rebuilt by every load of their room. While one of those is
+ * broken (its room's entity list in ROM names it, no live wall has its var A), the swap is refused in that room, so no
+ * swap can rebuild it around the hero. ARIA_MUT_WALL_REFUSAL_OFF (a check's breakage) leaves this out. */
+u32 *aria_room_pointer(s32 area, s32 room);
+extern const u8 aria_wall_update[];
+static u32 unflagged_wall_broken(void)
+{
+    const u8 *hdr = (const u8 *)aria_room_pointer(ROOM_AREA, ROOM_ROOM), *e;
+    u32 i, k, up = (u32)aria_wall_update | 1;
+
+#ifdef ARIA_MUT_WALL_REFUSAL_OFF
+    return 0;
+#endif
+    if (!hdr)
+        return 0;
+    e = *(const u8 *const *)(hdr + 0x14);              /* the room's entity list: 12-byte records, x 0x7FFF ends it */
+    if ((u32)e < 0x08000000u || (u32)e >= 0x0A000000u)
+        return 0;
+    for (k = 0; k < 80; k++, e += 12) {
+        s32 va;
+        if ((e[0] | e[1] << 8) == 0x7FFF)
+            break;
+        if (e[5] != 2 || e[6] != 8 || (e[10] | e[11]) != 0)
+            continue;
+        va = (s16)(e[8] | e[9] << 8);
+        for (i = 0; i < ENTITY_COUNT; i++) {
+            volatile u8 *x = (volatile u8 *)(ENTITY_BASE + ENTITY_SIZE * i);
+            if ((*(volatile u32 *)x | 1) == up && *(volatile s16 *)(x + 0x30) == va)
+                break;
+        }
+        if (i == ENTITY_COUNT)
+            return 1;                                  /* an unflagged wall of this room is gone: broken */
+    }
+    return 0;
+}
 
 /* Why the swap is refused here, or R_NONE. Called with the rule already known not to be "never". */
 static u32 swap_refusal(void)
@@ -109,6 +151,8 @@ static u32 swap_refusal(void)
         return R_FIGHT;
     if (aria_scene_flags & 1)
         return R_SCENE;
+    if (unflagged_wall_broken())
+        return R_WALL;
     if (kernel_swap_rule() == KERNEL_SWAP_SAVE_ROOMS) {
         u32 statue = (u32)aria_statue_update;
         for (i = 0; i < ENTITY_COUNT; i++)
