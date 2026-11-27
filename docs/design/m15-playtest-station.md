@@ -237,9 +237,12 @@ VERIFIED (`make rando-bundle`, then `python3 -m tools.rando patch --seed 1`; the
 | this lane on m1 5fe7640 (the lead's four answers: the Winged Skeleton in the pool, the every-side missiles) | `AOF1-4K2LNtSprtVRMko1NFaKBQA` | 6e9bacc2fddb93dda010f98b77e62d8ea820f1e5 |
 | this lane on m1 694599f (five missiles, the power bombs reveal) | `AOF1-4OKLNtSprtVRMk42MFOKBQA` | c8fcb99672df7e6e59ed7d6fa0c1cde792e5602d |
 | this lane on m1 12f7621 (the Giant Ghost needs Skula under water) | `AOF1-IAaLNtSprtVRSrYwSVWKBQA` | 0be488d61e9460adf4616d82d4ce3dbfc093bc5f |
+| this lane on m1 e3edd46 (Soma's height on the station's edges) | `AOF1-9kGLNtSprtVRSjJPM1OKBQA` | 6cb9b3ad093e6981d592ca1812d327512fe33095 |
+| the same with the undecided edges on the safe side (8.1) | `AOF1-eJuLNtSprtVRsjBPtlCKBQA` | 60cdc63bc9301382d3980114db133cf993eccadb |
+| this lane on m1 183999e (batch 14, section 10; no logic change) | `AOF1-bVuLNtSprtVRMkmxMFeKBQA` | ddd46f29d2812b908ed8fc6b59dbb4a2a435ecc9 |
 
-Seeds 1-40 at each of the last three heads (`python3 -m tools.rando generate --seed N`, then `patch --seed N`; VERIFIED
-2026-11-22, 23 and 24):
+Seeds 1-40 at each of the last six heads (`python3 -m tools.rando generate --seed N`, then `patch --seed N`; VERIFIED
+2026-11-22, 23, 24, the height fix and batch 14):
 each is beatable from Samus's start and from Soma's, and every location of each is held (the patcher's report: 0 not
 held).
 
@@ -277,3 +280,200 @@ The lead: "Giant Ghost shouldn't work underwater in the station without Skula".
   (the Giant Ghost and Skula; `make_caps.py`); 24 such edges, 90 dry ones. Unit test
   `test_screw_attack_under_water_asks_skula` (Sector 4's edges the Ghost decides need Skula, Sector 1's do not);
   mutation `AOF_RANDO_MUTATE=screw_water_dry` fails it (VERIFIED).
+
+## 8. Soma's height on the station (the lead's playtest, 2026-11-24)
+
+The lead, on seed `AOF1-ZseLNjY3sDAxtDQ0MDE1tzAyNNOprtVRSjYyM1KKBQA` (seed 3708419104578216, swap anywhere, data
+tag c262): "Soma can't reach Arachnus as he can't jump high enough to make it through the first half of his room" and
+"And Samus can't defeat him".
+
+**What the logic asked there** (VERIFIED by reading the world, `W.edge_req`): Main Deck room 38 (Arachnus Arena).
+For Samus the fight (Arena to Event - Arachnus) asks `fusion.Missiles`, which a Missile Tank alone does not give (the
+derived ammo needs `fusion.MissileData`, the launcher: `world.py` `count`); with only Bombs and a Missile Tank she was
+not counted. For Soma the boss table asks nothing for Arachnus (`make_caps.py` bosses: beaten when his room is
+reached), and every edge from the door down to "Next to Pickup" and up to "Arena" asked nothing of either hero
+(Samus's base jump climbs them). So the seed's sphere 1 at the arena rested on Soma: the climb he cannot make.
+Whether that seed is beatable as built is not checked (its placement is not in this worktree: its data tag is an
+older tree's).
+
+**The model of the room** (`tools/soma_logic.py`'s walker, INFERRED): from "Next to Pickup" (the room's bottom right)
+to "Arena" (its top right) the right-hand shaft rises about twelve blocks; his base jump (four blocks up), with or
+without Malphas's double jump (six), does not climb it; flight (the Giant Bat or Hippogryph) does. This agrees with
+the lead's report; it is not measured in the emulator. Black Panther gives no height.
+
+**The general fix** (`tools/rando/logic/make_heights.py`, a build-time tool; `make_caps.py` writes its result into
+`capabilities.json` "height_edges"; `world.py` `_soma_height` applies it). Every edge of Fusion's database inside one
+room is walked with the model from its start to its end (node places: Randovania's coordinates, pixels in the room,
+read from `ref/randovania`; a door node by its door record; a point dropped to the floor below it, a point inside a
+block moved to the nearest open cell within three blocks), with every soul but his height, with Malphas, with
+flight, with both. Where the low kit fails: "hi" (Malphas or flight pass: the table's `fusion.Hi-Jump`) or "fly"
+(only flight passes: `fusion.SpaceJump`); the model's rare "Malphas passes, flight does not" is asked as "hi". Soma's
+copy of the edge is its requirement and that height. **306 edges in 128 rooms** (164 "hi", 142 "fly"); 1052 edges
+the low kit passes; 77 the model does not pass even with both (left as they are) and 63 whose places it cannot set
+(left as they are). Seed 1's Arachnus climb now asks Soma the Giant Bat or Hippogryph. Unit test
+`test_height_he_cannot_jump_asks_his_height`; mutation `AOF_RANDO_MUTATE=height_none` fails it (VERIFIED).
+
+## 9. Tanks, and every boss's requirement
+
+- **Tanks fire nothing** (the lead, 2026-11-24: "missile tanks without missile launcher, and pb tanks without power
+  bombs, do not let you fire the weapon"). VERIFIED by reading and by test: the converted logic already asks it (a
+  tank's ammo is derived ammo whose data is required: `convert_fusion.py` "needs", `world.py` `count`); no rule in the
+  logic or the fill counts a tank alone (searched `tools/rando/logic` and `tools/rando/gen` for the tanks, `ammo_of`,
+  `unlocked_by`). Unit test `test_tanks_alone_fire_nothing` (Missiles and Power Bombs from tanks alone: no; from the
+  data: yes; the Arachnus fight with Bombs and a Missile Tank: no); mutation `AOF_RANDO_MUTATE=tank_ammo` fails it.
+- **Every Fusion boss** (spike `tools/spikes/m15-playtest-station/boss_reqs.py`): the 14 boss event edges of the
+  converted graph (SA-X, Arachnus, Yakuza, Neo-Ridley, Charge Core-X, Zazabi, Nettori, B.O.X., Wide Core-X, Serris,
+  Nightmare, Varia Core-X, X-B.O.X.'s Wave Core-X, X-B.O.X.) are each Randovania's own requirement, converted again by
+  the converter from `ref/randovania` and compared: none differs (VERIFIED). Soma's side is the capability table's
+  boss rule by design (the lead's: beaten when the room is reached, but Mega-X the charged swing and the B.O.X. pair
+  the dive kick).
+
+### 8.1 The edges the model cannot decide (the coordinating session, 2026-11-24: the safe side)
+
+The first build left 77 edges the model did not pass even with Malphas and flight, and 63 it could not place, as
+they were. Now (`make_heights.py`, `world.py` `_soma_height`):
+- **44 of the 77 lie in an elevator's room** (its platform cells; the walker does not ride an elevator, Soma rides one
+  as Samus does, VERIFIED by the `soma-elevator` check): left as they are. Making them Samus's only made every seed
+  unbeatable from Soma's start (the generator's "cannot be beaten from soma's start even with every item", 9 unit
+  tests failing: VERIFIED), as the elevators join the sectors.
+- **The other 33 are Samus's only** (Soma's requirement false), by room: Main Deck/Silo Catwalk (4); Sector 2
+  (TRO)/Data Courtyard (2), Nettori Arena (4), Overgrown Spire (3), Zig-Zag-Zone (1); Sector 3 (PYR)/Fiery Storage
+  (3), Garbage Chute (1), Namihe's Lair (2), Westbound Glass Tube (2); Sector 4 (AQA)/Aquarium Kago Storage (2),
+  Aquarium Pirate Tank (2), Broken Bridge (2), Serris Speedway (1); Sector 5 (ARC)/Data Room (2); Sector 6
+  (NOC)/Entrance Lobby (2).
+- **The 63 unplaced ask flight** (the Giant Bat or Hippogryph), by room: Sector 1 (SRX)/Charge Core Arena (7);
+  Sector 2 (TRO)/Data Courtyard (2), Dessgeega Dorm (3), Zig-Zag-Zone (6); Sector 3 (PYR)/B.O.X. Arena (8), Fiery
+  Storage (2), Garbage Chute (2), Lava Maze (2), Processing Access (2), Security Access (7); Sector 4 (AQA)/Drain
+  Pipe (2), Powamp Shaft (4), Reservoir Vault (5), Serris Arena (7); Sector 6 (NOC)/Twin Caverns West (2), X-B.O.X.
+  Garage (2).
+Each is a model's verdict (INFERRED), for a later measurement to loosen. Totals: 164 edges ask "hi", 205 flight, 33
+are Samus's only.
+
+Seeds 1-40 against the build before 8.1 (VERIFIED, the SeedSpecs' locations compared): all 40 change, each in 423-440
+of its 450 locations, as any change of the logic's data reshuffles a seed (the data version is part of the seed);
+all 40 are beatable from both starts and every location of each is held.
+
+## 10. Batch 14: Soma on the station (the lead's playtest notes of 2026-11-26)
+
+The lead (`00-lead-directives.md`, both entries of 2026-11-26; lane PB's items): "Make Bomber Armor cost 50MP";
+"Bomber Armor needs to be useable while crouched, and I still couldn't deploy Mandragora while crouched either";
+"Several Core-X become grabbable at a point slightly too high in the air for Soma to reach without any height upgrades.
+Make the grab point a little lower"; "I had a lot of trouble flying Soma as bat through 1-tile gaps in the Station and
+would waste lots of MP"; "When Soma is hit in water in the station, he falls really slowly and doesn't regain movement
+until he hits the ground. Match his 'taking damage in the water on the station' to Samus behavior instead". Base: m1
+at 183999e merged onto batch 13 (4683afc). No RAM, patch site, OBJ tile, palette row or save byte taken: the code is
+in `combat.c`, `boss.c` and `soma.c` (the Soma unit's ROM); `m3-heroes.md` section 6 is unchanged.
+
+### 10.1 Bomber Armor costs 50 MP
+
+`combat.c` `sc_red_cost`: Bomber Armor (red soul 46, byte 47) costs 50 (its record says 80), for the throw and his
+menu's MP box. **Reading:** on the station only, as Mandragora's 50 is; the castle keeps Aria's 80. VERIFIED:
+`soma-reds-thrower` (variant 2 thrown for 50) and `soma-mandragora` T (50 from the crouch) PASS; mutation
+`SOMA_REDS_THROWER_MUTATE=bacost` (`SC_MUT_BA_COST`, the record's 80) FAILS `soma-reds-thrower` (MP 80 to 0).
+
+### 10.2 Mandragora and Bomber Armor from a crouch
+
+- **Aria (measured in rounds 5 and 6, `m8-soma-engine-r6.md` 2):** no red soul is thrown with the crouch flag set;
+  UP+B from a crouch with room to stand stands him and throws on that frame. The station does the same (VERIFIED then:
+  `soma-bdcancel`'s `crouch-throw`). Where he cannot stand (a gap one block high), round 6 throws Mandragora from the
+  crouch (`sc_crouch_throw`).
+- **Not reproduced: the lead's failed Mandragora.** In a real station tunnel (spike
+  `tools/spikes/m15-playtest-station/crouch_gap.py`: Main Deck room 20, the tunnel on row 17 from block 12, the floor
+  outside level with its floor; door warp, put on the floor before it, the slide in), each of UP+B together, UP first
+  then B, and DOWN then UP+B threw Mandragora for 50 MP with him crouched throughout; DOWN+B and B alone are the
+  crouched swing (VERIFIED, vanilla base, five presses each). The question for the lead: where he was and which keys.
+- **Bomber Armor joins it** (`sc_crouch_throw`): thrown from the crouch in such a gap, its bomb made 14 px lower than
+  standing (`CROUCH_LOW`: 8 px ahead and 12 up instead of 26; **Reading**, as Mandragora's `MD_UP_CROUCH`, so that it
+  is made in the gap). VERIFIED: the spike (the tunnel above, the three ways: thrown, 50 MP, crouched throughout) and
+  `soma-mandragora` T (made 7.25 px ahead and 12.75 up, 50 MP, crouched throughout) PASS, also `-mars-demo`; mutation
+  `SOMA_MANDRAGORA_MUTATE=crouchba` (`SOMA_MUT_CROUCH_BA_SWING`) FAILS T (nothing thrown).
+
+### 10.3 The Core-X grab a little lower
+
+- **The targets** (spike `tools/spikes/m15-playtest-station/core_rest.py`, the MARS base's sprite lists and clipdata
+  read; a freed Core-X goes to the place the room's target sprite writes, mf `target.c` `TargetCoreX`): the target's
+  height over the first solid cell under it (the same in its column and the two beside), in pixels. VERIFIED read.
+
+  | Room (area/room) | The room's other primary sprites (read) | Over the floor |
+  |---|---|---|
+  | 0/38 | the Morph Ball ability (Arachnus's core) | 96 |
+  | 0/53 | the Space Jump ability | 96 |
+  | 0/86 | Yakuza | 96 |
+  | 1/27 | a pre-spawn sprite | 96 |
+  | 2/22 | Nettori | 96 |
+  | 3/25 | the boiler's control pad | 96 |
+  | 2/18 | the High Jump ability (Zazabi's) | 80 |
+  | 5/20 | Nightmare | 80 |
+  | 6/13 | the Varia Suit ability | 80 |
+  | 6/16 | B.O.X. 2 | 80 |
+  | 1/40 | the Chozo statue (the Charge Core-X) | 64 |
+  | 1/53 | the Screw Attack ability (Ridley's) | 64 |
+  | 4/42 | Serris (its platforms beside) | 224 |
+  | 0/13, 0/85 | the SA-X (the Ice Beam core: its own low rest, `m14-sox.md`) | 240 |
+
+- **His plain jump** (VERIFIED, `soma-core-reach`): his feet rise 52 px, his box's top 80 px over his floor. A
+  waiting core's box is 8 px each way (mf `beam_core_x.c`, `core_x.c`); it waits within 1.5 px of its target and bobs
+  0 to 4.5 px under it (mf `sCoreXIdleYSpeed`: 0 to 18 sub-pixels, read). So the six targets at 96 px were 2.5 to 7 px
+  out of a plain jump's reach (Arachnus measured, `m8-soma-bosses.md` 4); the 80 px ones were within it.
+- **The rule:** while a Core-X can be absorbed (a primary sprite whose `samusCollision` is `SSC_CORE_X_ABILITY`,
+  `boss.c` `boss_core_x_waiting`), his box's top reaches `CORE_REACH` (12 px) higher (`soma.c` `soma_draw_distance`),
+  so Fusion's touch takes the core that much lower. **Reading:** the core is not moved (Fusion's own place, Samus's
+  too); only the height at which he takes it. A plain jump now takes a core up to about 100 px over his floor.
+- VERIFIED `soma-core-reach` (MARS, the Soma mode's image; the Charge Core-X freed by its eye's health set to 0, its
+  waiting place written): 112 px over his feet, not absorbed (his top 80 + 12 against its bottom 103.75); 97.5 px (a
+  96 px target's highest waiting place), absorbed on the jump's frame 13. Mutation
+  `SOMA_BOSS_MUTATE=corereach` (`SOMA_MUT_CORE_REACH_NONE`) FAILS it (97.5 px not absorbed: his top 80 against its
+  bottom 84.75, 4.75 px short). `sox-reach` and `sox-rest` PASS (the Ice Beam core flees at Fusion's near test first).
+- **The suite's `soma-boss-wide` (lane I's run of batch 14): the check's premise, not a fault.** The Wide Core-X's
+  target is over the boiler's control pad (Sector 3 room 25). With the grab lower he absorbs the core a frame earlier
+  and 6.5 px lower in his jump (frame 18 at y 1146; before, frame 19 at 1120), lands 2 frames sooner, and the pad,
+  which takes a hero standing still on it once the core is gone and the meltdown can be stopped (mf `misc_pad.c`, as it
+  takes Samus), took him on frame 29 after the box, before the check pressed RIGHT on frame 30; before batch 14 it took
+  him on frame 31 (VERIFIED: spike `wide_free.py`, batch 14 and the Soma sources before it, MARS). Taken, he is in
+  Fusion's pad pose with the cooling unit's message up, which waits for A, as Samus's does; after it he moves (RIGHT
+  36 sub-pixels). The check now waits for the pad and closes its message (`boiler_pad`) before asking him to move: PASS.
+- **`soma-faults` (both bases):** its part F expected Bomber Armor's 80 MP on the station; now 50 there (the castle's
+  reference measures only that MP fell, and keeps Aria's 80). PASS on both bases.
+
+### 10.4 The bat through gaps one block high
+
+- **Why it was hard (read in `soma.c` `bat_frame`, INFERRED from it):** the bat's body is 16 px high (`BAT_TOP` 15 px
+  over its feet row) and a station gap one block high is 16 px, so it passes only with its feet on the gap's lowest
+  pixel row: a window of one pixel. Its flight is 2 px a frame and slows by 0.25 px a frame when let go, so it cannot
+  be put there by hand unless a floor or ceiling outside lines up with the gap's; meanwhile the upkeep runs, 1 MP every
+  2 frames (Aria's, `soma-bat` measured). Its side probes (feet, middle, top) caught the mouth's corner.
+- **The corner's help** (`bat_nudge`): a move across that meets a wall, where the same move up to 8 px higher or lower
+  would go on, moves the bat that way at 2 px a frame (its own speed) and goes on across once lined up; the same across
+  for a move up or down into a shaft one block wide. Only with neither UP nor DOWN held (across), or neither LEFT nor
+  RIGHT (up and down), so a key held keeps its own way. The upkeep is Aria's, unchanged: the waste was the time stuck.
+- VERIFIED `soma-bat-gap` (vanilla; the docking hall, a wall in column 18 with a hole one block high three blocks over
+  the floor, no outside floor or ceiling lined up): from 5 px high and 5 px low the bat lines up (138 to 143, 148 to
+  143) and goes through within 40 frames of RIGHT, 20 MP for the 40 frames; over a pit one block wide cut in the
+  floor, 5 px off its middle, DOWN takes it in (its feet 207.75, the pit's bottom). Mutation
+  `SOMA_BAT_GAP_MUTATE=nonudge` (`SOMA_MUT_BAT_NO_NUDGE`) FAILS all three (stopped at the wall at x 281.75, on the
+  floor at 175.75). `soma-bat` and `soma-bat-mars-demo` PASS.
+
+### 10.5 Hurt in water as Samus
+
+- **Fusion** (mf `samus.c` `SamusGettingHurtGfx`, read): Samus gets her mid-air control back 0.2 s (12 frames) after
+  the hit, on the first frame after that she is falling; there is no landing wait.
+- **Built** (`soma.c`, the knockback's end): in a liquid (his lower probe, `WT.wet`) Aria's air knockback ends that
+  way: from 12 frames after the hit (Fusion's invincibility timer, 50 at the hit, counts them) on the first frame he
+  falls or stands; then he sinks or stands under his own control. **Readings:** with Skula too (as Samus with or
+  without the Gravity Suit); a hit on the ground in water is still Aria's 27-frame flinch (not the note's case).
+- VERIFIED `soma-water-hurt` (vanilla, Sector 1 room 21 and its sprite, the room given water 100 px over his feet):
+  dry, the knockback lasts to frame 61 (the landing and its 28 + 6, Aria's, unchanged); wet, his probe in the water,
+  it ends on frame 12 in the air, falling (0.28 px a frame), and RIGHT then moves him 7.45 px in the air. Mutation
+  `SOMA_WATER_HURT_MUTATE=wetknock` (`SOMA_MUT_WET_KNOCK_ARIA`) FAILS it (in water to frame 94, on the floor).
+  `soma-knock` and `soma-water` PASS.
+
+### 10.6 The logic, and seed 1
+
+The height model (`make_heights.py`, the walker `soma_logic.py`) depends on none of the five (read): a node in the
+air (a Core-X's spot) is dropped to the floor under it, so the 96 px cores were already counted reachable from there
+(the model was ahead of the game, which now matches it); flight does not pass a one-block passage in the walker (only
+the slide does), so the bat's help changes nothing it counts; the crouched throw and the hurt in water are not
+modelled. No logic change. Seed 1's code is new all the same (section 4): the data version hashes the code bundle as
+well as the logic (`tools/rando/gen/data.py`), and it is part of the seed, so the code changes with any change of
+`src/` (INFERRED: its placements reshuffle as at every head; not compared). Seeds 1-40 are beatable from both starts
+and every location of each is held (VERIFIED, section 4).

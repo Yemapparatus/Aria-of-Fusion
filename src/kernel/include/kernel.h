@@ -35,6 +35,10 @@
                                                                 * re-entry, docs/design/m14-swap.md) */
 #define KERNEL_LOCAL_RESUME_LEFT ((unsigned)AOF_LOCAL_RESUME_LEFT) /* 0x7FFC (R1, lane S): as KERNEL_LOCAL_RESUME, the
                                                                 * hero facing left (a swap's re-entry) */
+#define KERNEL_LOCAL_WARP ((unsigned)AOF_LOCAL_WARP)           /* 0x7FFB (R2 batch 14, lane SW): Fusion's warp to
+                                                                * start (load your live copy, which the warp has
+                                                                * made the committed one, at MARS's start location;
+                                                                * m15-swap-anywhere.md 14) */
 
 /* Hand the machine to the engine that owns `arrival` and never return.
  * Callable from ARM or Thumb, from System or IRQ mode (not User mode). Masks interrupts, blanks the display to
@@ -138,6 +142,14 @@ void kernel_reset_entry(void) __attribute__((noreturn, long_call));
  * screen black. ARM; through a register; never returns. Nothing but black shows until the engine's first frame. */
 void kernel_restore_entry(void) __attribute__((noreturn, long_call));
 
+/* A warp to start (R2 batch 14, lane SW; docs/design/m15-swap-anywhere.md 14; the lead, 2026-11-26: "Warp to start
+ * loses anything not done since the last save"): restore the active file's checkpoint as kernel_restore_entry does
+ * (or begin it again as New if it has none), keep the hero who warped, and enter `arrival` (the castle's start arrival
+ * AOF_WARP_ARRIVAL_CASTLE, or KERNEL_ARRIVAL(KERNEL_ENGINE_FUSION, KERNEL_LOCAL_WARP)). Call with the screen black;
+ * write nothing first (the restore replaces every live copy). Nothing is committed. ARM; through a register; never
+ * returns. */
+void kernel_warp_entry(unsigned arrival) __attribute__((noreturn, long_call));
+
 /* ---- Who the hero is: the shared block (docs/design/m3-hero-kernel.md, "Contract for the engine agents") ----
  * Per adventure file the kernel keeps one shared block with a live and a committed copy, like an engine's slots: the
  * active hero (the one standing in the world) and one record per hero with a valid flag. It joins the checkpoint
@@ -199,6 +211,7 @@ unsigned kernel_hero_set_active(unsigned engine, unsigned hero) __attribute__((l
 #define KERNEL_WORLD_DESTRUCT 0x02u    /* the station's destruct sequence has begun (lane GF, at its banner) */
 #define KERNEL_WORLD_FLOWN 0x04u       /* the ship has flown to the castle after the Omega (lane GF, at the flight) */
 #define KERNEL_WORLD_MIMIC 0x08u       /* the mimic (SA-X or SO-X) is beaten (lane GF): no swap until the Omega */
+#define KERNEL_WORLD_LANDED 0x10u      /* the ship has landed in the castle, in 05-07 (lane X2, src/aria/ship.c) */
 
 /* The world flags of the active file, from the copy the hero calls read (live if valid, else committed); 0 with no
  * block, or in an image without the world row.

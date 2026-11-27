@@ -1108,3 +1108,64 @@ def sox_omega_souls(check="sox-omega-souls"):
 
 
 CHECKS["sox-omega-souls"] = sox_omega_souls
+
+
+# ---- the Mimic Soma's health and strength (the lead, 2026-11-26; m14-sox.md 13.1) ----
+MUT["mimic"] = "SOMA_MUT_MIMIC_OLD"
+DEATHS_SICKLE = 39                      # Aria's weapon 39: his figure high enough that 14 of his swings pass 350
+SAX_HEALTH = 350                        # Fusion's SA-X boss (sPrimarySpriteStats, both bases)
+
+
+def soma_sax_mimic(check="soma-sax-mimic"):
+    """soma-sax's start with Death's Sickle (owned and worn from the castle): when the mirror takes the SA-X its health is
+    MIMIC_HITS (numbers.h, 14) of his swings on it (the mirror's swing figure, his, / BOSS_DMG_OUT_K), and more than
+    Fusion's 350 here (the yardstick that the rule acted), struct MBlue +0x18 the same (its most); then, standing, the
+    mirror's first swing on him is worth MIMIC_STR_NUM / MIMIC_STR_DEN (3 / 4) of its figure in life.c's record (raw)
+    and costs 2 x that - DEF. Mutation mimic (SOMA_MUT_MIMIC_OLD: Fusion's 350, its full figure) fails both."""
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir(check)
+    mut = os.environ.get("SOX_MUTATE", "")
+    img = image(check, mut if mut == "mimic" else "")
+    res, problems = {"mutation": mut or None}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    from . import soma_sax6c as S6
+    for part, weapon in (("health", DEATHS_SICKLE), ("strength", S.DURANDAL)):
+        # (two sessions: Death's Sickle makes 14 of his swings pass 350; Durandal is the weapon whose swing the soma-sax
+        # checks land on him standing, which the mirror's Death's Sickle does not do there, measured with or without
+        # the change)
+        r = res[part] = {"weapon": weapon}
+        t = T.Tracer(img, os.path.join(out, "tmp"), timeout=170)
+        P = []
+        p = AP.Play(t, P)
+        try:
+            S.to_fight(t, p, P, want, r, weapon=weapon)
+            if not S.appear(t, want, r, weapon=weapon):
+                continue
+            s, m, k = S.sax(t), S.mir(t), B.numbers_k("BOSS_DMG_OUT_K")
+            hits = B.numbers_k("MIMIC_HITS")
+            r.update(sax=s and s["hp"], most=S.mb(t)["maxHp"], atk=m["atk"], k=k, hits=hits,
+                     want=max(SAX_HEALTH, m["atk"] // k * hits))
+            want(r["sax"] == r["want"] and r["most"] == r["want"],
+                 "%s: the SA-X's health when the mirror came is not the most of Fusion's %d and %d of his swings "
+                 "(%d / %d each): %r", part, SAX_HEALTH, hits, m["atk"], k, r)
+            if part == "health":
+                want(r["want"] > SAX_HEALTH, "health: his figure did not make it more than Fusion's (the yardstick): %r",
+                     r)
+            else:
+                t.write(S.SOMA_HP, 16, 9999)
+                S6.wait_grounded(t)
+                S6.floor_beside(t, 60)              # (as soma-sax-swap's swing step: on the floor beside it)
+                m = S.mir(t)
+                S.hit_ok(want, r, "swing", S.stand_until(t, want, r, "swingHits", 1500), m["atk"], m["def"])
+            r["problems_play"] = P + p.violations
+        finally:
+            t.close()
+    return finish(check, out, res, problems)
+
+
+CHECKS["soma-sax-mimic"] = soma_sax_mimic

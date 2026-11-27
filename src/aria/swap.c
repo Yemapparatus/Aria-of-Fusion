@@ -449,6 +449,13 @@ void aria_landing_frame(void)
 
     if (LANDING == L_NONE || LKEY == FRAME_COUNTER)
         return;
+#if AOF_SHIP_DEPART
+    {
+        extern u32 aria_ship_busy(void);    /* lane X2 (ship.c): not while the ship comes down and lowers the hero */
+        if (aria_ship_busy())
+            return;
+    }
+#endif
     LKEY = FRAME_COUNTER;
     if (LANDING == L_PENDING) {
         if (aria_game_mode != 4 || IN_PLAY != 1 || ++FADE < L_WAIT)

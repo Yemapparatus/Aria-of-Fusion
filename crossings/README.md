@@ -66,7 +66,10 @@ A seed's table from the randomizer's crossing options (`world_links.py gen --pre
 end groups those settings put in play (the passages of preset `all`, for example). Seeds name the `bound-*` records of
 Aria's ends, never the older `dance-hall-03-23*` aliases. The Main Deck - Sector 2 passage's second version
 (`md-s2-passage-b-md`, `md-s2-passage-b-s2`: the rooms the station loads after Nettori) is group `passage-late`, in no
-preset: "everything" links the first version only (the lead, 2026-11-22; `m14-crossings.md` 8.8).
+preset: "everything" links the first version only (the lead, 2026-11-22; `m14-crossings.md` 8.8). The Underground
+Cemetery's one door into the rest of the castle is a boundary too (group `cemetery`, in every preset but `vanilla`):
+`cem-07-13-left` (07-13's door into 07-10) and `cem-07-10-right` (07-10's door into 07-13), appended by
+`tools/aria_bounds.py append` (batch 14; `m14-crossings.md` 8.10).
 
 Round R2 (the lead's two-way castle crossings, 2026-11-22; `docs/design/m14-crossings.md` 8): each side of a transition
 room is one boundary with two ends, the room's door (`bound-SS-RR-side`) and the neighbour room's door into it

@@ -7,8 +7,8 @@
  * the room's name. Every key is taken, so the entry is in L's dialogue, which becomes a prompt with three answers as the
  * save stations' (m14-swap.md 10.1): "Warp, or swap characters?" over Warp, Swap and No (vanilla: "Sleep, or swap
  * characters?" over Sleep, Swap and No), the cursor on No, where MARS's starts.
- *  - Warp (Sleep): the dialogue's own Yes path, exactly (EasySleepMenuSubroutine's state 2 and on: MARS's warp to the
- *    start, or Fusion's sleep).
+ *  - Warp (Sleep): the dialogue's own Yes path (EasySleepMenuSubroutine's state 2 and on: Fusion's sleep on the vanilla
+ *    base; on MARS, since batch 14, the kernel's warp to start instead of MARS's: fusion_sleep_menu below).
  *  - Swap: the pause closes (its state 2), the swap's exit pending (fusion_xing_exit = the kernel's resume entry), so
  *    the first in-game step after the pause hands over (hooks.s fusion_hook_ingame_case0, crossing.c fusion_leave): the
  *    live copy and the heroes' records written, Soma made the active hero, Fusion entered again (fusion_resume_swap,
@@ -222,12 +222,36 @@ void fusion_sleep_menu_draw(void)
     }
 }
 
+#if defined(AOF_FUSION_MARS) && !defined(FUSION_MUT_WARP_MARS)
+/* Batch 14: the pause closes with the warp to start pending (as the swap's, below). */
+static void warp_pending(void)
+{
+    STAGE = 0;
+    XING_EXIT = 0x10000u | KERNEL_ARRIVAL(KERNEL_ENGINE_FUSION, KERNEL_LOCAL_WARP);
+    DISABLE_SOFT_RESET = 0;
+    PAUSE_STATE = PAUSE_CLOSE;
+}
+#endif
+
 /* menu_swap.s, EasySleepMenuSubroutine's entry: 0 = Fusion's handler; 1 = handled, the dialogue stays; 2 = handled,
  * the dialogue closes (the routine's TRUE). */
 u32 fusion_sleep_menu(void)
 {
     u32 nw = gChangedInput, cur, i;
 
+#if defined(AOF_FUSION_MARS) && !defined(FUSION_MUT_WARP_MARS)
+    /* R2 playtest batch 14, lane SW (the lead, 2026-11-26: "Warp to start loses anything not done since the last save";
+     * Samus's L warp to match the new warps; m15-swap-anywhere.md 14). MARS's warp (its dialogue's Yes path, state 2
+     * and on: @ReloadAtStart, which reloaded the EWRAM copy of her last arrival or save) is not run: the moment the
+     * dialogue, ours or MARS's own, is on its Yes path, the pause closes with the warp's exit pending, and the first
+     * in-game step after the pause hands over (fusion_leave: the kernel's warp restores the checkpoint, keeps the hero,
+     * and Fusion's KERNEL_LOCAL_WARP sets her down at MARS's StartingLocation). FUSION_MUT_WARP_MARS (a check's
+     * breakage): MARS's own warp, as before. */
+    if (STAGE == 2) {
+        warp_pending();
+        return 1;
+    }
+#endif
     if (STAGE >= 2 || !ours())
         return 0;
     for (cur = 2, i = 0; i < 3; i++)

@@ -10,6 +10,10 @@ each one, its area and the flag that says it is taken, from the image itself (no
                     the ROM), or the Underground Cemetery (below); and the entity's collected flag (+8, a bit index into
                     EWRAM 0x02000360, set by every take: Aria's own, Samus's and Soma's of a Fusion item;
                     docs/design/m14-foreign-items.md 4.2)
+  one of the three candles (tools/rando/patch/compose.py CANDLE_FLAGS)  the same, when the image's entity is a room
+                    pickup (compose made it one: --seedspec, the patcher); when it is still the ROM's candle (a test
+                    image built with --seed-tables, whose castle spots are the caller's tables and the ROM's own, so
+                    the seed's thing is not there) it is left out: nothing there can be taken (lane D2, 2026-11-26)
   The Underground Cemetery (the lead, 2026-11-22: "Split the Cemetery"): Aria's own area-name banner (cvaos
   sub_0800FCB8) names area 12 for room 7-13 of sector 7 alone; the Cemetery is that room and every room whose every way
   to the castle's start (0-0) passes through it, by the rooms' own door lists (the image's): 7-13, 16, 22, 34-37, 41,
@@ -44,7 +48,7 @@ import layout as layoutlib  # noqa: E402
 import soma_pickups  # noqa: E402
 
 from . import PatchError, put, table  # noqa: E402
-from .compose import MARS_SOURCES  # noqa: E402
+from .compose import CANDLE_FLAGS, MARS_SOURCES  # noqa: E402
 
 OWNS = ("compass",)
 VERSION = 2
@@ -170,28 +174,32 @@ def major_area(k):
     return m[0]
 
 
-# The lead (2026-11-24): "Samus picked up a green key and the soul compass didn't decrease". **Reading** (recorded in
-# 00-lead-directives.md): the keycards and the Infant Metroids count too, and every castle canister counts whatever it
-# holds, as Fuse counts its canisters. Added here, at the table, to the SeedSpec's list (tools/rando/gen/compass.py),
-# whose file is one of the data version's sources: changing it there would move every placement. The castle's ten
-# soul canisters (m7-samus-mode.md 2) by lane L's location ids: the room pickups whose vanilla room entity is a
-# canister (type 4, subtype 6-8; VERIFIED 2026-11-24 by reading each castle location's entity in the user's Aria ROM:
-# exactly these ten). COMPASS_MUTATE=no-keys (the compass check's breakage): neither added, as before.
+# The lead (2026-11-24): "Samus picked up a green key and the soul compass didn't decrease": the keycards and the
+# Infant Metroids count too. Added here, at the table, to the SeedSpec's list (tools/rando/gen/compass.py), whose file
+# is one of the data version's sources: changing it there would move every placement.
+# The lead (2026-11-26): "Major item checks count against the compass even when they've been replaced with minor
+# checks. Ensure that the compass only goes down when progression items or soul canisters are picked up": a spot
+# counts by what it holds, never by what it held in vanilla, so the castle's ten soul canisters no longer count
+# whatever they hold (2026-11-24's Reading, withdrawn): a canister counts when it holds a soul (the generator's list).
+# Breakages (COMPASS_MUTATE): no-keys adds no keycard or Metroid; by-vanilla counts the ten canisters whatever they
+# hold, as on 2026-11-24.
 WORLD_KINDS = ("keycard", "metroid")
+# the castle's vanilla soul canisters (m7-samus-mode.md 2), for the breakage only
 CASTLE_CANISTERS = frozenset("aria.loc.item_%s" % k for k in ("05", "0b", "23", "30", "39", "43", "51", "5e", "66",
                                                                "69"))
 
 
 def counted(spec):
-    """The SeedSpec's counted locations, as listed, then the keycards, Metroids and castle canisters it does not list,
-    in SeedSpec order."""
+    """The SeedSpec's counted locations, as listed, then the keycards and Metroids it does not list, in SeedSpec
+    order."""
     listed = list((spec.get("compass") or {}).get("locations") or ())
-    if os.environ.get("COMPASS_MUTATE") == "no-keys":
+    mut = os.environ.get("COMPASS_MUTATE")
+    if mut == "no-keys":
         return listed
     have = set(listed)
     return listed + [loc["id"] for loc in spec.get("locations", ()) if loc["id"] not in have and (
-        loc["id"] in CASTLE_CANISTERS or (not loc["id"].startswith("aria.drop.")
-                                          and loc.get("item", {}).get("kind") in WORLD_KINDS))]
+        (mut == "by-vanilla" and loc["id"] in CASTLE_CANISTERS)
+        or (not loc["id"].startswith("aria.drop.") and loc.get("item", {}).get("kind") in WORLD_KINDS))]
 
 
 def lists(spec, image_of):
@@ -214,6 +222,9 @@ def lists(spec, image_of):
         ref = loc.get("ref", {})
         if loc["world"] == "aria" and "entity" in ref:
             e = int(ref["entity"], 16)
+            if (lid in CANDLE_FLAGS and e in ents and img.aria(e + 5, 1) != ENTITY_PICKUP
+                    and os.environ.get("COMPASS_MUTATE") != "candles-refused"):
+                continue                     # a candle the image keeps as the ROM's (--seed-tables): nothing to take
             if e not in ents or img.aria(e + 5, 1) != ENTITY_PICKUP:
                 raise PatchError("compass: %s (entity 0x%08X) is not a room pickup of the castle" % (lid, e))
             flag = img.aria(e + 8, 2)

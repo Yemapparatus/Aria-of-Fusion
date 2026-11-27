@@ -179,6 +179,11 @@ extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, s
  * The slot stays (kind MD_BLAST, nothing drawn) until Fusion's explosion has ended, so one Mandragora and its blast
  * at a time, as Fusion has one power bomb explosion at a time. */
 #define MD_COST 50
+/* Lane PB, batch 14 (the lead, 2026-11-26: "Make Bomber Armor cost 50MP"): its record says 80. **Reading:** on the
+ * station, as Mandragora's 50 is (the castle keeps Aria's 80). */
+#define BA_COST 50
+#define CROUCH_LOW PX(14)               /* his height crouched below standing (28 and 14 px): a soul thrown from the crouch
+                                         * is made this much lower (MD_UP_CROUCH's rule, for Bomber Armor's bomb too) */
 #define MD_BLAST 5
 extern volatile u8 sa_gCurrentPowerBomb[];      /* mf struct PowerBomb: +0 animationState, +4 x, +6 y (sub-pixels),
                                                  * +8 +A +C +E hitbox left, right, top, bottom (s16) */
@@ -1339,12 +1344,17 @@ static u32 out_soul(void)
 }
 
 /* Lane O3 (m8-soma-souls.md 40.1): a red soul's MP cost (Aria's equipped byte): its record's +6, Mandragora's 50 (the
- * lead, 2026-11-20). The throw and his menu's MP box (amenu.c) both take it here. */
+ * lead, 2026-11-20), Bomber Armor's 50 (lane PB, the lead, 2026-11-26). The throw and his menu's MP box (amenu.c) both
+ * take it here. */
 u32 sc_red_cost(u32 soul)
 {
 #ifndef SC_MUT_MD_COST                  /* the soma-mandragora check's breakage: its record's 110, as before */
     if (soul == SOUL_MANDRAGORA)
         return MD_COST;
+#endif
+#ifndef SC_MUT_BA_COST                  /* the soma-reds-thrower check's breakage: its record's 80, as before */
+    if (soul == SOUL_BOMBER_ARMOR)
+        return BA_COST;
 #endif
     return sa_aria_red_souls[soul * 16 + 6] | sa_aria_red_souls[soul * 16 + 7] << 8;
 }
@@ -1427,7 +1437,7 @@ u32 sc_soul_throw(u32 grounded)
         soma_snd(10);                   /* m8-soma-engine-r3 7: Aria's 0xDF (sound.c SOMA_SND_MANDRAGORA) */
     } else if (souls_red_kind(C.soul)) {            /* Lane O (souls.c): its place and kind */
         extern void souls_red_begin(volatile struct Spear *sp, u32 soul, s32 hx, s32 hy);
-        souls_red_begin(sp, C.soul, (S_X >> 10) << 10, (S_Y >> 10) << 10);
+        souls_red_begin(sp, C.soul, (S_X >> 10) << 10, ((S_Y >> 10) << 10) + (crouched ? CROUCH_LOW : 0));
         for (i = 0; i < 6; i++)                     /* Lane O3: the other slots it took (the Ghost's second spirit, */
             if ((free >> i & 1) && C.sp[i].on)      /* the Tiny Devil's blades) are its soul's too */
                 SLOT_SOUL[i] = C.soul;
@@ -1478,14 +1488,21 @@ u32 sc_soul_throw(u32 grounded)
  * when crouched with Up + B (down was not needed to hold because this ability is specific to when Soma is stuck in 1
  * tile tall gaps)"; his option 4 of 2026-11-20). soma.c calls this for UP+B, DOWN not held, while a ceiling one tile
  * over the floor keeps him crouched: Mandragora is thrown from the crouch (the ordinary ground throw: its cost, limit
- * and 23 frames; MD_UP_CROUCH). Any other red soul returns 2: Aria's crouched swing, as the lead answered for them on
- * 2026-11-20 ("Only the red souls that Aria allows to throw from a crouch": none, 2.4). 1 thrown, 2 not (the swing). */
+ * and 23 frames; MD_UP_CROUCH). Lane PB, batch 14 (the lead, 2026-11-26: "Bomber Armor needs to be useable while
+ * crouched"): Bomber Armor too, its bomb made CROUCH_LOW lower than standing (8 px ahead, 12 up). Any other red soul
+ * returns 2: Aria's crouched swing, as the lead answered for them on 2026-11-20 ("Only the red souls that Aria allows to
+ * throw from a crouch": none, 2.4). With room to stand, UP+B from a crouch stands him and throws on that frame, as
+ * Aria (soma.c). 1 thrown, 2 not (the swing). */
 u32 sc_crouch_throw(void)
 {
 #ifdef SOMA_MUT_CROUCH_MD_SWING     /* the soma-mandragora check's breakage: Mandragora swings there, as any soul */
     return 2;
 #else
-    if (C.soul != SOUL_MANDRAGORA)
+    if (C.soul != SOUL_MANDRAGORA
+#ifndef SOMA_MUT_CROUCH_BA_SWING    /* the soma-mandragora check's breakage: Bomber Armor swings there, as before */
+        && C.soul != SOUL_BOMBER_ARMOR
+#endif
+        )
         return 2;
     return sc_soul_throw(2) == 1 ? 1 : 2;
 #endif

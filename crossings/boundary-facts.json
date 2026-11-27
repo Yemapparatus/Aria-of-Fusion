@@ -4149,6 +4149,86 @@
     }
    },
    "disagreement": ""
+  },
+  "cem-07-13-left": {
+   "world": "aria",
+   "areas": [
+    "Underground Cemetery",
+    "Underground Reservoir"
+   ],
+   "kind": "area door",
+   "facing": "right",
+   "room": "07-13",
+   "partner": "cem-07-10-right",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "emulator",
+     "source": "x-cemetery-samus, x-cemetery-soma (each end reached by a hand-over, walked in a block or more and left through its door); Fuse's graph (third_party/fuse-logic/aria-graph.json) asks nothing at either door: Cemetary/Door_1 -> Cemetary/2 and Reservoir/47 <-> Reservoir/Door_4 are true",
+     "note": "the walk on beyond the door (the Cemetery's rooms, the Reservoir) is the logic's: Fuse's edges, translated for each hero as every castle door's"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "emulator",
+     "source": "x-cemetery-samus, x-cemetery-soma (each end reached by a hand-over, walked in a block or more and left through its door); Fuse's graph (third_party/fuse-logic/aria-graph.json) asks nothing at either door: Cemetary/Door_1 -> Cemetary/2 and Reservoir/47 <-> Reservoir/Door_4 are true",
+     "note": "the walk on beyond the door (the Cemetery's rooms, the Reservoir) is the logic's: Fuse's edges, translated for each hero as every castle door's"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "emulator",
+     "source": "x-cemetery-samus, x-cemetery-soma (each end reached by a hand-over, walked in a block or more and left through its door); Fuse's graph (third_party/fuse-logic/aria-graph.json) asks nothing at either door: Cemetary/Door_1 -> Cemetary/2 and Reservoir/47 <-> Reservoir/Door_4 are true",
+     "note": "the walk on beyond the door (the Cemetery's rooms, the Reservoir) is the logic's: Fuse's edges, translated for each hero as every castle door's"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "emulator",
+     "source": "x-cemetery-samus, x-cemetery-soma (each end reached by a hand-over, walked in a block or more and left through its door); Fuse's graph (third_party/fuse-logic/aria-graph.json) asks nothing at either door: Cemetary/Door_1 -> Cemetary/2 and Reservoir/47 <-> Reservoir/Door_4 are true",
+     "note": "the walk on beyond the door (the Cemetery's rooms, the Reservoir) is the logic's: Fuse's edges, translated for each hero as every castle door's"
+    }
+   },
+   "disagreement": ""
+  },
+  "cem-07-10-right": {
+   "world": "aria",
+   "areas": [
+    "Underground Reservoir",
+    "Underground Cemetery"
+   ],
+   "kind": "area door",
+   "facing": "left",
+   "room": "07-10",
+   "partner": "cem-07-13-left",
+   "samus": {
+    "arrive": {
+     "needs": [],
+     "evidence": "emulator",
+     "source": "x-cemetery-samus, x-cemetery-soma (each end reached by a hand-over, walked in a block or more and left through its door); Fuse's graph (third_party/fuse-logic/aria-graph.json) asks nothing at either door: Cemetary/Door_1 -> Cemetary/2 and Reservoir/47 <-> Reservoir/Door_4 are true",
+     "note": "the walk on beyond the door (the Cemetery's rooms, the Reservoir) is the logic's: Fuse's edges, translated for each hero as every castle door's"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "emulator",
+     "source": "x-cemetery-samus, x-cemetery-soma (each end reached by a hand-over, walked in a block or more and left through its door); Fuse's graph (third_party/fuse-logic/aria-graph.json) asks nothing at either door: Cemetary/Door_1 -> Cemetary/2 and Reservoir/47 <-> Reservoir/Door_4 are true",
+     "note": "the walk on beyond the door (the Cemetery's rooms, the Reservoir) is the logic's: Fuse's edges, translated for each hero as every castle door's"
+    }
+   },
+   "soma": {
+    "arrive": {
+     "needs": [],
+     "evidence": "emulator",
+     "source": "x-cemetery-samus, x-cemetery-soma (each end reached by a hand-over, walked in a block or more and left through its door); Fuse's graph (third_party/fuse-logic/aria-graph.json) asks nothing at either door: Cemetary/Door_1 -> Cemetary/2 and Reservoir/47 <-> Reservoir/Door_4 are true",
+     "note": "the walk on beyond the door (the Cemetery's rooms, the Reservoir) is the logic's: Fuse's edges, translated for each hero as every castle door's"
+    },
+    "leave": {
+     "needs": [],
+     "evidence": "emulator",
+     "source": "x-cemetery-samus, x-cemetery-soma (each end reached by a hand-over, walked in a block or more and left through its door); Fuse's graph (third_party/fuse-logic/aria-graph.json) asks nothing at either door: Cemetary/Door_1 -> Cemetary/2 and Reservoir/47 <-> Reservoir/Door_4 are true",
+     "note": "the walk on beyond the door (the Cemetery's rooms, the Reservoir) is the logic's: Fuse's edges, translated for each hero as every castle door's"
+    }
+   },
+   "disagreement": ""
   }
  }
 }

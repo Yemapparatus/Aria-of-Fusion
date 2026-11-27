@@ -428,6 +428,10 @@ What MARS still does differently (not changed; small and recorded):
   that copy is the saved state, so the warp can carry Samus back to an earlier Fusion state than the one she had,
   while Soma's live copy stays as it is. INFERRED from the source; not run in this stage. Closing it would need a
   hook in MARS's code (a MARS address); left for the lead, since the warp is a MARS feature a seed may want.
+  **Superseded 2026-11-26** (the lead: "Warp to start loses anything not done since the last save";
+  `m15-swap-anywhere.md` 14): in images with the hero units the dialogue's Yes path no longer reaches
+  `@ReloadAtStart`; the kernel's warp restores the checkpoint for both worlds and sets the hero down at MARS's
+  StartingLocation.
 - **MARS's game-over reload** (`Sram_RestoreBackupSaveFileAfterReload` at 0x0807FB48, MARS address of the routine
   replacing vanilla's) is dead code now.
 - Nothing else of MARS writes the chip (section 5.4, unchanged).

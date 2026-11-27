@@ -112,9 +112,13 @@ extern u32 soma_dg_equip_swap(void);    /* round 5, lane M2 (doppel.c) */
 /* R2 playtest, lane SW (swapmenu.c; docs/design/m15-swap-anywhere.md 4): SWAP, the fifth entry of the main page */
 extern u32 soma_swap_entry(void);
 extern u32 soma_swap_refusal(void);
-extern void soma_swap_label(u32 row, u32 refused, u32 selected);
-extern const u8 *soma_swap_help(u32 refused);
 extern void soma_swap_leave(void);
+/* R2 playtest batch 14, lane SW (swapmenu.c; m15-swap-anywhere.md 14): WARP shares the fifth row with SWAP */
+extern u32 soma_warp_entry(void);
+extern u32 soma_warp_refusal(void);
+extern void soma_row_label(u32 row, u32 warp, u32 refused, u32 selected);
+extern const u8 *soma_row_help(u32 warp, u32 ask, u32 refused);
+extern void soma_warp_leave(void);
 
 /* Kept across the pause. */
 struct Am {                 /* at 0x03006780 */
@@ -151,14 +155,20 @@ struct Wk {                 /* in gNonGameplayRam, while the menu is up */
     u8 icon[4];             /* the icon in each cache cell (0 none): EQUIP's HAND, BODY, ACCESSORY, the description */
     u8 vbl;                 /* V-blanks while the menu is up (its V-blank counts them) */
     u8 v0;                  /* vbl when the black frames began */
-    u8 swap;                /* R2 playtest, lane SW: SWAP chosen, the close leads to the swap (swapmenu.c) */
+    u8 swap;                /* R2 playtest, lane SW: SWAP chosen, the close leads to the swap (swapmenu.c); batch 14:
+                               ROW_WARP, ROW_ASK and WARP_CHOSEN below */
 };
+#define SWAP_CHOSEN 1u      /* the close leads to the swap */
+#define WARP_CHOSEN 2u      /* batch 14: the close leads to the warp */
+#define ROW_WARP 0x10u      /* batch 14: the fifth row shows WARP (RIGHT on SWAP; LEFT back) */
+#define ROW_ASK 0x20u       /* batch 14: A was pressed on WARP once: the next A warps */
 #define W (*(struct Wk *)0x03001484)
 
 enum { P_MAIN, P_SOUL, P_EQUIP, P_ITEM, P_ABIL };
 #define MAIN_ROWS 4         /* SOULSET, EQUIP, ITEM USE, ABILITY; SLEEP, CONFIG and ENEMY left out (the lead) */
 #define E_SWAP MAIN_ROWS    /* R2 lane SW: SWAP, row 16, when the swap rule is not "never" (swapmenu.c) */
-#define MAIN_N (MAIN_ROWS + soma_swap_entry())
+#define MAIN_N (MAIN_ROWS + (soma_swap_entry() || soma_warp_entry()))
+#define ROW_IS_WARP ((W.swap & ROW_WARP) || !soma_swap_entry())   /* batch 14: WARP on the fifth row */
 #define FADE 3              /* Aria's fade, 3/16 a frame (m9 3) */
 #define NONE 0xFF
 
@@ -601,11 +611,11 @@ static void draw_main(void)
     for (i = 0; i < MAIN_ROWS; i++)
         cells(2, 12 + i, 0x340 + 0x10 * i, 6, i == AM.mainCur ? 3 : 7);
     field(0x200, 10, 15, 19, 3, 3);
-    if (soma_swap_entry()) {                /* R2 lane SW: SWAP and, under the hand, its own help line */
-        u32 refused = soma_swap_refusal();
-        soma_swap_label(12 + E_SWAP, refused, AM.mainCur == E_SWAP);
+    if (soma_swap_entry() || soma_warp_entry()) {   /* R2 lane SW: SWAP (batch 14: or WARP), its own help line */
+        u32 warp = ROW_IS_WARP, refused = warp ? soma_warp_refusal() : soma_swap_refusal();
+        soma_row_label(12 + E_SWAP, warp, refused, AM.mainCur == E_SWAP);
         if (AM.mainCur == E_SWAP) {
-            text(0x200, 19, 3, 0, 0, soma_swap_help(refused), 1, 0);
+            text(0x200, 19, 3, 0, 0, soma_row_help(warp, W.swap & ROW_ASK, refused), 1, 0);
             return;
         }
     }
@@ -1067,6 +1077,31 @@ static void input(void)
         if (rep & (KEY_UP | KEY_DOWN)) {
             u32 n = MAIN_N;
             AM.mainCur = (u8)((AM.mainCur + (rep & KEY_UP ? n - 1 : 1)) % n);
+            W.swap = 0;                                    /* batch 14: the fifth row back to its resting word */
+            soma_snd_menu(0xF1);
+            draw();
+        } else if (AM.mainCur == E_SWAP && rep & (KEY_LEFT | KEY_RIGHT)) {   /* batch 14: SWAP <-> WARP */
+            u32 to = (rep & KEY_RIGHT) ? (soma_warp_entry() ? ROW_WARP : W.swap) : (soma_swap_entry() ? 0 : W.swap);
+            if (to != W.swap) {
+                W.swap = (u8)to;
+                soma_snd_menu(0xF1);
+                draw();
+            }
+        } else if (nw & KEY_A && AM.mainCur == E_SWAP && ROW_IS_WARP) {  /* batch 14: WARP: ask, then warp */
+            if (soma_warp_refusal()) {
+                soma_snd_menu(0xEF);
+            } else if (!(W.swap & ROW_ASK)) {
+                W.swap |= ROW_ASK | ROW_WARP;
+                soma_snd_menu(0xF1);
+                draw();
+            } else {
+                soma_snd_menu(0xF3);
+                W.swap = ROW_WARP | WARP_CHOSEN;
+                W.phase = 3;
+                W.t = 0;
+            }
+        } else if (rep & KEY_B && AM.mainCur == E_SWAP && W.swap & ROW_ASK) {   /* batch 14: the question taken back */
+            W.swap = ROW_WARP;
             soma_snd_menu(0xF1);
             draw();
         } else if (nw & KEY_A && AM.mainCur == E_SWAP) {   /* R2 lane SW: SWAP (only there when offered) */
@@ -1074,7 +1109,7 @@ static void input(void)
                 soma_snd_menu(0xEF);
             } else {
                 soma_snd_menu(0xF3);
-                W.swap = 1;
+                W.swap = SWAP_CHOSEN;
                 W.phase = 3;
                 W.t = 0;
             }
@@ -1358,12 +1393,16 @@ u32 soma_pause_screen(void)
             AM.want = 0;
             AM.step = 0;
             leaving = 1;
-            if (W.swap)                     /* R2 lane SW: the first in-game step after the pause hands over */
+            if ((W.swap & 3) == SWAP_CHOSEN)    /* R2 lane SW: the first in-game step after the pause hands over */
                 soma_swap_leave();
+            if ((W.swap & 3) == WARP_CHOSEN)    /* batch 14: the same, to the warp */
+                soma_warp_leave();
         }
         break;
     default:
-        if (SH_RECVALID || (AM.page == P_MAIN && soma_swap_entry()))   /* R2 lane SW: SWAP without his record too */
+        if (SH_RECVALID || (AM.page == P_MAIN && (soma_swap_entry() || soma_warp_entry())))   /* R2 lane SW: SWAP
+                                                                                                * (WARP) without his
+                                                                                                * record too */
             input();
         else if (CHANGED & KEY_B) {
             W.phase = 3;

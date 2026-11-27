@@ -557,6 +557,41 @@ class TestSomaSuits(unittest.TestCase):
         self.assertTrue(dry)
         self.assertTrue(all(self.cost(W, e, (self.SKULA,)) is not None for e in dry))   # dry: the Ghost alone
 
+    def test_tanks_alone_fire_nothing(self):
+        """The lead (2026-11-24): "missile tanks without missile launcher, and pb tanks without power bombs, do not let
+        you fire the weapon". Samus's Missiles need the Missile Launcher, her Power Bombs the Power Bomb data; tanks
+        only add to them; and the Arachnus fight (Missiles) is not hers with Bombs and a Missile Tank. Mutation
+        tank_ammo (a tank's ammo counted without its data) fails it."""
+        from rando.logic.world import Ctx
+        W = load_world()
+
+        def has(inv, rid):
+            return X.cost({"r": rid}, Ctx(W, "samus", "fusion", inv, set())) is not None
+        self.assertFalse(has({"fusion.MissileTank": 5}, "fusion.Missiles"))
+        self.assertFalse(has({"fusion.PowerBombTank": 3}, "fusion.PowerBombs"))
+        self.assertTrue(has({"fusion.MissileData": 1}, "fusion.Missiles"))
+        self.assertTrue(has({"fusion.PowerBombData": 1}, "fusion.PowerBombs"))
+        e = next(x for x in W.edges if x["from"] == "fusion:Main Deck/Arachnus Arena/Arena"
+                 and x["to"] == "fusion:Main Deck/Arachnus Arena/Event - Arachnus")
+        inv = {"fusion.MorphBallBombData": 1, "fusion.MissileTank": 1, "fusion.EnergyTank": 2}
+        self.assertIsNone(X.cost(W.edge_req(e, "samus"), Ctx(W, "samus", "fusion", inv, set())))
+
+    def test_height_he_cannot_jump_asks_his_height(self):
+        """Lane PB (the lead's playtest, 2026-11-24: "Soma can't reach Arachnus as he can't jump high enough to make it
+        through the first half of his room"): the Arachnus Arena's climb from beside the pickup to the arena, which
+        Fusion's database leaves free (Samus's base jump), asks Soma flight (the Giant Bat or Hippogryph); Samus is
+        asked nothing more. Mutation height_none (no height asked) fails it."""
+        W = load_world()
+        self.assertTrue(W.height_split["hi"] > 0 and W.height_split["fly"] > 0, W.height_split)
+        e = next(x for x in W.edges if x["from"] == "fusion:Main Deck/Arachnus Arena/Next to Pickup"
+                 and x["to"] == "fusion:Main Deck/Arachnus Arena/Arena")
+        self.assertEqual(W.edge_req(e, "samus"), True)
+        bat, hippo = "aria.602", self.HIPPOGRYPH
+        self.assertIsNotNone(self.cost(W, e))
+        self.assertIsNone(self.cost(W, e, (bat, hippo)))                         # no flight: not climbed
+        self.assertIsNotNone(self.cost(W, e, (bat,)))                            # Hippogryph alone
+        self.assertIsNotNone(self.cost(W, e, (hippo,)))                          # the Giant Bat alone
+
     def test_speed_blocks_from_below_ask_hippogryph(self):
         """The lead (2026-11-23): "Hippogryph should be logically required for vertical speed booster blocks". A room
         whose Speed Booster blocks are struck from below (Cargo Hold) asks Hippogryph and not Black Panther; one whose

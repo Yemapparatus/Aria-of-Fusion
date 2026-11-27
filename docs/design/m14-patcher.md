@@ -382,7 +382,9 @@ after them by construction: MARS's writes make the Fusion base, which `place()` 
 
 - The pickup modes as run-time bytes (question 1).
 - MARS's patcher packed for the page (`third_party/mars/`), and lane D's generators reading no file at all (R3).
-- The castle's three candles take only the filler (section 12): the patcher writes no candle yet.
+- ~~The castle's three candles take only the filler (section 12): the patcher writes no candle yet.~~ Done in batch
+  14 (2026-11-26): lane D made them room pickups with flags of their own, lane D2 lets any thing stand there
+  (`m14-drops.md` section 0).
 - Nothing of a seed was played: none of its items, crossings or swaps (section 8).
 - The check of the `AOFE` code against the released games (section 6).
 
@@ -419,7 +421,8 @@ image could not hold them. Each kind, and what was done:
 |---|---|
 | Soma's things at MARS's security-room spots (`fusion.loc.116`, `117`, `119`: `LEVEL_1`, `LEVEL_2`, `LEVEL_4`) | **Supported.** The Soma unit already gives a seed row's things at any major spot, the security rooms included (`soma_pk_major_obtain`, VERIFIED by reading: every index below 24; the foreign record has 32 major bits). The station's table now has rows for them: `tools/soma_pickups.py` `SECURITY_SPOTS` (MARS's rooms from its location list: Sector 2 room 26, Sector 3 room 4, Sector 5 room 10, Sector 4 room 26), used by `major_table` where `MAJOR_IDS` says None (lane D's file, a small change; `MAJOR_IDS` itself is unchanged, since `soma_logic.py` reads its None entries as the security levels). MARS gives `NONE` there |
 | A keycard in the castle (`aria.loc.item_2f`) | **Supported:** only the patcher's write was missing. Lane D's castle table takes "Level 0" to "Level 4" (`m14-drops.md` 4); `compose.castle_doc` now gives keycards to it |
-| Castle entities that are not room pickups (`aria.loc.item_73`, `item_74`, `item_75`: the Dance Hall's lower candle, the Eastern Reservoir's Arc Demon candle, the Arena's top candle; entity types 2, 2 and 3) | **A placement rule:** they take only the filler. `tools/rando/gen/data/patcher.json` `unheld` (part of the data version) and `tools/rando/gen/unheld.py`, used by the fill in two places (`fill.py`: no needed copy goes there, and `_rest` gives them the filler). The patcher leaves them as they are (Aria's own candle) |
+| Castle entities that are not room pickups (`aria.loc.item_73`, `item_74`, `item_75`: the Dance Hall's lower candle, the Eastern Reservoir's Arc Demon candle, the Arena's top candle; entity types 2, 2 and 3) | **A placement rule:** they take only the filler. `tools/rando/gen/data/patcher.json` `unheld` (part of the data version) and `tools/rando/gen/unheld.py`, used by the fill in two places (`fill.py`: no needed copy goes there, and `_rest` gives them the filler). The patcher leaves them as they are (Aria's own candle). **Superseded in batch 14
+(2026-11-26):** they are made room pickups (flags 160-162) and hold any thing; `unheld` is empty (`m14-drops.md` 0) |
 | The charged swing at a castle pickup (`aria.charged_swing`; on lane I's batch 2 tree seed 1 put it at `aria.loc.item_3c`, and lane I's dd2a49f sent it to the unsupported list) | **Refused, not lost, until lane D's row format arrives** (the coordinating session: it is to be supported; lane D builds the castle runtime and reports the castle table's row for it, and `castle_writes` then writes it). Meanwhile a placement rule, `special_not_at`, keeps "special" things off the castle's pickups, so no seed is refused for it; the patcher refuses it if one ever does (`compose.unheld`). Lane I's `_fuse_code` (None for an id with no Fuse code) is kept |
 
 - **The patcher refuses** (`compose.unheld`, from the SeedSpec alone, then the ROM-based composing): a pool item at an

@@ -117,11 +117,25 @@ static const struct Row ROWS[] = {
     /* the bosses ("Bosses:"), wherever they are fought; Zazabi, Serris and Mega Core (the Varia Core-X 0x46, its
      * Mega-X and shields) are "Same as sector" and have no row */
     {0x3A, ANY, 1, 0, EL_SLASH, 0},                        /* PSPRITE_ARACHNUS */
-    {0x62, ANY, 1, 0, EL_THUNDER, 0},                      /* PSPRITE_BOX */
-    {0x55, ANY, 1, 0, EL_THUNDER, 0},                      /* PSPRITE_BOX_2 */
+    /* Lane SX, batch 14 (the lead, 2026-11-26: "All bosses should have the same weakness as the rest of their sector
+     * enemies"; m14-sox.md 13.2): a boss fought in a sector is weak to what that sector's enemies are weak to (its own
+     * resistances kept, Reading). B.O.X. (Sector 3 room 23): Ice, was Thunder; B.O.X. 2 (Sector 6 room 16): Holy, was
+     * Thunder; Nightmare (Sector 5 room 20): Fire, was Holy and Thunder. Nettori (Sector 2, Fire) and Ridley (Sector 1,
+     * Sword) were so already; the Main Deck's bosses keep their rows (Yakuza Fire, the lead's own words). */
+#ifndef SOMA_EL_MUT_BOSS_OWN        /* the soma-elements checks' breakage: the bosses' own weaknesses, as before */
+    {0x62, ANY, 1, 0, EL_WATER, 0},                        /* PSPRITE_BOX (Sector 3: Ice) */
+    {0x55, ANY, 1, 0, EL_HOLY, 0},                         /* PSPRITE_BOX_2 (Sector 6: Holy) */
+#else
+    {0x62, ANY, 1, 0, EL_THUNDER, 0},
+    {0x55, ANY, 1, 0, EL_THUNDER, 0},
+#endif
     {0x51, ANY, 1, 0, EL_FLAME | EL_HOLY, EL_DARK},        /* PSPRITE_YAKUZA */
-    {0x54, ANY, 1, 0, EL_FLAME, EL_WATER},                 /* PSPRITE_NETTORI */
-    {0xCE, ANY, 1, 0, EL_HOLY | EL_THUNDER, EL_DARK},      /* PSPRITE_NIGHTMARE */
+    {0x54, ANY, 1, 0, EL_FLAME, EL_WATER},                 /* PSPRITE_NETTORI (Sector 2: Fire) */
+#ifndef SOMA_EL_MUT_BOSS_OWN
+    {0xCE, ANY, 1, 0, EL_FLAME, EL_DARK},                  /* PSPRITE_NIGHTMARE (Sector 5: Fire) */
+#else
+    {0xCE, ANY, 1, 0, EL_HOLY | EL_THUNDER, EL_DARK},
+#endif
     {0xCB, ANY, 1, 0, EL_SLASH, EL_FLAME},                 /* PSPRITE_RIDLEY */
     {0xC0, ANY, 1, 0, EL_WATER, 0},                        /* PSPRITE_SA_X_BOSS */
     {0xC1, ANY, 1, 0, EL_WATER, 0},                        /* PSPRITE_SA_X_MONSTER */

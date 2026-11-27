@@ -181,6 +181,10 @@
     "local_continue": "0x7FFE",
     "local_resume": "0x7FFD",
     "local_resume_left": "0x7FFC",
+    "local_warp": "0x7FFB",
+    "local_warp_comment": "R2 playtest batch 14, lane SW (docs/design/m15-swap-anywhere.md 14): the local index of Fusion's warp to start (KERNEL_LOCAL_WARP): 0 << 15 | 0x7FFB, handed over through kernel_warp_entry, which first restores the checkpoint as a death does (the lead, 2026-11-26). Fusion loads its LIVE copy (now the committed one) with MARS's StartingLocation written into it, as MARS's own warp does (start-warp.s, @ReloadAtStart); with no copy, Fusion's new game at that place. Never an arrival-table index.",
+    "warp_arrival_castle": "aria:castle-corridor-00-00",
+    "warp_arrival_castle_comment": "R2 playtest batch 14, lane SW: where the castle's warp to start (Aria's START menu, WARP) arrives: the castle's first room 00-00 (the lead's confirmed Reading of 2026-11-26), in every image.",
     "local_resume_left_comment": "Round R1, lane S (docs/design/m14-swap.md): the local index of a swap's re-entry with the hero facing left (KERNEL_LOCAL_RESUME_LEFT): engine << 15 | 0x7FFC. As local_resume (the engine's LIVE copy at the position it holds), and the incoming hero faces left; a swap with the hero facing right uses local_resume. Never an arrival-table index.",
     "local_resume_comment": "The local index of an entry that resumes a one-shot suspend (KERNEL_LOCAL_RESUME): engine << 15 | 0x7FFD. The engine loads its LIVE copy, which SLEEP wrote, at the position that save holds. Never an arrival-table index (m5 39).",
     "local_continue_comment": "The local index of an entry that continues from the checkpoint (KERNEL_LOCAL_CONTINUE): engine << 15 | 0x7FFE. Never an arrival-table index."
@@ -244,7 +248,7 @@
         "foreign": ["0x220", "0x40"],
         "drops_taken": ["0x260", "0x40"],
         "world": ["0x2A0", "0x08"],
-        "v3_comment": "Round R2 (2026-11-22, the coordinating session's R2-ram.md; written by lane D): version 3, used 0x2C0. drops_taken: a bit per drop slot, a Samus item at that enemy's drop already taken (the lead, 2026-11-22: once only; docs/design/m14-drops.md), no valid flag (all zero = none taken), kernel_drop_taken / kernel_drop_take. world: world flags, bit 0 Graham defeated (lane GA), bit 1 the destruct sequence begun, bit 2 the ship has flown to the castle after the Omega, bit 3 the mimic (SA-X or SO-X) beaten, no swap from it until the Omega (lane GF, 2026-11-22); the rest spare; kernel_world_flags / kernel_world_set (lane GF's). 0x2A8-0x2BF spare. A version 2 chip on a version 3 image is refused as a version 1 one is (the hero calls read no block)."
+        "v3_comment": "Round R2 (2026-11-22, the coordinating session's R2-ram.md; written by lane D): version 3, used 0x2C0. drops_taken: a bit per drop slot, a Samus item at that enemy's drop already taken (the lead, 2026-11-22: once only; docs/design/m14-drops.md), no valid flag (all zero = none taken), kernel_drop_taken / kernel_drop_take. world: world flags, bit 0 Graham defeated (lane GA), bit 1 the destruct sequence begun, bit 2 the ship has flown to the castle after the Omega, bit 3 the mimic (SA-X or SO-X) beaten, no swap from it until the Omega (lane GF, 2026-11-22), bit 4 the ship has landed in the castle, in 05-07 (lane X2, 2026-11-26, src/aria/ship.c); the rest spare; kernel_world_flags / kernel_world_set (lane GF's). 0x2A8-0x2BF spare. A version 2 chip on a version 3 image is refused as a version 1 one is (the hero calls read no block)."
       }
     },
     "aria_window": {

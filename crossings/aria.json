@@ -154,7 +154,11 @@
     {"name": "nbr-07-38-left", "comment": "Neighbour-door end (tools/aria_bounds.py, round R2): 08-20 (The Arena) at its door 1 into transition room 07-38, walking left, as a vanilla walk out of 07-38's left door leaves the hero (07-38 door 0's camera; the room's own sector/room numbers). Partner of bound-07-38-left.",
      "room": "0x0851F0B0", "cur_sector": 8, "cur_room": 20, "facing": 1, "cam_x": 0, "cam_y": 0, "x": 236, "y": 111, "opening": 0},
     {"name": "nbr-07-38-right", "comment": "Neighbour-door end (tools/aria_bounds.py, round R2): 07-04 (Underground Reservoir) at its door 0 into transition room 07-38, walking right, as a vanilla walk out of 07-38's right door leaves the hero (07-38 door 1's camera; the room's own sector/room numbers). Partner of bound-07-38-right.",
-     "room": "0x0851A7EC", "cur_sector": 7, "cur_room": 4, "facing": 0, "cam_x": 0, "cam_y": 0, "x": 4, "y": 111, "opening": 0}
+     "room": "0x0851A7EC", "cur_sector": 7, "cur_room": 4, "facing": 0, "cam_x": 0, "cam_y": 0, "x": 4, "y": 111, "opening": 0},
+    {"name": "cem-07-13-left", "comment": "Cemetery end (tools/aria_bounds.py, batch 14): 07-13 (the Cemetery's door, its door 0), walking right into it, as a vanilla walk through 07-10's door 3 leaves the hero (that door's camera; sector/room bytes and height measured). Partner of cem-07-10-right.",
+     "room": "0x0851AE84", "cur_sector": 7, "cur_room": 13, "facing": 0, "cam_x": 0, "cam_y": 0, "x": 4, "y": 111, "opening": 0},
+    {"name": "cem-07-10-right", "comment": "Cemetery end (tools/aria_bounds.py, batch 14): 07-10 (the Underground Reservoir's door into the Cemetery, its door 3), walking left into it, as a vanilla walk through 07-13's door 0 leaves the hero (that door's camera; sector/room bytes and height measured). Partner of cem-07-13-left.",
+     "room": "0x0851AC14", "cur_sector": 7, "cur_room": 10, "facing": 1, "cam_x": 0, "cam_y": 768, "x": 236, "y": 111, "opening": 0}
   ],
   "exits": [
     {"name": "dance-hall-03-23", "comment": "Leaving transition room 03-23 through door 1 (right edge, vanilla destination 04-03 Inner Quarters), walking right.",
@@ -290,6 +294,10 @@
     {"name": "nbr-07-38-left", "comment": "Neighbour-door end (tools/aria_bounds.py, round R2): leaving 08-20 (The Arena) through its door 1 into transition room 07-38 (vanilla: into 07-38 at its left edge). Partner of bound-07-38-left.",
      "door": "0x0851F0A0"},
     {"name": "nbr-07-38-right", "comment": "Neighbour-door end (tools/aria_bounds.py, round R2): leaving 07-04 (Underground Reservoir) through its door 0 into transition room 07-38 (vanilla: into 07-38 at its right edge). Partner of bound-07-38-right.",
-     "door": "0x0851A7BC"}
+     "door": "0x0851A7BC"},
+    {"name": "cem-07-13-left", "comment": "Cemetery end (tools/aria_bounds.py, batch 14): leaving 07-13 through its door 0 at its left edge (vanilla: into 07-10). Partner of cem-07-10-right.",
+     "door": "0x0851AE64"},
+    {"name": "cem-07-10-right", "comment": "Cemetery end (tools/aria_bounds.py, batch 14): leaving 07-10 through its door 3 at its right edge (vanilla: into 07-13). Partner of cem-07-13-left.",
+     "door": "0x0851AC04"}
   ]
 }
