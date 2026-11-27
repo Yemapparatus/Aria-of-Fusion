@@ -4564,3 +4564,15 @@ Asked whether, with 0 Metroids chosen, the vampire Metroid behind Graham is stil
 
 What this fixes: the Reading of "playtest notes on release 344b" is confirmed. The vampire Metroid is always there
 and always needed: with N Metroids chosen go mode needs N + 1, and with 0 chosen it needs the vampire Metroid alone.
+
+## 2026-11-27: the full-size ship stays behind the lintel and the pillar
+
+Shown lane S's full-size ship parked high in 05-07 (Fusion's own 18 parts, its top at the top of the screen, the
+room's lintel over the top of the dome and the pillar over the right wingtip, at OBJ priority 2), beside Fusion's
+docking bay, and asked whether to keep it behind them or draw it in front, the lead answered:
+
+> Keep it behind
+
+What this fixes: the ship stays as built, behind the lintel and the pillar. Not answered, and standing as Readings
+until the lead says otherwise: the landing's own question is "Save, or swap characters?" with Save and Swap only (the
+landing is a checkpoint), while the beam's question later adds Cancel, as the docking bay's does.
