@@ -777,7 +777,31 @@ palette every 30 frames.
   both bases (VERIFIED: found byte for byte in the vanilla and MARS ROMs; tile row 11 is 0x400 bytes after row 10).
   So an effect drawn there must put those tiles back from ROM when it ends (no RAM needed).
 
-**Asked of the coordinating session** (R2-ram.md), not yet used: OBJ tiles 0x148-0x15F and 0x168-0x17F (columns 8-31
-of tile rows 10-11, `elemfx.c`'s two places) and OBJ palette row 13, only in Main Deck room 86 while an effect of his is
-out, each tile written back from 0x083E619C + its offset when the effect ends or the room changes. The check that it is
-drawn, and its mutation, follow the grant.
+**Granted** by the coordinating session (R2-ram.md): OBJ tiles 0x148-0x15F and 0x168-0x17F (columns 8-31 of tile rows
+10-11, `elemfx.c`'s two places) and OBJ palette row 13, only in Main Deck room 86 while a Yakuza hit effect of his is
+out, each tile restored from `sCommonSpritesGfx` when the effect ends or the room changes.
+
+**Built** (`elemfx.c`, `symbols.txt`):
+- When no slot is free, a hit whose owner is Yakuza (a part's through its primary) in Main Deck room 86 takes a place
+  of its own, `G_YAKUZA` (struct Fx +0xA = 9, beside the slots 1-8). Its tiles are 0x140 + columns 8-19 (the first
+  effect) or 20-31 (the second), rows 10-11, and its palette row is 13.
+- Every way an effect ends goes through `fx_end`: its animation's end, the room changing, a canister, Shadow Knight or
+  a companion taking the slot. For the Yakuza place it writes the effect's 24 tiles back from `sa_sCommonSpritesGfx`
+  (0x083E419C, a line per base in `symbols.txt`; tile T at (T − 0x40) × 32).
+- Row 13 is left as the effect wrote it: no sprite of the room uses it (measured), and the next room's set loads it.
+- In every other room nothing changes: the place is asked only when no slot is free, and the room is tested then.
+
+**Check `soma-yakuza-fx`** (VERIFIED; the playtest image with his pickups, Laevatain worn):
+- Yardstick: before any hit, the 48 tiles equal Fusion's copy.
+- A: the soma-boss-yakuza bot's charged swing into the open mouth. Its fire effect (n 2) was drawn in the Yakuza place
+  from the granted tiles with row 13 for 40 frames. When it ended, every one of the 48 tiles was Fusion's copy again,
+  byte for byte. Fusion's fire beam particle, spawned at him as `ParticleSet` makes it, then drew tile 0x16A from the
+  first place, and every granted tile was still Fusion's copy.
+- B: the next hit's effect, its tiles written (0x148), and a door into Main Deck room 44 while it was out. In room 44
+  the effect was gone and every tile was Fusion's copy; the fire beam particle there drew them as Fusion's own.
+- Mutation `fxkeep` (SOMA_MUT_YAKUZA_FX_NO_RESTORE) fails A and B: tiles 0x148, 0x149, 0x168 and 0x169 keep the effect's
+  pixels. Mutation `fxnone` (SOMA_MUT_YAKUZA_FX_NONE) fails A: no effect in 4,000 frames.
+- Looked at: `yakuza-fx-A-drawn.png` (the fire effect on Yakuza) and `yakuza-fx-A-splash.png` (the particle after). The
+  particle's shown frame draws 0x16A, which the effect never wrote, so its picture is the same with or without the
+  restore; the byte comparison of all 48 tiles is what tells them apart. (Its frame 0, tile 0x169, is never shown: a
+  timer of 1 passes it, mf `ParticleUpdateAnimation`.)

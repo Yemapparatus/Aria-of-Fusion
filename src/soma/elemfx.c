@@ -21,7 +21,8 @@
  * the frame of the hit, Aria's frame durations, until its animation ends or the room changes. Their tiles go to
  * columns 8-19 and 20-31 of the two tile rows of the highest sprite graphics slot the room's set leaves free (the
  * LEVEL UP sign's slot, combat.c lv_free_slot; the sign takes its columns 0-4), copied in the VBlank when the frame
- * changes; the colours of Aria's row go to that slot's palette row while one is out. None when no slot is free; while
+ * changes; the colours of Aria's row go to that slot's palette row while one is out. None when no slot is free (but a hit on
+ * Yakuza in its room: G_YAKUZA below, lane SX's batch 15); while
  * the LEVEL UP sign shows (it writes Aria's row 6 there) only those of row 6. OAM priority one over his (in front of
  * the station's sprites, as Aria's effect is in front of its enemy). While a broken canister's pictures are out (they
  * take the same slot, pickups.c) the effects end and none begin; likewise while Shadow Knight is out (souls.c, the
@@ -96,6 +97,65 @@ struct Efx {                /* at 0x030066C8 */
 
 static const u8 *rdp(const u8 *p) { return (const u8 *)(p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24); }
 
+/* Lane SX, batch 15 (the lead, 2026-11-26: Yakuza "stays weak to fire ... and its fire hit effect is drawn"; m14-sox.md
+ * 14.2; granted by the coordinating session, R2-ram.md). In Main Deck room 86 Yakuza's sheet fills every sprite graphics
+ * slot, so no effect had a place there. A hit on Yakuza (its owner, a part's through its primary) now draws its effect
+ * in columns 8-31 of OBJ tile rows 10-11 (tiles 0x148-0x15F and 0x168-0x17F, two effects' places as in a slot) with OBJ
+ * palette row 13: nothing drew from them during the fight (measured, tools/spikes/sx14/yakuza_free.py). The tiles hold
+ * Fusion's common sprites (sCommonSpritesGfx, mf hud_data.c: copied to OBJ tile 0x40 on when the game is entered, not
+ * at a room load), so each of an effect's 24 is put back from that copy in ROM when the effect ends or the room
+ * changes (every way it ends goes through fx_end). Row 13 is the next room's set's to load. */
+#define G_YAKUZA 9                  /* struct Fx +0xA: the Yakuza room's place (graphics slots are 1-8) */
+#define YK_AREA 0
+#define YK_ROOM 86
+#define YK_TILE0 0x140              /* column 0 of tile row 10: the place's tiles from column 8 */
+#define YK_ROW 13
+#define PSPRITE_YAKUZA 0x51
+extern const u8 sa_sCommonSpritesGfx[];     /* mf sCommonSpritesGfx: OBJ tiles 0x40-0x1FF as the game loads them */
+
+static u32 fx_tile0(u32 g)
+{
+    return g == G_YAKUZA ? YK_TILE0 : 0x200 + 0x40 * (g - 1u);
+}
+
+static u32 fx_row(u32 g)
+{
+    return g == G_YAKUZA ? YK_ROW : 7u + g;
+}
+
+/* A hit on Yakuza in its room, with no graphics slot free: the Yakuza room's place. */
+static u32 yakuza_place(volatile u8 *s)
+{
+#ifdef SOMA_MUT_YAKUZA_FX_NONE      /* the soma-yakuza-fx check's breakage: no place there, as before */
+    return 0;
+#endif
+    if (soma_f_current_area != YK_AREA || CUR_ROOM != YK_ROOM)
+        return 0;
+    if (s[0x34] & 0x80)                         /* SP_SECONDARY: its primary (SpriteData +0x23) */
+        s = sa_gSpriteData + (u32)s[0x23] * 0x38;
+    return s[0x1D] == PSPRITE_YAKUZA;
+}
+
+/* Effect k ends; drawn in the Yakuza room's place, its 24 tiles are Fusion's common sprites again. */
+static void fx_end(u32 k)
+{
+    volatile struct Fx *e = &FX.e[k];
+    if (e->on && e->gslot == G_YAKUZA) {
+#ifndef SOMA_MUT_YAKUZA_FX_NO_RESTORE   /* the soma-yakuza-fx check's breakage: the tiles are left as the effect wrote */
+        u32 rr, c, w;
+        for (rr = 0; rr < 2; rr++)
+            for (c = 0; c < FX_COLS; c++) {
+                u32 tile = YK_TILE0 + 32 * rr + 8 + FX_COLS * k + c;
+                const u32 *src = (const u32 *)(sa_sCommonSpritesGfx + (tile - 0x40) * 32);
+                volatile u32 *dst = VRAM_OBJ + tile * 8;
+                for (w = 0; w < 8; w++)
+                    dst[w] = src[w];
+            }
+#endif
+    }
+    e->on = 0;
+}
+
 /* soma.c swing_hit, a sprite his blade hit, and (Lane R, round 5) combat.c attack_box, a sprite his soul hit (l, r, t,
  * b: the attack's box, Fusion sub-pixels); n the effect index Aria's rule gave the hit on the station's table
  * (elements.c soma_el_n: m11-soma-elements.md; before round 5 it was the weapon's own elements, the station's
@@ -122,6 +182,8 @@ void soma_efx_hit(u32 slot, u32 n, s32 l, s32 r, s32 t, s32 b)
     for (k = 0; k < FX_MAX && FX.e[k].on; k++)
         ;
     g = k < FX_MAX ? sc_lv_free_slot() : 0;
+    if (!g && k < FX_MAX && yakuza_place(s))
+        g = G_YAKUZA;                           /* (batch 15: Yakuza's room) */
     if (!g) {
         FX.dropped++;
         return;
@@ -171,7 +233,8 @@ u32 soma_efx_draw(u32 slot, u32 prio)
     if (!FX.e[0].on && !FX.e[1].on)
         return slot;
     if (SLOT_HELD) {
-        FX.e[0].on = FX.e[1].on = 0;
+        fx_end(0);
+        fx_end(1);
         return slot;
     }
     FX.entries = 0;
@@ -185,7 +248,7 @@ u32 soma_efx_draw(u32 slot, u32 prio)
             continue;
         if (e->room != (u8)(soma_f_current_area << 6 ^ CUR_ROOM) || (f = frame_at(e)) < 0
             || sc_slot_banner(e->gslot)) {      /* (round 6's batch: Fusion's location banner holds its slot) */
-            e->on = 0;
+            fx_end(k);                          /* (batch 15: the room changed or it ended: its tiles put back) */
             continue;
         }
         e->f = (u8)f;
@@ -196,7 +259,7 @@ u32 soma_efx_draw(u32 slot, u32 prio)
         fr = rdp(sa_aria_fx_sprite + 4) + 16 * (u32)f;
         np = fr[5];
         parts = rdp(fr + 12);
-        tile0 = 0x200 + 0x40 * (e->gslot - 1u);
+        tile0 = fx_tile0(e->gslot);
         ex = e->x - (sa_gBg1XPosition >> 2);
         ey = e->y - (sa_gBg1YPosition >> 2);
         for (i = 0; i < np && slot + 2 < 128; i++) {
@@ -215,7 +278,7 @@ u32 soma_efx_draw(u32 slot, u32 prio)
                 o = sa_gOamData + 4 * slot;
                 o[0] = (u16)((y & 0xFF) | shape << 14);
                 o[1] = (u16)((x & 0x1FF) | hf << 12 | vf << 13 | size << 14);
-                o[2] = (u16)((tile0 + col) | prio << 10 | (7u + e->gslot) << 12);
+                o[2] = (u16)((tile0 + col) | prio << 10 | fx_row(e->gslot) << 12);
                 slot++;
                 FX.entries++;
             }
@@ -240,9 +303,9 @@ void soma_efx_transfer(void)
         row = sa_aria_hit_songs[4 * e->n + 1];
         if (LV_N && row != 6)
             continue;
-        tile0 = 0x200 + 0x40 * (e->gslot - 1u);
+        tile0 = fx_tile0(e->gslot);
         for (w = 0; w < 16; w++)
-            PAL_OBJ[16 * (7u + e->gslot) + w] = sa_aria_effects_palette[16 * (row - 6) + w];
+            PAL_OBJ[16 * fx_row(e->gslot) + w] = sa_aria_effects_palette[16 * (row - 6) + w];
         if (e->copied == e->f)
             continue;
         fr = rdp(sa_aria_fx_sprite + 4) + 16 * (u32)e->f;
