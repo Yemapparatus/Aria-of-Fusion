@@ -1,4 +1,4 @@
-"""The station's pictures, room by room (lane G, batch 16; docs/design/m14-foreign-items.md 13).
+"""The station's pictures, room by room (lane G, batch 16; docs/design/m14-foreign-items.md 15).
 
 The lead's playtest of release 344b (00-lead-directives.md, 2026-11-27, seed AOF1-zKqLNrEwtDQwNjI3NzO0NDE1NNapVkpOLC7J
 SY0vSMxJLSlJVbJSKq7MLcjIz6tUqtVRMjYxSVKKBQA):

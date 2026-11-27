@@ -313,7 +313,159 @@ item; every enemy's drop can hold any item of either game, at Aria's drop rate.
 tests OK, 372 of 372 emulator checks PASS (the 370 of m1 53cb484 and `foreign-station`, `foreign-castle`), none
 skipped; 44 minutes, the laptop shared with the other lanes' runs. VERIFIED (run).
 
-## 13. Batch 16, lane G (2026-11-27): the station's pictures, room by room
+## 13. Batch 16 (2026-11-27, lane C): a Samus item Soma takes shows vanilla Fusion's message
+
+The lead (`00-lead-directives.md`, 2026-11-27, playtest notes on release 344b): "Samus item descriptions shouid match
+vanilla when Soma picks them up". **Reading** (the directive's): the text is the message vanilla Fusion shows for that
+item, in either world.
+
+### 13.1 Measured
+
+| Who takes a Samus item, where | Shown before batch 16 | How measured |
+|---|---|---|
+| Samus, station (MARS's own item) | MARS's message banner: two lines, the item's acquisition line and its effect line | VERIFIED: picture, `foreign-messages` session S |
+| Soma, station (MARS's own item: a tank spot or a major) | the item's name alone and a blank second line (`fg_samus_box`, since 2026-11-22) | VERIFIED: picture of the breakage `name-box` (the code of before), session M |
+| Samus, castle (a castle-table spot or a drop) | Aria's one-line item box, the name alone (`sm_pk_texts`) | VERIFIED: `seed-castle-boxes` (every kind, both heroes) PASS on this branch, and the code |
+| Soma, castle (the same) | the same box and name (`sm_pk_texts_more`, no prefix since 2026-11-22) | the same |
+
+- **What vanilla shows** (`tools/spikes/c16-compass/fusion_msgs.py`; it prints to the terminal only, no game text is
+  in any file): each of the 25 messages of the upgrades, the security levels and the tanks is two lines. In Aria's box
+  font (its glyph advances, 0x080E2EC0) the lines are 87 to 143 px wide; one message of the 25 has both lines within
+  the 113 px Aria's item box holds (`m15-playtest-seed.md` 2), and seven (Missiles, Super Missiles, Bombs, Power
+  Bombs, Diffusion Missiles, Morph Ball, Charge Beam) have a control line with Fusion's button glyphs, which Aria's
+  font does not have. VERIFIED (read from the user's ROMs).
+- **MARS's messages are vanilla's** (`tools/spikes/c16-compass/msg_tables.py`, and the check's `table` part): the
+  English table at Fusion's MessageTextPtrs (0x0879CDF4) of a MARS-based image points its entries 1-22 (security
+  levels 1-4 and the eighteen upgrades) and 50-52 (the three tanks) at vanilla's entries 0-21 and 39-41, and the text
+  bytes there are the vanilla ROM's. So what Samus sees on the station is vanilla Fusion's message. VERIFIED (the
+  lead's seed image and the check's image).
+
+### 13.2 Built: the station
+
+`src/soma/pickups.c` `fg_samus_box` (Soma's take of one of MARS's own items, from a tank spot or from
+`soma_pk_major_obtain`) no longer makes a box of ours: MARS's own message stands, as for Samus. It still puts back
+the state of a box of ours still up (its colour row), clears our pending text and counts the take (`struct Fg` +4,
++6). Breakage `SOMA_MUT_FG_NAME_BOX` (the name and a blank line, as before). No RAM, patch site, tile or palette row.
+
+**Check `foreign-messages`** (`tools/emu_checks/foreign_messages.py`, about 20 s): the station table without Sector 4
+room 23's spot (57, 19), so MARS's own Power Bomb Tank lies there; the table part above; Samus (New as Samus, the
+probe's hand-over) and Soma (his record written, the same hand-over) each take it: both boxes come and close, both
+lines have ink, his two rendered lines (Fusion's text buffers at EWRAM 0x02000000 and 0x02000800, 40 frames after the
+touch) are hers byte for byte, nothing of ours was pending, his take counted. VERIFIED (run): PASS; the breakage
+`FOREIGN_MESSAGES_MUTATE=name-box` FAILS (his lines differ from hers in 569 and 740 bytes; his second has no ink).
+Pictures `build/test/foreign-messages/S-box.png` and `M-box.png` looked at: the same two lines over his HUD as over
+hers.
+
+### 13.3 The castle: the options put to the lead (he chose 1, "Two-line dialogue box": section 14)
+
+Aria's item box (cvaos `sub_0800E0E8`, `sub_0800DE4C`) is one line of text in a 32-tile glyph window and breaks past
+about 113 px; Fusion's message is two lines up to 143 px, some with button glyphs Aria lacks. So the castle cannot
+show it as it is. The options:
+
+1. **A two-line box in Aria's own dialogue style** (the box the statue's question uses: its glyph area
+   0x06005000-0x060067FF and BG0 rows, `m7-samus-mode.md` 8, lane S's `swap.c`), both lines at once, the game held
+   until A as Fusion's banner holds it; the button glyphs as letters ("R", "B", "Down"). Needs the glyph area, BG0 rows
+   and a palette row while it shows (a grant). INFERRED about a day with its check.
+2. **Two of Aria's item boxes in turn** (the first line, then the second), through a wider glyph window of ours for
+   the lines over 113 px (up to 143 px; Aria's box frame takes up to 28 cells). Aria's look, no hold; the button
+   glyphs as letters. INFERRED about a day.
+3. **No change in the castle** (the name alone), the station showing vanilla's message.
+
+**Recommended: 1**, for Soma's take and for Samus's own take in the castle alike (the lead asked about Soma; one box
+for both keeps the castle's item boxes the same whoever takes the item).
+
+### 13.4 Run
+
+`foreign-messages` and its breakage; `soma-pickups`, `soma-pickups-major`, `soma-pickup-box`, `foreign-station`,
+`foreign-castle`, `foreign-boxes`, `foreign-keycards`, `seed-castle-boxes`, `rando-boot`, `rando-equal` PASS on this
+branch (VERIFIED, run with 4 jobs). Not run: a major spot taken by Soma (the same `fg_samus_box`; INFERRED), the full
+suite.
+
+## 14. Batch 16 (2026-11-27, lane C): the castle's two-line box
+
+The lead (`00-lead-directives.md` a991ca6): option 1 of 13.3, "Two-line dialogue box"; and for Samus's own castle
+takes, "Yes, same box". The coordinating session: the game waits for A, the hero held and not hurt; never open with
+the glyph area's other users; SWAP, WARP, the pad swap and START refused while it is up.
+
+### 14.1 Built (`src/aria/fmsg.c`, `src/kernel/include/fmsg.h`, `src/samus/pickups.c`, `doppel.s`; one-pool images)
+
+- **Who asks:** the Samus unit, at either hero's take of one of her items in the castle (a castle-table spot or a
+  drop): `pk_foreign_take` (Soma) and her own take in `sm_pk_touch` call `fmsg_ask(up)` instead of Aria's item box
+  when `fmsg_entry(up)` names a message (her eighteen abilities and three tanks). Keycards, the infant Metroids and
+  the Charged Swing keep their own boxes. A take that comes while a box is asked or up waits for it (one deep).
+- **The text:** read at run time from the image's Fusion half: the English list Fusion's MessageTextPtrs (0x0879CDF4,
+  language 2) names, MARS's on the MARS bases, vanilla's (0x0879C810) on the vanilla base (the entry less 1 or 11).
+  Its two lines are put into Aria's text format: Fusion's codes 0x40-0x5F (less 0x20; 0x42 its closing quote),
+  0x81-0x9A and 0xC1-0xDA (the letters); its tags give nothing. **The buttons are written by name** ("R", "B", "Down"):
+  Fusion's button glyphs are two 8 x 16 halves in its font (`sCharactersGfx`, 4 bits a pixel, its own ink values),
+  taller than Aria's 12-pixel text rows, and Aria's text engine cannot draw them: drawing them would need a blitter of
+  ours placing pixels beside Aria's text and the font's address on each base. Not cheap; names chosen.
+- **The box:** the statue's question box (swap.c's helpers, as mode.c's and the landing's): Aria's text engine into
+  the glyph area 0x06005000-0x060067FF, text rows 1 and 2 on a box of colour 2, text colour 15, BG palette row 14
+  (read only: rows 13 and 14 hold the same colours 2 and 15 in all 337 castle rooms measured), shown by BG0 map rows
+  5-8, centred in columns 3-28 (22 columns for Bombs' message). Zeroed when it closes.
+- **While it is up:** the hero held (gEwramData+0x42C bit 0 and SetPlayerInput(1, 0) every frame, the landing's hold),
+  not hurt (Aria's invulnerability counter of the player, slot 0 +0x1E, kept at 2 or more), START and SELECT refused
+  (gEwramData+0xA074 bit 1 cleared, Aria's own leave for the pause menu and the map, cvaos main.c and
+  GameModeInGameUpdate; put back at the close): so neither SWAP nor WARP; the pad swap refuses while bit 0 is set
+  (`menu_swap.c` play_refusal; the box's frame runs before it in the HUD hook). It opens only in play with none of
+  the statue's question, the landing's, the playtest mode's (`aria_swap_state` +0, +5, `aria_mode_state` +0), a scene
+  (gEwramData+0x42C bits 0, 9, 24, 25) or Aria's own item box (+0x422, +0x423) up; they cannot open while it is up
+  (the hero is held). A closes it after 20 frames.
+- **Resources** (granted, `R2-ram.md` 2026-11-27): the glyph area and BG0 rows 5-8, columns 3-28, only while it is up;
+  BG rows 13-14 read only; Aria EWRAM 0x0203F200-0x0203F26F (`fmsg.h`). No patch site.
+
+### 14.2 The check `castle-messages` (`tools/emu_checks/castle_messages.py`, about 30 s)
+
+Its docstring has the steps: 00-05's flag-17 pickup made Bombs; Soma takes it and the Energy Tank, Samus (through
+Sector 1's west tube into the castle) takes the Bombs; the box's two lines are compared byte for byte with the vanilla
+message read from the user's Fusion ROM (vanilla's own table) and put into Aria's format by the same rule; its cells,
+ink, the hold (RIGHT for 30 frames: 0 px), the invulnerability counter, START refused, the clean close with A, and the
+hero moving again. VERIFIED (run): PASS. The breakage `CASTLE_MESSAGES_MUTATE=name-box` (`SM_PK_MUT_FMSG_NAME`, Aria's
+one-line name box as before) FAILS (34 problems with the world stop's steps). Pictures `build/test/castle-messages/A-bombs-box.png` (Soma),
+`B-bombs-box.png` (Samus), `A-energy-tank-box.png`, looked at: the two lines in the statue's box style under the HUD.
+
+Two checks follow the change. `seed-castle-boxes` (`playtest_seed.py`): for her abilities and tanks the two-line box
+must come up for that kind with two lines and close with A (both heroes, every kind: the lines seen are vanilla's, e.g.
+Missiles' with "R" and "B"); the Metroid, the levels and the swing keep Aria's box, judged as before. Its first run
+found the box waiting behind Aria's own item box of the take before (4 s): such a box is now closed by Aria's own
+count, set to its last frame. Breakage `PLAYTEST_MUTATE=fmsg-name` FAILS (42 problems); `prefix` now also builds the
+old box back (its names are not shown otherwise). `foreign-castle`: the Missile Tank asks for the two-line box (0xF018
+recorded), closed with A before the Metroid's take. Both PASS. VERIFIED (run).
+
+### 14.3 Holding the whole world (granted 2026-11-27, built)
+
+Aria's own world stop is a bit, not a site: gEwramData+0xA074 bit 0 (cvaos `sub_08000B64`: while it is set every
+entity's update is skipped and their draws still run; main.c sets it with START when bit 1 allows, the pause menu's
+way in). Measured first (`tools/spikes/c16-compass/world_hold.py`, Soma in 00-05 with the box up): with the hero held
+only, 5 of the room's 17 entities moved over 60 frames; with bit 0 set, none moved, the box stayed and A closed it (its
+frame runs from the HP display's draw), and after bit 0 was cleared 6 moved again. VERIFIED (run).
+
+Built: `fmsg.c` sets bit 0 with the hold every frame the box is up and puts bits 0 and 1 back as they were at the
+close. Since every entity's update waits, no item can be taken and no soul absorbed while the box is up, so no Aria
+item box or soul banner can draw over it (the gap of the first build: closed; INFERRED from `sub_08000B64`, and the
+check's item moved onto the held hero is not taken). Samus too: her update is the player slot's, so it waits; her
+draw runs. `castle-messages` judges it for both heroes (14.2's steps plus): over the 30 frames of the hold the room's
+16-17 entities do not change (update, position), the hero's position neither (Samus: her own gSamusData in the
+castle's swap buffer, position and velocities), OAM still shows the hero (1 entry near Soma, 9 near Samus); after A the
+hero stands still 10 frames and then walks LEFT as far as before the take (Soma -34 and -34 px, Samus -30 and -31);
+for Soma the Energy Tank moved onto him during the Bombs' box is not taken; Samus jumps and is caught in the air by the
+Energy Tank's box: she hangs there 30 frames with her velocity kept (y 1645, falling speed 142), and after A lands on
+the floor she left in 12 frames. VERIFIED (run): PASS. Breakage `CASTLE_MESSAGES_MUTATE=no-stop`
+(`ARIA_MUT_FMSG_NO_STOP`, the hero held alone) FAILS: 7 problems (5 entities moved for each hero, Soma's Energy Tank
+taken under the box, Samus falling through it); `name-box` still FAILS.
+
+Two older checks met a box they did not know: `compass` (its room request into 07-03 sets Soma down on a Samus item
+there) and `rando-candles` (two of seed 1's candles hold her tanks); with the world stopped, their next take or candle
+waited for ever. Both now press A as a player would (`compass.py` `close_fmsg`) and PASS. The one-pool castle checks
+(the drops-, foreign-, hammer-, goal- station and castle, seed-, ship-garden-, swap- and warp-start checks, all
+with those above: 58) PASS on this branch. VERIFIED (run, 4 jobs).
+
+### 14.4 Not done, not run
+
+- The full suite; a drop's take (the same `sm_pk_touch`); the vanilla base (one-pool images are MARS-based).
+
+## 15. Batch 16, lane G (2026-11-27): the station's pictures, room by room
 
 The lead's playtest of release 344b (`00-lead-directives.md`, 2026-11-27; seed
 `AOF1-zKqLNrEwtDQwNjI3NzO0NDE1NNapVkpOLC7JSY0vSMxJLSlJVbJSKq7MLcjIz6tUqtVRMjYxSVKKBQA`, data version
@@ -325,7 +477,7 @@ its spoiler is the lead's file byte for byte, VERIFIED):
 > * The yellow keycard in Zazabi speedway appeared red
 > * The Metroid in Crumble City top had wrong colors
 
-### 13.1 Which locations
+### 15.1 Which locations
 
 From the spoiler, Randovania's database (`ref/randovania`: rooms, blocks, minimap places, nodes) and the rooms' block
 maps (`tools/spikes/station-pictures/room_map.py`); what was drawn read in the lead's image
@@ -346,7 +498,7 @@ node "Beside Lava" leads to it; the room's lava lies below its corridor); the En
 layer of the room drawn in front of the sprites (nothing of it shows), so the lead cannot have seen that one. Both are
 dealt with below.
 
-### 13.2 Causes
+### 15.2 Causes
 
 1. **One canister a room.** `struct Cn` (P12) drew one canister whole, the room's first; every other canister of the
    room kept P6's BG picture, the canister halved into its 16 x 16 block in the icons' colours: Lava Lake's Siren
@@ -363,9 +515,9 @@ dealt with below.
    Disc Armor canister; Crumble City: the Rune Ring) they showed Aria's colours. VERIFIED (palette RAM row 15 read in
    both rooms: Aria's row 6; pictures looked at).
 4. **A canister under a ceiling** (Sova Processing's Missile Tank) is the lead's choice of 2026-11-19 ("Keep it
-   whole"): not changed; a question (13.6).
+   whole"): not changed; a question (15.6).
 
-### 13.3 Built (`src/soma/pickups.c`)
+### 15.3 Built (`src/soma/pickups.c`)
 
 - **Every canister of the room stands whole** in the canister's one sprite graphics slot (`cn_draw`, `cn_stands`):
   the body's tiles are shared; the soul's four tiles are there twice (the slot's tiles + 2, + 3, + 34, + 35 and + 4,
@@ -394,7 +546,7 @@ Metroid exact; the Rune Ring 3 of its 6 colours exact (its orange among them), t
 **For lane V:** this changes how a **station** tank spot's Infant Metroid is coloured (MARS's AltTankPal again, kept
 beside our pictures). A Metroid in the castle (the Samus unit's castle table, OBJ rows 2-3) is unchanged.
 
-### 13.4 The checks (`tools/emu_checks/station_pictures.py`)
+### 15.4 The checks (`tools/emu_checks/station_pictures.py`)
 
 Every tank spot of a room, after Fusion's own room load, judged against what the games draw, read from the image:
 MARS's item: its frames (@TankTiles) and the BG row its metatile names equal to the tileset's (or `sCommonTilesPal`'s
@@ -430,14 +582,14 @@ tilesets), and the two new checks, their five mutations, `seed-station-pictures`
 `seed-canister-slots` and `soma-canisters-a` were run again on the final code: as above. `make test-unit`: 492
 tests OK (1 expected failure). Not run: the full suite (lane I's), hardware, a fight against Arachnus.
 
-### 13.5 Resources
+### 15.5 Resources
 
 No RAM, patch site, palette row or seed-region range. Four more OBJ tiles of the canister's own slot (the soul's
 second set; `m3-heroes.md` 6). The BG row is P6's, now shared. Every image with `--soma-pickups` changes (the Soma
 unit); with it the release's code bundle, so every released seed code moves (INFERRED, as with any change to `src/`;
 the generator's own data version, without a bundle, does not: seeds 1 and 2 above are m1's).
 
-### 13.6 Open, for the lead
+### 15.6 Open, for the lead
 
 **A canister under a ceiling.** 31 of the station's 103 tank spots have a block right above them
 (`tools/spikes/station-pictures/low_spots.py`, the bare MARS base's clipdata; most of them hidden tanks in walls), so
@@ -445,3 +597,6 @@ a canister there stands 16 x 32 with its top behind that block, as decided on 20
 now calls Sova Processing's (above the lava, Sector 3's bottom right) a bad graphic. Options: (a) keep it whole;
 (b) at those spots only, the canister halved into its own block (16 x 16, as sprites, in its own colours); (c) at those
 spots, the whole canister drawn in front of the walls. Recommendation: (b).
+
+**Answered** (the lead, 2026-11-27, `00-lead-directives.md` "station canisters under a ceiling stay whole"): "Keep it
+whole", (a). Nothing changes for the 31 spots (noted by lane I3 at the merge).

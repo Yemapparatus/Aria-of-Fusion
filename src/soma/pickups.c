@@ -743,8 +743,9 @@ static void fg_message(const u8 *t, u32 n)
 }
 
 /* The upgrades MARS can give at a spot, by its id (enums.inc), in our words. 0: no box of ours (none, the security
- * levels, the ice trap, the Metroids: the station's own). The box names the item alone (lane D, 2026-11-22: no
- * "Samus: " prefix, the lead: "Every item and pickup is pretty explicitly Samus or Soma's"). */
+ * levels, the ice trap, the Metroids: the station's own). The box named the item alone (lane D, 2026-11-22: no
+ * "Samus: " prefix, the lead: "Every item and pickup is pretty explicitly Samus or Soma's"); since batch 16 MARS's own
+ * message stands instead (fg_samus_box), and these names are the check's breakage's (SOMA_MUT_FG_NAME_BOX). */
 static const char *const FG_NAMES[29] = {
     0, 0, "Missiles", "Morph Ball", "Charge Beam", 0, "Bombs", "Hi-Jump", "Speed Booster", 0, "Super Missiles",
     "Varia Suit", 0, "Ice Missiles", "Wide Beam", "Power Bombs", "Space Jump", "Plasma Beam", "Gravity Suit", 0,
@@ -759,6 +760,28 @@ static void fg_samus_box(u32 up)
     u32 m, k;
     if (!s)
         return;
+#ifndef SOMA_MUT_FG_NAME_BOX
+    /* Batch 16, lane C (the lead, 2026-11-27: "Samus item descriptions shouid match vanilla when Soma picks them
+     * up"; the Reading: the message vanilla Fusion shows for that item, in either world; m14-foreign-items.md 13):
+     * MARS's own message stands, as for Samus. MARS's English table points the upgrades' and the tanks' messages at
+     * vanilla Fusion's own texts, their bytes unchanged in the image (VERIFIED, tools/spikes/c16-compass/
+     * msg_tables.py: MARS's entries 1-22 and 50-52 are vanilla's 0-21 and 39-41). So nothing of ours is drawn: only
+     * the state of a box of ours still up is put back, as below, so that MARS's box keeps its own colour.
+     * SOMA_MUT_FG_NAME_BOX is the check's breakage (the name alone and a blank line, as before). */
+    if ((PK.page & 0x80) && TX[126] < 16)
+        ((volatile u16 *)0x05000200)[16 * TX[126] + 15] = TX[127];
+    TX[126] = 0xFFFF;
+    PK.page = 0;
+    HT.small = 0;
+    PK.pending = 0;                                  /* no text of ours waits for this box */
+    FG.whose = 0;
+    FG.lastUp = (u8)up;
+    FG.samusItems++;
+    (void)d;
+    (void)m;
+    (void)k;
+    return;
+#endif
     k = 0;
     while (*s && k < TXT_MAX)
         d[k++] = (u8)*s++;
@@ -1086,7 +1109,7 @@ static const u8 *pic_half(u32 k, u32 half)
                                                       * 4-byte header; the bottom two tiles a sheet row (0x200) on */
 }
 
-/* Lane G, batch 16 (docs/design/m14-foreign-items.md 13; the lead, 2026-11-27: "The yellow keycard in Zazabi
+/* Lane G, batch 16 (docs/design/m14-foreign-items.md 15; the lead, 2026-11-27: "The yellow keycard in Zazabi
  * speedway appeared red", "The Metroid in Crumble City top had wrong colors"). Our pictures and MARS's alternate items
  * (TankPalettes 1: the security levels, the Infant Metroid, the Speed Booster, the Super and Diffusion Missiles, the
  * Plasma Beam; MARS's LoadTankGfx and RevealTank switch their block to metatile 0x53 + k) share the room's spare BG row
@@ -1849,7 +1872,7 @@ static const u8 SET_LOADS[][2] = {
     {0xC3, 0xC4},           /* PSPRITE_OMEGA_METROID: the gunship's end (and the Ice Beam ability, shorter) */
     {0x4D, 0xC9},           /* PSPRITE_ICE_BEAM_ABILITY: the SA-X's cutscene (as long as itself) */
 };
-/* Lane G, batch 16 (docs/design/m14-foreign-items.md 13; the lead, 2026-11-27: "a bad canister graphic in ...
+/* Lane G, batch 16 (docs/design/m14-foreign-items.md 15; the lead, 2026-11-27: "a bad canister graphic in ...
  * Arachnus arena"): a loader's slots count while the loader or the sprite it loads lives (a primary sprite of either
  * id in mf gSpriteData), not for good: once Arachnus is beaten its arena's Morph Ball sprite (0x3F) is gone from the
  * room's first frame (measured, tools/spikes/station-pictures/arachnus.py) and the arena's seven other slots are free,
@@ -2490,7 +2513,7 @@ static void cn_tile(u32 dst, const u8 *src, const volatile u8 *map)
         *d++ = (u16)(map[src[b] & 15] | map[src[b] >> 4] << 4 | map[src[b + 1] & 15] << 8 | map[src[b + 1] >> 4] << 12);
 }
 
-/* Lane G, batch 16 (docs/design/m14-foreign-items.md 13; the lead, 2026-11-27: "There was a bad canister graphic in
+/* Lane G, batch 16 (docs/design/m14-foreign-items.md 15; the lead, 2026-11-27: "There was a bad canister graphic in
  * the following rooms: Arachnus arena, Under lava in Sector 1, above lava in Sector 3 bottom right corner"). Struct Cn
  * drew one canister a room, the first of its tank slots; every other canister of the room (Lava Lake's Siren beside
  * its Cockatrice, Sova Processing's Man-Eater beside its Biphron) kept P6's BG picture, the canister halved in the

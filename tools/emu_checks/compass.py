@@ -91,6 +91,7 @@ FONT, WIDTHS = 0x08509876, 0x080E2EC0                  # Aria's small font and i
 AMMO_DIGITS = 0x083E7A9C                               # Fusion's sAmmoDigitsGfx (src/soma/symbols.txt)
 OBJ_TILE = {"samus": 0x3F, "soma": 0x7B}
 OBJ_X, OBJ_Y = 100, 10
+FMSG = 0x0203F200                                      # src/kernel/include/fmsg.h: the two-line box's phase
 
 
 def mutation():
@@ -250,6 +251,21 @@ def want_station(t, station):
 
 # ---------------------------------------------------------------- what the HUD shows
 
+def close_fmsg(t):
+    """Batch 16 (src/aria/fmsg.c): a Samus item taken on the way (a room request can set the hero down on one) shows
+    the castle's two-line box, which stops the world until A; A, as a player would, before the check goes on. Returns
+    the boxes closed."""
+    n = 0
+    while t.read(FMSG, 8) and n < 4:
+        t.run(25)
+        t.keys("A")
+        t.run(2)
+        t.keys("none")
+        t.run(6)
+        n += 1
+    return n
+
+
 def castle_glyphs(rom, pal, v):
     """The compass's two tiles for v (16 words), from the ROM's small font and palette row `pal` (16 colours)."""
     hi, lo, fill, edge = 0, 1 << 30, 1, 1
@@ -377,6 +393,7 @@ def compass(check="compass"):
         (sector, room), flag = CASTLE_TAKES[place]
         want(to_room(t, sector, room, *PLACES[place]), "%s: %02d-%02d was not entered", tag, sector, room)
         t.run(10)
+        r["boxes_closed"] = close_fmsg(t)
         r["want_before"] = want_castle(t, castle, cem)
         r["shown_before"] = castle_shown(t, rom)
         t.shot(os.path.join(out, "%s-before.png" % tag))
