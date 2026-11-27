@@ -518,7 +518,29 @@ with a delay loop added at the end of her update gives 0 orb hits for 50 iterati
 (m1 as it is: 7); with this lane's swap and walk each undone alone (`SM_MUT_SWAP_FULL`, `SM_MUT_KINDS_EVERY_SLOT`,
 which leave her update's behaviour as on m1) it also gives 0. Its homing orbs meet her one diagonal aim or not by the
 frame. Tried and not kept: three aims in turn (diagonal, up, forward) pass on all four images but also let its
-mutation (`point`) hit an orb four times. **Not changed; for lane GA or the integrator.**
+mutation (`point`) hit an orb four times; five stretches from different places (a step between them) gave the box test
+14 to 20 orb hits and the point test 6 to 12.
+
+**Made robust (2026-11-27, the coordinating session's request; lane GA not running).** The check now asks the question
+its repair answers, box against box, with the timing taken out: three tries in his second phase, each with a real orb
+in reach held, a frame at a time, 24 px ahead of one level missile of hers, its top row two rows above the bottom row
+of the missile's box (the missile's own box from +0x16-+0x1C, the orb's from Aria's hitbox entry), so that the boxes
+share two rows and the missile's centre never enters the orb's box. Every try must hit (a try with no orb in reach in
+900 frames or no missile is not counted; up to six). About 25 s a session. Run on six versions of `src/samus/samus.c`
+(`tools/spikes/f-castle-speed/orbs_matrix.sh`):
+
+| `src/samus/samus.c` | box test (the check) | point test (mutation `point`) |
+|---|---|---|
+| this lane's (8ca9cb5) | 3 of 3 hit: PASS | 0 of 3: FAIL |
+| m1 (43eaa87) | 3 of 3: PASS | 0 of 3: FAIL |
+| m1 + delay loop, 50 iterations | 3 of 3: PASS | 0 of 3: FAIL |
+| m1 + delay loop, 150 | 3 of 3: PASS | 0 of 3: FAIL |
+| m1 + delay loop, 400 | 3 of 3: PASS | 0 of 3: FAIL |
+| m1 + delay loop, 800 | 3 of 3: PASS | 0 of 3: FAIL |
+
+The orb Aria makes is real (its update, HP, handler and gate run as in the fight); only its place is held. The
+lead's case, her beam at homing orbs, is what the box test makes possible; the check no longer counts those chance
+meetings, which no fixed keys repeat across timings.
 
 `make test-unit`: 492 tests, OK (one expected failure). Image SHA-1s (this tree): `make demo` b9fab781, `make
 demo-mars` a446e483 (the check's), `make samus-mode` 40fc622c (m1: 7c6f724a, 0ab643ee, f803642b). Not run: the full

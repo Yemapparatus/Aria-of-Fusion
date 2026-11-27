@@ -394,7 +394,8 @@ orbs as they come.
 | Beam phase | 94.2% | at least 84% |
 | Missile phase | 90.9% | at least 85% (98.4% before: her missiles now hit 00-03's zombies more often) |
 
-**Check:** `samus-chaos2-orbs`. 7 orb hits; under `SM_MUT_SHOT_POINT`, 0.
+**Check:** `samus-chaos2-orbs`. 7 orb hits; under `SM_MUT_SHOT_POINT`, 0. (Reworked 2026-11-27 by R2 lane F into held-orb
+tries, timing-proof: `m5-samus-speed.md` 11.6.)
 
 ## 6. Checks (`tools/emu_checks/goal_castle.py`; all VERIFIED by running them and each breakage, 2026-11-22)
 
@@ -414,7 +415,7 @@ module's own: Gladiator 0x2A, Curly 0x14, Quezlcoatl 0x1B, as seed 1 rolled them
 | `goal-finale-statue-mars-demo` | both heroes in 11-01: UP opens our dialogue, Save makes a save | `nodialogue` (ARIA_MUT_SWAP_NO_DIALOGUE) | FAIL: the statue's own prompt |
 | `samus-graham-core-mars-demo` (batch 14; `samus_late.py`) | his hands put down; from under his core, missiles fired up: 3+ missile hits on the core, its HP falls; his handler-less body keeps its HP | `shield` (SM_MUT_SHOT_SHIELD) | FAIL: 10 hits on the body, the core at 2000 |
 | `samus-chaos-orbs-mars-demo` (batch 14; `samus_late.py`) | 11-20, her beam diagonally up for 700 frames: 3+ hits on the red spell's small orbs (measured 16) | `hponly` (SM_MUT_HIGH_HP_ONLY) | FAIL: 0 hits |
-| `samus-chaos2-orbs-mars-demo` (batch 14; `samus_late.py`) | 11-22, his core and pods kept at 3000 HP, her beam diagonally up for 1200 frames: the small homing orbs in reach 300+ slot-frames, 3+ hits on them (measured 7) | `point` (SM_MUT_SHOT_POINT) | FAIL: 0 hits |
+| `samus-chaos2-orbs-mars-demo` (batch 14; `samus_late.py`) | 11-22, his core and pods kept at 3000 HP; since 2026-11-27 (R2 lane F, `m5-samus-speed.md` 11.6) three tries, each a real orb in reach held 24 px ahead of one level missile of hers, the boxes sharing two rows and the missile's centre outside the orb's box: every try hits (until then her beam diagonally up for 1200 frames, 3+ hits, which hung on the timing) | `point` (SM_MUT_SHOT_POINT) | FAIL: 0 of 3 |
 | `samus-chaos-statues-mars-demo` (tightened in batch 14; `samus_late.py`) | A: every colour off on every frame its statue lives, charge 0; A and B: her missiles kept through the yellow spell, none fired; C: the red statue beaten, the Charge Beam back alone | `casting`, `drains`, `none` | FAIL each (5.5) |
 | unit `test_castle_goal` (7) | the writer: book text and its split, every name fits, the message's limits, the soul bytes and their refusals, no seed, a scene that is not Aria's refused, the defines | (negative cases inside) | |
 
