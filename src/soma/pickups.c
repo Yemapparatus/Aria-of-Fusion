@@ -1644,11 +1644,37 @@ static const u8 KIND_VAR[4] = {1, 0, 2, 3};          /* soul type (red, blue, ye
  * 19). An entry the set loads nothing for (its slot 8, kept as 0) counts from slot 0: never a free slot lost above it
  * (no graphics is 7 slots long). */
 extern const u32 sa_f_sSpritesGraphicsLength[];     /* lane E's symbol: by sprite id - 0x10, bytes */
+/* Lane PC, batch 14 (docs/design/m15-playtest-seed.md 8; the lead, 2026-11-26: "Charge Core boss had a broken
+ * graphic"): a few sprites load another sprite's graphics at run time into graphics slot 0 onwards, and its colours
+ * into OBJ row 8 onwards (mf SpriteLoadGfx(id, 0, ...), SpriteLoadPal(id, 0, ...)): a boss's Core-X appearing or a
+ * boss forming. The set does not hold those slots, so a canister stood in one: the Charge Core Arena's (Sector 1 room
+ * 40) spot took slot 1 and wrote its tiles and colours over the Charge Beam Core-X's (slots 0-4, rows 8-12) when the
+ * Chozo statue turned into it. A set holding such a sprite now counts the loaded sprite's slots from 0 as taken. By
+ * set sprite: the sprite whose graphics it loads (read in mf: chozo_statue.c, core_x.c CoreXAbilitySpawningBoss (8
+ * rows: the boss's whole sheet), arachnus.c, nettori.c, nightmare.c, ridley.c, ridley_pre_spawn.c, serris.c,
+ * scientist.c, sa_x_monster.c, box_2.c, omega_metroid.c, ice_beam_ability.c); every palette loaded there has no more
+ * rows than its graphics has slots. SOMA_MUT_PK_LOADERS: the set alone, as before. */
+static const u8 SET_LOADS[][2] = {
+    {0x52, 0x56},           /* PSPRITE_CHOZO_STATUE: the Charge Beam Core-X */
+    {0x3F, 0x3A},           /* PSPRITE_MORPH_BALL_ABILITY: Arachnus forming */
+    {0x44, 0x4B},           /* PSPRITE_HIGH_JUMP_ABILITY: Zazabi forming */
+    {0x3A, 0x3F},           /* PSPRITE_ARACHNUS: its Core-X */
+    {0x54, 0x58},           /* PSPRITE_NETTORI: the Plasma Beam Core-X */
+    {0xCE, 0x48},           /* PSPRITE_NIGHTMARE: the Gravity Suit Core-X */
+    {0xCB, 0x49},           /* PSPRITE_RIDLEY: the Screw Attack Core-X */
+    {0xCC, 0xCB},           /* PSPRITE_PRE_SPAWN: Ridley */
+    {0xA6, 0x45},           /* PSPRITE_SERRIS: the Speed Booster Core-X */
+    {0x53, 0x57},           /* PSPRITE_SCIENTIST: the Wide Beam Core-X */
+    {0xC1, 0xC2},           /* PSPRITE_SA_X_MONSTER: the Ice Beam Core-X */
+    {0x55, 0x59},           /* PSPRITE_BOX_2: the Wave Beam Core-X */
+    {0xC3, 0xC4},           /* PSPRITE_OMEGA_METROID: the gunship's end (and the Ice Beam ability, shorter) */
+    {0x4D, 0xC9},           /* PSPRITE_ICE_BEAM_ABILITY: the SA-X's cutscene (as long as itself) */
+};
 static u32 set_free_slots(void)
 {
     u32 i, s, used = 0;
     for (i = 0; i < 15; i++) {
-        u32 id = SET_IDS[i], first = SET_SLOTS[i] & 7, n;
+        u32 id = SET_IDS[i], first = SET_SLOTS[i] & 7, n, j;
         if (id == DEBUG_ID || id < 0x10)
             continue;
 #ifdef SOMA_MUT_PK_SLOT7                /* the soma-canister-slots check's breakage: the slot it starts in only, as before */
@@ -1658,6 +1684,14 @@ static u32 set_free_slots(void)
 #endif
         for (s = first; s < first + n && s < 8; s++)
             used |= 1u << s;
+#ifndef SOMA_MUT_PK_LOADERS
+        for (j = 0; j < sizeof SET_LOADS / sizeof SET_LOADS[0]; j++)
+            if (SET_LOADS[j][0] == id) {
+                n = (sa_f_sSpritesGraphicsLength[SET_LOADS[j][1] - 0x10] + 0x7FF) >> 11;
+                for (s = 0; s < n && s < 8; s++)
+                    used |= 1u << s;
+            }
+#endif
     }
     return ~used & 0xFF;
 }
@@ -2182,6 +2216,14 @@ static void cn_room(u32 k, u32 idx, const u8 *m)
     u32 kinds = cb_kinds(t, soma_pk_minor[2 * idx + 1]), v;
 #ifdef SOMA_MUT_PK_CAN_BG               /* the soma-pickup-pictures check's breakage: P6's picture, as before */
     return;
+#endif
+    /* Lane PC, batch 14 (docs/design/m15-playtest-seed.md 7; the lead, 2026-11-26: "There was a broken charged swing
+     * canister pre-Mega X E-tank check in sector 6"): a canister picture holding no soul, the seed's Charged Swing at
+     * a tank spot (tools/soma_pickups.py picture: the ability canister's), had no kind here and kept P6's half
+     * canister at every spot. It stands whole in the kind its picture names. SOMA_MUT_PK_SWING_HALF: as before. */
+#ifndef SOMA_MUT_PK_SWING_HALF
+    if (!kinds && soma_pk_pic[idx] >= PIC_CANISTER && soma_pk_pic[idx] < PIC_CANISTER + 4)
+        kinds = 1u << KIND_VAR[soma_pk_pic[idx] - PIC_CANISTER];
 #endif
     if (!kinds)
         return;
