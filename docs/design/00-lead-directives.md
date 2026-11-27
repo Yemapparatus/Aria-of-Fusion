@@ -4375,3 +4375,23 @@ What this fixes (the answers in the order asked):
   is preferred, since it needs no room edit.
 - **The unreproduced reports** (the Golem-room stairs, the Wooden Golem's platform, the ceiling spikes' exact spot)
   wait for the lead to see them again.
+
+## 2026-11-26: soul canisters' break everywhere; Yakuza's Dark; Hammer's lines are the lead's
+
+Asked whether soul canisters should also break open in the station rooms with no free sprite slot (as the Charged
+Swing's now does, borrowing the message box's slots), and whether Yakuza should lose its Dark resistance (Main Deck
+enemies resist nothing), the lead answered, and added a wish:
+
+> Yes, and yes.
+>
+> I want to write hammer's dialogue in the Garden myself
+
+What this fixes:
+
+- **Soul canisters break open in every station room**, the rooms with no free sprite slot too, with the same borrowed
+  slots as the swing's break.
+- **Yakuza resists nothing** (as built in batch 15 by SX).
+- **Hammer's lines in 05-07 are the lead's own text.** The project builds the means: in 05-07 only, his lines come
+  from a text file of ours that the lead writes (elsewhere he keeps Aria's lines), with a guide to the box's limits.
+  Until the lead's text arrives, a placeholder stands. **Reading:** the text is the same in every image (not per
+  seed), and his shop stays as decided (the endgame stock).
