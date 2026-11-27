@@ -131,6 +131,7 @@ class World:
             self.items.setdefault(iid, {"name": iid, "owner": "soma", "max": 1})
         self._soma_gravity()
         self._soma_speed(caps.get("speed_rooms", {}).get("soma@fusion", {}))
+        self._soma_morph(caps.get("morph_wet_rooms", {}).get("soma@fusion", []))
         self._soma_height(caps.get("height_edges", {}).get("soma@fusion", {}))
         self._samus_wave_wreck()
         for iid in self.settings["graham_souls"]:
@@ -284,6 +285,31 @@ class World:
                 e["req_by"] = dict(e.get("req_by", {}), soma=_swap_res(base, "fusion.ScrewAttack", need))
             else:
                 self.screw_split["dry"] += 1
+
+    def _soma_morph(self, rooms):
+        """Lane PB, batch 15 (the lead, 2026-11-26: "Logic should count bat"): the table's "fusion.MorphBall" is his
+        slide or the Giant Bat's form. The bat flies in a liquid only with Skula (src/soma/combat.c guard_step), so
+        where Fusion's database asks the Morph Ball in a room whose one-block passages lie in its liquid
+        (capabilities.json "morph_wet_rooms": make_caps.py from tools/soma_logic.py wet_passage_rooms) he is asked the
+        table's "fusion.MorphBall.wet" (Skeleton Blaze, or the Giant Bat with Skula). The room is the edge's start
+        node's. His copy is the edge's "req_by", over the other splits'. Counts in self.morph_split."""
+        tab = self.cap_tables.get("soma@fusion", {})
+        self.morph_split = {"wet": 0, "dry": 0}
+        self.morph_wet_rooms = wet = set(rooms)
+        need = tab.get("fusion.MorphBall.wet")
+        if need is None:
+            return
+        for e in self.edges:
+            if e["game"] != "fusion" or "fusion.MorphBall" not in {t for _, t in X.terms(e["req"])}:
+                continue
+            n = self.nodes.get(e["from"], {})
+            here = {"%d/%d" % (n["area_id"], r) for r in n.get("rooms", ())} if "area_id" in n else set()
+            if here & wet and MUTATION != "morph_wet_dry":          # the mutation: the bat needs no Skula there
+                self.morph_split["wet"] += 1
+                mine = e.get("req_by", {}).get("soma", e["req"])
+                e["req_by"] = dict(e.get("req_by", {}), soma=_swap_res(mine, "fusion.MorphBall", need))
+            else:
+                self.morph_split["dry"] += 1
 
     def _soma_height(self, heights):
         """Lane PB (the lead's playtest, 2026-11-24: "Soma can't reach Arachnus as he can't jump high enough to make it

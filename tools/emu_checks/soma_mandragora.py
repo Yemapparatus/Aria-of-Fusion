@@ -34,6 +34,17 @@ soma-mandragora      vanilla base; the soma-life image (hero units, the test uni
      8 px ahead and 12 px up (Aria's 8 and 26, lowered by his crouch, 14 px: a Reading). The ceiling put back.
 soma-mandragora-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
+soma-mandragora-s2-mars  Lane PB, batch 15 (m15-playtest-station.md 11; the lead, 2026-11-26: Mandragora failed while
+  crouched in "Sector 2 behind the power bomb block in the big main upper room"). MARS base; the soma-life image. New
+  with SOMA, Mandragora owned and equipped, MP 400. O (the open, Aria's slide): the tube room, a slide (DOWN+A) and UP+B
+  on its 4th frame: nothing thrown, the slide goes on (Aria: nothing cancels it). S: Sector 2 room 0 (the Entrance
+  Lobby) loaded through door 3, the tunnel door on its right: he is crouched in the one-block tunnel on row 28 whose
+  left end's floor is the Power Bomb block (28, 29). LEFT, then a slide (DOWN+A) to the tunnel's end; 17 frames after
+  it began he lies against the end, still sliding (Fusion's x unchanged for 3 frames, his move 2), which is where the
+  lead's press did nothing. UP+B there: the slide ends, Mandragora is thrown from the crouch for 50 MP (51 at most
+  with his regeneration), he stays crouched, and its Power Bomb explosion breaks the block (its clip value 0).
+  Mutation slidegap (SOMA_MUT_SLIDE_GAP_THROW_NONE, as batch 14: UP+B does nothing in the slide): S fails.
+
 Mutations (SOMA_MANDRAGORA_MUTATE), each must make the check fail:
   screamhits SC_MUT_MD_SCREAM_HITS: the scream hurts and breaks blocks, as before round 6's playtest batch (round 3's
             noblocks, SC_MUT_MANDRAGORA_NO_BLOCKS, has nothing left to break since then).
@@ -331,5 +342,98 @@ def soma_mandragora(check="soma-mandragora", base=None):
     return not problems, res
 
 
-CHECKS = {"soma-mandragora": soma_mandragora,
+S2_ROOM_DOOR = (2, 3)                  # Sector 2 room 0's tunnel door (no hatch), block x 31, row 28
+S2_PB_CELL = (28, 29)                  # the Power Bomb block in the tunnel's floor at its left end
+TUBE = 0x0001
+
+
+def s2_session(img, out, want):
+    from .soma_boss import warp
+    p = Play(img, out, "tmp-s2")
+    t = p.t
+    r = {}
+
+    def st():
+        return {"move": t.read(SOMA_S + 0x23, 8), "x": t.read(F_X, 16), "y": t.read(F_Y, 16), "kind": t.read(CMB, 8),
+                "thrown": t.read(CMB + 9, 8), "mp": t.read(SOMA_MP, 16), "on": t.read(CMB + 0x28, 8)}
+
+    def keys(seq):
+        rows = []
+        for k, n in seq:
+            t.keys(k)
+            for _ in range(n):
+                t.run(1)
+                rows.append(dict(st(), k=k))
+        t.keys("none")
+        return rows
+
+    try:
+        p.new()
+        p.wait_aria()
+        block = bytearray(t.mem(V.ARIA_PLAYER, 0x190))
+        block[0x0D] = MD_BYTE
+        block[0xC0 + MANDRAGORA // 2] |= 1 << (4 * (MANDRAGORA & 1))
+        block[0x24:0x26] = (400).to_bytes(2, "little")
+        want(p.put_record(bytes(block), 100, 400) is not None, "the probe could not write his record")
+        aid = p.exit_to(TUBE)
+        want(aid == TUBE and p.fusion_lit(), "no arrival in the tube room (%r)", aid)
+        t.write(0x03006022, 8, t.read(0x03006022, 8) | 2)     # SomaState +0x22: his slide (Skeleton Blaze's)
+        keys((("RIGHT", 8), ("none", 20)))
+        o = keys((("DOWN", 3), ("DOWN+A", 3), ("none", 3), ("UP+B", 4), ("none", 10)))
+        r["O"] = {"thrown": o[-1]["thrown"] - o[0]["thrown"], "moves": [w["move"] for w in o[6:12]]}
+        want(r["O"]["thrown"] == 0 and all(m == 2 for m in r["O"]["moves"]),
+             "O: UP+B in a slide in the open was not ignored (Aria's slide goes on): %r", r["O"])
+        keys((("none", 60),))
+        r["room"] = warp(t, *S2_ROOM_DOOR)
+        want(r["room"] == [2, 0], "the warp did not reach Sector 2 room 0: %r", r["room"])
+        t.write(SOMA_MP, 16, 400)
+        r["pb_before"] = t.read(clip_addr(t, *S2_PB_CELL), 16)
+        want(r["pb_before"] != 0, "the Power Bomb block is not there: %r", r["pb_before"])
+        rows = keys((("none", 30), ("LEFT", 2), ("none", 2), ("DOWN", 3), ("DOWN+A", 3), ("none", 17)))
+        r["arrived"] = rows[0]
+        last = rows[-3:]
+        r["before_press"] = last[-1]
+        want(rows[0]["move"] == 1, "S: he did not arrive crouched in the tunnel: %r", rows[0])
+        want(all(w["move"] == 2 for w in last) and len({w["x"] for w in last}) == 1,
+             "S: he is not lying still at the tunnel's end in his slide before the press: %r", last)
+        n0, mp0 = last[-1]["thrown"], last[-1]["mp"]
+        after = keys((("UP+B", 4), ("none", 30)))
+        r["after"] = [[w["move"], w["kind"], w["on"], w["mp"]] for w in after[:8]]
+        r["thrown"], r["mp"] = after[-1]["thrown"] - n0, (mp0, min(w["mp"] for w in after))
+        want(r["thrown"] == 1 and 49 <= r["mp"][0] - r["mp"][1] <= 50,
+             "S: UP+B at the tunnel's end in his slide did not throw Mandragora for 50: %r", {k: r[k] for k in
+                                                                                            ("thrown", "mp")})
+        want(all(w["move"] == 1 for w in after), "S: he did not stay crouched: %r", [w["move"] for w in after])
+        t.shot(os.path.join(out, "S2-thrown.png"))
+        r["quiet"] = quiet(t)
+        r["pb_after"] = t.read(clip_addr(t, *S2_PB_CELL), 16)
+        want(r["pb_after"] == 0, "S: the Power Bomb block under him was not broken: %r", r["pb_after"])
+    finally:
+        t.close()
+    return r
+
+
+def soma_mandragora_s2(check="soma-mandragora-s2-mars"):
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir(check)
+    mut = os.environ.get("SOMA_MANDRAGORA_S2_MUTATE", "")
+    defines = {"slidegap": {"SOMA_MUT_SLIDE_GAP_THROW_NONE": 1}}.get(mut)
+    img, _ = C.build_variant("soma-mandragora-s2" + C.base_suffix("mars") + ("-mut-" + mut if defines else ""),
+                             units="all", front_end=True, hero_screen=True, hero_units=True, test_hooks="hero-probe",
+                             defines=defines, **C.base_opts("mars"))
+    res, problems = {"mutation": mut or None, "base": "mars"}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    res["S2"] = s2_session(img, out, want)
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
+CHECKS = {"soma-mandragora": soma_mandragora, "soma-mandragora-s2-mars": soma_mandragora_s2,
           "soma-mandragora-mars-demo": lambda: soma_mandragora("soma-mandragora-mars-demo", "mars-demo")}

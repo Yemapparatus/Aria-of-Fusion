@@ -240,9 +240,10 @@ VERIFIED (`make rando-bundle`, then `python3 -m tools.rando patch --seed 1`; the
 | this lane on m1 e3edd46 (Soma's height on the station's edges) | `AOF1-9kGLNtSprtVRSjJPM1OKBQA` | 6cb9b3ad093e6981d592ca1812d327512fe33095 |
 | the same with the undecided edges on the safe side (8.1) | `AOF1-eJuLNtSprtVRsjBPtlCKBQA` | 60cdc63bc9301382d3980114db133cf993eccadb |
 | this lane on m1 183999e (batch 14, section 10; no logic change) | `AOF1-bVuLNtSprtVRMkmxMFeKBQA` | ddd46f29d2812b908ed8fc6b59dbb4a2a435ecc9 |
+| this lane on m1 ef45db9 (batch 15, sections 11 and 12: the bat asks Skula in a liquid's passages) | `AOF1-QgSLNtSprtVRMjMzSVOKBQA` | 9e2a906e33d8ec8c6a01dc540d9885d8c8f9b48b |
 
-Seeds 1-40 at each of the last six heads (`python3 -m tools.rando generate --seed N`, then `patch --seed N`; VERIFIED
-2026-11-22, 23, 24, the height fix and batch 14):
+Seeds 1-40 at each of the last seven heads (`python3 -m tools.rando generate --seed N`, then `patch --seed N`;
+VERIFIED 2026-11-22, 23, 24, the height fix, batch 14 and batch 15):
 each is beatable from Samus's start and from Soma's, and every location of each is held (the patcher's report: 0 not
 held).
 
@@ -471,9 +472,93 @@ menu's MP box. **Reading:** on the station only, as Mandragora's 50 is; the cast
 
 The height model (`make_heights.py`, the walker `soma_logic.py`) depends on none of the five (read): a node in the
 air (a Core-X's spot) is dropped to the floor under it, so the 96 px cores were already counted reachable from there
-(the model was ahead of the game, which now matches it); flight does not pass a one-block passage in the walker (only
-the slide does), so the bat's help changes nothing it counts; the crouched throw and the hurt in water are not
-modelled. No logic change. Seed 1's code is new all the same (section 4): the data version hashes the code bundle as
+(the model was ahead of the game, which now matches it); the crouched throw and the hurt in water are not modelled.
+**Corrected in batch 15 (12.1):** this said that flight does not pass a one-block passage in the walker; it does, as
+the slide: the walker's and the table's "slide" has held the Giant Bat's form since round 5 (`GATE_SOULS`), so the
+logic already counted the bat there and the corner's help made the game nearer to it. No logic change. Seed 1's code is new all the same (section 4): the data version hashes the code bundle as
 well as the logic (`tools/rando/gen/data.py`), and it is part of the seed, so the code changes with any change of
 `src/` (INFERRED: its placements reshuffle as at every head; not compared). Seeds 1-40 are beatable from both starts
 and every location of each is held (VERIFIED, section 4).
+
+## 11. Batch 15: Mandragora behind Sector 2's Power Bomb block (the lead, 2026-11-26)
+
+The lead's answer (`00-lead-directives.md`, "batch 14 merged; Hammer, the swing's break, the bosses, the bat"): Mandragora
+failed while crouched in "Sector 2 behind the power bomb block in the big main upper room". Base: m1 at ef45db9
+merged onto d85a426.
+
+- **The spot (VERIFIED, read from the MARS base):** Sector 2 room 0 (Randovania's "Entrance Lobby", 34 x 44 blocks),
+  its one-block tunnel on row 28 from the room's right door (door 3, a tunnel door with no hatch, block x 31) to block
+  28, where the tunnel's floor is the room's only Power Bomb block (28, 29), over a shaft down to the room's lower part.
+  Behind the block is the tunnel: a player who comes in by door 3 must break the block (Mandragora, Bomber Armor) to go
+  on down.
+- **Reproduced (spike `tools/spikes/m15-playtest-station/md_s2.py`, MARS, the batch-14 image and this one):** he
+  arrives crouched in the tunnel; LEFT, then DOWN+A slides him to the tunnel's end, where the wall stops him after a few
+  frames, but the slide lasts its 33 frames (Aria's: nothing cancels it, `m3-heroes.md`). 17 frames after DOWN+A he
+  lies against the end, looking still, in his slide (move 2): UP+B there did nothing at all (batch 14: no throw, no
+  MP, the block whole). Once the slide had ended, UP+B threw Mandragora from the crouch and its blast broke the block
+  (both facings, and DOWN+UP+B); DOWN+B is the crouched swing. **INFERRED:** the lead pressed UP+B while the slide still
+  ran.
+- **The fix (`soma.c`, the slide):** a new UP+B on the ground under a one-block ceiling with Mandragora or Bomber Armor
+  equipped (`combat.c` `sc_crouch_soul`) ends the slide (crouched, still) and is the crouch's UP+B: the soul thrown from
+  the crouch, or the crouched swing where it is refused. Any other soul, and any slide in the open, goes on as Aria's.
+- VERIFIED `soma-mandragora-s2-mars`: O, a slide in the tube room (the open) with UP+B on its 4th frame: nothing thrown,
+  the slide goes on; S, the lead's spot: lying at the tunnel's end in his slide (x 1818, move 2 for 3 frames), UP+B
+  throws Mandragora for 50 MP, he stays crouched, and its Power Bomb explosion breaks the block (0x57 to 0). Mutation
+  `SOMA_MANDRAGORA_S2_MUTATE=slidegap` (`SOMA_MUT_SLIDE_GAP_THROW_NONE`, as batch 14) FAILS S (nothing thrown, the
+  block whole).
+
+## 12. Batch 15: the Giant Bat in one-block passages (the lead, 2026-11-26)
+
+The lead: "Logic should count bat, but enlarging the passages or shrinking the bat in those cases would help"; the
+coordinating session's **Reading** (recorded there): shrink the bat's body in one-block passages, no room edit.
+
+### 12.1 The logic already counted the bat; the liquids did not
+
+- **Read:** the walker's and the capability table's "slide" (`soma_logic.py` `GATE_SOULS`, `make_caps.py`
+  `"fusion.MorphBall"`) has been "Skeleton Blaze, the Giant Bat's form" since round 5: Randovania's Morph Ball
+  passages were already the bat's in the logic. (Section 10.6 said otherwise; corrected there.)
+- **What it missed:** the bat flies in a liquid only with Skula (`combat.c` guard_step refuses it, `soma.c` ends a
+  flight that enters one; round 6). 16 rooms have a one-block passage in their liquid (`soma_logic.py`
+  `room_liquids`, the room entry's effect and line read from the MARS base; `passages`; `wet_passage_rooms`): 1/17,
+  1/29, 3/12, 4/3, 4/6, 4/14, 4/19, 4/23, 4/25, 4/33, 4/34, 4/36, 4/38, 4/40, 4/41, 5/45 (36 of the 217 passages).
+- **The logic now:** where Fusion's database asks the Morph Ball in one of those rooms (`capabilities.json`
+  `morph_wet_rooms`, made by `make_caps.py`), Soma is asked `"fusion.MorphBall.wet"`: Skeleton Blaze, or the Giant Bat
+  with Skula (`world.py` `_soma_morph`, the edge's start room; the safe side for a room's dry passages). Unit test
+  `test_morph_ball_in_a_wet_passage_asks_skula_for_the_bat` (a wet room's Morph Ball edge is not the bat's without
+  Skula; a dry room's asks Skula of the bat no more than of the slide); mutation `AOF_RANDO_MUTATE=morph_wet_dry` FAILS
+  it. The height model (`make_heights.py`) is unchanged: its kits hold every soul.
+
+### 12.2 The bat shrinks in a one-block passage
+
+- **Built (`soma.c` `bat_passage`, `bat_small_hits`):** a move the bat's own body (16 x 12 px) cannot make goes on with
+  a small body, 10 x 10 px about the same middle, when the block its leading side moves into is a one-block passage
+  (open, solid above and below, or left and right); the bat is then drawn toward the passage's line (its feet on the
+  passage's lowest row, or its middle on the shaft's), 2 px a frame, so its own body fits again in a few frames. It
+  enters a passage with its middle within 3 px of the passage's even with UP or DOWN held (the corner's help of 10.4
+  takes 8 px with no such key). Elsewhere its body is Aria's. No RAM, patch site or tile.
+- VERIFIED `soma-bat-passage-mars`: D, the docking hall's wall with a hole one block high three blocks over the floor
+  (as `soma-bat-gap`), the bat against the face 9 px high, RIGHT+DOWN held: its feet go 134, 136, ..., 142, then the
+  small body takes the hole and it lines up (143.75) and goes through. Mutation `SOMA_BAT_PASSAGE_MUTATE=noshrink`
+  (`SOMA_MUT_BAT_NO_SHRINK`) FAILS D: its feet step from 142 to 144 over its own body's one-pixel window and it falls to
+  the floor. L: below.
+- **Every passage (VERIFIED, spike `tools/spikes/m15-playtest-station/bat_passages.py`, MARS):** the 217 one-block
+  passages the walker reaches only low (99 rooms; runs of open cells walled by solid clipdata, a door's cells left out)
+  each flown end to end both ways by the bat put at one end in the passage's line: all 217 pass, both ways. Held for the
+  survey: Skula equipped (as the logic asks in a liquid), Galamoth (as it asks in a cold room: Sector 5's knockback cold
+  pushes, which ends a flight, and Galamoth stops it, `life.c`), Fusion's invincibility timer kept up (an enemy's hit
+  ends a flight: not the passage's doing; Sector 4 room 46's enemy did), the room's tanks cleared (a touched tank's
+  message stops the game) and its Powamps removed (the walker's walls until killed). The survey flies the passages,
+  not their mouths; the mouths are D's and `soma-bat-gap`'s.
+- **MP through the longest:** the longest passage, Sector 3 room 12's row 40 (19 blocks, in its lava: the bat needs
+  Skula there), took 143 frames and 72 MP end to end; the longest dry one, Sector 3 room 19's row 8 (18 blocks), 135
+  frames and 68 MP, and in `soma-bat-passage-mars` L, from its mouth to its far end, 142 frames and 71 MP. The cost is
+  Aria's upkeep, 1 MP every 2 frames at 2 px a frame: 4 MP a block (VERIFIED). **Not decided:** a Soma with less MP
+  than a passage asks changes back in it, crouched; with the Giant Bat owned he has no free slide out (`passage_stuck`),
+  so he waits for his MP to come back and flies on. The logic does not count MP.
+
+### 12.3 Seed 1
+
+Seed 1 (section 4): `AOF1-QgSLNtSprtVRMjMzSVOKBQA`, image SHA-1 9e2a906e33d8ec8c6a01dc540d9885d8c8f9b48b (VERIFIED, `make
+rando-bundle`, then `patch --seed 1`). Its code changes as at every head (the data version hashes the logic's table,
+now with the wet rooms, and the code bundle). Seeds 1-40 are beatable from both starts and every location of each is
+held (VERIFIED).

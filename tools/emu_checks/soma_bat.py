@@ -15,7 +15,7 @@ soma-bat           vanilla base; the soma-life image (hero units, the test unit 
   himself and lands.
 soma-bat-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
-soma-bat-gap       Lane PB, batch 14 (m15-playtest-station.md 11; the lead, 2026-11-26: "I had a lot of trouble flying
+soma-bat-gap       Lane PB, batch 14 (m15-playtest-station.md 10.4; the lead, 2026-11-26: "I had a lot of trouble flying
   Soma as bat through 1-tile gaps in the Station and would waste lots of MP"). The bat's body is 16 px high, as a gap
   one block high is: it passed only lined up to the pixel. His record as soma-bat's with MP 200; a hand-over to the
   Main Deck's docking hall (arrival 0x0002, room 3), put on its floor at block 15 (row 11 its floor, open to row 5). A
@@ -27,6 +27,20 @@ soma-bat-gap       Lane PB, batch 14 (m15-playtest-station.md 11; the lead, 2026
   columns left of the wall (its cells' clip values 0, put back after): the bat over it 5 px off its middle, DOWN 30
   frames: its feet go below the floor's top, into the pit. Mutation nonudge (SOMA_MUT_BAT_NO_NUDGE: no corner's help,
   as before): the wall stops it (high and low) and the floor (pit).
+
+soma-bat-passage-mars  Lane PB, batch 15 (m15-playtest-station.md 12; the lead, 2026-11-26: "Logic should count bat,
+  but enlarging the passages or shrinking the bat in those cases would help"; Reading: the bat shrinks in one-block
+  passages, soma.c bat_passage). MARS base; the soma-life image; the bat owned, MP 400.
+  D  The docking hall's wall and hole as soma-bat-gap's. The bat put against the wall's face with its feet 9 px over
+     the hole's lowest row, RIGHT+DOWN held 40 frames: falling 2 px a frame along the face its own body's window (its
+     feet on the hole's lowest pixel row) is stepped over, and DOWN held keeps the corner's help off; the small body
+     takes the hole when its middle is within 3 px of the hole's: the bat goes through (x past the wall).
+  L  The station's longest dry one-block passage the logic gives him (spike bat_passages.py: Sector 3 room 19, row 8,
+     blocks 23 to 40, 18 blocks; the longest, Sector 3 room 12's 19 blocks, lies in its lava, where the bat needs
+     Skula; room loaded through door 40): the bat put right of its mouth (block 42) in its line, LEFT until it lies at
+     the passage's far end (its middle in block 23 or beyond), within 260 frames. The frames and the MP from the mouth
+     to the end are recorded (the upkeep, 1 MP every 2 frames, is the cost: 2 px a frame).
+  Mutation noshrink (SOMA_MUT_BAT_NO_SHRINK, the bat's own body everywhere): D fails (the bat ends on the floor).
 
 Mutations (SOMA_BAT_MUTATE) must make the check fail:
   tall  SOMA_MUT_BAT_TALL: the bat's sides as high as his standing body: the gap stops it.
@@ -293,6 +307,105 @@ def soma_bat_gap(check="soma-bat-gap"):
     return not problems, res
 
 
+PASSAGE = (3, 40, 8, 23, 40)       # area, door, row, first and last block of the passage (Sector 3 room 19)
+
+
+def passage_session(img, out, want):
+    from .soma_boss import warp
+    p = Play(img, out, "tmp-p")
+    t = p.t
+    r = {}
+    try:
+        p.new()
+        p.wait_aria()
+        block = bytearray(t.mem(V.ARIA_PLAYER, 0x190))
+        block[0x0E] = GIANT_BAT
+        block[0xF8 + GIANT_BAT // 2] |= 1 << (4 * (GIANT_BAT & 1))
+        want(p.put_record(bytes(block), 100, 400) is not None, "the probe could not write his record")
+        aid = p.exit_to(HALL)
+        want(aid == HALL and p.fusion_lit(), "no arrival in the docking hall (%r)", aid)
+        set_at(t, 15 * 16 + 8, 11 * 16 - 1)
+        t.run(20)
+        floor, col, hole = 11, 18, 8
+        air = [cy for cy in range(floor - 1, floor - 9, -1) if not t.read(clip_addr(t, col, cy), 16)]
+        want(air[:6] == [10, 9, 8, 7, 6, 5], "D: the hall's column 18 is not open from row 10 to 5: %r", air)
+        old = {(col, cy): t.read(clip_addr(t, col, cy), 16) for cy in air[:6]}
+        for (cx, cy) in old:
+            if cy != hole:
+                t.write(clip_addr(t, cx, cy), 16, SOLID)
+        wall_face = col * 16
+        run_keys(t, "R", 3)
+        run_keys(t, "none", 12)
+        want(t.read(BAT, 8) == 2, "D: R did not make the bat: phase %d", t.read(BAT, 8))
+        t.write(SOMA_MP, 16, 400)
+        set_at(t, wall_face - 6.25, hole * 16 + 6)          # its edge at the face, its feet 9 px over the hole's row
+        rows = run_keys(t, "RIGHT+DOWN", 40)
+        r["D"] = {"start": rows[0][:2], "end": rows[-1][:2], "ys": [a[1] for a in rows[:14]]}
+        t.shot(os.path.join(out, "P-D.png"))
+        want(rows[-1][0] > wall_face + 16 + 6, "D: RIGHT+DOWN along the wall did not take the bat through the hole: x %r "
+             "(wall %r-%r), its feet %r", rows[-1][0], wall_face, wall_face + 15, r["D"]["ys"])
+        for xy, v in old.items():
+            t.write(clip_addr(t, *xy), 16, v)
+        run_keys(t, "R", 3)
+        run_keys(t, "none", 20)
+        area, door, row, b0, b1 = PASSAGE
+        r["room"] = warp(t, area, door)
+        want(r["room"] == [3, 19], "L: the warp did not reach Sector 3 room 19: %r", r["room"])
+        run_keys(t, "R", 3)
+        run_keys(t, "none", 12)
+        want(t.read(BAT, 8) == 2, "L: R did not make the bat: phase %d", t.read(BAT, 8))
+        set_at(t, (b1 + 2) * 16 + 8, (row + 1) * 16 - 1)
+        run_keys(t, "none", 2)
+        t.write(SOMA_MP, 16, 400)
+        t.keys("LEFT")
+        mouth = end = None
+        trace = []
+        for f in range(260):
+            t.run(1)
+            x, y = pos(t)
+            mp = t.read(SOMA_MP, 16)
+            trace.append((round(x, 2), round(y, 2), mp))
+            if mouth is None and x - 6 < (b1 + 1) * 16:
+                mouth = (f, mp)
+            if x <= b0 * 16 + 8:
+                end = (f, mp)
+                break
+        t.keys("none")
+        r["L"] = {"mouth": mouth, "end": end, "blocks": b1 - b0 + 1, "trace": trace[::10]}
+        if mouth and end:
+            r["L"]["frames"], r["L"]["mp"] = end[0] - mouth[0], mouth[1] - end[1]
+        t.shot(os.path.join(out, "P-L.png"))
+        want(end is not None, "L: the bat did not fly through the passage: %r", trace[-5:])
+        want(mouth and end and r["L"]["mp"] <= r["L"]["frames"] // 2 + 1, "L: it cost more than the upkeep: %r",
+             {k: r["L"].get(k) for k in ("frames", "mp")})
+        r["bat"] = t.mem(BAT, 10).hex()
+    finally:
+        t.close()
+    return r
+
+
+def soma_bat_passage(check="soma-bat-passage-mars"):
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir(check)
+    mut = os.environ.get("SOMA_BAT_PASSAGE_MUTATE", "")
+    defines = {"noshrink": {"SOMA_MUT_BAT_NO_SHRINK": 1}}.get(mut)
+    img, _ = C.build_variant("soma-bat" + C.base_suffix("mars") + ("-mut-" + mut if defines else ""), units="all",
+                             front_end=True, hero_screen=True, hero_units=True, test_hooks="hero-probe",
+                             defines=defines, **C.base_opts("mars"))
+    res, problems = {"mutation": mut or None, "base": "mars"}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    res["P"] = passage_session(img, out, want)
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
 def soma_bat(check="soma-bat", base=None):
     if C.base_unavailable(base):
         return C.base_unavailable(base)
@@ -315,5 +428,5 @@ def soma_bat(check="soma-bat", base=None):
     return not problems, res
 
 
-CHECKS = {"soma-bat": soma_bat, "soma-bat-gap": soma_bat_gap,
+CHECKS = {"soma-bat": soma_bat, "soma-bat-gap": soma_bat_gap, "soma-bat-passage-mars": soma_bat_passage,
           "soma-bat-mars-demo": lambda: soma_bat("soma-bat-mars-demo", "mars-demo")}

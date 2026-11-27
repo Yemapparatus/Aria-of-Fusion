@@ -1493,16 +1493,21 @@ u32 sc_soul_throw(u32 grounded)
  * returns 2: Aria's crouched swing, as the lead answered for them on 2026-11-20 ("Only the red souls that Aria allows to
  * throw from a crouch": none, 2.4). With room to stand, UP+B from a crouch stands him and throws on that frame, as
  * Aria (soma.c). 1 thrown, 2 not (the swing). */
+u32 sc_crouch_soul(void)
+{
+    return C.soul == SOUL_MANDRAGORA
+#ifndef SOMA_MUT_CROUCH_BA_SWING    /* the soma-mandragora check's breakage: Bomber Armor swings there, as before */
+        || C.soul == SOUL_BOMBER_ARMOR
+#endif
+        ;
+}
+
 u32 sc_crouch_throw(void)
 {
 #ifdef SOMA_MUT_CROUCH_MD_SWING     /* the soma-mandragora check's breakage: Mandragora swings there, as any soul */
     return 2;
 #else
-    if (C.soul != SOUL_MANDRAGORA
-#ifndef SOMA_MUT_CROUCH_BA_SWING    /* the soma-mandragora check's breakage: Bomber Armor swings there, as before */
-        && C.soul != SOUL_BOMBER_ARMOR
-#endif
-        )
+    if (!sc_crouch_soul())
         return 2;
     return sc_soul_throw(2) == 1 ? 1 : 2;
 #endif
