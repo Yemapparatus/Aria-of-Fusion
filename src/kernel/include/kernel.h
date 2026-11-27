@@ -35,6 +35,10 @@
                                                                 * re-entry, docs/design/m14-swap.md) */
 #define KERNEL_LOCAL_RESUME_LEFT ((unsigned)AOF_LOCAL_RESUME_LEFT) /* 0x7FFC (R1, lane S): as KERNEL_LOCAL_RESUME, the
                                                                 * hero facing left (a swap's re-entry) */
+#define KERNEL_LOCAL_WARP ((unsigned)AOF_LOCAL_WARP)           /* 0x7FFB (R2 batch 14, lane SW): Fusion's warp to
+                                                                * start (load your live copy, which the warp has
+                                                                * made the committed one, at MARS's start location;
+                                                                * m15-swap-anywhere.md 14) */
 
 /* Hand the machine to the engine that owns `arrival` and never return.
  * Callable from ARM or Thumb, from System or IRQ mode (not User mode). Masks interrupts, blanks the display to
@@ -137,6 +141,14 @@ void kernel_reset_entry(void) __attribute__((noreturn, long_call));
  * adventure again at the start arrival if it has none. Call after your engine's own death sequence, with the
  * screen black. ARM; through a register; never returns. Nothing but black shows until the engine's first frame. */
 void kernel_restore_entry(void) __attribute__((noreturn, long_call));
+
+/* A warp to start (R2 batch 14, lane SW; docs/design/m15-swap-anywhere.md 14; the lead, 2026-11-26: "Warp to start
+ * loses anything not done since the last save"): restore the active file's checkpoint as kernel_restore_entry does
+ * (or begin it again as New if it has none), keep the hero who warped, and enter `arrival` (the castle's start arrival
+ * AOF_WARP_ARRIVAL_CASTLE, or KERNEL_ARRIVAL(KERNEL_ENGINE_FUSION, KERNEL_LOCAL_WARP)). Call with the screen black;
+ * write nothing first (the restore replaces every live copy). Nothing is committed. ARM; through a register; never
+ * returns. */
+void kernel_warp_entry(unsigned arrival) __attribute__((noreturn, long_call));
 
 /* ---- Who the hero is: the shared block (docs/design/m3-hero-kernel.md, "Contract for the engine agents") ----
  * Per adventure file the kernel keeps one shared block with a live and a committed copy, like an engine's slots: the

@@ -136,21 +136,31 @@ static u32 unflagged_wall_broken(void)
     return 0;
 }
 
-/* Why the swap is refused here, or R_NONE. Called with the rule already known not to be "never". */
-static u32 swap_refusal(void)
+/* The refusals a swap and a warp share: the mimic's window, a boss fight, a scene. */
+static u32 play_refusal(void)
 {
-    u32 w, i;
+    u32 w = kernel_world_flags();
 
-#ifdef ARIA_MUT_MENU_NO_REFUSAL
-    return R_NONE;
-#endif
-    w = kernel_world_flags();
     if ((w & KERNEL_WORLD_MIMIC) && !(w & KERNEL_WORLD_FLOWN))
         return R_WINDOW;
     if ((aria_scene_flags & 2) || (ROOM_AREA == CHAOS_AREA && ROOM_ROOM == CHAOS_ROOM))
         return R_FIGHT;
     if (aria_scene_flags & 1)
         return R_SCENE;
+    return R_NONE;
+}
+
+/* Why the swap is refused here, or R_NONE. Called with the rule already known not to be "never". */
+static u32 swap_refusal(void)
+{
+    u32 r, i;
+
+#ifdef ARIA_MUT_MENU_NO_REFUSAL
+    return R_NONE;
+#endif
+    r = play_refusal();
+    if (r != R_NONE)
+        return r;
     if (unflagged_wall_broken())
         return R_WALL;
     if (kernel_swap_rule() == KERNEL_SWAP_SAVE_ROOMS) {
@@ -170,6 +180,49 @@ static u32 swap_entry(void)
     return 0;
 #endif
     return aria_adventure_word == ARIA_ADVENTURE_MAGIC && kernel_swap_rule() != KERNEL_SWAP_NEVER;
+}
+
+/* ---- R2 playtest batch 14, lane SW (the lead, 2026-11-26: "Add an option to warp to the start of the castle from
+ * inside the castle"; m15-swap-anywhere.md 14): WARP, for either hero, in every boot of the kernel's adventure with the
+ * save layer, whatever the swap rule. It shares row 19 with SWAP (the frame has no ninth row, and the two words side by
+ * side do not fit inside it): RIGHT on SWAP shows WARP (cursor 8), LEFT goes back; the label is recomposed in the same
+ * tiles. A on WARP asks (cursor 9, its own help line), a second A closes the menu and warps (aria_menu_warp_leave):
+ * the lead, 2026-11-26, "Warp to start loses anything not done since the last save": the checkpoint restored as at a
+ * death, the hero kept, the castle's start arrival, nothing committed; B, LEFT, UP or DOWN take the question back.
+ * Never refused here (the Reading recorded with the lead's answer): a restore leaves no fight or sequence half done,
+ * and the menu itself does not open in scenes or transitions. Breakage: ARIA_MUT_WARP_NO_ENTRY (no WARP). */
+#define E_WARP 8
+#define E_WARP_ASK 9
+#define KEY_RIGHT 0x10
+#define KEY_LEFT 0x20
+
+static u32 warp_entry(void)
+{
+#ifdef ARIA_MUT_WARP_NO_ENTRY
+    return 0;
+#endif
+    return AOF_SAVE_LAYER && aria_adventure_word == ARIA_ADVENTURE_MAGIC;
+}
+
+static u32 warp_refusal(void)
+{
+    return R_NONE;                                     /* the menus' own refusals only (scenes, transitions) */
+}
+
+/* Row 19 at all; WARP on it (under the hand, or the only one there); why its entry is refused. */
+static u32 row_entry(void)
+{
+    return swap_entry() || warp_entry();
+}
+
+static u32 row_warp(void)
+{
+    return CURSOR == E_WARP || CURSOR == E_WARP_ASK || !swap_entry();
+}
+
+static u32 row_refusal(void)
+{
+    return row_warp() ? warp_refusal() : swap_refusal();
 }
 
 /* A pixel of a 4bpp BG0 tile in VRAM. */
@@ -199,7 +252,15 @@ static const struct Letter SWAP[4] = {
     { 0x350, 26, 6, 0 },    /* P of EQUIP */
 };
 
-static void compose_label(void)
+/* WARP (batch 14): W, A, R and P; the R is EQUIP's P with a leg drawn in its rows 4 and 5 (the art has no R). */
+static const struct Letter WARP[4] = {
+    { 0x3A0, 21, 7, 1 },    /* M of ENEMY, upside down: W */
+    { 0x370, 0, 6, 0 },     /* A of ABILITY */
+    { 0x350, 26, 6, 0 },    /* P of EQUIP, and its leg below: R */
+    { 0x350, 26, 6, 0 },    /* P of EQUIP */
+};
+
+static void compose_label(u32 warp)
 {
     volatile u32 *t = (volatile u32 *)(BG0_TILES + SWAP_TILE * 32);
     u32 i, x, y, at = 0;
@@ -207,18 +268,24 @@ static void compose_label(void)
     for (i = 0; i < LABEL_N * 8; i++)
         t[i] = 0;
     for (i = 0; i < 4; i++) {
-        const struct Letter *L = &SWAP[i];
+        const struct Letter *L = warp ? &WARP[i] : &SWAP[i];
         for (x = 0; x < L->w; x++)
             for (y = 0; y < 6; y++)
                 if (px_get(L->tile, L->col + x, L->flip ? 5 - y : y))
                     px_put(SWAP_TILE, at + x, y, 1);
+        if (warp && i == 2) {               /* R's leg: "##.##." and "##..##" under the bowl */
+            px_put(SWAP_TILE, at + 3, 4, 1);
+            px_put(SWAP_TILE, at + 4, 4, 1);
+            px_put(SWAP_TILE, at + 4, 5, 1);
+            px_put(SWAP_TILE, at + 5, 5, 1);
+        }
         at += L->w + 1;
     }
 }
 
 static void label(u32 refused)
 {
-    u32 pal = refused ? PAL_DIM : (CURSOR == E_SWAP ? PAL_ON : PAL_OFF);
+    u32 pal = refused ? PAL_DIM : (CURSOR >= E_SWAP ? PAL_ON : PAL_OFF);
 
     aria_menu_cells(LABEL_X, ROW0 + E_SWAP, pal << 12 | SWAP_TILE, LABEL_N);
 }
@@ -226,11 +293,38 @@ static void label(u32 refused)
 static const char HELP_OK[] = "\x01\x00" "Swap characters." "\x0A";
 static const char HELP_ROOMS[] = "\x01\x00" "Swap only in a save room." "\x0A";
 static const char HELP_NOW[] = "\x01\x00" "Cannot swap characters now." "\x0A";
+/* Batch 14: two lines (0x06, Aria's line break; m9-soma-menu.md) when WARP shares the row. */
+static const char HELP_OK_W[] = "\x01\x00" "Swap characters." "\x06" "RIGHT: warp to the start." "\x0A";
+static const char HELP_ROOMS_W[] = "\x01\x00" "Swap only in a save room." "\x06" "RIGHT: warp to the start." "\x0A";
+static const char HELP_NOW_W[] = "\x01\x00" "Cannot swap characters now." "\x06" "RIGHT: warp to the start." "\x0A";
+static const char HELP_WARP[] = "\x01\x00" "Warp to the castle's start." "\x06" "What is not saved is lost." "\x0A";
+static const char HELP_WARP_S[] = "\x01\x00" "Warp to the castle's start." "\x06" "LEFT: swap characters." "\x0A";
+static const char HELP_WARP_NOW[] = "\x01\x00" "Cannot warp now." "\x0A";
+static const char HELP_WARP_ASK[] = "\x01\x00" "Lose what is not saved and" "\x06" "warp?   A: yes   B: no" "\x0A";
 
 static void help(u32 refused)
 {
+    const char *s;
+
+    if (row_warp())
+        s = refused != R_NONE ? HELP_WARP_NOW : CURSOR == E_WARP_ASK ? HELP_WARP_ASK
+            : swap_entry() ? HELP_WARP_S : HELP_WARP;
+    else if (warp_entry())
+        s = refused == R_NONE ? HELP_OK_W : refused == R_ROOMS ? HELP_ROOMS_W : HELP_NOW_W;
+    else
+        s = refused == R_NONE ? HELP_OK : refused == R_ROOMS ? HELP_ROOMS : HELP_NOW;
     aria_text_clear();
-    aria_text_draw(refused == R_NONE ? HELP_OK : refused == R_ROOMS ? HELP_ROOMS : HELP_NOW, 0);
+    aria_text_draw(s, 0);
+}
+
+/* Row 19 under the hand as the cursor now says: its word, its colour, its help line. */
+static void show_row(void)
+{
+    u32 refused = row_refusal();
+
+    compose_label(row_warp());
+    label(refused != R_NONE);
+    help(refused);
 }
 
 /* The seven vanilla labels, none of them under the hand (row 7), as case 3's redraw draws them. */
@@ -248,12 +342,14 @@ void aria_menu_draw(void)
 {
     u32 c;
 
-    if (!swap_entry())
+    if (!row_entry())
         return;
+    if (CURSOR > E_WARP_ASK || (CURSOR == E_SWAP && !swap_entry()) || (CURSOR > E_SWAP && !warp_entry()))
+        CURSOR = 0;                                    /* never seen (B and the closes leave no other); defensive */
     for (c = 0; c < FRAME_COLS; c++)
         BG1_MAP[(ROW0 + E_SWAP) * 32 + c] = BG1_MAP[(ROW0 + E_SWAP - 1) * 32 + c];
-    compose_label();
-    label(swap_refusal() != R_NONE);
+    compose_label(row_warp());
+    label(row_refusal() != R_NONE);
 }
 
 /* Case 3 (menu_swap.s aria_menu_case3): the main page. 0 = vanilla's case 3 runs (the cursor 0..6, no wrap through
@@ -264,42 +360,66 @@ u32 aria_menu_main(volatile u8 *menu, u32 rep, u32 pressed)
     s32 cur = CURSOR;
     u32 refused;
 
-    if (!swap_entry())
+    if (!row_entry())
         return 0;
-    if (cur != E_SWAP) {
+    if (cur < E_SWAP) {
         if (rep & KEY_B || pressed & KEY_A)
             return 0;
         if (!((rep & KEY_UP && cur == 0) || (rep & KEY_DOWN && !(rep & KEY_UP) && cur == N_VANILLA - 1)))
             return 0;
-        /* onto SWAP */
-        refused = swap_refusal();
+        /* onto row 19: SWAP, or WARP when it is alone there */
         aria_play_song(SONG_MOVE);
-        CURSOR = E_SWAP;
+        CURSOR = (s8)(swap_entry() ? E_SWAP : E_WARP);
         aria_menu_hand(1, ROW0 + E_SWAP);
         labels_off();
-        label(refused != R_NONE);
-        help(refused);
+        show_row();
         return 1;
     }
     if (rep & KEY_B) {
+        if (cur == E_WARP_ASK) {                      /* the question taken back */
+            CURSOR = E_WARP;
+            aria_play_song(SONG_MOVE);
+            show_row();
+            return 1;
+        }
         CURSOR = 0;                                   /* vanilla's close, not the swap's */
         return 0;
     }
-    refused = swap_refusal();
+    refused = row_refusal();
     if (pressed & KEY_A) {
         if (refused != R_NONE) {
             aria_play_song(SONG_REFUSED);
             return 1;
         }
+        if (cur == E_WARP) {                          /* the question first */
+            CURSOR = E_WARP_ASK;
+            aria_play_song(SONG_MOVE);
+            show_row();
+            return 1;
+        }
         aria_play_song(SONG_OPEN);
-        menu[5] = 7;                                  /* the close; case 7 sees the cursor on SWAP */
+        menu[5] = 7;                                  /* the close; case 7 sees the cursor on SWAP or the question */
+        return 1;
+    }
+    if (rep & (KEY_LEFT | KEY_RIGHT) && !(rep & (KEY_UP | KEY_DOWN))) {
+        s8 to = cur;
+        if (rep & KEY_RIGHT && cur == E_SWAP && warp_entry())
+            to = E_WARP;
+        else if (rep & KEY_LEFT && cur != E_SWAP && swap_entry())
+            to = E_SWAP;
+        if (to != cur) {
+            CURSOR = to;
+            aria_play_song(SONG_MOVE);
+            show_row();
+        }
         return 1;
     }
     if (rep & (KEY_UP | KEY_DOWN)) {
         CURSOR = (s8)((rep & KEY_UP) ? N_VANILLA - 1 : 0);
         aria_play_song(SONG_MOVE);
         aria_menu_hand(1, ROW0 + CURSOR);
-        label(refused != R_NONE);
+        compose_label(row_warp());                    /* the row back to its resting word */
+        label(row_refusal() != R_NONE);
         aria_menu_cells(LABEL_X, ROW0 + CURSOR, PAL_ON << 12 | (0x340 + 16 * CURSOR), LABEL_N);
         aria_menu_help(HELP_BASE + CURSOR);
     }
@@ -311,11 +431,13 @@ u32 aria_menu_main(volatile u8 *menu, u32 rep, u32 pressed)
  * entity gone, the room's BG1 set back with the camera kept while the menu showed its art at 0, 0, the room's
  * graphics), so that the spot the swap records is the room's: measured, without it the camera read as 0 and the
  * incoming hero stood at the outgoing one's screen x (142 for 414: castle_try.py). Then the swap, which does not
- * return. 0 = vanilla's case 7; 1 = a frame of the fade (the page's tail runs). */
+ * return. 0 = vanilla's case 7; 1 = a frame of the fade (the page's tail runs). Batch 14: with the cursor on WARP's
+ * question (9) the same close ends in the warp (crossing.c aria_menu_warp_leave). */
 void aria_menu_restore(void);
+void aria_menu_warp_leave(void) __attribute__((noreturn));   /* crossing.c */
 u32 aria_menu_close(void)
 {
-    if (CURSOR != E_SWAP || !swap_entry())
+    if (!((CURSOR == E_SWAP && swap_entry()) || (CURSOR == E_WARP_ASK && warp_entry())))
         return 0;
     aria_disp_bldy = (u16)(aria_disp_bldy + 3);
     if (aria_disp_bldy > 15) {
@@ -323,6 +445,8 @@ u32 aria_menu_close(void)
 #ifndef ARIA_MUT_MENU_NO_RESTORE
         aria_menu_restore();
 #endif
+        if (CURSOR == E_WARP_ASK)
+            aria_menu_warp_leave();
         aria_menu_swap_leave();
     }
     return 1;

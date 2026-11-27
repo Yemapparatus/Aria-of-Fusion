@@ -138,8 +138,9 @@ kernel_handover:
     ldrh    r11, [r12, #0x06]           @ test only: VCOUNT at entry
 .endif
     @ Keep the id in r4. A local index beyond the engine's arrival count becomes a normal boot of that engine,
-    @ except AOF_LOCAL_CONTINUE (continue from the checkpoint), AOF_LOCAL_RESUME (resume a suspend; a swap's re-entry)
-    @ and AOF_LOCAL_RESUME_LEFT (a swap's re-entry with the hero facing left; round R1, lane S).
+    @ except AOF_LOCAL_CONTINUE (continue from the checkpoint), AOF_LOCAL_RESUME (resume a suspend; a swap's re-entry),
+    @ AOF_LOCAL_RESUME_LEFT (a swap's re-entry with the hero facing left; round R1, lane S) and AOF_LOCAL_WARP (Fusion's
+    @ warp to start; R2 batch 14, lane SW).
     ldr     r1, =0xFFFF
     and     r4, r0, r1
     bic     r2, r4, #0x8000
@@ -151,6 +152,8 @@ kernel_handover:
     ldrne   r3, =AOF_LOCAL_RESUME       @ (m5 39) and the suspend's own entry
     cmpne   r2, r3
     ldrne   r3, =AOF_LOCAL_RESUME_LEFT  @ (R1, lane S) the swap's re-entry with the hero facing left
+    cmpne   r2, r3
+    ldrne   r3, =AOF_LOCAL_WARP         @ (R2 batch 14, lane SW) Fusion's warp to start
     cmpne   r2, r3
     cmpne   r2, r1
     andhi   r4, r4, #0x8000
@@ -217,6 +220,7 @@ kernel_handover:
     .equ KFRONT_POWER_ON, 1
     .equ KFRONT_RESET, 2
     .equ KFRONT_RESTORE, 3
+    .equ KFRONT_WARP, 4
     .equ KFRONT_RAM, 0x0203F000
     .equ KFRONT_RAM_END, 0x02040000
 
@@ -244,6 +248,22 @@ kernel_restore_entry:
     b       kernel_reset_entry
 .endif
     .size kernel_restore_entry, . - kernel_restore_entry
+
+@ kernel_warp_entry (R2 playtest batch 14, lane SW; docs/design/m15-swap-anywhere.md 14): r0 = an arrival id. A warp
+@ to start: the same quiesce, then kfront_main(KFRONT_WARP | arrival << 16), which restores the checkpoint as a death
+@ does, keeps the hero, and hands over to `arrival`. The arrival rides in the request's high half because QUIESCE
+@ zeroes r5-r8 (only r4 survives it). Any save-layer image; without the save layer it is kernel_reset_entry.
+    .global kernel_warp_entry
+    .type kernel_warp_entry, %function
+kernel_warp_entry:
+.if AOF_SAVE_LAYER
+    lsl     r0, r0, #16
+    orr     r0, r0, #KFRONT_WARP
+    b       kernel_front_entry
+.else
+    b       kernel_reset_entry
+.endif
+    .size kernel_warp_entry, . - kernel_warp_entry
 
 @ kernel_front_entry: r0 = KFRONT_* request. Never returns.
     .global kernel_front_entry

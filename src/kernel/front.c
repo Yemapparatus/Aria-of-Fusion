@@ -719,11 +719,29 @@ void kfront_main(u32 request)
 {
     struct kfront *k = KF;
     u32 *w = (u32 *)KFRONT_RAM;
+    u32 arg = request >> 16;
+    request &= 0xFFFFu;
     while ((u32)w < FRONT_AREA_END)
         *w++ = 0;
     k->request = (u8)request;
     k->hero = 0xFFu;
     ksave_recover();
+    if (request == KFRONT_WARP) {
+        /* R2 playtest batch 14, lane SW (docs/design/m15-swap-anywhere.md 14; the lead, 2026-11-26: "Warp to start
+         * loses anything not done since the last save"): a warp to start restores the active file's checkpoint as a
+         * death does (every live copy := its committed copy, the shared block too; never saved: New in the same file),
+         * keeps the hero who warped (the Reading recorded with it), and enters `arg`: the castle's start arrival, or
+         * Fusion's KERNEL_LOCAL_WARP (its live copy, now the committed one, at MARS's start location). Nothing is
+         * committed. KERNEL_MUT_WARP_NO_RESTORE and KERNEL_MUT_WARP_CHECKPOINT_HERO are checks' breakages. */
+        u32 hero = kernel_hero_active();
+#ifndef KERNEL_MUT_WARP_NO_RESTORE
+        (void)ksave_continue(kernel_save_active_file());
+#endif
+#ifndef KERNEL_MUT_WARP_CHECKPOINT_HERO
+        kernel_hero_set_active(KERNEL_ARRIVAL_ENGINE(arg), hero);
+#endif
+        launch(arg);
+    }
     if (request == KFRONT_RESTORE) {
         /* Death. Room for a short kernel "continue" card here (not decided, not built): it would be drawn now,
          * before the restore, with the same display code as the screen, and must end black. */
