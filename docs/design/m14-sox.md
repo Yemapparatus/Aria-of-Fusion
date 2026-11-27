@@ -702,6 +702,10 @@ is the "pushed out of solid tiles" answer.
 - E: likewise at 936, landing 82 frames later. Neither case had a frame in a wall.
 - Mutation `ridleywall` (SOMA_MUT_RIDLEY_WALL) fails P: x 1048, the pocket, then room 26.
 
+**The playtest pair** (`make sox-playtest-mode`, 11.1) rebuilt at 90a696c: image
+aa8ad2cb5c4d1f31be7259f9ff897957c407a83d, the same .sav (8132ca3c98bbcf76181b6fa53fbb59441110e215); its Continue check
+passes on it (VERIFIED). The mimic of 13.1 is in it.
+
 ### 13.4 Questions for the lead
 
 1. The Mimic Soma: 14 of his swings of health and 3/4 of his strength (13.1)? Both are one line in numbers.h.
