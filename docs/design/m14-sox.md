@@ -586,3 +586,129 @@ bosses' scale. Before the X nothing of his or hers hurts it, as before. The SO-X
 
 **Not run:** every one of the 55 red souls and 24 blue ones on the Omega. They share the one path (`attack_box`),
 so INFERRED the same. The dive kick was not run either.
+
+## 13. Batch 14: the lead's playtest notes of 2026-11-26 (`00-lead-directives.md` on m1, 183999e)
+
+The lead: "The Mimic Soma needs way more health and a bit less strength"; "Make Yakuza weak to fire (I assume Nettori
+already is, but if not, them too) All bosses should have the same weakness as the rest of their sector enemies";
+"Ridley let me go after grabbing me (Soma) and I zipped through the wall and out of bounds". Built on m1 at 183999e.
+
+### 13.1 The Mimic Soma: far more health, a little less strength
+
+**Before** (VERIFIED, `tools/spikes/sx14/mimic_len.py` on `make sox-playtest-mode`'s pair: the lead's playtest save,
+level 30, Death's Sickle, his 668 HP, ATK 200, DEF 84):
+
+- Its health was Fusion's SA-X boss's, 350 on both bases (sPrimarySpriteStats; Samus's missile takes 10, so 35 of
+  hers).
+- Its figures are his (12, m12-sax-soma.md): its swing worth his 200, costing him 2 × 200 − 84 = **316** a hit.
+- His side: four of his swings (100 each, his figure / BOSS_DMG_OUT_K 2) killed it, **483 frames** after it came
+  (its hits on him held off).
+- Its side: standing still he died to **three** hits in **246 frames** (about 4 s).
+
+**Proposed and built** (numbers.h, PROVISIONAL for the lead, **Reading**):
+
+- **Health:** when it takes the SA-X, `MIMIC_HITS` (14) of his ordinary swings on it (its swing's figure, his, / 2),
+  never less than Fusion's 350 (`mirror.c` `begin`; its most health, struct MBlue +0x18, the same). Chosen so that
+  the fight is a number of his swings, whatever his gear: the mimic copies his strength already. 14 is about Samus's
+  own count with super missiles (350 / 30, 12), and 3.5 times what the lead met.
+- **Strength:** every hit of its own on him (its swing, its souls, its body's touch: `mirror_raw`) is worth
+  `MIMIC_STR_NUM / MIMIC_STR_DEN` (3/4) of its figure. 4/5 would leave the lead's case at three hits (2 × 160 − 84 =
+  236, 708 > 668); 3/4 makes it four.
+
+**After** (VERIFIED, the same spike on the new image, 2026-11-26):
+
+| | Before | After |
+|---|---|---|
+| Its health (the lead's save) | 350 | 1,400 |
+| His swings to kill it | 4 (483 frames) | 14 (963 frames, about 16 s) |
+| Its swing's cost to him | 316 | 216 |
+| Its hits to kill him, standing | 3 (246 frames) | 4 (306 frames) |
+
+For a weaker Soma the health rises less: a new Soma with Durandal (figure 68) meets 476 (VERIFIED, `soma-sax-mimic`);
+the Knife's figure would leave it at Fusion's 350 (INFERRED).
+
+**Check `soma-sax-mimic`** (VERIFIED): with Death's Sickle its health on coming is 980 (14 × 140 / 2) and its most the
+same; with Durandal 476, and its swing on him is recorded at 51 (3/4 of 68), costing 91. Mutation `mimic`
+(SOMA_MUT_MIMIC_OLD) fails both (350; 68). The soma-sax checks now ask for the scaled figure (`soma_sax.py`
+`mimic_fig`); `soma-sax-knock`'s big hit takes his most HP from the flinch's cost (128 for 33), since 160 no longer
+made 3/4 of the Broadsword's swing a big one.
+
+### 13.2 Every station boss weak as its sector's enemies
+
+**Yakuza's fire, measured in its own fight** (VERIFIED, `tools/spikes/sx14/boss_el.py`: soma-boss-yakuza's session with
+Laevatain, then the Broadsword):
+
+- Laevatain's charged swing on Yakuza's open mouth was a weakness hit: owner 0x51, its row Fire and Holy, ×2, effect
+  index 2, the fire song (0xA1); 225 in one hit, against the Broadsword's 45 (no weakness).
+- So Yakuza **was already weak to Fire** (the lead's table of 2026-11-19), in the table and in the fight.
+- **But no fire effect is drawn on it:** in Yakuza's room no sprite graphics slot is free, so every hit effect there is
+  dropped (struct Efx made 0, dropped 1 for each hit). That was so before 12.2's slot rule too (the same run with
+  SOMA_MUT_SHEET_SLOTS_OLD: dropped). INFERRED: this is why the lead saw no fire weakness.
+
+**The rule built** (`elements.c` ROWS; **Reading**: each boss fought in a sector takes that sector's weakness and keeps
+its own resistances; the Main Deck's bosses keep their rows):
+
+| Boss | Where | Weak before | Weak after | Resists (kept) |
+|---|---|---|---|---|
+| Arachnus | Main Deck room 38 | Sword | Sword (the Main Deck's) | none |
+| Yakuza | Main Deck room 86 | Fire, Holy | Fire, Holy (the lead's words; the Main Deck's enemies are Sword) | Dark |
+| The SA-X (and its monster) | Main Deck room 13 | Ice | Ice | none |
+| The Omega Metroid | Main Deck room 63 | Ice | Ice | none |
+| Charge Core-X | Sector 1 room 40 | neutral | neutral (the lead's "Core bosses are neutral") | none |
+| Ridley | Sector 1 room 27 | Sword | Sword (Sector 1's) | Fire |
+| Zazabi | Sector 2 room 18 | Fire (no row) | Fire | none |
+| Nettori | Sector 2 room 22 | Fire | Fire (Sector 2's) | Ice |
+| B.O.X. | Sector 3 room 23 | Thunder | **Ice** (Sector 3's) | none |
+| Wide Core-X | Sector 3 room 25 | neutral | neutral | none |
+| Serris | Sector 4 room 42 | Thunder (no row) | Thunder | Fire, Ice |
+| Nightmare | Sector 5 room 20 | Holy, Thunder | **Fire** (Sector 5's) | Dark |
+| Mega Core (the Varia Core-X) | Sector 6 room 13 | Holy (no row) | Holy | Dark |
+| B.O.X. 2 | Sector 6 room 16 | Thunder | **Holy** (Sector 6's) | none |
+
+The rest of each boss (its Core-X after it, its parts) is as before: the ability Core-X neutral; parts follow their
+boss.
+
+**Checks** (VERIFIED): `soma-elements-b` and `-c` (and their MARS-demo variants) now use weapons that show the new
+weaknesses on the bosses' stand-in: B.O.X. Rahab's Sword ×2 (Vjaya ×1), Nightmare Laevatain ×2 (Mystletain ×1, Vjaya ×1,
+Kaladbolg half), B.O.X. 2 Mystletain ×2 (Vjaya ×1). Mutation `bossown` (SOMA_EL_MUT_BOSS_OWN: the old rows) fails boss3,
+boss5 and boss6 (each new weakness ×1, each old one ×2). The boss fights' own checks hit with the Broadsword (no
+element), so they are unchanged.
+
+### 13.3 Ridley's grab: never let go into a wall
+
+**Cause** (VERIFIED, `tools/spikes/sx14/ridley_wall.py`, `soma-ridley-wall` with its mutation):
+
+- Ridley's claw writes his place under it every frame it holds him (mf ridley.c RidleySamusGrabbed), wherever Ridley
+  flies, up to about 230 sub-pixels either side of Ridley's middle (measured: his x 180-1034 while Ridley's 410-804).
+- Room 27 (19 × 24 blocks) has walls in columns 0-1 and 17-18 and a ceiling five blocks deep. Near the right wall a
+  one-block pillar (column 15, rows 5-9) closes a pocket behind it (column 16, rows 5-8), open air with no way in or out.
+- Released inside the pillar (the claw can leave him there), the old code took him through it into the pocket
+  (x 1048) and out of the room: he never landed, and ended in Sector 1 room 26. That is the lead's report.
+- In four natural holds (1,200 frames, and three releases by Ridley's own scream after his charged swing, near each
+  wall) the claw never put his body in a wall (Ridley flew lower), so the check puts him there on the release frame.
+
+**Repair** (`soma.c`, before the re-seed takes up the place Fusion wrote; `boss.c` `boss_ridley_lives`). In Ridley's
+room while Ridley lives, his body (12 × 28 px about his feet, soma.c's seven probes) is never left in solid tiles. A
+place that puts it there is moved to the nearest clear one: 4 sub-pixels at a time up to 3 blocks, at each distance
+first toward the room's middle across, then down, up, and away. Because it runs on every frame of the hold, the pillar
+stops him at its side and he never reaches the pocket. Nothing changes elsewhere: outside Sector 1 one byte (the area)
+is tested; in Sector 1's other rooms a scan of the 24 sprite slots finds no Ridley. No RAM, no patch site. **Reading:** "the position Samus would get" was not measured; this
+is the "pushed out of solid tiles" answer.
+
+**Check `soma-ridley-wall`** (VERIFIED; the playtest image with his pickups, Sector 1 room 27):
+- Ridley comes and grabs him; his charged swing makes it scream and let go.
+- On the release frame he is put inside the pillar (P), and later half into its left side (E).
+- P: the frame after, he is at x 936, clear and on the room's side; he lands on the arena floor 64 frames later.
+- E: likewise at 936, landing 82 frames later. Neither case had a frame in a wall.
+- Mutation `ridleywall` (SOMA_MUT_RIDLEY_WALL) fails P: x 1048, the pocket, then room 26.
+
+### 13.4 Questions for the lead
+
+1. The Mimic Soma: 14 of his swings of health and 3/4 of his strength (13.1)? Both are one line in numbers.h.
+2. Yakuza is fought in the Main Deck, whose enemies are weak to Sword; it keeps Fire (and Holy), as you asked. Is that
+   right? And should the fire effect be drawn on Yakuza (its room has no free graphics slot; drawing it would need OBJ
+   tiles of its own)?
+3. Should the bosses' resistances follow their sectors too (Nettori loses Ice, Ridley Fire, Nightmare gains Ice
+   resistance in place of Dark, B.O.X. resists Fire, B.O.X. 2 Dark)? Built: their own kept.
+4. The Core-X (Charge, Wide and the ability cores): stay neutral, as "Core bosses are neutral" said, or take their
+   sectors' weaknesses too? And the SA-X and the Omega, Ice, or the Main Deck's Sword?

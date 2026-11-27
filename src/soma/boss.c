@@ -707,6 +707,19 @@ u32 boss_ridley_holds(void)
     return 0;
 }
 
+/* Lane SX, batch 14 (m14-sox.md 13.3): 1 while Ridley (its primary) lives in the room: soma.c's rule that his body is
+ * never left in solid tiles there (the claw writes his place wherever Ridley flies). */
+u32 boss_ridley_lives(void)
+{
+    u32 i;
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = SPR(i);
+        if ((*(volatile u16 *)s & 1) && s[0x1D] == PSPRITE_RIDLEY && !(s[0x34] & SP_SECONDARY))
+            return 1;
+    }
+    return 0;
+}
+
 /* 12.3, B.O.X. and X-B.O.X. (the lead: "The BOX and XBOX fights are super annoying right now as Soma doesn't have much
  * native ability to attack straight downwards. Widen the opening for the hitbox from above, and make a special case for
  * Dive-Kick", "make it so 10 Divekicks kill them (... only want the extra damage specifically on BOX and XBOX)", "BOX and

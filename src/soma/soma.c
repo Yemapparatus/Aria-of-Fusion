@@ -2495,6 +2495,43 @@ static void knock_bosses(volatile struct SamusData *d)
 #endif
 }
 
+/* Lane SX, batch 14 (the lead, 2026-11-26: "Ridley let me go after grabbing me (Soma) and I zipped through the wall and
+ * out of bounds"; m14-sox.md 13.3). Ridley's claw writes his place under it every frame it holds him (mf ridley.c
+ * RidleySamusGrabbed), wherever Ridley flies: in its room (Sector 1 room 27) a one-block pillar near the right wall
+ * (column 15, rows 5-9) closes a pocket behind it (column 16, rows 5-8), and the ceiling is five blocks deep, so the
+ * claw can carry his body into a wall, or through the pillar into the pocket, and let go there. His body (12 x 28 px
+ * about his feet) is now never left in solid tiles in that room while Ridley lives: a place that puts it there is
+ * moved to the nearest clear one, 4 sub-pixels at a time up to 3 blocks, at each distance first toward the room's
+ * middle across, then down, up and away from the middle. Taken before the re-seed reads the place, so it is applied
+ * on every frame of the hold (the pillar stops him at its side: the claw moves him a few sub-pixels a frame) and on
+ * the one where the claw lets go. */
+static u32 body_solid(s32 x, s32 y)
+{
+    return solid(y - 1, x - HALF_W + 1) || solid(y - 1, x + HALF_W - 1) || solid(y - HEIGHT / 2, x - HALF_W + 1)
+        || solid(y - HEIGHT / 2, x + HALF_W - 1) || solid(y - HEIGHT + 1, x - HALF_W + 1)
+        || solid(y - HEIGHT + 1, x + HALF_W - 1) || solid(y - HEIGHT / 2, x);
+}
+
+static void ridley_unwall(volatile struct SamusData *d)
+{
+    s32 x = d->xPosition, y = d->yPosition, k, i;
+    s32 mid = (s32)(*(volatile u16 *)(sa_gBackgroundsData + 0x1C)) * 32;   /* the room's middle across (sub-pixels) */
+    s32 to = x < mid ? 4 : -4;
+    if (!body_solid(x, y))
+        return;
+    for (k = 1; k <= 48; k++) {
+        static const signed char DX[4] = {1, 0, 0, -1}, DY[4] = {0, 1, -1, 0};
+        for (i = 0; i < 4; i++) {
+            s32 nx = x + DX[i] * to * k, ny = y + DY[i] * 4 * k;
+            if (!body_solid(nx, ny)) {
+                d->xPosition = (u16)nx;
+                d->yPosition = (u16)ny;
+                return;
+            }
+        }
+    }
+}
+
 /* m8-soma-mode.md 61: Catoblepas (souls.c souls_cato_step) breathes while R is held and this holds: on the ground, not
  * hurt, frozen, carried, held by Zazabi, on a ladder, a bat, at a ceiling, in an attack state, a slide or a back-dash
  * (Aria's player flags 0x1001A2 must read 0x100000, read; measured: not in the air, not during a swing, from a stand, a
@@ -2662,6 +2699,13 @@ u32 soma_update(void)
         && *(volatile u8 *)0x0300002D == *(volatile u8 *)0x030067C5) {
         S.x += ((s32)d->xPosition - (s32)S.lastx) << 8;    /* his fraction of a sub-pixel kept */
         S.lastx = d->xPosition;
+    }
+#endif
+#ifndef SOMA_MUT_RIDLEY_WALL        /* soma-ridley-wall's breakage: left wherever the claw put him, as before */
+    if (soma_f_current_area == 1) {     /* (Ridley's room is Sector 1's; one byte tested elsewhere) */
+        extern u32 boss_ridley_lives(void);
+        if (boss_ridley_lives())
+            ridley_unwall(d);           /* m14-sox.md 13.3: his body never left in Ridley's room's walls */
     }
 #endif
         /* Seed, or re-seed when Fusion moved Samus (room load, door, elevator). */
