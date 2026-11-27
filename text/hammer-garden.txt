@@ -1,0 +1,27 @@
+# Hammer's lines in the Floating Garden, in the room before Julius (05-07), beside Samus's ship.
+# Written by the lead (2026-11-26). Everywhere else Hammer keeps Aria's own lines.
+#
+# How to write this file:
+# - Lines starting with # are notes like this one. The game never shows them.
+# - Every other line is one line in Hammer's box, exactly as written.
+# - A blank line starts a new box. The player presses A to go to the next box.
+#   After the last box, his shop opens (BUY / SELL / EXIT).
+#
+# The limits (the build checks them and says which line breaks which):
+# - 3 lines a box at most.
+# - 176 pixels a line at most: about 29 letters. Most letters are 6 pixels wide;
+#   i is 2; l : ; are 3; j r t are 5; space ! ' , . ( ) I are 4.
+# - 8 boxes at most.
+# - Letters, digits and the usual punctuation. Not * @ \ ^ or `.
+#   Accents the font has: À Á Â Ä Ç È É Ê Ë Ö Û Ü ß à â ä ç è é ê ë î ï ô ö ù û ü,
+#   also Œ œ « ». The apostrophe always shows curly (’), double quotes as ”.
+#
+# Check it without building: python3 tools/hammer_text.py check
+# Then build any image as usual (make rando SEED=1, make samus-mode).
+
+Hey there!
+That's a fancy ship
+ya got there,
+
+no wonder yer so popular
+with the ladies!

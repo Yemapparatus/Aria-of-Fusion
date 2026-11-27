@@ -1,6 +1,6 @@
 @ goal.s - round R2, lane GA (docs/design/m14-goal-castle.md, goal.c): the entry from Graham's first form's hit
-@ handler into goal.c. Vanilla addresses throughout; the site is patches.json "goal-graham-souls" ("define":
-@ "AOF_GOAL").
+@ handler into goal.c, and the tail of Aria's string lookup into text.c. Vanilla addresses throughout; the sites are
+@ patches.json "goal-graham-souls" ("define": "AOF_GOAL") and "goal-text" ("define": "AOF_ARIA_TEXT").
 
     .syntax unified
     .thumb
@@ -31,20 +31,27 @@ aria_goal_graham_hook:
     bx      r2
     .size aria_goal_graham_hook, . - aria_goal_graham_hook
 
+    .pool
+.endif
+
+.if AOF_ARIA_TEXT
 @ ---------------------------------------------------------------------------------------------------------------------
 @ aria_goal_text_hook: the tail of sub_08041434 (Aria's string lookup; cvaos code_08040A38.s), a long jump through r0
-@ over 0x08041462-0x0804146B, with r2 = the entry asked and r1 = the language's offset. aria_goal_text (C) answers the
-@ string for entry r2 + r1, then the function's own end: `pop {r1}` (its lr, pushed at its entry by Aria's prologue
-@ or by the Samus unit's gate that re-does it) and `bx r1`.
+@ over 0x08041462-0x0804146B, with r2 = the entry asked and r1 = the language's offset. aria_goal_text (C, text.c)
+@ answers the string for entry r2 + r1, then the function's own end: `pop {r1}` (its lr, pushed at its entry by Aria's
+@ prologue or by the Samus unit's gate that re-does it) and `bx r1`. In images with the goal or the ship
+@ (AOF_ARIA_TEXT: the goal's text, Hammer's lines in 05-07; lane HD, 2026-11-26).
     .global aria_goal_text_hook
     .type aria_goal_text_hook, %function
     .thumb_func
 aria_goal_text_hook:
     adds    r0, r2, r1
     ldr     r2, =aria_goal_text
-    bl      .Lgoal_call_r2
+    bl      .Ltext_call_r2
     pop     {r1}
     bx      r1
+.Ltext_call_r2:
+    bx      r2
     .size aria_goal_text_hook, . - aria_goal_text_hook
 
     .pool

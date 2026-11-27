@@ -133,3 +133,145 @@ in 05-07 with his own lines and the endgame stock, whatever the story flags say 
 Runs (2026-11-26): the three Hammer checks PASS and each mutation FAILS where it should. The eight `ship-garden-*`
 checks, `goal-seal-mars-demo` and `goal-julius-mars-demo` PASS. `make guards`: 407 ok, `hammer-shop-pool` among them.
 `make test-unit`: 475 OK (one expected failure).
+
+His lines in 05-07 are the lead's since lane HD: section 8.
+
+## 8. Hammer's lines in 05-07 are the lead's (lane HD, 2026-11-26)
+
+The lead (`00-lead-directives.md`, 2026-11-26): "I want to write hammer's dialogue in the Garden myself", then his line,
+"Hey there! That's a fancy ship ya got there, no wonder yer so popular with the ladies!" ("yer" came a moment later). In
+05-07 his lines come from `text/hammer-garden.txt`, which the lead edits. Everywhere else he keeps Aria's. The text is
+the same in every image (not per seed). It is compiled into the Aria unit, so it is also in the randomizer's release
+bundle and in the web page's images.
+
+### 8.1 His talk, in vanilla terms (VERIFIED by reading `ref/cvaos` code_08060B98.s, code_08039340.s and the ROM; and in play)
+
+- **The talk** (`sub_08065DB8`, scene 26's update). In its waiting state (1) it needs the hero inside his box
+  (`sub_08068AD4`, 64 px) and a new key in mask 0x42 of gEwramData+0x16 (UP; also bit 1, INFERRED B). It then picks a
+  **conversation number** into his +0x14 by event flags:
+  - event 0x3A set (`sub_0805B864`, the true ending's scene): 0x2C the first time (sets 0x32), else 0x2D;
+  - otherwise flag 0x26 and not 0x31: 0x2B (sets 0x31);
+  - else 0x25 and not 0x30: 0x2A (sets 0x30);
+  - else 0x2E and not 0x2F: 0x29 (sets 0x2F);
+  - else 0x2D.
+
+  0x2D is his short welcome; 0x29 is the long first meeting, with Soma's replies. In 05-07 his talk chose 0x2D in the
+  checks (measured from the mutation's string: entry 45).
+- **The string is the conversation number.** `sub_08067934(conv)` asks Aria's string lookup `sub_08041434(conv)` for
+  string table entry 0x29-0x2D (41-45). It stores the result at gEwramData+0x40C (index at +0x418, 16 bits), sets the
+  text window (`sub_08040748(0, 0, 31, 4)`) and puts the glyph tiles at 0x06004000.
+- **Then the shop.** State 2 runs the dialogue (`sub_08067A04`) every frame until the string's end. Then `sub_08067898`
+  closes the box and `sub_0805AF68` opens the shop (menu state 9). So BUY / SELL / EXIT comes after his whole talk, not
+  inside it (measured: 6-16 frames after the last page's A). Back from the shop (state 3), +0x14 is 0x2D again, so
+  talking to him again starts the talk over.
+- **The text's codes** (Aria's own dialogue, read in entries 41-45 and across the whole table):
+
+  | Code | Meaning |
+  |---|---|
+  | `01 00` | header (the reader starts after it) |
+  | `03 PP` | portrait (Hammer's is 06); the box opens with it |
+  | `07 NN` | the speaker's name, string NN (Hammer's is 09) |
+  | `06` | new line |
+  | `05` | wait for A |
+  | `05 09` | after the wait, a new page of the same box (the text is cleared) |
+  | `05 04` | after the wait, the box closes; a new `03` opens the next speaker's |
+  | `0A` | end |
+
+  Also `01 xx` (a string within), `02 xx` (a scene's cue) and `08 xx`; none appear in his conversations. Hammer's own
+  consecutive pages use `05 09`, and his last box ends `05 04 0A`.
+- **The box** (VERIFIED by `tools/spikes/hammer-text/measure.py`: our own text, screenshots looked at, the glyph tiles
+  compared pixel for pixel):
+  - **3 lines a page.** With a portrait the window is `sub_08040748(0, 0, 0x1F, 3)`. None of Aria's 1,437 dialogue
+    boxes has a fourth line on a page (983 third lines, counted from the ROM). A fourth line would wrap to the top row.
+  - **176 pixels a line.** The font is proportional: widths are 2-6 px (table at 0x080E2B4C), and glyphs are 12 rows,
+    one bit a pixel, 14 bytes a character from 0x20 (at 0x0850A136). The pen wraps by itself, mid-word, at 180 px (30
+    cells of 6 px), but the box's tile map shows only 22 tiles (176 px) of each row. A 176 px line shows whole; a
+    180 px line has its last letter cut at 176. Aria's own widest dialogue line is 175 px.
+  - **The characters.**
+    - ASCII, except `*` and `@` (blank glyphs), `\` (drawn as a yen sign), `^` (drawn as a tilde) and `` ` `` (drawn as
+      an opening quote).
+    - The apostrophe is curly (’, code 0x27, as in Aria's own "you've"), and the double quote is a closing one (”).
+    - Accented letters at their Latin-1 codes: À Á Â Ä Ç È É Ê Ë Ö Û Ü ß à â ä ç è é ê ë î ï ô ö ù û ü.
+    - « » at their Latin-1 codes; Œ œ at 0x90 and 0x91.
+    - All of these were seen drawn in the box. There are no Spanish letters (Í Ó Ñ ñ á í ó ú and the like).
+  - **Pages.** The reader's index is 16 bits, so the engine itself has no practical limit. The writer caps a
+    conversation at 8 boxes (our own cap, easily raised).
+  - **Typing.** The dialogue's state is the low nibble of gEwramData+0x414: 2 while the portrait opens, 4 while typing
+    (about a letter a frame), 1 while waiting for A with the page typed.
+
+### 8.2 What is built
+
+- **`text/hammer-garden.txt`.** UTF-8. Lines starting with `#` are notes. Every other line is one line in his box, and
+  a blank line starts a new box (A between boxes; after the last, his shop). The file's header gives the lead these
+  rules and the limits.
+- **`tools/hammer_text.py`.**
+  - It reads the file and checks it against the box: 3 lines a box, 176 px a line using the ROM's widths, 8 boxes, and
+    the font's characters (typographic quotes become the font's own).
+  - It refuses with every problem at once, each naming the file's line and the limit, for example "text/hammer-garden.txt
+    line 7: 180 pixels wide; a line holds at most 176 (it fits up to ...)".
+  - It writes `01 00 03 06 07 09`, each line followed by `06`, `05 09` between boxes, and `05 04 0A` at the end.
+  - `python3 tools/hammer_text.py check` prints the boxes and each line's width without building.
+  - 16 unit tests (`tests/test_hammer_text.py`) cover the format, the encoding and each refusal. They also check the
+    committed file: the lead's words, every one and in order, within the limits even at 6 px a character.
+- **The build** (`build_combined.py`).
+  - In every image with the ship (`ship_depart`, where `ship.c` makes Hammer in 05-07), it checks the file with the
+    user's ROM's font and writes `<out>/gen/aria_hammer_text.h`.
+  - `--hammer-text FILE` names another file. `combined.json` `hammer_text` records the file, the boxes, the size and a
+    SHA-1.
+  - The Makefile's bundle depends on `text/`, so `make rando` rebuilds the bundle after an edit.
+- **The code** (`src/aria/text.c`).
+  - The tail of Aria's string lookup (patch `goal-text`, lane GA's site 0x08041462, the table's read) is now
+    `aria_goal_text` in text.c. In 05-07 it answers entries 0x29-0x2D with the lead's text. Otherwise it asks the
+    goal's entries (`goal.c` `aria_goal_entry`, AOF_GOAL: the books and the scene). Anything else is Aria's.
+  - `goal-text`'s define is now `AOF_ARIA_TEXT` (the goal or the ship): the same site and guard, applied in more images.
+    Granted by the coordinating session, 2026-11-26 (R2-ram.md).
+  - The text is 98 bytes in the Aria unit's region.
+- **Resources**: no RAM, no new patch site, no OBJ tile, palette row or seed-region range.
+- **Images that do not change.** Without the ship or the goal the hook is not applied and text.c is empty. `make demo`
+  is 6d9fd387 and `make demo-mars` 86395053, before and after (VERIFIED, this branch). `make samus-mode` changes, from
+  c85a6d07 to dac59f5a.
+
+### 8.3 The lead's line, as it shows (VERIFIED: `hammer-text-samus` and `-soma`, screenshots looked at)
+
+| Box | Line 1 | Line 2 | Line 3 |
+|---|---|---|---|
+| 1 | Hey there! (54 px) | That’s a fancy ship (101 px) | ya got there, (69 px) |
+| 2 | no wonder yer so popular (130 px) | with the ladies! (77 px) | |
+
+The line is split at the lead's natural breaks: a new line after "Hey there!", and a new box at the comma. Every word and
+mark is kept; the apostrophe is the font's own (curly). His shop then opens with the endgame stock. The ship's sprite
+stands in front of the box's darkened band and under the text; the text stays readable (looked at).
+
+### 8.4 Checks (`tools/emu_checks/hammer_text.py`)
+
+The box is read from RAM and video memory: the string the dialogue reads (gEwramData+0x40C), and the ink pixels of each
+typed page in its glyph tiles. These are compared with the page as drawn from the ROM's font, the way Aria draws it
+(12 px rows, the pen starting at x 0). In the spike, all three pages matched pixel for pixel, accents included; that
+is why the comparison can be trusted.
+
+| Check | What | Mutation (each run, each failing) |
+|---|---|---|
+| `hammer-text-HERO` | The ship-garden image, New at the landing, Stay, UP beside him. Each page is the file's: the image's compiled text, found exactly once in it, is the string the dialogue reads, and the pixels are equal. After the last page his shop opens by itself, and BUY sells pool 2. | `aria` (`ARIA_MUT_HAMMER_TEXT_ARIA`: Aria's lines in 05-07, his 0x2D; the pages differ) |
+| `hammer-text-00` | 00-00, a fresh game as Soma at the right door, flag 0x2E poked, the room entered again, UP beside him. The dialogue reads Aria's own string for his chosen conversation (0x29), and its first page is Aria's. Run in an image with the ship (P) and in one with the goal as well (G, the randomizer's kind). | `anyroom` (`ARIA_MUT_HAMMER_TEXT_ANYROOM`: the file's text in every room) |
+| `hammer-text-books` | An image with the ship and without the goal (P): the Ancient Books' descriptions (ITEM USE, books 1 and 3) are Aria's own. Their rows equal those of the goal image built with `ARIA_MUT_GOAL_NO_TEXT`, and differ from the goal image's seed text. | none; the seed's text being told apart is the yardstick |
+
+Runs (2026-11-26, this branch):
+- The four `hammer-text-*` checks PASS. `aria` fails both `hammer-text-HERO`; `anyroom` fails `hammer-text-00` (P and
+  G).
+- `hammer-garden-samus`, `-soma`, `hammer-pool`, the eight `ship-garden-*`, `goal-books-mars-demo` and
+  `goal-books-station-mars-demo` PASS. `GOAL_CASTLE_MUTATE=notext` still fails `goal-books-mars-demo`.
+- `make guards`: 407 ok. `make test-unit`: 491 OK (one expected failure).
+- `make rando-bundle`: the text is in the bundle's Aria unit, and the ROM scan is clean.
+- `make web-equal`: PASS, seeds 1-3. `make rando SEED=1` gives AOF1-zf6LNtSprtVRSrY0SVaKBQA, image 9474e2a0, the same
+  as the worker's.
+
+### 8.5 For the lead: changing his lines
+
+Edit `text/hammer-garden.txt` in any text editor and save it as UTF-8. One line in the file is one line in his box, and
+a blank line starts the next box. The limits:
+- at most 3 lines a box;
+- about 29 letters a line (176 pixels: most letters 6, i 2, l : ; 3, j r t 5, space ! ' , . ( ) I 4);
+- at most 8 boxes.
+
+`python3 tools/hammer_text.py check` shows the boxes, or says which line breaks which limit. Any build makes the same
+check and refuses a text that does not fit.
