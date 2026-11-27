@@ -70,11 +70,9 @@ enum { P_NONE = 0, P_DOWN = 1, P_LOWER = 2, P_STAND = 3 };
 #define F_INSIDE  0x04                  /* the hero under the hatch the frame before */
 #define F_WINDOW  0x08                  /* WIN0 on */
 #define L_PENDING 1
-/* "The ship has landed in the castle": a bit of the save's world row, so it outlasts Aria's boots (a swap's re-entry,
- * a death's restore, a Continue: each zeroes aria_ship_state). PENDING: asked of the coordinating session
- * (2026-11-26, world row bit 4; bits 0-3 are lane GA's and GF's), not granted yet. Without a world row (an image
- * without --one-pool) only the RAM mark keeps it, for one boot. */
-#define SHIP_WORLD_LANDED 0x10u
+/* "The ship has landed in the castle" is kernel.h's KERNEL_WORLD_LANDED, the save's world row bit 4 (granted by the
+ * coordinating session, 2026-11-26): it outlasts Aria's boots (a swap's re-entry, a death's restore, a Continue each
+ * zero aria_ship_state). Without a world row (an image without --one-pool) only the RAM mark keeps it, for one boot. */
 
 #define FRAME_COUNTER (*(volatile u8 *)0x02000000)
 #define IN_PLAY       (*(volatile u8 *)0x02000064)
@@ -326,7 +324,7 @@ static void unclaim(void)
 
 static u32 landed(void)
 {
-    return MAGIC == LANDED || (kernel_world_flags() & SHIP_WORLD_LANDED);
+    return MAGIC == LANDED || (kernel_world_flags() & KERNEL_WORLD_LANDED);
 }
 
 static u32 inside(void)
@@ -404,8 +402,10 @@ void aria_ship_frame(void)
             aria_scene_flags &= ~1u;        /* the landing's question holds him again when it opens */
 #ifndef ARIA_MUT_SHIP_FORGET                /* ship-swap's breakage: nothing kept, so a swap's re-entry lands again */
             MAGIC = LANDED;                 /* (last: the world row's write goes to the save chip) */
-            if ((kernel_world_flags() & (KERNEL_WORLD_FLOWN | SHIP_WORLD_LANDED)) != (KERNEL_WORLD_FLOWN | SHIP_WORLD_LANDED))
-                kernel_world_set(KERNEL_ENGINE_ARIA, KERNEL_WORLD_FLOWN | SHIP_WORLD_LANDED);
+#ifndef ARIA_MUT_SHIP_NO_BIT                /* ship-save's and ship-swap's breakage: the RAM mark only, never the bit */
+            if ((kernel_world_flags() & (KERNEL_WORLD_FLOWN | KERNEL_WORLD_LANDED)) != (KERNEL_WORLD_FLOWN | KERNEL_WORLD_LANDED))
+                kernel_world_set(KERNEL_ENGINE_ARIA, KERNEL_WORLD_FLOWN | KERNEL_WORLD_LANDED);
+#endif
 #endif
         }
         return;

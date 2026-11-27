@@ -43,7 +43,7 @@ and then remains there as a Save/recharge room, functioning the same way it did 
 | Aria EWRAM 0x0203F2A8-0x0203F2B7 (`aria_ship_state`) | +0 the landed mark, +2 phase, +3 timer, +4 flags, +5 the frame's key, +6 the ship's feet (screen y), +8 compositions, +A touches, +C the tiles' signature. Zeroed by every Aria boot. |
 | OBJ slots 8-9 (tiles 0x200-0x20F and 0x280-0x28F with the rows below) | marked in use in Aria's slot table (0x02012FF0) only while the ship is drawn in 05-07, and freed when the room changes. Slots 10-11 stay free (Hammer). |
 | OBJ palette rows 12 (glass, beam) and 13 (body) | in 05-07 while the ship is drawn; the 26 colours need both rows. Row 11 stays free (Hammer). |
-| **Pending:** the world row's bit 4 (0x10, `SHIP_WORLD_LANDED` in `ship.c`), "the ship has landed in the castle" | Asked of the coordinating session, not yet granted. Aria's EWRAM is zeroed by every Aria boot: a swap's re-entry, a death's restore and a Continue all lose the RAM mark. GF's "flown" bit is set at the flight, before the landing, so it cannot tell the first landing from a re-entry. Without a world row (an image without `--one-pool`) only the RAM mark keeps it, for one boot. Granting it also changes lane GF's `goal-flight`, which expects the world flags after the landing's Stay to be exactly 14 (0x0E) and now finds 30 (0x1E: VERIFIED, run 2026-11-26). |
+| The world row's bit 4 (0x10, `KERNEL_WORLD_LANDED` in `kernel.h`; granted 2026-11-26), "the ship has landed in the castle" | Set when the ship has lowered the hero (with "flown", bit 2, if it is not set yet), through `kernel_world_set`; read through `kernel_world_flags`. Every Aria boot (a swap's re-entry, a death's restore, a Continue) zeroes the RAM mark, and GF's "flown" is set at the flight, before the landing, so only this bit tells a re-entry from the first landing and keeps the ship after a reload. Without a world row (an image without `--one-pool`) only the RAM mark keeps it, for one boot. GF's `goal-flight` now expects 30 (0x1E) committed after the landing's Stay, with the coordinating session's OK. |
 
 Measured before the request (VERIFIED, `tools/spikes/x2-neighbour-ends/landing_obj.py`, after a landing, walking and
 attacking): with Soma, slots 0-5, 14 and 15 are in use; with Samus, 0-5 and 12-15. Rows 0, 1, 4 and 6-10 are used by
@@ -57,9 +57,9 @@ world row), with New for either hero starting at the landing's arrival.
 | Check | What | Mutation (each run and failing) |
 |---|---|---|
 | `ship-garden-land-HERO` | The ship comes down to the floor (69-70 frames) and lowers him (24). It is drawn every frame from its first composition. The hero is inside the window on every frame until the beam reaches him. Then he stands at x 160, the window is off, and he is asked. Its 102 tiles equal `tools/ship_gfx.py`'s composition of the Fusion ROM word for word, and its two rows equal Fusion's palette. | `nodraw` (not drawn: fails "drawn"); `nolower` (no window: fails "hidden") |
-| `ship-garden-save-HERO` | Stay at the landing saves (1). A touch asks again, and Stay saves again (2). His death brings him back to the ship (05-07, x 160), with the ship standing (drawn on all 90 frames looked at, no landing again) and nothing asked. | `nocommit` (`ARIA_MUT_LANDING_NO_COMMIT`: 0 saves) |
+| `ship-garden-save-HERO` | Stay at the landing saves (1). A touch asks again, and Stay saves again (2). His death brings him back to the ship (05-07, x 160), with the ship standing (drawn on all 90 frames looked at, no landing again) and nothing asked. Then a soft reset and Continue find him there again, the ship standing and nothing asked, with the RAM mark 0 (the save's bit 4 keeps it). | `nocommit` (`ARIA_MUT_LANDING_NO_COMMIT`: 0 saves); `nobit` (`ARIA_MUT_SHIP_NO_BIT`, the RAM mark only: no ship after the death or the Continue) |
 | `ship-garden-refill-HERO` | Hurt to 20 (Soma's HP, Samus's energy); the touch gives back the maximum, before the question. | `norefill` (`ARIA_MUT_SHIP_NO_REFILL`: still 20) |
-| `ship-garden-swap-HERO` | Touch, Swap: the other hero is in play in 05-07, the ship standing (it never comes down again), the new hero asked, nothing saved (1). | `forget` (`ARIA_MUT_SHIP_FORGET`: the ship comes down again) |
+| `ship-garden-swap-HERO` | Touch, Swap: the other hero is in play in 05-07, the ship standing (it never comes down again: the re-entry is a fresh Aria boot, so the bit keeps it), the new hero asked, nothing saved (1). | `forget` (`ARIA_MUT_SHIP_FORGET`: the ship comes down again); `nobit` (the same) |
 
 Not checked: that the other hero's record is refilled. `aria_heal_other` is the statues' own (lane SW's check), and
 here the other hero's record is full from New.
@@ -89,7 +89,8 @@ In 05-07 after the landing, compared at each step with the ship's tiles before i
 ## 6. Runs (2026-11-26, this branch)
 
 - `make test-unit`: 461 tests OK (one expected failure).
-- The eight `ship-garden-*` checks: PASS. Their five mutations, each on both heroes: every one FAILS at its own step.
+- The eight `ship-garden-*` checks: PASS. Their six mutations, each on both heroes: every one FAILS at its own step
+  (`nobit`: save at the death and at the Continue, swap at its re-entry).
 - Other lanes' checks that pass through 05-07 or the landing: `ship-landing`, `goal-seal-mars-demo`,
   `goal-julius-mars-demo` (Julius's room still loads after 05-07) and `goal-finale-statue-mars-demo` PASS;
-  `goal-flight` FAILS only on the pending bit's 0x10 (section 2).
+  `goal-flight` (expecting 30 after Stay) PASS; its mutations `noflown` and `nostation` still FAIL.

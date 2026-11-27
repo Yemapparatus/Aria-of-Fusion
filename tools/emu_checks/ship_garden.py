@@ -14,7 +14,8 @@ ship-garden-land-HERO    the landing: the ship comes down (its feet's screen y r
 ship-garden-save-HERO    Stay at the landing saves (the kernel's commit, the hero the active one); walking out from
                          under the ship and back touches it: the question again, and Stay saves again; then the
                          hero's death brings him back to the ship (05-07, x 160), the ship standing (drawn, no new
-                         landing) and nothing asked.
+                         landing) and nothing asked; then a soft reset and Continue find him there again, the ship
+                         standing (the save's world row, bit 4: every Aria boot zeroes the RAM).
 ship-garden-refill-HERO  after the landing's save the hero is hurt (Soma's HP, Samus's energy written low); touching
                          the ship gives them back in full, before its question.
 ship-garden-swap-HERO    touching the ship and choosing Swap brings the other hero in at the ship: the other hero in
@@ -22,7 +23,8 @@ ship-garden-swap-HERO    touching the ship and choosing Swap brings the other he
                          of the new hero, nothing saved by the swap.
 
 Mutations (SHIP_GARDEN_MUTATE): nodraw (ARIA_MUT_SHIP_NO_DRAW) and nolower (ARIA_MUT_SHIP_NO_LOWER) break land;
-nocommit (ARIA_MUT_LANDING_NO_COMMIT) breaks save; norefill (ARIA_MUT_SHIP_NO_REFILL) breaks refill; forget
+nocommit (ARIA_MUT_LANDING_NO_COMMIT) breaks save; nobit (ARIA_MUT_SHIP_NO_BIT: the RAM mark only, never the world
+row's bit 4) breaks save's death and Continue and swap's re-entry; norefill (ARIA_MUT_SHIP_NO_REFILL) breaks refill; forget
 (ARIA_MUT_SHIP_FORGET) breaks swap.
 """
 import json
@@ -47,7 +49,7 @@ CX, FLOOR = 160, 144
 TILE0 = 0x200
 MUTATIONS = {"nodraw": "ARIA_MUT_SHIP_NO_DRAW", "nolower": "ARIA_MUT_SHIP_NO_LOWER",
              "nocommit": "ARIA_MUT_LANDING_NO_COMMIT", "norefill": "ARIA_MUT_SHIP_NO_REFILL",
-             "forget": "ARIA_MUT_SHIP_FORGET"}
+             "forget": "ARIA_MUT_SHIP_FORGET", "nobit": "ARIA_MUT_SHIP_NO_BIT"}
 
 
 def _mutation():
@@ -274,6 +276,25 @@ def save(hero):
         R.want(x["room"] == [5, 7] and x["samus"] == (hero == "samus") and x["px"] == CX and x["drawn"] >= 80
                and P_DOWN not in x["phases"] and x["asked"] == 0,
                "X: the death did not bring the hero back to the ship's save, the ship standing: %r", x)
+        # ---------------- C: a soft reset and Continue: the save's world row says the ship landed (bit 4), so it
+        # stands there (every Aria boot zeroes the RAM mark: only the bit can keep it)
+        R.res["C_reset"] = AP.soft_reset(R.p, "aria", "C the soft reset", R.P)
+        R.res["C_files"], _ = AP.screen_files(R.p)
+        AP.choose(R.p, "A")                     # file 1: its options, CONTINUE first (adventure_play's P1)
+        R.res["C_continue"] = AP.launch(R.p, "aria", "C Continue", R.P)
+        c = {"room": [t.read(0x0200009E, 8), t.read(0x0200009F, 8)], "samus": is_samus(t), "phases": set(),
+             "asked": 0, "drawn": 0, "ram_mark": t.read(ST, 16)}
+        for i in range(90):
+            R.p.run(1)
+            c["phases"].add(t.read(ST + 2, 8))
+            c["asked"] = max(c["asked"], t.read(LANDING, 8))
+            c["drawn"] += ours_in_oam(t) >= 3
+        c.update({"px": sx(t.read(PX, 16)), "phases": sorted(c["phases"])})
+        t.shot(os.path.join(R.out, "continued.png"))
+        R.res["C"] = c
+        R.want(c["room"] == [5, 7] and c["samus"] == (hero == "samus") and c["px"] == CX and c["drawn"] >= 80
+               and P_DOWN not in c["phases"] and c["asked"] == 0,
+               "C: Continue did not find the hero at the ship's save with the ship standing: %r", c)
     finally:
         t.close()
     return R.finish()
