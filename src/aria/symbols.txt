@@ -133,6 +133,8 @@ aria_room_record_spawn      0x0800F1FC  thumb   # sub_0800F1FC(record): one room
 aria_gewram_ptr             0x084F0B14  data    # the ROM word holding gEwramData's address (0x02000000), as the code's literals load it
 aria_shop_pool_resume       0x080673D0  thumb   # sub_08067310 (the shop's setup) at its pool tests (ldrh r1, [r0]: r0 = gEwramData+0x37E, r2 = the pool byte, r3 0x37E, r4 = aria_gewram_ptr)
 aria_shop_pool_done         0x080673F0  thumb   # the same after its pool is chosen (ldrb r0, [r6, #0xa]; r4 = aria_gewram_ptr)
+aria_full_restore           0x080213BC  thumb   # sub_080213BC: HP and MP to their maxima, then sub_08021E50(7) (cvaos code_080211F0.c); the boss orb's touch calls it (lane K, batch 16)
+aria_orb_touch_resume       0x080D6DEC  thumb   # sub_080D6B0C (the boss orb's main update) after its touch's restore and two moves: strb r0, [r6, #0xc] (r0 0x40, r5 0, r6 the orb)
 aria_swap_state             0x0203F2E8  data    # Lane S, round R1: u8[8], the statue dialogue's state (swap.c). Granted by the coordinating session (R1-ram.md); zero at every boot
 
 # --- IWRAM ------------------------------------------------------------------------------------------------------------

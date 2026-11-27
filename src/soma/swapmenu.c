@@ -17,8 +17,12 @@
  * gunship; from the mimic's defeat to the Omega's (MARS's SaxDefeated story flag with the event counter below 0x6C,
  * as src/fusion/gomode.c fusion_goal_swap_locked, in images with the station's goal; and the kernel's world flags, as
  * in the castle); a fight: the room's hatches locked and not yet unlocking (gLockedHatches != 0 with gDoorUnlockTimer
- * >= 0: Fusion locks them for a boss and for an ambush). Fusion's own pause refuses scenes and room transitions
- * (ProcessPauseButtonPress: gDisablePauseFlag, gPreventMovementTimer, the pads' poses). Absent: the rule "never".
+ * >= 0: Fusion locks them for a boss and for an ambush); an elevator ride (R2 batch 16, lane K; the lead, 2026-11-27:
+ * "I swapped characters mid elevator ride and got stuck, so forbid that"): gSamusData.pose SPOSE_USING_ELEVATOR, which
+ * Fusion's code holds from the press on the platform to the stop on the other one, for either hero (his body is Samus's
+ * code's while it rides: soma.c), the ride-in of an arrival too. Fusion's own pause refuses scenes and room transitions
+ * (ProcessPauseButtonPress: gDisablePauseFlag, gPreventMovementTimer, the pads' poses; not the elevator's pose, which
+ * is why the ride is refused here). Absent: the rule "never".
  *
  * RAM: none new (W.swap, a byte of amenu.c's struct Wk in gNonGameplayRam, the menu's own while it is up). Breakages
  * (tools/emu_checks/swap_menu.py): SOMA_MUT_SWAP_NO_ENTRY (no fifth entry), SOMA_MUT_SWAP_NO_REFUSAL (never refused),
@@ -35,6 +39,8 @@ typedef signed short s16;
 #define EVENT_COUNTER (*(volatile u8 *)0x03000B87)       /* gEventCounter */
 #define LOCKED_HATCHES (*(volatile u8 *)0x03004E3B)      /* gLockedHatches (mf linker.ld) */
 #define DOOR_UNLOCK_TIMER (*(volatile s8 *)0x03000046)   /* gDoorUnlockTimer */
+#define SAMUS_POSE (*(volatile u8 *)0x03001245)          /* gSamusData.pose (mf linker.ld 0x03001244 + 1) */
+#define SPOSE_USING_ELEVATOR 0x17                        /* mf include/constants/samus.h */
 #define SPRITES 0x03000140u                              /* gSpriteData[24], 0x38 bytes each */
 #define SPRITE_SIZE 0x38u
 #define SPRITE_COUNT 24u
@@ -53,7 +59,7 @@ typedef signed short s16;
 #define PAL_OFF 7u
 #define PAL_DIM 10u
 
-enum { R_NONE = 0, R_ROOMS, R_WINDOW, R_FIGHT };
+enum { R_NONE = 0, R_ROOMS, R_WINDOW, R_FIGHT, R_RIDE };
 u32 soma_warp_entry(void);
 
 u32 soma_swap_entry(void)
@@ -103,6 +109,10 @@ u32 soma_swap_refusal(void)
     r = play_refusal();
     if (r != R_NONE)
         return r;
+#ifndef SOMA_MUT_RIDE_SWAP          /* lane K's breakage (tools/emu_checks/swap_ride.py): a ride is not refused */
+    if (SAMUS_POSE == SPOSE_USING_ELEVATOR)
+        return R_RIDE;              /* lane K, batch 16: an elevator ride, from the press to the stop */
+#endif
     if (kernel_swap_rule() == KERNEL_SWAP_SAVE_ROOMS && !in_save_room())
         return R_ROOMS;
     return R_NONE;

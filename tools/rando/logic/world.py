@@ -627,10 +627,26 @@ class World:
             event; the game refuses the swap while the arena's hatches are locked). The bosses are the events a hero's
             table overrides (capabilities.json "events", soma@fusion). The castle's bosses are their rooms' trigger
             nodes, reached only by the fight, so a castle boss's room asks nothing more here.
+          - during an elevator ride (R2 batch 16, lane K; the lead, 2026-11-27: "I swapped characters mid elevator ride
+            and got stuck, so forbid that"; the game refuses the swap while Samus's pose is SPOSE_USING_ELEVATOR): a
+            ride is one Elevator dock edge, so its two ends (the platforms) take a swap, but the nodes passed only in
+            the middle of a ride do not: those of an area whose every node is an Elevator edge's end (ride: the Main
+            Elevator Shaft's two nodes, rooms 34 and 43, between the Main Elevator and the Sector Hub).
         Scenes and room transitions are moments, not places: the logic has nothing to refuse for them.
-        Mutations: window_swap (the first refusal left out), boss_swap (the second)."""
+        Mutations: window_swap (the first refusal left out), boss_swap (the second), ride_swap (the third)."""
         self.no_swap = set() if MUTATION == "window_swap" else \
             {n for n in (SAX, CONTROLS, "goal:escape") if n in self.nodes}
+        self.ride = set()
+        if MUTATION != "ride_swap":
+            ends = {e["to"] for e in self.edges if e.get("dock_type") == "Elevator"}
+            areas = {}
+            for n in self.nodes:
+                if n.startswith("fusion:") and n.count("/") == 2:
+                    areas.setdefault(n.rsplit("/", 1)[0], []).append(n)
+            for ns in areas.values():
+                if all(n in ends for n in ns):
+                    self.ride.update(ns)
+        self.no_swap |= self.ride
         self.boss_room = {}
         if MUTATION == "boss_swap":
             return

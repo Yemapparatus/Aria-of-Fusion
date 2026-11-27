@@ -17,8 +17,10 @@
  * Refused, the dialogue is Fusion's (MARS's) own, unchanged (the entry is absent): the swap rule "never"; the rule
  * "save rooms" outside a room with a save pad or the gunship; from the mimic's defeat to the Omega's
  * (gomode.c fusion_goal_swap_locked; the kernel's world flags in images without the station's goal); a fight: the
- * room's hatches locked and not yet unlocking (gLockedHatches != 0, gDoorUnlockTimer >= 0). Fusion's pause itself is
- * refused in scenes and room transitions (ProcessPauseButtonPress).
+ * room's hatches locked and not yet unlocking (gLockedHatches != 0, gDoorUnlockTimer >= 0); an elevator ride
+ * (R2 batch 16, lane K; the lead, 2026-11-27: "I swapped characters mid elevator ride and got stuck, so forbid that"):
+ * gSamusData.pose SPOSE_USING_ELEVATOR, from the press on the platform to the stop. Fusion's pause itself is refused in
+ * scenes and room transitions (ProcessPauseButtonPress), but not during a ride.
  *
  * Where (vanilla addresses; the same bytes on vanilla, mars and mars-demo; read in mf's src/menus/pause_screen.c and
  * the disassembly, measured with tools/spikes/swap-anywhere/station_look.py): the dialogue is BG0 (char base 0, map at
@@ -59,6 +61,8 @@ extern u32 fusion_goal_swap_locked(void);                /* gomode.c */
 #define DISABLE_SOFT_RESET (*(volatile u8 *)0x03000025)  /* gDisableSoftReset: EasySleepMenuInit's stage 8 sets it */
 #define LOCKED_HATCHES (*(volatile u8 *)0x03004E3B)      /* gLockedHatches (mf linker.ld) */
 #define DOOR_UNLOCK_TIMER (*(volatile s8_t *)0x03000046)  /* gDoorUnlockTimer */
+#define SAMUS_POSE (*(volatile u8 *)0x03001245)          /* gSamusData.pose (mf linker.ld 0x03001244 + 1) */
+#define SPOSE_USING_ELEVATOR 0x17                        /* mf include/constants/samus.h */
 #define SPRITES 0x03000140u                              /* gSpriteData[24] */
 #define PSPRITE_GUNSHIP 0x1A
 #define PSPRITE_SAVE_PAD 0x1F
@@ -79,7 +83,7 @@ extern u32 fusion_goal_swap_locked(void);                /* gomode.c */
 #define SOUND_ANSWER 0x1FB
 #define F_QUESTION 0x041F
 
-enum { R_NONE = 0, R_ROOMS, R_WINDOW, R_FIGHT };
+enum { R_NONE = 0, R_ROOMS, R_WINDOW, R_FIGHT, R_RIDE };
 enum { A_STAY = 0, A_VANILLA_YES, A_SWAP, A_NO };
 
 /* The answers: their tile groups (top tiles; the bottoms 0x20 on), their map columns, their cursor x (12 px before). */
@@ -174,6 +178,10 @@ static u32 refusal(void)
 #endif
     if (LOCKED_HATCHES && DOOR_UNLOCK_TIMER >= 0)
         return R_FIGHT;
+#ifndef FUSION_MUT_RIDE_SWAP        /* lane K's breakage (tools/emu_checks/swap_ride.py): a ride is not refused */
+    if (SAMUS_POSE == SPOSE_USING_ELEVATOR)
+        return R_RIDE;              /* lane K, batch 16: an elevator ride, from the press to the stop */
+#endif
     if (kernel_swap_rule() == KERNEL_SWAP_SAVE_ROOMS && !in_save_room())
         return R_ROOMS;
     return R_NONE;
