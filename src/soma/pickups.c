@@ -1783,10 +1783,13 @@ static void cb_start(u32 idx, const u8 *t, u32 n)
         /* Lane PC, batch 15: a canister with no soul (the Charged Swing) breaks there too, in the two slots MARS's box
          * takes there at this touch: the set's box slot and the next, or 6 and 7 where the set has no box (mf
          * MessageBannerInit, SPRITE_GFX_SLOT_SPECIAL). The box is held until the break is over and then loads its
-         * graphics and colours anew (cb_step), as it does anyway where the set has none. Souls' canisters keep P9's
-         * rule (no break there). */
+         * graphics and colours anew (cb_step), as it does anyway where the set has none. Batch 16 (the lead,
+         * 2026-11-26: "Yes"): a soul canister too, its souls flying out as anywhere else. SOMA_MUT_PK_SOULS_NO_SLOT:
+         * souls keep P9's rule there (no break), as before batch 16. */
+#ifdef SOMA_MUT_PK_SOULS_NO_SLOT
         if (cb_kinds(t, n))
             return;
+#endif
         slots = SLOTS_DEFAULT;
         for (i = 0; i < 15; i++)
             if (SET_IDS[i] == BANNER_ID && (SET_SLOTS[i] & 7) < 7) {

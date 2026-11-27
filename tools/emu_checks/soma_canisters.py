@@ -18,10 +18,11 @@ soma-canisters-b   soma-canister-break's, which measures the break frame by fram
                      - the box lists the seed's souls in the seed's order, the rest counted ("+N");
                      - P9: the sprite graphics slots the room's set leaves free, counted here from Fusion's RAM
                        (gSpritesetSpriteIds, gSpritesetSpriteGfxSlots) and the graphics lengths in the image
-                       (sSpritesGraphicsLength): when one is free, the break ran in the two highest (Cb.slots), every
+                       (sSpritesGraphicsLength): when one is free, the break ran in the two highest (Cb.slots) (batch
+                       16: where none is, in the two the message box takes there), every
                        soul flew out and was taken (Cb arrived and bursts = the souls), every cell of the souls', the
                        puffs' and the burst's animations fitted, and the sparkles' too unless only one slot is free
-                       (Sector 3 room 19); when none is, no break (Cb.starts unchanged) and the box as before P7;
+                       (Sector 3 room 19);
                      - P9: the OBJ tiles of every slot the room's set takes (but the box's own, which its text is
                        drawn into) the same at the box's release as at the touch (the world stands still between).
                    Round 5 (m8-soma-pickups.md 28; the lead: "Stand aside the level up sign in those rooms"): in
@@ -97,10 +98,14 @@ def set_usage(t, img):
     return used, banner, [(ids[i], slots[i]) for i in range(15) if ids[i] != DEBUG_ID]
 
 
-def expected_slots(used):
+def expected_slots(used, banner=0):
+    """The slots the break takes (Cb.slots: the first in bits 0-3, the second in 4-7): the two highest free ones; where
+    the set leaves none (batch 16, m15-playtest-seed.md 11; the lead: soul canisters break open there too), the two
+    MARS's box takes there: the set's box slot and the next, or 6 and 7."""
     free = [s for s in range(7, -1, -1) if not used >> s & 1]
     if not free:
-        return None
+        b = next((s for s in range(8) if banner >> s & 1), None)
+        return 0x67 if b is None else (b + 1) | (b << 4)
     return free[0] | ((free[1] if len(free) > 1 else 0xF) << 4)
 
 
@@ -259,7 +264,7 @@ def take(t, img, rom, want, spot, things, names, hidden):
     used, banner, ents = set_usage(t, img)
     r["set"] = ["%02x@%d" % e for e in ents]
     r["used"], r["banner_slots"] = used, banner
-    r["want_slots"] = expected_slots(used)
+    r["want_slots"] = expected_slots(used, banner)
     rec0 = bytes(t.mem(REC + 0x10, 0x190))
     cb0 = bytes(t.mem(CB, 0x24))
     side = next((d for d in (-2, 2, -3, 3, -1, 1) if Q.block(t, 0x18, bx + d, by) == 0), -2)

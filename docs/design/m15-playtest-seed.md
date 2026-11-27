@@ -296,4 +296,28 @@ palette row; the break borrows only the box's own slots, before the box loads th
 changed: the data version moves only through the release's code bundle, as with any change to `src/`.
 
 **Question for the lead:** in the rooms where a canister has no free slot, soul canisters still give their souls with no
-break (round P9's rule). Should they break open there too, in the box's slots, as the swing now does?
+break (round P9's rule). Should they break open there too, in the box's slots, as the swing now does? (Answered
+"Yes": section 11.)
+
+## 11. Batch 16 (2026-11-26): soul canisters break open in the rooms with no slot too
+
+The lead's answer to section 10's question: "Yes". **Built** (`src/soma/pickups.c` `cb_start`): where the room's set
+leaves no sprite graphics slot, a soul canister's break now takes the two slots MARS's box takes there (the set's box
+slot and the next, or 6 and 7), as the swing's does since batch 15; its souls fly out and are taken as anywhere else,
+and the box loads its own graphics there after the break. P9's "no break there" is gone for every canister; its
+breakage is kept as `SOMA_MUT_PK_SOULS_NO_SLOT`. `soma-canisters` now expects the break in the box's slots in its
+rooms whose set leaves none (Main Deck room 69, Sector 4 rooms 6 and 28) instead of no break; its other judgements are
+unchanged (the souls, the cells, the set's own slots untouched).
+
+**Check `seed-soul-break`** (`tools/emu_checks/playtest_seed.py`): seed 1 with a red soul swapped into the tank spots of
+Data Courtyard (with MARS's Yakuza bit: no slot, no box in the set) and Habitation Deck (no slot, the box in the set at
+slot 2); for Soma (his swing) and Samus (her beam), each room: the break begun once, one soul flying out and taken, its
+burst, nine puffs, to its end (slots 6-7 and 2-3); MARS's box then shows with its own graphics in its slots, byte for
+byte as the image's, and closes; the soul given (his record as Aria's own taking gives it,
+`soma_canister_break.give_model`, or the foreign record's bit of the spot for her); nothing of the canister left drawn.
+PASS, four rooms (VERIFIED, run). Mutation `SOMA_SOUL_MUTATE=noslot` (`SOMA_MUT_PK_SOULS_NO_SLOT`): FAIL, 10 problems,
+both rooms of both heroes (VERIFIED, run).
+
+Also run, all PASS (VERIFIED): `seed-swing-break`, `seed-canister-slots`, `soma-pickup-pictures`, `soma-canisters-a`,
+`-b`, `foreign-canister-break`. **Resources:** none (the break borrows only the box's own slots, before the box loads
+them).
