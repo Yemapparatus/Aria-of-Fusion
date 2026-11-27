@@ -22,7 +22,20 @@
  * fusion_quicksave) and before the next live copy is written, so outside the swap's own room visit the blocks are
  * Fusion's again (they reform as they would after leaving the room).
  * Breakage (tools/emu_checks/swap_menu.py, swap-blocks): FUSION_MUT_SWAP_BLOCKS_BACK (nothing kept: the blocks come
- * back, as before). */
+ * back, as before).
+ *
+ * R2 batch 16, lane K (the lead, 2026-11-27: "Missile block guarding min--fridge re-formed when I went to exit. Ensure
+ * blocks that are supposed to stay broken do so"; docs/design/m14-swap.md 11). Fusion keeps one invariant on these
+ * lists that the cleanup above broke: a list holds exactly its count of entries and every byte after them is 0xFF
+ * (mf block.c BlockStoreSingleNeverReformBlock appends at the first entry whose room is 0xFF and writes no new end;
+ * SramWrite_WorldData saves count x 3 bytes, rounded up to 4; SramRead_WorldData fills the lists with 0xFF and reads
+ * them back). The cleanup moved the entries after a marker down and ended the list with one 0xFF, leaving the swap's
+ * old entries behind it; Fusion's next never-reform block took that end, the old entries became part of the list
+ * again past its count, and the next block after them lay past the count: the next store (a swap, a crossing, a save)
+ * dropped it, and the block came back (measured in 5/45, Flooded Tower's missile block beside the Mini-Fridge: tools/
+ * spikes/batch16-k/nr_probe.py drift). Now the cleanup fills everything after the kept entries with 0xFF and sets the
+ * count to them, and a swap's keeping sets the count to the list's own length, so the count and the list agree at
+ * every store. Breakage (tools/emu_checks/blocks_stay.py): FUSION_MUT_NR_OLD_CLEANUP (the cleanup of batch 14). */
 #include "kernel.h"
 #include "crossings.h"
 
@@ -73,6 +86,34 @@ void fusion_swap_blocks_cleanup(void)
 {
     u32 a, max, r, w;
 
+#ifndef FUSION_MUT_NR_OLD_CLEANUP
+    for (a = 0; a < AREA_COUNT; a++) {
+        u8 *l = list_of(a, &max);
+        u32 n = NR_COUNT[a], e;
+
+        if (n > max)
+            n = max;
+        for (r = w = 0; r < n && l[r * NR_ENTRY] != 0xFF; ) {
+            if (l[r * NR_ENTRY] == MARK_ROOM && l[r * NR_ENTRY + 2] == MARK_TAG) {
+                r += 1u + l[r * NR_ENTRY + 1];
+                continue;
+            }
+            if (w != r) {
+                l[w * NR_ENTRY] = l[r * NR_ENTRY];
+                l[w * NR_ENTRY + 1] = l[r * NR_ENTRY + 1];
+                l[w * NR_ENTRY + 2] = l[r * NR_ENTRY + 2];
+            }
+            w++;
+            r++;
+        }
+        for (e = w * NR_ENTRY; e < max * NR_ENTRY; e++)   /* Fusion's invariant: nothing but 0xFF after the count */
+            if (l[e] != 0xFF)
+                l[e] = 0xFF;
+        if (NR_COUNT[a] != w)
+            NR_COUNT[a] = (u8)w;
+    }
+    return;
+#endif
     for (a = 0; a < AREA_COUNT; a++) {
         u8 *l = list_of(a, &max);
         for (r = w = 0; r < max && l[r * NR_ENTRY] != 0xFF; ) {
@@ -143,7 +184,11 @@ void fusion_swap_keep_blocks(void)
     l[mark * NR_ENTRY + 2] = MARK_TAG;
     if (used < max)
         l[used * NR_ENTRY] = 0xFF;
+#ifndef FUSION_MUT_NR_OLD_CLEANUP
+    NR_COUNT[area] = (u8)used;                         /* lane K: the count is the list's length, the marker's run in it */
+#else
     NR_COUNT[area] = (u8)(NR_COUNT[area] + 1 + n);     /* SramWrite_WorldData saves count * 3 bytes of the list */
+#endif
 }
 
 #endif

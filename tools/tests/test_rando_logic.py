@@ -350,6 +350,32 @@ class TestCombinedWorld(unittest.TestCase):
         W.edge_cost = cost(False)
         self.assertIn(ev, sweep(W, {}, start_hero="soma", starting=self.ALL, swap="anywhere").events)
 
+    def test_no_swap_during_an_elevator_ride(self):
+        """R2 batch 16, lane K (docs/design/m14-swap.md 11; the lead, 2026-11-27: "I swapped characters mid elevator
+        ride and got stuck, so forbid that"): the nodes passed only in the middle of a ride (the Main Elevator Shaft's)
+        take no swap; the platforms at a ride's ends do. A sweep where Soma cannot ride into the shaft himself: with
+        "anywhere" he never reaches its nodes, though Samus rides through them. Mutation ride_swap (no ride nodes)
+        fails it."""
+        W = load_world()
+        shaft = "fusion:Main Deck/Main Elevator Shaft/"
+        self.assertEqual(W.ride, {n for n in W.nodes if n.startswith(shaft)})
+        self.assertEqual(len(W.ride), 2)
+        for n in W.ride:
+            self.assertFalse(W.swap_ok(n, set()))
+        for n in ("fusion:Main Deck/Sector Hub/Elevator to Main Elevator Shaft",
+                  "fusion:Main Deck/Main Elevator/Elevator to Main Elevator Shaft"):
+            self.assertTrue(W.swap_ok(n, set()), n)
+        orig = W.edge_cost
+
+        def cost(e, h, inv, events):
+            if h == "soma" and e["to"].startswith(shaft) and not e["from"].startswith(shaft):
+                return None
+            return orig(e, h, inv, events)
+        W.edge_cost = cost
+        r = sweep(W, {}, start_hero="samus", starting=self.ALL, swap="anywhere")
+        self.assertTrue(any(n.startswith(shaft) for n in r.reached["samus"]))
+        self.assertFalse(any(n.startswith(shaft) for n in r.reached["soma"]))
+
     def test_graham_by_either_hero(self):
         """The lead, 2026-11-21: Samus equips the rolled souls from Soma's menu, so either hero beats Graham when Soma's
         inventory holds them and the books are found."""
