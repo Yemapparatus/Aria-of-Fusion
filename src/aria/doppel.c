@@ -384,45 +384,24 @@ s32 aria_dg_equip_update(void *page)
  * BG0CNT is 0x1C00 and the room's layers use char base 2, BG0 names only the HUD's tiles 0x208-0x24C and char base 0
  * holds no other pixel; Aria's map (BG0CNT 0x1C40) names tiles 1-0x37 and 0x3E-0x27F of it, not 0x38-0x3D; the pause
  * menu's BG1 (char base 0) loads its art over 0x00-0xFE and leaves it there on closing. So the mark is drawn only while
- * BG0CNT is 0x1C00, BG0 is on, no other layer shown uses char base 0 (03-23's mode-1 BG2 does) and the HUD is not
+ * BG0CNT is 0x1C00, BG0 is on, no other layer shown uses char base 0 (03-23's mode-1 BG2 does; since batch 16 an
+ * affine layer there moves the mark to tile 0x3E0 instead, below) and the HUD is not
  * hidden (gEwramData+0x42C bit 5, which sub_08042E98 itself tests), and the tile is written again whenever it differs
  * (after the menu). Otherwise, and for anyone but Soma, the cell is emptied if it is the mark's. Called from
  * aria_dg_hud_hook (doppel.s) at every draw of the HP display. No RAM of its own. */
-#define HUD_TILE 0x038
-#define HUD_TILE_VRAM ((volatile u32 *)(0x06000000 + HUD_TILE * 32))
+#define HUD_TILE 0x038              /* where an affine sky covers it, 0x3E0 (batch 16: compass.c aria_hud_tiles) */
+#define HUD_TILE_HIGH 0x3E0
 #define HUD_ROW 13
 #define HUD_CELL (BG0_MAP[3 * 32 + 4])
-#define HUD_ENTRY ((u16)(HUD_ROW << 12 | HUD_TILE))
-#define REG_DISPCNT (*(volatile u16 *)0x04000000)
-#define REG_BGCNT ((volatile u16 *)0x04000008)
-#define HUD_FLAGS (*(volatile u32 *)0x0200042C)     /* gEwramData+0x42C: bit 5, the HP display not drawn */
+#define HUD_ENTRY(t) ((u16)(HUD_ROW << 12 | (t)))
 
-static u32 hud_place_ok(void)
-{
-    u32 d = REG_DISPCNT, i;
-    if (REG_BGCNT[0] != 0x1C00 || !(d & 0x0100) || (HUD_FLAGS & 0x20))
-        return 0;
-#ifndef ARIA_MUT_DG_MARK_SHOWN_ONLY
-    /* Lane PA, batch 14 (the lead, 2026-11-26: "In the Stormy Towers section of Quarters, there's a few broken
-     * graphics in the background sky"; m15-playtest-castle.md 12). 04-00's sky is a mode-1 affine BG2 on char base 0,
-     * 8 bits a pixel, so VRAM 0x06000700 is one of its tiles. While the room comes in, BG2 is set up before it is
-     * shown, and the test below (shown layers only) let the mark be written over the sky's tile: measured as Soma, the
-     * tile held the mark's glyph and the sky a broken cell; as Samus (no mark) the sky's own. So a layer set up on
-     * char base 0 (its BGxCNT set) counts whether or not it is shown yet, and nothing is written outside play
-     * (gEwramData+0x64 1).
-     * ARIA_MUT_DG_MARK_SHOWN_ONLY is the check's breakage (the test of before). */
-    if (*(volatile u8 *)0x02000064 != 1)
-        return 0;
-    for (i = 1; i < 4; i++)
-        if (((d & (0x100u << i)) || REG_BGCNT[i]) && ((REG_BGCNT[i] >> 2) & 3) == 0)
-            return 0;                                  /* (a layer never set up holds 0: not counted) */
-#else
-    for (i = 1; i < 4; i++)
-        if ((d & (0x100u << i)) && ((REG_BGCNT[i] >> 2) & 3) == 0)
-            return 0;
-#endif
-    return 1;
-}
+/* Where the mark is drawn: 0 nowhere, else its BG0 tile (compass.c, shared with the compass's two tiles). Lane PA
+ * (batch 14, the lead's broken sky in the Stormy Towers; m15-playtest-castle.md 12): a layer set up on char base 0
+ * counts before it is shown and nothing is written outside play; lane C (batch 16, the lead's lost compass there;
+ * m15-compass.md 9): with an affine layer on char base 0 (the sky: 8-bit tiles over 0x06000000-0x06003FFF) the mark
+ * goes to BG0 tile 0x3E0 (VRAM 0x06007C00) instead of nowhere. ARIA_MUT_DG_MARK_SHOWN_ONLY is PA's check's breakage
+ * (the test of before batch 14); ARIA_MUT_CP_SKY_NONE batch 16's (nothing where the sky lies). */
+extern u32 aria_hud_tiles(void);
 
 /* The glyph of ch in Aria's small font, rows 0-6 at the tile's rows 1-7, columns as the font has them (its column 0
  * is the glyph's left spacing), in the row's lightest colour with a one-pixel edge of its darkest. */
@@ -471,17 +450,19 @@ void aria_dg_hud(void)
         *(volatile unsigned short *)(PB + 0x20) = 0;    /* the block's current MP (0x0201327C) */
 #endif
 #ifndef ARIA_MUT_DG_NO_HUD
-    if (eligible() && hud_place_ok()) {
+    u32 at;
+    if (eligible() && (at = aria_hud_tiles()) != 0) {
+        volatile u32 *tv = (volatile u32 *)(0x06000000 + at * 32);
         u32 g[8], i;
         hud_glyph(D.set ? 'B' : 'A', g);
         for (i = 0; i < 8; i++)
-            if (HUD_TILE_VRAM[i] != g[i])
-                HUD_TILE_VRAM[i] = g[i];
-        if (HUD_CELL != HUD_ENTRY)
-            HUD_CELL = HUD_ENTRY;
+            if (tv[i] != g[i])
+                tv[i] = g[i];
+        if (HUD_CELL != HUD_ENTRY(at))
+            HUD_CELL = HUD_ENTRY(at);
         return;
     }
 #endif
-    if (HUD_CELL == HUD_ENTRY)
+    if (HUD_CELL == HUD_ENTRY(HUD_TILE) || HUD_CELL == HUD_ENTRY(HUD_TILE_HIGH))
         HUD_CELL = 0;
 }
