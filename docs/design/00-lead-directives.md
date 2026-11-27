@@ -4294,3 +4294,21 @@ hit), the lead answered:
 What this fixes: the note "Chaos mini-orbs were really hard to hit when shooting with a fully upgraded beam" is about
 **the small blue homing orbs of Chaos's second phase**. GA's first-phase fix stays; GA now measures and fixes the
 second phase's orbs against her beams, plain and fully upgraded.
+
+## 2026-11-26: what a warp to start keeps
+
+Asked whether a warp to start should keep everything gained since the last save (a teleport, nothing saved) or go back
+to the last save as a death does, and whether Samus's warp on the station should match, the lead answered:
+
+> Warp to start loses anything not done since the last save
+
+What this fixes:
+
+- **Every warp to start goes back to the last save, as a death does**, then sets the hero down at the start of the
+  world they warped from: the castle's warp at its first room (00-00), the station's at MARS's starting location.
+  Nothing is saved by a warp. A file never saved starts over as New.
+- **Samus's own warp on the station matches.** Today it puts the station back only to her last arrival (a crossing, a
+  swap or a save); it now goes back to the last save, like the new two.
+- **Reading:** the hero who warps stays the hero (Soma warps without swapping, as asked on 2026-11-26), not the hero
+  who made the save; the warps are refused only where the menus are (scenes, transitions), since a restore is clean
+  wherever a death is.
