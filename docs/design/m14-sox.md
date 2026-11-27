@@ -716,3 +716,68 @@ passes on it (VERIFIED). The mimic of 13.1 is in it.
    resistance in place of Dark, B.O.X. resists Fire, B.O.X. 2 Dark)? Built: their own kept.
 4. The Core-X (Charge, Wide and the ability cores): stay neutral, as "Core bosses are neutral" said, or take their
    sectors' weaknesses too? And the SA-X and the Omega, Ice, or the Main Deck's Sword?
+
+**Answered** (the lead, `00-lead-directives.md` on m1, ef45db9): "Good for now, I'll check. Yes, yes, yes, yes".
+Batch 15 (14) builds them.
+
+## 14. Batch 15: the lead's answers to 13.4 (m1 at ef45db9)
+
+### 14.1 Bosses' resistances follow their sector too
+
+The rule (`elements.c` ROWS, VERIFIED by the elements checks below): a boss fought in a sector is weak to, and resists,
+what that sector's enemies are weak to and resist. Yakuza keeps the lead's Fire (and Holy) and, fought in the Main
+Deck, resists what the Main Deck's enemies resist: nothing (**Reading**: the same rule, which the coordinator asked to
+apply to every boss). The Core-X stay neutral; the SA-X and the Omega stay Ice.
+
+| Boss | Where | Weak | Resists before | Resists after |
+|---|---|---|---|---|
+| Arachnus | Main Deck room 38 | Sword | none | none |
+| Yakuza | Main Deck room 86 | Fire, Holy | Dark | **none** |
+| The SA-X, its monster, its other sprites | Main Deck | Ice | none | none |
+| The Omega Metroid | Main Deck room 63 | Ice | none | none |
+| Charge Core-X and every other Core-X | (their rooms) | neutral | none | none |
+| Ridley | Sector 1 room 27 | Sword | Fire | **none** |
+| Zazabi (no row) | Sector 2 room 18 | Fire | none | none |
+| Nettori | Sector 2 room 22 | Fire | Ice | **none** |
+| B.O.X. | Sector 3 room 23 | Ice | none | **Fire** |
+| Serris (no row) | Sector 4 room 42 | Thunder | Fire, Ice | Fire, Ice |
+| Nightmare | Sector 5 room 20 | Fire | Dark | **Ice** |
+| Mega Core (no row) | Sector 6 room 13 | Holy | Dark | Dark |
+| B.O.X. 2 | Sector 6 room 16 | Holy | none | **Dark** |
+
+**Checks** (the bosses' stand-in, `soma_elements.py` `BOSSES`). Each step holds a weapon of the element whose
+resistance changed:
+- Yakuza: Kaladbolg (Dark) ×1, was half.
+- Ridley: Mandragora's blast (Flame) ×1, was half.
+- Nettori: Rahab's Sword ×1, was half.
+- B.O.X.: Laevatain half, was ×1.
+- Nightmare: Kaladbolg ×1, was half; Rahab's Sword half, added.
+- B.O.X. 2: Kaladbolg half, was ×1.
+
+Mutation `bossres` (SOMA_EL_MUT_BOSS_RES_OWN: the sectors' weaknesses with the bosses' own resistances of before)
+fails those steps; `bossown` (batch 14) still fails boss3, boss5 and boss6.
+
+### 14.2 Yakuza's fire effect: the tiles and row it can have (measured; asked, not yet used)
+
+The lead: its fire hit effect is to be drawn. Its room leaves no sprite graphics slot free (13.2), so the effect needs
+OBJ tiles and a palette row of its own there. Measured (VERIFIED, `tools/spikes/sx14/yakuza_free.py`): the
+soma-boss-yakuza session as it is, 5,615 frames in Main Deck room 86 (the grab, the slam, both phases, its Space Jump
+Core-X broken and absorbed). It recorded every shown OAM entry's tiles and row, every frame, and OBJ VRAM and the
+palette every 30 frames.
+
+- **Palette rows** drawn with: 0-6, 8, 9, 11, 12, 14. Never drawn with: 7 and 13, neither ever written; 10 and 15,
+  written but not drawn. Row 13 is sprite slot 5's row, which the next room's set loads again.
+- **Tiles** no entry drew from, in two tile rows of 12 columns or more (an effect's shape, `elemfx.c`): all in the
+  lower half (0x000-0x1FF), which the sprite slots do not hold. Tile rows 4-5 are Soma's red soul tiles (0x80-0x9C,
+  0xA0-0xBC, m3-heroes.md 6), unused only because he threw none. **Tile rows 10-11, 0x140-0x17F**, all 32 columns:
+  no entry drew from them in the whole fight.
+- **But they are not empty:** 63 of the 64 hold Fusion's common sprites (`sCommonSpritesGfx`, mf `hud_data.c`, copied
+  to OBJ tile 0x40 on by `HudGenericLoadCommonSpriteGfx` when the game is entered, not at a room load: a mark written
+  there stayed through a door into room 44). Their source is in ROM, unpacked: tiles 0x140-0x17F are 0x083E619C on,
+  both bases (VERIFIED: found byte for byte in the vanilla and MARS ROMs; tile row 11 is 0x400 bytes after row 10).
+  So an effect drawn there must put those tiles back from ROM when it ends (no RAM needed).
+
+**Asked of the coordinating session** (R2-ram.md), not yet used: OBJ tiles 0x148-0x15F and 0x168-0x17F (columns 8-31
+of tile rows 10-11, `elemfx.c`'s two places) and OBJ palette row 13, only in Main Deck room 86 while an effect of his is
+out, each tile written back from 0x083E619C + its offset when the effect ends or the room changes. The check that it is
+drawn, and its mutation, follow the grant.
