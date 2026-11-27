@@ -4323,3 +4323,14 @@ as MARS's own warp plays it) before the hero moves is acceptable, the lead answe
 What this fixes: the animation stays as built (SW, 526ab29). Also recorded from SW's batch: in the castle a swap keeps
 the 16 breakable walls Aria's save flags carry; while one of 05-14's two flagless walls is broken, SWAP is refused in
 that room (the decision of 2026-11-26: never leave the hero inside solid ground).
+
+## 2026-11-26: the Arena candle ships unchecked; the lead checks it in play
+
+Told that the three candle spots are converted in the image (lane D, b4eae1e), two of them seen holding the seed's
+item in play, while the Arena's (08-06) could not be reached by the check (the camera stays on the room's first screen
+after a room request), the lead answered:
+
+> You can ship it with the assumed fix and I'll confirm in playtest
+
+What this fixes: batch 14 takes lane D's candles as they are; the Arena spot is the lead's to confirm in play. Letting
+every item (Samus's, keycards, Metroids, the Charged Swing) stand at the three candles goes to the next batch.
