@@ -90,7 +90,7 @@ static u32 place_ok(void)
     if (REG_BGCNT[0] != 0x1C00 || !(d & 0x0100) || (HUD_FLAGS & 0x20))
         return 0;
 #ifndef ARIA_MUT_DG_MARK_SHOWN_ONLY
-    /* Lane PA, batch 14 (the stormy towers' sky; m15-playtest-castle.md 8; as doppel.c hud_place_ok): a layer set up
+    /* Lane PA, batch 14 (the stormy towers' sky; m15-playtest-castle.md 12; as doppel.c hud_place_ok): a layer set up
      * on char base 0 counts before it is shown (04-00's mode-1 sky has 8-bit tiles over 0x06000720-0x0600075F:
      * measured, the compass's digits written there while the room came in), and nothing is written outside play. */
     if (*(volatile u8 *)0x02000064 != 1)

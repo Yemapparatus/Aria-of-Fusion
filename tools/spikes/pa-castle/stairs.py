@@ -1,4 +1,4 @@
-"""Spike (lane PA, batch 14; m15-playtest-castle.md 7): Samus on the Floating Garden's diagonal stairs to the Golem's
+"""Spike (lane PA, batch 14; m15-playtest-castle.md 11): Samus on the Floating Garden's diagonal stairs to the Golem's
 block in 05-13 (the lead, 2026-11-26: "Samus got stuck on the stairs in the Garden room containing a Golem").
 
 The MARS demo image (slib), New as SAMUS (the ride and the crossing), her kit; Aria's room request into 05-13, then

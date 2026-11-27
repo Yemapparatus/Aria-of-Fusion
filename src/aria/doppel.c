@@ -404,7 +404,7 @@ static u32 hud_place_ok(void)
         return 0;
 #ifndef ARIA_MUT_DG_MARK_SHOWN_ONLY
     /* Lane PA, batch 14 (the lead, 2026-11-26: "In the Stormy Towers section of Quarters, there's a few broken
-     * graphics in the background sky"; m15-playtest-castle.md 8). 04-00's sky is a mode-1 affine BG2 on char base 0,
+     * graphics in the background sky"; m15-playtest-castle.md 12). 04-00's sky is a mode-1 affine BG2 on char base 0,
      * 8 bits a pixel, so VRAM 0x06000700 is one of its tiles. While the room comes in, BG2 is set up before it is
      * shown, and the test below (shown layers only) let the mark be written over the sky's tile: measured as Soma, the
      * tile held the mark's glyph and the sky a broken cell; as Samus (no mark) the sky's own. So a layer set up on

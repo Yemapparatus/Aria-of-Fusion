@@ -1,4 +1,4 @@
-"""Spike (lane PA, batch 14; m15-playtest-castle.md 8): the Inner Quarters' stormy towers' sky (the lead, 2026-11-26:
+"""Spike (lane PA, batch 14; m15-playtest-castle.md 12): the Inner Quarters' stormy towers' sky (the lead, 2026-11-26:
 "In the Stormy Towers section of Quarters, there's a few broken graphics in the background sky").
 
 On IMG (default: the demo image; a seed's with IMG and IMG_INFO): New as Soma, 00-14's statue; HERO=samus swaps there.

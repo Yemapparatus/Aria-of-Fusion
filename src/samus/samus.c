@@ -2457,7 +2457,7 @@ static void spike_check(void)
         u32 any = spike_cell(head);
 #ifndef SM_MUT_CEILING_HEAD_ONLY
         /* Lane PA, batch 14 (the lead, 2026-11-26: "In the lower clock tower, post Skula check, the downward facing
-         * spikes on the ceiling do no damage to Samus"; m15-playtest-castle.md 6). The Clock Tower's shafts (06-21,
+         * spikes on the ceiling do no damage to Samus"; m15-playtest-castle.md 10). The Clock Tower's shafts (06-21,
          * 06-23, 06-24 and others) hang two rows of spike cells (0x04: no solid side, a hurting effect) under a solid
          * ceiling (tools/spikes/pa-castle/ceiling_scan.py). A jump that reaches the solid row stops her head on it,
          * inside the spikes, where the cell above her head is the solid one: nothing was taken. Aria's own hero is

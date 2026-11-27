@@ -1,4 +1,4 @@
-"""Spike (lane PA, batch 14; m15-playtest-castle.md 6): jumps into a room's ceiling spikes, Soma against Samus.
+"""Spike (lane PA, batch 14; m15-playtest-castle.md 10): jumps into a room's ceiling spikes, Soma against Samus.
 
 The MARS demo image (slib); HERO=soma or samus (New, and for her the ride and the crossing); Aria's room request into
 ROOM at X, Y (default 06-21 at 90, 150); then A held 20 frames and let go 20, for FRAMES frames (default 400), drifting

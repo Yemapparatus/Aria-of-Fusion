@@ -1,4 +1,4 @@
-"""Spike (lane PA, batch 14; docs/design/m15-playtest-castle.md 6): the castle's ceiling spikes, room by room (the lead,
+"""Spike (lane PA, batch 14; docs/design/m15-playtest-castle.md 10): the castle's ceiling spikes, room by room (the lead,
 2026-11-26: "In the lower clock tower, post Skula check, the downward facing spikes on the ceiling do no damage to
 Samus").
 

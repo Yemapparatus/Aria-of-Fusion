@@ -1,5 +1,5 @@
 """Lane PA, batch 14 (the lead, 2026-11-26: "In the Stormy Towers section of Quarters, there's a few broken graphics in
-the background sky"; docs/design/m15-playtest-castle.md 8; src/aria/doppel.c hud_place_ok).
+the background sky"; docs/design/m15-playtest-castle.md 12; src/aria/doppel.c hud_place_ok).
 
 soma-stormy-sky   Lane D's seed image (drops.seed_build with seed 1 of the generator in its seed tables, as the
                   randomizer composes it: the Doppelganger mark and the castle's compass both there). One tracer
