@@ -472,5 +472,10 @@ with mina and the ship"; "also the new warps once built" (the coordinating sessi
   swapping; Samus's own is the L prompt "Warp, or swap characters?" (`m15-swap-anywhere.md`). Not yet seen built here:
   the coordinating session checks the text against SW's result before the release.
 
+**A warp loses what was not saved** (the lead, 2026-11-26, relayed: "Warp to start loses anything not done since the
+last save"): the warp part now says that each of the three warps goes back to the last save as a death does, sets the
+hero down at the start of the world warped from (the castle's first room, or the station's start), saves nothing, and
+keeps the hero. Written as the lead decided it; not yet seen built here (lane SW's).
+
 Checks at 0e4ed7f (VERIFIED, run 2026-11-26): `make test-unit` 460 OK (one skipped, one expected failure); `make web-equal`
 PASS; `make web-firefox` PASS (the links under a Pages-like server, 10 of 10; seed 1 ab37e455, the command line's).

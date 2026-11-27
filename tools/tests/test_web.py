@@ -236,7 +236,9 @@ class HowToPlay(unittest.TestCase):
     def test_parts(self):
         for anchor, words in (("how-compass", ("Cemetery", "progression item", "soul in a canister")),
                               ("how-travel", ("To castle", "Return to the station?", "Mina", "Arikado")),
-                              ("how-warp", ("beside SWAP", "castle's first room", "without swapping"))):
+                              ("how-warp", ("beside SWAP", "castle's first room", "without swapping",
+                                            "loses everything since your last save", "saves nothing",
+                                            "stays the hero"))):
             self.assertIn('id="%s"' % anchor, self.how)
             for w in words:
                 self.assertIn(w, self.how, (anchor, w))
