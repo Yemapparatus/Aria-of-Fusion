@@ -42,6 +42,12 @@ samus-balls-mars-demo   The Top Floor's wrecking ball (09-18: special object 0x1
   the ball, B tapped every 12 frames for 300 frames. Judged: the swing's speed (the parent's +0x50) moved, and the wall
   entity is gone (its update no longer the wall's: broken), as Soma's swings break it.
 Mutation: SAMUS_BALLS_MUTATE=none (SM_MUT_NO_BALLS): the ball takes nothing from her; the wall stands.
+samus-balls-behind-mars-demo   The same from behind the wall (the lead, 2026-11-23: "Samus wave beam should allow
+  breaking the top floor dead end wrecking ball from behind"; lane PA): 09-18 at x 156, against the wall, facing LEFT,
+  B tapped every 12 frames for up to 600 frames: her Wave Beam (the demo kit's beams 0x1F) through the wall to the ball,
+  84 px from her. The same judgment (measured: the wall broken after about 370 frames; from there Aria's push adds
+  only on every other hit, by the side the ball is on). Mutation: SAMUS_BALLS_MUTATE=window80 (SM_MUT_BALL_WINDOW_80): Aria's 80 px window;
+  the ball takes nothing from there and the wall stands.
 
 samus-chests-mars-demo   The Forbidden Area's chests (special object 0x18; the lead: "a long hallway with treasure chests,
   then in the next room there's a chest containing a bunch of Rippers"; src/samus/candles.c chests). Two sessions,
@@ -427,7 +433,7 @@ def samus_hurtbox(check="samus-hurtbox-mars-demo", base="mars-demo"):
     return not P, res
 
 
-def samus_balls(check="samus-balls-mars-demo", base="mars-demo"):
+def samus_balls(check="samus-balls-mars-demo", base="mars-demo", behind=False):
     if C.base_unavailable(base):
         return C.base_unavailable(base)
     out = C.out_dir(check)
@@ -436,6 +442,8 @@ def samus_balls(check="samus-balls-mars-demo", base="mars-demo"):
     opts.update(W.starts())
     if mut == "none":
         opts["defines"] = {"SM_MUT_NO_BALLS": 1}
+    elif mut == "window80":
+        opts["defines"] = {"SM_MUT_BALL_WINDOW_80": 1}
     img, _ = C.build_variant("balls-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -450,7 +458,7 @@ def samus_balls(check="samus-balls-mars-demo", base="mars-demo"):
         W.step_off_and_board(p, 0, P, "board")
         W.elevator_to_castle(p, P, "elevator")
         p.run(100)
-        aria_room_request(t, 9, 18, 30, 150)
+        aria_room_request(t, 9, 18, 156 if behind else 30, 150)
         p.run(40)
         res["room"] = list(W.a_room(t))
         ents = {}
@@ -460,14 +468,23 @@ def samus_balls(check="samus-balls-mars-demo", base="mars-demo"):
         res["slots"] = ents
         par, wall = ents.get(0x13), ents.get(0x09)
         wall_fn = t.read(P0 + wall * SLOT, 32) if wall else None
-        t.keys("RIGHT")
+        t.keys("LEFT" if behind else "RIGHT")
         p.run(3)
+        res["x"] = W.a_x(t)
+        res["beams"] = "0x%02X" % t.read(0x02035800 + 0x1310 + 0x0A, 8)   # the Wave Beam goes through the wall
         speeds = []
-        for f in range(300):
+        for f in range(600 if behind else 300):
+            if wall and res.get("broken_at") is None and t.read(P0 + wall * SLOT, 32) != wall_fn:
+                res["broken_at"] = f                   # (from behind the swing builds on every other hit: longer)
+            if behind and f >= 300 and res.get("broken_at") is not None:
+                break
             t.keys("B" if f % 12 < 2 else "none")
             p.run(1)
             if par:
                 speeds.append(t.read(P0 + par * SLOT + 0x50, 32))
+                if f % 10 == 0:
+                    res.setdefault("swing", []).append(["0x%04X" % (t.read(P0 + par * SLOT + 0x48, 32) & 0xFFFF),
+                                                        T.s32(speeds[-1]) if hasattr(T, "s32") else speeds[-1]])
             if f == 150:
                 t.shot(os.path.join(out, "ball.png"))
         t.keys("none")
@@ -847,6 +864,7 @@ def samus_freeze_parts(check="samus-freeze-parts-mars-demo", base="mars-demo"):
     return not P, res
 
 
-CHECKS = {"samus-freeze-parts-mars-demo": samus_freeze_parts, "samus-ceiling-mars-demo": samus_ceiling, "samus-warp-mars-demo": samus_warp, "samus-ride-mars-demo": samus_ride, "samus-legion-mars-demo": samus_legion, "samus-chests-mars-demo": samus_chests, "samus-balls-mars-demo": samus_balls, "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
+CHECKS = {"samus-freeze-parts-mars-demo": samus_freeze_parts, "samus-ceiling-mars-demo": samus_ceiling, "samus-warp-mars-demo": samus_warp, "samus-ride-mars-demo": samus_ride, "samus-legion-mars-demo": samus_legion, "samus-chests-mars-demo": samus_chests, "samus-balls-mars-demo": samus_balls,
+          "samus-balls-behind-mars-demo": lambda: samus_balls("samus-balls-behind-mars-demo", behind=True), "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
           "samus-crate-mars-demo": samus_crate, "samus-elevator-mars-demo": samus_elevator,
           "samus-hurtbox-mars-demo": samus_hurtbox}

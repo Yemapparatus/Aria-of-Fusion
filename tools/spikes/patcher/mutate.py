@@ -34,6 +34,10 @@ MUTATIONS = {
                         "tools/tests/test_patch.py"),
     "unheld-not-refused": (PATCH + "compose.py", "    unsupported = unheld(spec)\n    if unsupported:\n",
                            "    unsupported = unheld(spec)\n    if False:\n", "tools/tests/test_patch.py"),
+    "palette-places": ("tools/rando/gen/settings.py", 'COSMETIC = ("compass", "castle_palette")', 'COSMETIC = ("compass",)',
+                       "tools.tests.test_patch.CastlePaletteTest"),
+    "palette-look-ignored": (PATCH + "make.py", "relocated_aria(aria if aria_look is None else aria_look, relink, L)",
+                             "relocated_aria(aria, relink, L)", "tools.tests.test_patch.CastlePaletteTest"),
     "mars-count-unchecked": (PATCH + "mars.py", "    if len(majors) != MAJORS or len({m[\"source\"] for m in majors}) != MAJORS:",
                              "    if len(majors) > MAJORS:", "tools/tests/test_patch.py"),
 }

@@ -20,6 +20,9 @@ def text(spec, W, placement, report, prog, starting, counted):
         s["crossings"].get("preset", s["crossings"].get("mode")), len(spec["links"]["links"]), s["metroids"], s["swap"].replace("_", " "),
         spec["swap_rule"], " or ".join(HERO_NAME[h] for h in s["starts"]),
         "placed" if spec["chaos_ring"] else "not placed"))
+    if s.get("castle_palette", "aria") != "aria":     # batch 8, lane P: the recolour and its credit
+        w("Castle palette: Symphony of the Colors v1.0 by JonataGuitar, re-encoded for this project (the same "
+          "colours)")
     for h in ("samus", "soma"):
         if s["start_items"][h]:
             w("%s starts with: %s" % (HERO_NAME[h], ", ".join(s["start_items"][h])))

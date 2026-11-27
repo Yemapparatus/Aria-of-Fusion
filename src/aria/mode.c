@@ -314,7 +314,17 @@ s32 aria_mode_scene(volatile u8 *entity)
 
     if (PHASE != 0 && SLOT == slot)
         return question_frame((void *)entity);
+#if AOF_ONE_POOL
+    extern volatile u8 aria_soul_counts[];
+    extern volatile u8 aria_equipped_red_soul;
+    extern void aria_opening_soul_undo(u32 n0, u32 w0);  /* crossing.c: lane PB, no red soul from the opening */
+    u32 n0 = aria_soul_counts[0], w0 = aria_equipped_red_soul;
+#endif
     r = ((s32 (*)(volatile u8 *))aria_scene_scripts[script])(entity);
+#if AOF_ONE_POOL
+    if (script == SCRIPT_OPENING)
+        aria_opening_soul_undo(n0, w0);
+#endif
 #ifndef ARIA_MUT_NO_QUESTION
     if (PHASE == 0 && aria_cur_sector == 0 && aria_cur_room == 0 && talk_ended(script, before, entity[0xA])
         && !station_closed())

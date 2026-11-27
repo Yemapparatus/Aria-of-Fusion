@@ -8,13 +8,19 @@ Settings are JSON. Every key has a default (DEFAULTS); a settings file gives onl
                lead); without "seed" the crossing shuffle's seed comes from the seed. Or {"mode": "links", "links":
                [{"exit": ..., "arrival": ...}, ...]}: a fixed link table (crossings/README.md form).
   metroids     how many Infant Metroids are in the pool; go mode needs every one (the lead: "find every Metroid")
-  swap         where a swap is allowed: "save_rooms" (the lead's default; the ship counts) or "never". SeedSpec
-               writes it as lane S's byte (SWAP_RULE)
+  swap         where a swap is allowed: "anywhere" (the lead's default since 2026-11-22: the pause menu's Swap, anywhere
+               but from the mimic's defeat to the Omega's, in a boss fight or a scene; docs/design/m15-swap-anywhere.md),
+               "save_rooms" (only in a save room; the ship counts) or "never". SeedSpec writes it as lane S's byte
+               (SWAP_RULE)
   starts       the heroes the character select offers; the seed is beatable from each one's start
   start_items  what each hero owns from New, by the owner's own names
   chaos_ring   "rare" (the lead: 1 seed in 32), "never" or "always"
   logic        lane L's own world settings, passed through: resources (tricks), energy, fusion_damage, ammo,
                aria_pairs, ship_to_castle, castle_to_ship (docs/design/m14-logic.md)
+  compass      the number beside each hero's HP: the counted locations left in the current area (true, the default;
+               lane CP, docs/design/m15-compass.md). It decides nothing of the fill
+  castle_palette  the castle's colours: "aria" (Aria's own, the default) or "symphony" (JonataGuitar's Symphony of the
+               Colors v1.0, re-encoded; tools/rando/patch/palette.py, docs/design/m14-patcher.md 13). Cosmetic too
 
 The seed code: "AOF1-" and base64url of a raw deflate of the JSON [seed, the settings that differ from the
 defaults, the data tag], with a 16-bit check. Decoding it gives back the seed and the full settings.
@@ -28,18 +34,22 @@ import zlib
 
 from . import items
 
-SWAP_RULE = {"never": 0, "save_rooms": 1}     # lane S's byte; values 2-255 are kept for later rules
+SWAP_RULE = {"never": 0, "save_rooms": 1, "anywhere": 2}   # lane S's byte (kernel.h KERNEL_SWAP_*); 3-255 kept
 DEFAULTS = {
     "crossings": {"version": 1, "preset": "default", "pairing": "cross-first"},
     "metroids": 5,
-    "swap": "save_rooms",
+    "swap": "anywhere",          # the lead, 2026-11-22: "swap anywhere" replaces "swap at save rooms" (lane SW)
     "starts": ["samus", "soma"],
     "start_items": {"samus": [], "soma": ["Grave Keeper"]},
     "chaos_ring": "rare",
     "logic": {},
+    "compass": True,
+    "castle_palette": "aria",    # batch 8, lane P (the lead, 2026-11-23): JonataGuitar's recolour as an option
 }
 if os.environ.get("AOF_RANDO_MUTATE") == "kicker_start":     # a unit test's mutation: the old playtest start
     DEFAULTS["start_items"]["soma"].append("Kicker Skeleton")
+COSMETIC = ("compass", "castle_palette")     # settings that place nothing: left out of the fill's random streams (core._stream)
+CASTLE_PALETTES = ("aria", "symphony")      # tools/rando/patch/palette.py PALETTES (tests/test_patch.py: the same)
 CROSSING_KEYS = ("version", "preset", "groups", "pairing", "keep_vanilla", "seed")
 LOGIC_KEYS = ("resources", "energy", "fusion_damage", "ammo", "aria_pairs", "ship_to_castle", "castle_to_ship")
 CODE_PREFIX = "AOF1-"
@@ -94,6 +104,10 @@ def check(s):
         raise SettingsError("chaos_ring: one of %s" % ", ".join(items.CHAOS_CHANCES))
     if not isinstance(s["logic"], dict) or not set(s["logic"]) <= set(LOGIC_KEYS):
         raise SettingsError("logic: a dict of %s" % ", ".join(LOGIC_KEYS))
+    if not isinstance(s["compass"], bool):
+        raise SettingsError("compass: true or false")
+    if s["castle_palette"] not in CASTLE_PALETTES:
+        raise SettingsError("castle_palette: one of %s" % ", ".join(CASTLE_PALETTES))
 
 
 def canonical(s):

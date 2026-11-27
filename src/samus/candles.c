@@ -386,6 +386,21 @@ u32 sm_canister_hit(u8 *ent)
     u32 pose, contact, by, src = 0;
     s32 cx0, cy0, cx1, cy1;
     u8 *soul;
+#if defined(SM_PICKUPS) && AOF_ONE_POOL && !defined(SM_PK_MUT_CAN_LOOK)
+    /* Lane D, 2026-11-23 (the lead: "the vanilla canisters in the castle shouldn't always look like canisters. They
+     * should outwardly reflect whatever item they've become"): a canister the castle table names (a Samus item, a
+     * keycard, a Metroid, the Charged Swing) is that item from its first update, whoever plays: the item stands where
+     * the canister stood, drawn and taken by touch as every Fusion item of the castle (sm_pk_from_canister makes it,
+     * with the canister's flag, kind and value), and the canister and its glow go, as Aria removes an entity. One of
+     * Aria's things there is Aria's own pickup already (lane P writes the room entity's subtype), and a soul keeps its
+     * canister, a soul's own look. The breakage SM_PK_MUT_CAN_LOOK: the canister stands until broken, as before. */
+    if (ent[0x0A] == 0 && !(ent[0x58] & 0x20) && !(ent[0x59] & 8) && (soul = sm_pk_from_canister(ent)) != 0) {
+        ent[0x59] |= 8;
+        if (*(volatile u32 *)(ent + 0x18))
+            ((volatile u8 *)(*(volatile u32 *)(ent + 0x18)))[0x59] |= 8;
+        return 1;
+    }
+#endif
 #ifdef SM_MUT_NO_CANISTERS      /* the check's deliberate breakage: her weapons break no canister */
     return 0;
 #endif
@@ -457,6 +472,15 @@ static u32 kinds_rom(u8 *out, u32 a, u32 b, u32 c, u32 d) { return kinds_body(ou
  * follows her, her facing included). BALL_SEEN holds the sources already counted. SM_MUT_NO_BALLS is the check's
  * breakage. */
 #define BALL_SEEN      (*(volatile u32 *)0x0203F68Cu)
+/* Lane PA (the lead, 2026-11-23: "Samus wave beam should allow breaking the top floor dead end wrecking ball from
+ * behind"; m15-playtest-castle.md 4a): the window is Aria's 80 px each way across for Soma, whose weapon is in his hand;
+ * her Wave Beam goes through the wall of 09-18, behind which she stands 84 px from the ball (lane D, m14-drops.md 0),
+ * so for her shots it is 96 px. SM_MUT_BALL_WINDOW_80 (the samus-balls-behind check's breakage) is Aria's 80. */
+#ifndef SM_MUT_BALL_WINDOW_80
+#define BALL_WIN       0x60
+#else
+#define BALL_WIN       0x50
+#endif
 extern void sm_aria_ball_update(u8 *e);
 extern void sm_aria_spark(s32 x, s32 y, u32 z);                   /* cvaos sub_0806E664 */
 extern s32 sm_aria_rand_spread(u32 n);                           /* cvaos sub_0802D5EC */
@@ -507,7 +531,7 @@ static void balls(u32 contact, u32 pose)
             continue;
         bx = *(volatile s16 *)(ent + 0x42);
         by = *(volatile s16 *)(ent + 0x46);
-        if (bx < px - 0x50 || bx >= px - 0x50 + 0xA0 || by < py - 0x80 || by >= py - 0x80 + 0x100) {
+        if (bx < px - BALL_WIN || bx >= px + BALL_WIN || by < py - 0x80 || by >= py - 0x80 + 0x100) {
             BALL_SEEN = 0;
             continue;                                  /* the ball's own window about the hero */
         }

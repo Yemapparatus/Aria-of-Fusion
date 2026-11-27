@@ -50,10 +50,42 @@
     ]
    },
    "fusion.MissileData": {
-    "r": "aria.520"
+    "or": [
+     {
+      "r": "aria.502"
+     },
+     {
+      "r": "aria.50c"
+     },
+     {
+      "r": "aria.51e"
+     },
+     {
+      "r": "aria.520"
+     },
+     {
+      "r": "aria.529"
+     }
+    ]
    },
    "fusion.Missiles": {
-    "r": "aria.520"
+    "or": [
+     {
+      "r": "aria.502"
+     },
+     {
+      "r": "aria.50c"
+     },
+     {
+      "r": "aria.51e"
+     },
+     {
+      "r": "aria.520"
+     },
+     {
+      "r": "aria.529"
+     }
+    ]
    },
    "fusion.SuperMissileData": {
     "or": [
@@ -134,7 +166,23 @@
     ]
    },
    "fusion.DiffusionMissileData": {
-    "r": "aria.520"
+    "or": [
+     {
+      "r": "aria.502"
+     },
+     {
+      "r": "aria.50c"
+     },
+     {
+      "r": "aria.51e"
+     },
+     {
+      "r": "aria.520"
+     },
+     {
+      "r": "aria.529"
+     }
+    ]
    },
    "fusion.ChargeBeam": {
     "r": "aria.charged_swing"
@@ -207,12 +255,56 @@
    "fusion.SpeedBooster": {
     "r": "aria.603"
    },
+   "fusion.SpeedBooster.below": {
+    "r": "aria.805"
+   },
+   "fusion.SpeedBooster.both": {
+    "and": [
+     {
+      "r": "aria.603"
+     },
+     {
+      "r": "aria.805"
+     }
+    ]
+   },
    "fusion.ScrewAttack": {
     "r": "aria.606"
    },
-   "fusion.VariaSuit": true,
+   "fusion.ScrewAttack.water": {
+    "and": [
+     {
+      "r": "aria.606"
+     },
+     {
+      "r": "aria.702"
+     }
+    ]
+   },
+   "fusion.VariaSuit": {
+    "r": "aria.806"
+   },
    "fusion.GravitySuit": {
+    "and": [
+     {
+      "r": "aria.806"
+     },
+     {
+      "r": "aria.702"
+     }
+    ]
+   },
+   "fusion.GravitySuit.water": {
     "r": "aria.702"
+   },
+   "fusion.dmg.HeatDamage": {
+    "r": "aria.806"
+   },
+   "fusion.dmg.ColdDamage": {
+    "r": "aria.806"
+   },
+   "fusion.dmg.BlueXDamage": {
+    "r": "aria.806"
    },
    "fusion.EnergyTank": true,
    "fusion.tpl.Can Use Bombs": {
@@ -239,7 +331,163 @@
     ]
    },
    "fusion.tpl.Can Use Springball": false,
-   "fusion.tpl.Can Kill Geron": true,
+   "fusion.tpl.Can Kill Geron": {
+    "or": [
+     {
+      "r": "aria.501"
+     },
+     {
+      "r": "aria.502"
+     },
+     {
+      "r": "aria.503"
+     },
+     {
+      "r": "aria.504"
+     },
+     {
+      "r": "aria.505"
+     },
+     {
+      "r": "aria.506"
+     },
+     {
+      "r": "aria.507"
+     },
+     {
+      "r": "aria.508"
+     },
+     {
+      "r": "aria.509"
+     },
+     {
+      "r": "aria.50a"
+     },
+     {
+      "r": "aria.50b"
+     },
+     {
+      "r": "aria.50c"
+     },
+     {
+      "r": "aria.50d"
+     },
+     {
+      "r": "aria.50e"
+     },
+     {
+      "r": "aria.50f"
+     },
+     {
+      "r": "aria.510"
+     },
+     {
+      "r": "aria.511"
+     },
+     {
+      "r": "aria.512"
+     },
+     {
+      "r": "aria.513"
+     },
+     {
+      "r": "aria.514"
+     },
+     {
+      "r": "aria.515"
+     },
+     {
+      "r": "aria.516"
+     },
+     {
+      "r": "aria.517"
+     },
+     {
+      "r": "aria.518"
+     },
+     {
+      "r": "aria.519"
+     },
+     {
+      "r": "aria.51a"
+     },
+     {
+      "r": "aria.51b"
+     },
+     {
+      "r": "aria.51c"
+     },
+     {
+      "r": "aria.51d"
+     },
+     {
+      "r": "aria.51e"
+     },
+     {
+      "r": "aria.51f"
+     },
+     {
+      "r": "aria.520"
+     },
+     {
+      "r": "aria.521"
+     },
+     {
+      "r": "aria.522"
+     },
+     {
+      "r": "aria.523"
+     },
+     {
+      "r": "aria.524"
+     },
+     {
+      "r": "aria.525"
+     },
+     {
+      "r": "aria.526"
+     },
+     {
+      "r": "aria.527"
+     },
+     {
+      "r": "aria.528"
+     },
+     {
+      "r": "aria.529"
+     },
+     {
+      "r": "aria.52a"
+     },
+     {
+      "r": "aria.52b"
+     },
+     {
+      "r": "aria.52c"
+     },
+     {
+      "r": "aria.52d"
+     },
+     {
+      "r": "aria.52e"
+     },
+     {
+      "r": "aria.52f"
+     },
+     {
+      "r": "aria.530"
+     },
+     {
+      "r": "aria.531"
+     },
+     {
+      "r": "aria.532"
+     },
+     {
+      "r": "aria.535"
+     }
+    ]
+   },
    "fusion.tpl.Can Kill Purple Geron": {
     "or": [
      {
@@ -320,7 +568,163 @@
      }
     ]
    },
-   "fusion.tpl.Can Kill Stabilizer Geron": true,
+   "fusion.tpl.Can Kill Stabilizer Geron": {
+    "or": [
+     {
+      "r": "aria.501"
+     },
+     {
+      "r": "aria.502"
+     },
+     {
+      "r": "aria.503"
+     },
+     {
+      "r": "aria.504"
+     },
+     {
+      "r": "aria.505"
+     },
+     {
+      "r": "aria.506"
+     },
+     {
+      "r": "aria.507"
+     },
+     {
+      "r": "aria.508"
+     },
+     {
+      "r": "aria.509"
+     },
+     {
+      "r": "aria.50a"
+     },
+     {
+      "r": "aria.50b"
+     },
+     {
+      "r": "aria.50c"
+     },
+     {
+      "r": "aria.50d"
+     },
+     {
+      "r": "aria.50e"
+     },
+     {
+      "r": "aria.50f"
+     },
+     {
+      "r": "aria.510"
+     },
+     {
+      "r": "aria.511"
+     },
+     {
+      "r": "aria.512"
+     },
+     {
+      "r": "aria.513"
+     },
+     {
+      "r": "aria.514"
+     },
+     {
+      "r": "aria.515"
+     },
+     {
+      "r": "aria.516"
+     },
+     {
+      "r": "aria.517"
+     },
+     {
+      "r": "aria.518"
+     },
+     {
+      "r": "aria.519"
+     },
+     {
+      "r": "aria.51a"
+     },
+     {
+      "r": "aria.51b"
+     },
+     {
+      "r": "aria.51c"
+     },
+     {
+      "r": "aria.51d"
+     },
+     {
+      "r": "aria.51e"
+     },
+     {
+      "r": "aria.51f"
+     },
+     {
+      "r": "aria.520"
+     },
+     {
+      "r": "aria.521"
+     },
+     {
+      "r": "aria.522"
+     },
+     {
+      "r": "aria.523"
+     },
+     {
+      "r": "aria.524"
+     },
+     {
+      "r": "aria.525"
+     },
+     {
+      "r": "aria.526"
+     },
+     {
+      "r": "aria.527"
+     },
+     {
+      "r": "aria.528"
+     },
+     {
+      "r": "aria.529"
+     },
+     {
+      "r": "aria.52a"
+     },
+     {
+      "r": "aria.52b"
+     },
+     {
+      "r": "aria.52c"
+     },
+     {
+      "r": "aria.52d"
+     },
+     {
+      "r": "aria.52e"
+     },
+     {
+      "r": "aria.52f"
+     },
+     {
+      "r": "aria.530"
+     },
+     {
+      "r": "aria.531"
+     },
+     {
+      "r": "aria.532"
+     },
+     {
+      "r": "aria.535"
+     }
+    ]
+   },
    "fusion.tpl.Can Freeze Enemies With Any Weapon": {
     "or": [
      {
@@ -416,21 +820,47 @@
   "samus@aria": 0
  },
  "damage": {
-  "soma@fusion": "ignored",
+  "soma@fusion": "ignored but the kinds the table names",
   "samus@aria": "ignored"
  },
  "soma_items": [
+  "aria.501",
+  "aria.502",
+  "aria.503",
+  "aria.504",
   "aria.505",
+  "aria.506",
+  "aria.507",
+  "aria.508",
+  "aria.509",
+  "aria.50a",
   "aria.50b",
   "aria.50c",
+  "aria.50d",
+  "aria.50e",
+  "aria.50f",
   "aria.510",
+  "aria.511",
+  "aria.512",
+  "aria.513",
   "aria.514",
+  "aria.515",
   "aria.516",
+  "aria.517",
+  "aria.518",
+  "aria.519",
+  "aria.51a",
+  "aria.51b",
+  "aria.51c",
+  "aria.51d",
   "aria.51e",
   "aria.51f",
   "aria.520",
+  "aria.521",
+  "aria.522",
   "aria.523",
   "aria.524",
+  "aria.525",
   "aria.526",
   "aria.527",
   "aria.528",
@@ -457,6 +887,61 @@
   "aria.803",
   "aria.804",
   "aria.805",
+  "aria.806",
   "aria.charged_swing"
- ]
+ ],
+ "speed_rooms": {
+  "soma@fusion": {
+   "below": [
+    "0/17",
+    "0/69",
+    "0/73",
+    "0/77",
+    "1/40",
+    "1/47",
+    "3/0",
+    "3/3",
+    "3/9",
+    "3/28",
+    "3/30",
+    "3/35",
+    "4/9",
+    "4/23",
+    "4/33",
+    "5/4",
+    "5/7",
+    "5/15",
+    "5/27",
+    "5/42",
+    "5/50",
+    "6/5",
+    "6/9",
+    "6/14",
+    "6/38",
+    "6/39"
+   ],
+   "beside": [
+    "0/7",
+    "0/23",
+    "0/73",
+    "2/55",
+    "3/3",
+    "3/9",
+    "4/6",
+    "4/19",
+    "4/20",
+    "4/33",
+    "4/38",
+    "5/4",
+    "5/27",
+    "5/42",
+    "5/50",
+    "6/5",
+    "6/9",
+    "6/14",
+    "6/38",
+    "6/39"
+   ]
+  }
+ }
 }

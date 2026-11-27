@@ -17,7 +17,7 @@ their source (the web page runs them, m14-web.md 3). A table starts with a versi
 A table no writer fills keeps the image's fill byte. write_all() runs the writers in TABLES order and refuses a writer
 that writes outside its own tables.
 
-spec["image"] (every image, seed or not; make_spec): "swap_rule" (0 never, 1 save rooms: the seed's when it has one),
+spec["image"] (every image, seed or not; make_spec): "swap_rule" (0 never, 1 save rooms, 2 anywhere: the seed's when it has one),
 "samus_pickups" and "soma_pickups" (the castle's and the station's pickup tables are in the image), "one_pool",
 "hero_units". An image built without a seed has no other key: a writer then writes what such an image needs (its
 defaults) or nothing.
@@ -37,6 +37,8 @@ TABLES = (
     "drops",            # lane D: each Aria enemy's drop and each hero's first record (docs/design/m14-drops.md)
     "castle_goal",      # lane GA: Graham's three souls, the books' text, Arikado's message (m14-goal-castle.md)
     "goal_fusion",      # lane GF: go mode's condition on the station (table station_goal; m14-goal-station.md 2)
+
+    "compass",          # lane CP: the compass's counted locations by area (table compass; m15-compass.md)
 )
 
 IMAGE_KEYS = ("swap_rule", "samus_pickups", "soma_pickups", "one_pool", "hero_units")

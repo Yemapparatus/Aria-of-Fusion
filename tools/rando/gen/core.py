@@ -28,7 +28,8 @@ class Result:
 
 
 def _stream(seed, settings, data, label):
-    h = hashlib.sha256(("%d|%s|%s|%s" % (seed, S.canonical(settings), data.version, label)).encode()).digest()
+    placing = {k: v for k, v in settings.items() if k not in S.COSMETIC}     # lane CP: the compass places nothing
+    h = hashlib.sha256(("%d|%s|%s|%s" % (seed, S.canonical(placing), data.version, label)).encode()).digest()
     if F.MUTATION == "nondeterministic" and label == "fill":
         return random.Random()
     return random.Random(int.from_bytes(h[:16], "big"))
@@ -85,6 +86,9 @@ def generate(settings, seed, data):
         if all(F.Filler(W, cat, s).run(h, {}, [it.id for it in pool]).beatable for h in s["starts"]):
             break
     W_fill = world_for(s, goal_souls, data, None) if F.MUTATION == "crossings_ignored" else W
+    # lane D, 2026-11-23 (the lead: "Items that are given only as drops should still exist in the item pool like any
+    # other"; "Shuffle Aria's drops in"): each item slot's own item joins the pool, placed like any other item
+    pool = pool + F.drop_items(W)
     unknown = sorted({it.id for it in pool + cat.start_items(s)} - set(W.items) -
                      {i for i in (it.id for it in pool) if i.startswith("aria.")})
     if unknown:

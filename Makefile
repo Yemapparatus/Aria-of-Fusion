@@ -14,6 +14,10 @@
 #                      seeds/soma-pickups.json the Soma playtest mode's (docs/design/m8-soma-pickups.md)
 #   make rando-bundle  the randomizer's code bundle (build/rando/bundle/bundle.json; docs/design/m14-patcher.md)
 #   make rando SEED=N  seed N's image from the bundle with no compiler (build/rando/N/); rando-build: the build's way
+#   make web-pyodide   fetch the pinned Pyodide files (third_party/pyodide/manifest.json) into build/web-pyodide/
+#   make web-pack      the web page's files with our packed Python (build/web/site/; after rando-bundle; m16-web-python.md)
+#   make web-equal     the page's worker under Node makes seeds 1-3 byte for byte as the command line does
+#   make web-serve     preview the randomizer's web page at http://localhost:8000/ (WEB_PORT; docs/design/m16-web-page.md)
 #   make fusion-bases  list the Fusion bases and whether each can be built here
 #   make crossings     validate crossings/ and print the arrival ids
 #   make guards        check every unit's patch guards against the ROMs
@@ -60,7 +64,7 @@ PICKUPS ?=
 # the Soma playtest mode's pickups (a seeds/ file; empty: none, and the image is what it was)
 SOMA_PICKUPS ?=
 
-.PHONY: all check-env verify-roms aria-reloc combined demo demo-mars samus-mode sox-playtest sox-playtest-mode rando-bundle rando rando-build mars-pydeps fusion-bases crossings guards test test-unit \
+.PHONY: all check-env verify-roms aria-reloc combined demo demo-mars samus-mode sox-playtest sox-playtest-mode rando-bundle rando rando-build web-serve mars-pydeps fusion-bases crossings guards test test-unit \
 	test-emu clean
 
 all: combined
@@ -165,12 +169,57 @@ samus-random: aria-reloc
 rando-bundle: aria-reloc
 	$(PYTHON) tools/build_combined.py --rando --bundle --out-dir build/rando/bundle
 
-rando:
+# The bundle as a file (the integration, R2 batch 6, on the coordinating session's word): rando and web-pack depend on
+# it, so neither can use a bundle older than its inputs (src, tools without its spikes, tests and emulator checks,
+# crossings, seeds, art, third_party, layout.json, this Makefile, config.local.env); it is rebuilt only when one of
+# them is newer. rando-bundle above always rebuilds. A failed build leaves no bundle.json behind.
+RANDO_BUNDLE := build/rando/bundle/bundle.json
+RANDO_BUNDLE_INPUTS := $(shell find src tools crossings seeds art third_party -type f -not -path '*/__pycache__/*' \
+	-not -path 'tools/spikes/*' -not -path 'tools/tests/*' -not -path 'tools/emu_checks/*') layout.json Makefile \
+	$(wildcard config.local.env)
+
+$(RANDO_BUNDLE): $(RANDO_BUNDLE_INPUTS)
+	$(PYTHON) tools/reloc_aria.py
+	$(PYTHON) tools/build_combined.py --rando --bundle --out-dir build/rando/bundle || { rm -f $@; exit 1; }
+
+rando: $(RANDO_BUNDLE)
 	$(PYTHON) -m tools.rando patch --seed $(SEED)
 
 rando-build: aria-reloc
 	$(PYTHON) -m tools.rando generate --seed $(SEED)
 	$(PYTHON) tools/build_combined.py --rando --seedspec build/rando/$(SEED)/seedspec.json --out-dir build/rando/$(SEED)/build
+
+# The web page's Python (round R3, lane W2; docs/design/m16-web-python.md). web-pyodide downloads the pinned Pyodide
+# release files (approved by the lead, 2026-11-21) once and checks them by SHA-256. web-pack gathers the page's files
+# into build/web/site/: web/, Pyodide, and our Python, its data, MARS's patcher, the code bundle (make rando-bundle
+# first) and MARS's base patch in one zip, scanned against both ROMs and run once on its own (about 15 s). web-equal
+# runs the page's worker headless under Node (NODE) and compares seeds 1-3 with the command line's (about 90 s).
+.PHONY: web-pyodide web-pack web-equal
+web-pyodide:
+	$(PYTHON) tools/web_pyodide.py fetch
+
+web-pack: web-pyodide $(RANDO_BUNDLE)
+	$(PYTHON) tools/web_pack.py
+
+web-equal: web-pack
+	$(PYTHON) tools/web_equal.py
+
+# The release (R3, W4; m16-web-python.md 9): the bundle rebuilt, the site packed, then build/web/release/<version>/
+# (the data tag) with site.js filled in and source.zip (git archive of HEAD; refused if the tree has changes), every
+# shipped file scanned (ours refused on any ROM window, Pyodide's pinned files reported), and a zip to upload.
+# web-firefox: that release's worker in headless Firefox (/usr/bin/firefox), seed 1 against the command line's.
+.PHONY: web-release web-firefox
+web-release: rando-bundle web-pyodide
+	$(PYTHON) tools/web_release.py
+
+web-firefox:
+	$(PYTHON) tools/web_firefox.py
+
+# The randomizer's web page served from web/ on 127.0.0.1 (Python's http.server; tools/web_serve.py). Add ?worker=stub
+# to the address for the stand-in builder, web/dev/stub-worker.js.
+WEB_PORT ?= 8000
+web-serve:
+	$(PYTHON) tools/web_serve.py --port $(WEB_PORT)
 
 fusion-bases:
 	$(PYTHON) tools/fusion_base.py list

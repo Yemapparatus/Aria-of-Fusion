@@ -25,6 +25,7 @@ FILES = {"fusion": os.path.join(ROOT, "third_party", "randovania-fusion", "fusio
          "crossings_fusion": os.path.join(ROOT, "crossings", "fusion.json"),
          "crossings_aria": os.path.join(ROOT, "crossings", "aria.json")}
 HEROES = ("samus", "soma")
+WRECK_BEHIND, WRECK_BALL = "aria:TopFloor/Door_3", "aria:TopFloor/17"   # _samus_wave_wreck
 MUTATION = os.environ.get("AOF_RANDO_MUTATE", "")     # unit tests' mutations (tools/tests/test_rando_logic.py)
 # R2 (lane GF; lane SX's SO-X ending): the souls the SO-X takes from Soma at the end of the mimic fight, until the
 # Omega: his red, blue and yellow ones (Fuse's codes 0x5nn, 0x6nn, 0x7nn; items.py ARIA_BASE); his ability souls stay
@@ -42,7 +43,8 @@ SOMA_CORE_X_CLIMB = "fusion.Hi-Jump"
 VANILLA_GRAHAM_SOULS = ["aria.52c", "aria.602", "aria.707"]
 DEFAULTS = {
     "goal": "combined",          # "combined" (m14-randomizer.md 6), "fusion" (Randovania's victory), "aria" (Fuse's)
-    "swap": "save_rooms",        # where the other hero may take over: "save_rooms" (the lead's), "anywhere", "never"
+    "swap": "save_rooms",        # where the other hero may take over: "save_rooms", "anywhere" (the generator's default
+                                 # since 2026-11-22; swap_ok's windows refused), "never"
     "graham_souls": VANILLA_GRAHAM_SOULS,
     "metroids": 5,               # Infant Metroids 1..N to find before go mode (Randovania's default: 5)
     "ship_to_castle": True,      # the ship's dialogue: return to the castle (the lead, 2026-11-21)
@@ -127,6 +129,9 @@ class World:
         self.cap_tricks, self.cap_damage = caps["tricks"], caps["damage"]
         for iid in caps["soma_items"]:
             self.items.setdefault(iid, {"name": iid, "owner": "soma", "max": 1})
+        self._soma_gravity()
+        self._soma_speed(caps.get("speed_rooms", {}).get("soma@fusion", {}))
+        self._samus_wave_wreck()
         for iid in self.settings["graham_souls"]:
             self.items.setdefault(iid, {"name": iid, "owner": "soma", "max": 1})
         self.values.update(self.settings["resources"])
@@ -209,8 +214,117 @@ class World:
             for it in d.get("items", ()):
                 self.locations["aria.drop.%s.item%d" % (eid, it["slot"])] = dict(
                     common, label="%s's item drop %d (%s)" % (name, it["slot"], where), slot="item%d" % it["slot"],
-                    vanilla=None, drop_rate=it["chance"],
+                    vanilla=it.get("item"), drop_rate=it["chance"],
+                    own_item={"kind": it["kind"], "name": it["name"], "id": it["item"]} if it.get("item") else None,
                     ref={"engine": "aria", "enemy": eid, "slot": it["slot"]})
+
+    def _soma_gravity(self):
+        """The lead (2026-11-23, "Match the game"; src/soma/life.c): Galamoth with Skula stops lava damage, Skula alone
+        none of it, and Skula is his way of moving under water. So where Fusion's database asks the Gravity Suit in a
+        room of water, Soma is asked his table's "fusion.GravitySuit.water" (Skula) instead; everywhere else (a room
+        of lava, or one the database's names and terms cannot tell) the table's "fusion.GravitySuit" (Galamoth with
+        Skula: the safe side). A room is lava when one of its edges takes lava damage or its name says lava or fire;
+        water when one names an underwater trick or template or the lower water level, its name says water, or it is
+        in Sector 4 (AQA). His copy is the edge's "req_by" (edge_req). Counts in self.gravity_split."""
+        tab = self.cap_tables.get("soma@fusion", {})
+        water_need = tab.get("fusion.GravitySuit.water")
+        self.gravity_split = {"lava": 0, "water": 0, "undecided": 0}
+        if water_need is None:
+            return
+        room = lambda n: "/".join(n.split("/")[:2])  # noqa: E731
+        signs = {}
+        for e in self.edges:
+            if e["game"] == "fusion":
+                signs.setdefault(room(e["from"]), set()).update(t for _, t in X.terms(e["req"]))
+        lava_name = ("Lava", "Magma", "Fire")
+        water_name = ("Water", "Reservoir", "Flood", "Aqua", "Oasis", "Pool", "Pump", "Lake")
+        water_terms = {"fusion.trick.UnderwaterWallJump", "fusion.event.LowerWaterLevel",
+                       "fusion.tpl.Can Kill Tough Underwater Beam-Resistant Enemy"}
+        def kind(r):
+            sg = signs.get(r, set())
+            if "fusion.dmg.LavaDamage" in sg or any(w in r for w in lava_name):
+                return "lava"
+            if sg & water_terms or any(w in r for w in water_name) or "Sector 4 (AQA)" in r:
+                return "water"
+            return "undecided"
+
+        self._soma_water(tab, room, kind)
+        for e in self.edges:
+            if e["game"] != "fusion" or "fusion.GravitySuit" not in {t for _, t in X.terms(e["req"])}:
+                continue
+            r = room(e["from"])
+            k = kind(r)
+            if k == "lava":
+                self.gravity_split["lava"] += 1
+            elif k == "water":
+                self.gravity_split["water"] += 1
+                if MUTATION != "gravity_all_lava":       # the mutation: every Gravity edge asks the lava side
+                    base = e.get("req_by", {}).get("soma", e["req"])    # (over _soma_water's copy)
+                    e["req_by"] = dict(e.get("req_by", {}), soma=_swap_res(base, "fusion.GravitySuit", water_need))
+            else:
+                self.gravity_split["undecided"] += 1
+
+    def _soma_water(self, tab, room, kind):
+        """Lane PB (the lead, 2026-11-24: "Giant Ghost shouldn't work underwater in the station without Skula"): where
+        Fusion's database asks the Screw Attack in a room of water (_soma_gravity's rule: a room is water when one of
+        its edges names an underwater trick or template or the lower water level, its name says water, or it is in
+        Sector 4, and not lava), Soma is asked his table's "fusion.ScrewAttack.water" (the Giant Ghost and Skula). His
+        copy is the edge's "req_by", under the Gravity split's. Counts in self.screw_split."""
+        need = tab.get("fusion.ScrewAttack.water")
+        self.screw_split = {"water": 0, "dry": 0}
+        if need is None:
+            return
+        for e in self.edges:
+            if e["game"] != "fusion" or "fusion.ScrewAttack" not in {t for _, t in X.terms(e["req"])}:
+                continue
+            if kind(room(e["from"])) == "water" and MUTATION != "screw_water_dry":   # the mutation: no water rule
+                self.screw_split["water"] += 1
+                base = e.get("req_by", {}).get("soma", e["req"])
+                e["req_by"] = dict(e.get("req_by", {}), soma=_swap_res(base, "fusion.ScrewAttack", need))
+            else:
+                self.screw_split["dry"] += 1
+
+    def _soma_speed(self, rooms):
+        """The lead (2026-11-23): "Hippogryph should be logically required for vertical speed booster blocks". Where
+        Fusion's database asks the Speed Booster in a room whose Speed Booster blocks are all struck from straight
+        below (make_caps.py SPEED_ROOMS, by Fusion area/room), Soma is asked the table's "fusion.SpeedBooster.below"
+        (Hippogryph) instead of Black Panther; in a room with blocks of both kinds "fusion.SpeedBooster.both" (both
+        souls: the safe side); elsewhere (blocks beside him only, or none) the table's row, Black Panther. The room is
+        the edge's start node's (its "rooms" in its area). His copy is the edge's "req_by", over the Gravity split's.
+        Counts in self.speed_split."""
+        tab = self.cap_tables.get("soma@fusion", {})
+        self.speed_split = {"below": 0, "both": 0, "beside": 0, "none": 0}
+        if "fusion.SpeedBooster.below" not in tab:
+            return
+        below, beside = set(rooms.get("below", ())), set(rooms.get("beside", ()))
+        for e in self.edges:
+            if e["game"] != "fusion" or "fusion.SpeedBooster" not in {t for _, t in X.terms(e["req"])}:
+                continue
+            n = self.nodes.get(e["from"], {})
+            here = {"%d/%d" % (n["area_id"], r) for r in n.get("rooms", ())} if "area_id" in n else set()
+            k = ("both" if here & beside else "below") if here & below else "beside" if here & beside else "none"
+            self.speed_split[k] += 1
+            if k in ("below", "both") and MUTATION != "speed_all_beside":   # the mutation: Black Panther everywhere
+                mine = e.get("req_by", {}).get("soma", e["req"])
+                e["req_by"] = dict(e.get("req_by", {}), soma=_swap_res(mine, "fusion.SpeedBooster",
+                                                                      tab["fusion.SpeedBooster." + k]))
+
+    def _samus_wave_wreck(self):
+        """The lead (2026-11-23): "Samus wave beam should allow breaking the top floor dead end wrecking ball from
+        behind, ensure the logic accounts for this". Fuse's Top Floor: the wall the wrecking ball breaks stands between
+        its door to the Clock Tower (Door_3) and the ball's side (17), and both ways ask aria.event.top_wreck (the ball
+        broke it), so arriving by Door_3 with the wall standing is a dead end. Samus's Wave Beam goes through the wall
+        to the ball and swings it into the wall from there (lane PA, src/samus/candles.c BALL_WIN; the emulator check
+        samus-balls-behind-mars-demo; m15-playtest-castle.md 4a), so for her the way from Door_3 to 17 asks the event
+        or fusion.WaveBeam (her copy, the edge's "req_by"). Mutation wave_wreck_off: no such copy."""
+        if MUTATION == "wave_wreck_off":
+            return
+        for e in self.edges:
+            if (e["from"], e["to"]) == (WRECK_BEHIND, WRECK_BALL):
+                mine = e.get("req_by", {}).get("samus", e["req"])
+                e["req_by"] = dict(e.get("req_by", {}), samus=X.any_of(mine, X.res("fusion.WaveBeam")))
+                return
+        raise WorldError("the Top Floor has no edge %s -> %s" % (WRECK_BEHIND, WRECK_BALL))
 
     def _cut(self, pred):
         self.edges = [e for e in self.edges if not pred(e)]
@@ -451,6 +565,46 @@ class World:
             self.loc_at.setdefault(L["node"], []).append(lid)
         self._deps = {}
         self._gated = {}
+        self._swap_windows()
+
+    def _swap_windows(self):
+        """R2 playtest, lane SW (docs/design/m15-swap-anywhere.md 5; the lead, 2026-11-22: "swap anywhere", asked for
+        from the pause menu; the refusals confirmed the same day): with the rule "anywhere" the other hero may take over
+        at any node a hero has reached, except
+          - from the mimic's defeat to the Omega's (the lead: "You shouldn't be able to swap characters between the
+            SA-X/SO-X and Omega fights"): the mimic's node, the Flight Controls and the escape (no_swap);
+          - in a boss fight: a node of a Fusion boss's arena while that boss's event is not set (boss_room: node ->
+            event; the game refuses the swap while the arena's hatches are locked). The bosses are the events a hero's
+            table overrides (capabilities.json "events", soma@fusion). The castle's bosses are their rooms' trigger
+            nodes, reached only by the fight, so a castle boss's room asks nothing more here.
+        Scenes and room transitions are moments, not places: the logic has nothing to refuse for them.
+        Mutations: window_swap (the first refusal left out), boss_swap (the second)."""
+        self.no_swap = set() if MUTATION == "window_swap" else \
+            {n for n in (SAX, CONTROLS, "goal:escape") if n in self.nodes}
+        self.boss_room = {}
+        if MUTATION == "boss_swap":
+            return
+        bosses = set()
+        for k, ev in self.cap_events.items():
+            if k.endswith("@fusion"):
+                bosses.update(ev)
+        bosses.discard("fusion.event.SA-X")     # the mimic: its window above; its room, a hub, locks only at the fight
+        rooms = {}
+        for n, ev in self.event_node.items():
+            if ev in bosses and n.startswith("fusion:") and n.count("/") == 2:
+                rooms[n.rsplit("/", 1)[0] + "/"] = ev
+        for n in self.nodes:
+            if n.startswith("fusion:") and n.count("/") == 2:
+                ev = rooms.get(n.rsplit("/", 1)[0] + "/")
+                if ev is not None:
+                    self.boss_room[n] = ev
+
+    def swap_ok(self, n, events):
+        """Whether the other hero may take over at node n with the rule "anywhere" (_swap_windows)."""
+        if n in self.no_swap:
+            return False
+        ev = self.boss_room.get(n)
+        return ev is None or ev in events
 
     # ------------------------------------------------------------ queries
     def owner(self, rid):
@@ -516,6 +670,8 @@ class World:
                     else:
                         out.add(i)
                 elif kind == "dmg":
+                    if cap.get(i) not in (None, True, False):   # a damage the table asks of a foreign hero
+                        walk(cap[i])
                     out.add(self.damage["tank"])
                     out.update(self.damage["suits"])
                     out.add("fusion.BothSuits")
@@ -530,7 +686,7 @@ class World:
         """The requirement of edge e for this hero: a boss fight's need replaces the edge's own for a hero whose table
         names that event (capabilities.json "events"); the edge's gate, and its "hero_req" for this hero (what only
         that hero needs there: Soma's climb to the core X, _mimic_route), are added."""
-        req = e["req"]
+        req = e.get("req_by", {}).get(hero, e["req"])     # lane D, 2026-11-23: Soma's copy (_soma_gravity, _speed)
         ev = self.event_node.get(e["to"])
         if ev is not None:
             over = self.cap_events.get("%s@%s" % (hero, e["game"]), {})
@@ -607,8 +763,24 @@ class Ctx:
 
     def damage(self, did, n):
         if self.foreign:
-            return 0
+            # lane D, 2026-11-23 ("Match the game"): a damage his soul stops is asked of him (the table's row: heat,
+            # cold and the Ice-X are Galamoth); any other damage is not counted for a foreign hero
+            need = self.cap.get(did)
+            if need is None or need is True or MUTATION == "damage_free":
+                return 0
+            return 0 if X.cost(need, self) is not None else None
         return self.W.damage_of(did, n, self.inv, self.events)
+
+
+def _swap_res(e, rid, sub):
+    """Expression e with every {"r": rid} term (no count, no "not") replaced by sub."""
+    if isinstance(e, dict):
+        if e.get("r") == rid and e.get("n", 1) == 1 and not e.get("not"):
+            return sub
+        return {k: (_swap_res(v, rid, sub) if k in ("and", "or") else v) for k, v in e.items()}
+    if isinstance(e, list):
+        return [_swap_res(v, rid, sub) for v in e]
+    return e
 
 
 def load_world(settings=None, links=None, docs=None):
