@@ -466,7 +466,11 @@ with mina and the ship"; "also the new warps once built" (the coordinating sessi
   talk in the castle's start, for either hero, Yes to the docking bay under the ship (`m7-samus-mode.md` 8,
   `m8-soma-mode.md` section 1, `m14-goal-station.md` 6, check `goal-way-back`); neither offered from the destruct
   sequence (`goal-way-back` X, `ship-prompt` D). The doors between the worlds lead back the same way (`m14-crossings.md` 8).
-- **The warps: lane SW's work of batch 14, written from the Readings of the directive** (the castle: a pause-menu entry
-  beside SWAP, for either hero, to the castle's first room; Soma on the station: to where Samus's warp goes, without
-  swapping; Samus's own: the L prompt "Warp, or swap characters?", `m15-swap-anywhere.md`). ASSUMED until SW's result
-  is merged; to be checked against it before release.
+- **The warps: lane SW's work of batch 14, as the lead decided** (the directive's Readings, confirmed by the lead
+  through the coordinating session, 2026-11-26): the castle's warp to start is a pause-menu entry beside SWAP, for
+  either hero, going to the castle's first room; Soma's warp to start on the station goes where Samus's goes, without
+  swapping; Samus's own is the L prompt "Warp, or swap characters?" (`m15-swap-anywhere.md`). Not yet seen built here:
+  the coordinating session checks the text against SW's result before the release.
+
+Checks at 0e4ed7f (VERIFIED, run 2026-11-26): `make test-unit` 460 OK (one skipped, one expected failure); `make web-equal`
+PASS; `make web-firefox` PASS (the links under a Pages-like server, 10 of 10; seed 1 ab37e455, the command line's).
