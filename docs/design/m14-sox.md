@@ -908,7 +908,10 @@ Vanilla has no time after a thaw when the SA-X cannot be frozen; its freezing at
 RAM for A: one byte, `struct Mh` +0xF (IWRAM 0x03006C4F, its last padding byte, cleared by Fusion's start-up), to be
 granted.
 
-### 15.5 Resources and images
+**Answered** (the lead, through the coordinating session): "A: 200-frame lockout"; `struct Mh` +0xF granted
+(R2-ram.md). Built in 15.6.
+
+### 15.5 Resources and images (as first built; 15.6 has the lockout's)
 
 - No new RAM, patch site, OBJ tile, palette row or track group: the steal's voice uses the mirror's song path, the
   doll's count a pad byte of `struct Sox` (+0x2B), both inside lane SX's grants (`m3-heroes.md` 6 updated).
@@ -916,3 +919,37 @@ granted.
   Built in this worktree (VERIFIED): `make samus-mode` 52bd4d86bf193237020ff65d6a51f0eac1568d99, `make demo`
   d188c30f7469f9b640c215e3a8d5578d21d5bd0e, `make demo-mars` 9e732cf884376b8d081f5afada38e46388afdbca (batch 15's at
   403fae6: f803642b, 7c6f724a, 0ab643ee, `m14-integration.md` 19.3). `make rando` was not run here.
+
+### 15.6 The lockout (the lead's answer A)
+
+- **The rule** (`numbers.h` MIMIC_FREEZE_LOCK 200): on the first frame of a freeze on the mirror, `mirror.c`
+  `ai_frame` sets `struct Mh` +0xF to 200 and counts it down every frame. While it runs, `mirror_freeze_ok` answers 0
+  for the mirror's slot, and his two freeze paths treat the hit as not freezing: `combat.c` `attack_box` (Catoblepas,
+  Cockatrice) and `soma.c` `swing_hit` (Milican's Sword), one marked block each. So no freeze begins or is renewed
+  for 200 frames from a freeze's start (the first can come 201 frames after), and the hit hurts the mirror unfrozen
+  as his other attacks do (a hit that would kill it now kills it: the "1 health, frozen" rule is a freeze's).
+  Fusion's SA-X (Samus the hero) is not touched: `struct Mh` +1 is 0 then.
+- **Check `mimic-freeze`, extended** (VERIFIED; the bot now attacks whenever near, frozen or not, the stun-lock's way;
+  it presses A when the mirror's own Catoblepas has petrified him):
+
+| | Freezes | Each lasted | Renewed | From a freeze's start to the next | Hits on it unfrozen in a lockout | Its attacks begun |
+|---|---|---|---|---|---|---|
+| Samus's Ice Missile on the SA-X (the yardstick) | 5 | 80 | 0 | (her bot waits for each thaw) | | |
+| Catoblepas, 1,000 frames | 4 | 79, 79, 79 | 0 | 217, 217, 211 | 11 | 2 |
+| Milican's Sword, 1,000 frames | 4 | 79 (4 times) | 0 | 224, 224, 224 | 15 | 6 |
+| the same, mutation `lock` (SOMA_MUT_MIRROR_NO_FREEZE_LOCK: as before) | 22 and 32 | never thawed | 21 and 31 | | 0 | 0 and 1 |
+
+  Mutation `lock` fails it; mutation `thaw` still fails it (15.7).
+- **Seen in the spike too** (`freeze.py mirror milican`, the old bot, VERIFIED): 4 freezes of 79 frames, never
+  renewed; the mirror began 10 attacks and lasted 966 frames, where before it began 1 and fell at 694.
+- **Resources:** `struct Mh` +0xF (granted); shared files `combat.c` and `soma.c`, one marked block each. No site,
+  tile, row or group.
+
+### 15.7 Checks run and images (the lockout's build)
+
+VERIFIED on this build: `make test-unit` 492 tests OK (one expected failure); the 26 sax, sox and mimic checks
+(`goal-mimic`, `mimic-freeze`, the 17 `soma-sax*`, the 8 `sox-*`) PASS, JOBS=4; mutations `lock` and `thaw` fail
+`mimic-freeze` as above (with the lockout, `thaw`'s 239-frame freezes outlast it and are renewed: never thawed).
+Images: `make samus-mode` 6001e6b9c118e7afe50aba3faf97df666cfba05d, `make demo`
+6dcc8107c47c9d29403c6e2c6687a4ca9744c1a4, `make demo-mars` 4d11cfb0b1ad9fc244543f6d17e7946d1588a68b (they replace
+15.5's). `make rando` and the full suite were not run here.

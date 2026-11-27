@@ -1107,6 +1107,11 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         if ((weak & ON_FREEZE) && !(s[0x34] & SP_IMMUNE_PROJ))
             fz = wk & WEAK_FREEZE;          /* m8 61: Fusion's Ice Missile's freeze */
 #endif
+        {   /* Lane M, batch 16 (mirror.c mirror_freeze_ok, m14-sox.md 15.6): the mirror's freeze lockout, hurt unfrozen */
+            extern u32 mirror_freeze_ok(u32 slot);
+            if (fz && *(volatile u8 *)0x03006C41 && !mirror_freeze_ok(i))   /* (mirror.c Mh +1) */
+                fz = 0;
+        }
         if (!open && (sw || fz || s[0x1D] == 0x74) && boss_shielded(i, l, r, t, b, need))
             continue;                       /* m8-soma-mode.md 58 (boss.c): a sprite nearer it cannot act on hides it */
         if (mask)

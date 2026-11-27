@@ -1,8 +1,8 @@
-"""The Mimic Soma's freeze against the SA-X's (lane M, batch 16; docs/design/m14-sox.md 15.1; the lead, 2026-11-27:
-"Mimic Soma stays frozen for too long when hit with freeze by the player. It's easy to stunlock him. Make his freeze
-really short like it is for the SA-X").
+"""The Mimic Soma's freeze against the SA-X's, and its lockout (lane M, batch 16; docs/design/m14-sox.md 15.1, 15.6;
+the lead, 2026-11-27: "Mimic Soma stays frozen for too long when hit with freeze by the player. It's easy to stunlock
+him. Make his freeze really short like it is for the SA-X and prevent the cheese win"; then "A: 200-frame lockout").
 
-mimic-freeze (MARS, about 45 s)   The Soma mode's image (make samus-mode's options: the bare MARS base, both hero units,
+mimic-freeze (MARS, about 30 s)   The Soma mode's image (make samus-mode's options: the bare MARS base, both hero units,
   the mode's starts and links). One tracer session from a blank chip, two parts.
   S, the yardstick: Fusion's own SA-X boss frozen by Samus. New as SAMUS, the release under her ship; go mode set
     (soma_sax.py's poke), the Operations Deck through its top-left door, the walk on the ledge that wakes the SA-X, she
@@ -14,14 +14,19 @@ mimic-freeze (MARS, about 45 s)   The Soma mode's image (make samus-mode's optio
   M, the mirror: New as SOMA with Milican's Sword (Aria's weapon 8, its petrify element: soma.c swing_hit's freeze)
     and Catoblepas worn (blue soul 9: combat.c ON_FREEZE), soma_sax.to_fight's start; the mirror comes. His HP and MP
     held, its health 2,000 (it outlives the bot). Before each part he waits for it to be thawed and on the ground and
-    is put on the floor 30 px before it. A bot on the floor faces it and holds R for Catoblepas within 50 px,
-    never while it is frozen, for 900 frames; then, his blue soul none (the mirror follows), it swings when within
-    40 px, never while it is frozen, for 900 frames. Every frame the sprite's
-    freezeTimer, struct Mh +0xC (frozen) and the mirror's place and attack counts. For each of the two:
+    is put on the floor 30 px before it; whenever the mirror's own Catoblepas has petrified him he presses A until free.
+    The stun-lock's bot (it attacks whenever near, frozen or not): on the floor
+    it faces the mirror and holds R for Catoblepas within 50 px, for 1,000 frames; then, his blue soul none (the
+    mirror follows), it swings Milican's Sword (B 2 frames in 16) within 40 px, for 1,000 frames. Every frame the
+    sprite's freezeTimer and health, struct Mh +0xC (frozen) and the mirror's place and attack counts. For each:
     at least three freezes, each lasting F or F - 1 frames (the swing's freeze is set within the frame the mirror's
-    update thaws it in, Samus's projectile after it: the same 80 updates of 3 from 240); while frozen its place does
-    not change and it begins no attack.
-Mutation thaw (SOMA_MUT_MIRROR_THAW_SLOW: it thaws 1 a frame, as Fusion's other sprites) fails M (239 frames, measured).
+    update thaws it in, Samus's projectile after it: the same 80 updates of 3 from 240), none renewed while it lasts;
+    from each freeze's first frame to the next's at least MIMIC_FREEZE_LOCK frames (numbers.h, 200: the lead's
+    lockout); his attack hurts it on some frame of a lockout while it is not frozen (his freezing attacks still hurt
+    it); while frozen its place does not change and it begins no attack.
+Mutations: thaw (SOMA_MUT_MIRROR_THAW_SLOW: it thaws 1 a frame, as Fusion's other sprites) fails M (239 frames before
+the lockout; with it, a freeze outlasts the 200 frames and is renewed: never thawed); lock (SOMA_MUT_MIRROR_NO_FREEZE_LOCK: no lockout, as before) fails M (renewed, frozen
+throughout).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -36,7 +41,7 @@ from . import soma_sax as X
 
 import sram_trace as T  # noqa: E402
 
-MUT = {"thaw": "SOMA_MUT_MIRROR_THAW_SLOW"}
+MUT = {"thaw": "SOMA_MUT_MIRROR_THAW_SLOW", "lock": "SOMA_MUT_MIRROR_NO_FREEZE_LOCK"}
 EQ = 0x03001310                         # mf gEquipment: +0 energy, +4 missiles, +6 max, +0xB missile kinds
 SAX_BOSS = 0xC0
 FREEZE_TIME = 60 * 4                    # mf ProjectileIceMissileDealDamage (and combat.c FREEZE_TIME)
@@ -63,7 +68,7 @@ class Runs:
     """Freezes (the timer rose from 0) and the frames each lasted until it was 0 again."""
 
     def __init__(self):
-        self.prev, self.since, self.values, self.runs, self.renewed = 0, None, [], [], 0
+        self.prev, self.since, self.values, self.runs, self.renewed, self.starts = 0, None, [], [], 0, []
 
     def frame(self, i, v):
         if v > self.prev:
@@ -71,6 +76,7 @@ class Runs:
                 self.renewed += 1
             else:
                 self.since = i
+                self.starts.append(i)
             self.values.append(v)
         if v == 0 and self.prev and self.since is not None:
             self.runs.append(i - self.since)
@@ -79,7 +85,7 @@ class Runs:
 
     def summary(self):
         return {"freezes": len(self.values), "values": sorted(set(self.values)), "runs": self.runs,
-                "renewed": self.renewed}
+                "renewed": self.renewed, "gaps": [b - a for a, b in zip(self.starts, self.starts[1:])]}
 
 
 def samus_part(t, p, P, want, r):
@@ -160,18 +166,20 @@ def settle(t, frames=600):
     t.run(2)
 
 
-def mirror_runs(t, want, r, tag, frames, keys_for):
+def mirror_runs(t, want, r, tag, frames, keys_for, lock):
     settle(t)
-    w, still_bad, acts = Runs(), [], 0
+    w, still_bad, acts, hurt_in_lock, ran = Runs(), [], 0, 0, 0
     for i in range(frames):
         t.write(X.SOMA_HP, 16, 9999)
         t.write(B.SOMA_MP, 16, 999)
         s = X.sax(t)
         if not s or X.mh(t)["on"] != 1:
             break
-        m0 = X.mir(t)
+        ran += 1
+        m0, hp0 = X.mir(t), s["hp"]
         frozen = fz(t, s)
-        t.keys("none" if frozen else keys_for(t, i, s))
+        # (petrified by the mirror's own Catoblepas, which it takes from him: Aria's presses free him, soma_sax6c)
+        t.keys(("A" if i % 2 == 0 else "none") if t.read(X.STN, 8) else keys_for(t, i, s))
         t.run(1)
         s = X.sax(t)
         if not s:
@@ -183,9 +191,15 @@ def mirror_runs(t, want, r, tag, frames, keys_for):
                 still_bad.append({"f": i, "x": [m0["x"], m1["x"]], "y": [m0["y"], m1["y"]]})
             if m1["swings"] > m0["swings"] or m1["throws"] > m0["throws"]:
                 acts += 1
+        if not v and s["hp"] < hp0 and w.starts and i - w.starts[-1] < lock:
+            hurt_in_lock += 1
         w.frame(i, v)
     t.keys("none")
-    r[tag] = dict(w.summary(), moved_while_frozen=still_bad[:4], attacks_while_frozen=acts)
+    s = X.sax(t)
+    r[tag] = dict(w.summary(), moved_while_frozen=still_bad[:4], attacks_while_frozen=acts, hurt_in_lock=hurt_in_lock,
+                  frames=ran, end={"hp": s and s["hp"], "on": X.mh(t)["on"], "lock": t.read(X.MH + 0xF, 8),
+                                   "attacks": X.mir(t)["swings"] + X.mir(t)["throws"], "him": [t.read(B.F_X, 16),
+                                                                                             t.read(B.F_Y, 16)]})
     return r[tag]
 
 
@@ -206,16 +220,20 @@ def mirror_part(t, p, P, want, r, f_sax):
             return "RIGHT" if dx > 0 else "LEFT"
         return "R"
 
-    for tag, frames, keys_for in (("catoblepas", 900, breath), ("milican", 900, sword)):
+    lock = B.numbers_k("MIMIC_FREEZE_LOCK")
+    for tag, frames, keys_for in (("catoblepas", 1000, breath), ("milican", 1000, sword)):
         if tag == "milican":
             t.write(X.GUARD + 1, 8, 0)          # his blue soul none again (the mirror follows: mirror.c take_set)
         s = X.sax(t)
         if s:
             t.write(B.SPRITES + 0x38 * s["i"] + 0x14, 16, 2000)     # (it outlives the bot)
-        m = mirror_runs(t, want, r, tag, frames, keys_for)
+        m = mirror_runs(t, want, r, tag, frames, keys_for, lock)
         runs = m["runs"]
         want(len(runs) >= 3 and f_sax is not None and all(f_sax - 1 <= n <= f_sax for n in runs)
              and m["renewed"] == 0, "M %s: the mirror's freezes did not last the SA-X's %r frames: %r", tag, f_sax, m)
+        want(m["gaps"] and all(g >= lock for g in m["gaps"]) and m["hurt_in_lock"] > 0,
+             "M %s: a freeze began within %d frames of the one before, or his attacks did not hurt it unfrozen in the "
+             "lockout: %r", tag, lock, m)
         want(not m["moved_while_frozen"] and m["attacks_while_frozen"] == 0,
              "M %s: the mirror moved or attacked while frozen: %r", tag, m)
 

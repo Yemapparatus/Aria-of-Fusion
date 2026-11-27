@@ -57,6 +57,10 @@
 #define MIMIC_HITS 14
 #define MIMIC_STR_NUM 3
 #define MIMIC_STR_DEN 4
+/* Lane M, batch 16 (the lead, 2026-11-27: "A: 200-frame lockout"; m14-sox.md 15.6): once a freeze begins on the
+ * mirror, none of his freezing attacks can begin or renew a freeze on it for MIMIC_FREEZE_LOCK frames (the SA-X's 80
+ * frozen, then 120 free); they hurt it meanwhile as his other attacks do. */
+#define MIMIC_FREEZE_LOCK 200
 /* Since m8-soma-engine-r3 4 (E10) BOSS_DMG_OUT_K is his swings' and blue souls' scale against bosses only: his red souls
  * take from a boss's sprite what they take from any other (below), as Samus's missile does. */
 
