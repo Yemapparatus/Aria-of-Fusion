@@ -163,6 +163,9 @@ Settings `crossings` are lane X's options, version 1 (`tools/world_links.py` `re
 `spoiler.txt`: the seed, its code and settings; the goal (the books' text and where each soul is); the link table;
 for each start lane L's spheres (what each round of collection opens), needed items only;
 anything left out; then every location with its item, foreign items and the finale's locations marked.
+Since batch 16 (lane R, `m14-randomizer.md` 11) in plain names: areas by the games' own names, locations as "area -
+place", the crossings by area, each door by its area, room and side (`gen/names.py`); every location line ends with
+its id in brackets (`spoiler.location_items` reads them back), and the last section is the link table by end id.
 
 ## 7. On lane L's world
 

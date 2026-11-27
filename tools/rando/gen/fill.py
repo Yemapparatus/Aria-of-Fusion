@@ -306,6 +306,7 @@ class Filler:
             res = self.run(sh, placement, swap=self.settings["swap"])
             got = set(res.collected)
             out[sh] = {"beatable": res.beatable, "collected": list(res.collected),
+                       "unreached": sorted(set(self.W.locations) - res.locations_reached),   # lane R, batch 16
                        "beatable_without_drops": self.run(sh, no_drops, swap=self.settings["swap"]).beatable,
                        "missing": [l for l in prog_locs if l not in got],
                        "finale_progression": [l for l in prog_locs if l in self.finale],
