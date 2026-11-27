@@ -25,7 +25,8 @@ landing's record): they are named where they come.
 | 05-07 against the lead's description of the room before Julius | Matches | `tools/spikes/goal-castle/before_julius.py` (section 9) |
 | The books' text in Soma's menu on the station (batch 14: "the book text was fully vanilla") | **Repaired** | `goal-books-station` (3.5) |
 | Her missiles on Graham's last phase (batch 14) | **Repaired** | `samus-graham-core` (5.3) |
-| Chaos's small orbs hittable (batch 14) | **Repaired** | `samus-chaos-orbs` (5.4) |
+| The red statue's shots hittable (batch 14; not the lead's orbs) | **Repaired** | `samus-chaos-orbs` (5.4) |
+| Chaos's small homing orbs in his second phase (batch 14) | **Repaired** | `samus-chaos2-orbs` (5.6) |
 | Chaos's statues lock while they live; the yellow drains nothing (batch 14) | **Repaired** | `samus-chaos-statues`, tightened (5.5) |
 | The castle's point of no return | Built (the castle's part) | `goal-seal`; the door scan of section 4.1 |
 | The castle's save rooms through the finale (11-01's) | Works, no change | `goal-finale-statue` |
@@ -275,7 +276,10 @@ changes anywhere. A PA immunity is untouched; the only listed ones are contact a
 `samus-graham-core`: 9 missile hits on the core, 2000 to 1487; the body keeps 5000. Under `SM_MUT_SHOT_SHIELD`:
 10 hits on the body, the core at 2000.
 
-### 5.4 Chaos's small orbs (batch 14; the lead, 2026-11-26: "Chaos mini-orbs were really hard to hit when shooting with a fully upgraded beam")
+### 5.4 The red statue's shots in Chaos's first phase (batch 14)
+
+**Not the lead's orbs.** The lead meant the small blue homing orbs of the second phase ("I was talking about the
+small blue homing orbs on Chaos phase 2", relayed 2026-11-26); they are 5.6. This first-phase repair stays.
 
 **What they are.** The small orbs are the red statue's spell: three shots, update `sub_080A33B8`, hit handler
 `sub_080A3504`. Each has HP 0 and +0x72 bit 2 clear, so Aria lets the player reach them. Aria makes them in slots
@@ -299,8 +303,8 @@ frames with a plain beam and with every beam.
 In `samus-chaos-orbs` the orbs lived 1271 slot-frames, against 1603 without the fix: her hits now end them. Under
 `SM_MUT_HIGH_HP_ONLY`: 0 hits.
 
-**Speed.** `samus-speed-mars-demo` after this batch, unrounded: her running-and-firing update 80.895 (at most 84),
-the hit pass 6.405 (at most 6.5).
+**Speed.** `samus-speed-mars-demo` after this repair, unrounded: her running-and-firing update 80.895 (at most 84),
+the hit pass 6.405 (at most 6.5); after 5.6, 79.04 and 4.55.
 
 ### 5.5 Chaos's statues: locks while they live, no drain (batch 14; the lead, 2026-11-26: "The Chaos phase 1 statues didn't properly take Samus's abilities like we discussed"; "Remove the missile drain effect of the yellow statue. Just disable missile use while the statue lives")
 
@@ -336,6 +340,62 @@ missile count while she plays: her missiles went from 10 to 0.
 **Not done.** No message or sound tells her a lock is on, as before. Space Jump and Screw Attack were judged by her
 equipment bits, not by driving jumps: Fusion arms neither without its bit.
 
+The lead did not object to the red and blue locks lasting while their statues live (relayed 2026-11-26); the
+coordinating session keeps it.
+
+### 5.6 Chaos's small homing orbs in his second phase (batch 14; the lead, 2026-11-26: "Chaos mini-orbs were really hard to hit when shooting with a fully upgraded beam", then "I was talking about the small blue homing orbs on Chaos phase 2")
+
+**What they are.** Measured with `tools/spikes/goal-castle/chaos_kinds.py PHASE=2` and `chaos2_orbs.py`, in 11-22
+reached through his first phase's own death sequence (VERIFIED, 2026-11-26).
+
+The second phase's kinds:
+
+| Kind | Update | HP | Defence | Notes |
+|---|---|---|---|---|
+| Core | `sub_080A6ED4` | 3000 | 120 | |
+| Four corner pods | `sub_080A4E80` | 3000 | 0 | |
+| Worm of bones | `sub_080A62B8` and `sub_080A5A7C` | 0 | | no handler |
+| Small orbs | `sub_080A537C` | 600 | 0 | hit handler `sub_080A55F0` |
+
+The small orbs are made around the core and then come out at the player. Aria's gate (+0x72 bit 2) keeps them out
+of reach for their first moments. After that they are in reach for about 75% of their slot-frames. Their box
+(Aria's hitbox table) is **6 x 6 px**.
+
+**The cause.** Her pass tested a shot's centre point against an enemy's box. Fusion tests the shot's own box: mf
+`ProjectileCheckHittingSprite`, using `hitboxTop`/`Bottom`/`Left`/`Right`; her beam's is 5 px each way. So a shot
+reached a small orb only on the frame its point lay inside 6 x 6 px.
+
+**Before the fix.** No shot of any beam hit an orb in 900 frames, from a standing spot:
+- plain and full beam, level and diagonal: 0;
+- full beam charged: 1.
+
+**The fix** (`weapons.c` `sw_hit_pass`). A shot reaches what its own Fusion box meets. The bomb's and the flare's
+fixed reach stay. With nothing in the room to hit, no shot is looked at, which pays for the box reads.
+
+**After the fix.** Measured with his core's and pods' HP kept up so her hits don't pace his fight:
+
+| Beam | Orb hits, box test | Orb hits, point test |
+|---|---|---|
+| Full, diagonal | 7 | 0 |
+| Full, charged | 8 | 1 |
+| Full, level | 6 | not comparable (orbs came late in that run) |
+
+**Plain beam against full.** The plain beam fired from the same spot scores 0: it doesn't pierce, so the corner
+pods and the core in its path take its shots. The full beam's plasma carries through them. So in these runs the
+full beam hits the orbs more than the plain one. The driven sessions stand still and fire; a player aims at the
+orbs as they come.
+
+**Speed.** `samus-speed-mars-demo` after this, unrounded:
+
+| Figure | Measured | Limit |
+|---|---|---|
+| Her running-and-firing update | 79.04 | 84 |
+| The hit pass | 4.55 | 6.5 (6.405 before; 00-00 has nothing to hit) |
+| Beam phase | 94.2% | at least 84% |
+| Missile phase | 90.9% | at least 85% (98.4% before: her missiles now hit 00-03's zombies more often) |
+
+**Check:** `samus-chaos2-orbs`. 7 orb hits; under `SM_MUT_SHOT_POINT`, 0.
+
 ## 6. Checks (`tools/emu_checks/goal_castle.py`; all VERIFIED by running them and each breakage, 2026-11-22)
 
 One image for all (the MARS demo base, hero units, both pickup tables, `--one-pool`, `--goal`, a SeedSpec of the
@@ -354,8 +414,24 @@ module's own: Gladiator 0x2A, Curly 0x14, Quezlcoatl 0x1B, as seed 1 rolled them
 | `goal-finale-statue-mars-demo` | both heroes in 11-01: UP opens our dialogue, Save makes a save | `nodialogue` (ARIA_MUT_SWAP_NO_DIALOGUE) | FAIL: the statue's own prompt |
 | `samus-graham-core-mars-demo` (batch 14; `samus_late.py`) | his hands put down; from under his core, missiles fired up: 3+ missile hits on the core, its HP falls; his handler-less body keeps its HP | `shield` (SM_MUT_SHOT_SHIELD) | FAIL: 10 hits on the body, the core at 2000 |
 | `samus-chaos-orbs-mars-demo` (batch 14; `samus_late.py`) | 11-20, her beam diagonally up for 700 frames: 3+ hits on the red spell's small orbs (measured 16) | `hponly` (SM_MUT_HIGH_HP_ONLY) | FAIL: 0 hits |
+| `samus-chaos2-orbs-mars-demo` (batch 14; `samus_late.py`) | 11-22, his core and pods kept at 3000 HP, her beam diagonally up for 1200 frames: the small homing orbs in reach 300+ slot-frames, 3+ hits on them (measured 7) | `point` (SM_MUT_SHOT_POINT) | FAIL: 0 hits |
 | `samus-chaos-statues-mars-demo` (tightened in batch 14; `samus_late.py`) | A: every colour off on every frame its statue lives, charge 0; A and B: her missiles kept through the yellow spell, none fired; C: the red statue beaten, the Charge Beam back alone | `casting`, `drains`, `none` | FAIL each (5.5) |
 | unit `test_castle_goal` (7) | the writer: book text and its split, every name fits, the message's limits, the soul bytes and their refusals, no seed, a scene that is not Aria's refused, the defines | (negative cases inside) | |
+
+**Two checks changed by 5.6's box test (batch 14):**
+
+- **`goal-julius`.** Its Samus session tapped A from frame 1900 whatever Julius's state. A jump doesn't hurt a boss
+  (lane PA), so the session passed only when a shot happened to beat him before that frame. With shots reaching
+  more, her first shot after his HP was written to 1 beat him at once (frame 1301). His defeat then waited on its
+  scene's lines, and she was still tapping B.
+
+  Now she fires until her hit beats him, and A is tapped only through his defeat (state 0xF0). He is beaten (boss
+  flags 0005) and she goes on to 11-32. `nofire` still fails.
+
+  Measured with `tools/spikes/goal-castle/julius_trace.py`: his defeat (sub-state 3) makes a story scene and waits
+  for its slot to empty. The scene ends on its lines with A.
+- **`samus-damage`.** Its starting-beam step took a missile still flying from the step before ("attack 155"). It now
+  counts only a beam's hit, as the missile step already counted only a missile's.
 
 `goal-julius` has no breakage of the image's code: nothing was repaired there. `SM_MUT_FLASH_HOLDS` (`samus-graham`'s)
 was tried and still passes (Julius's flash byte counts down, Graham's does not). Changed: `ship-landing` judges the

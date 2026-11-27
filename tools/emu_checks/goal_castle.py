@@ -445,9 +445,11 @@ def goal_seal(check="goal-seal-mars-demo"):
 
 def julius_session(img, out, tag, hero, P):
     """From 05-07 into Julius's room on the true ending's path: his talk, the fight (B tapped), his HP written to 1 at
-    frame 1300 of the fight; then, for Samus, A tapped until his beaten boss flag (bit 2), LEFT into 05-14 and on until
-    the Chaotic Realm. Soma, the yardstick for the talk and his hits, stops after the fight (his short swing did not
-    reach Julius in a scripted session: not judged)."""
+    frame 1300 of the fight; then, for Samus, B tapped until her hit beats him and A tapped through his defeat (state
+    0xF0: its scene's lines) until his beaten boss flag (bit 2), LEFT into 05-14 and on until the Chaotic Realm. Soma,
+    the yardstick for the talk and his hits, stops after the fight (his short swing did not reach Julius in a scripted
+    session: not judged). (Batch 14: until then A was tapped from frame 1900 whatever his state, so the run passed only
+    when a shot of hers happened to beat him before that frame; a jump does not hurt a boss, lane PA's rule.)"""
     t, p = SL.castle(img, out, tag, P, hero)
     res = {"hero_hits": 0, "his_falls": 0, "talk": False, "rooms": []}
     try:
@@ -463,10 +465,11 @@ def julius_session(img, out, tag, hero, P):
             boss = t.read(BOSS, 16)
             if not res["talk"]:
                 k = "A" if f % 8 < 2 else "none"         # through his talk
-            elif f < 1900:
+            elif f < 1900 or (not boss & 4 and jul is not None and SL.hp(t, jul) > 0
+                                and t.read(jul + 0x0A, 8) != 0xF0):
                 k = "B" if f % 8 < 2 and _mutation() != "nofire" else "none"
             elif not boss & 4:
-                k = "A" if f % 8 < 2 else "none"
+                k = "A" if f % 8 < 2 else "none"           # through his defeat's scene
             elif list(W.a_room(t)) == [5, 6]:
                 k = "LEFT"
             else:

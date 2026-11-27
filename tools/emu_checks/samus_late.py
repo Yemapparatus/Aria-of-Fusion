@@ -129,6 +129,16 @@ samus-chaos-orbs-mars-demo   Chaos's small orbs (lane GA, batch 14; the lead, 20
   of her hits (the hit pass's count, the last hit's slot, CTL+0x47) were on an orb.
 Mutation: SAMUS_ORBS_MUTATE=hponly (SM_MUT_HIGH_HP_ONLY): past 0x48 the pass takes only entities with HP, as before;
   no hit on an orb; fails.
+samus-chaos2-orbs-mars-demo   Chaos's small homing orbs in his second phase (lane GA, batch 14; the lead, 2026-11-26:
+  "I was talking about the small blue homing orbs on Chaos phase 2"; weapons.c sw_hit_pass, the shot's box). The
+  orbs (update cvaos sub_080A537C, HP 600, a hit handler) have a 6 x 6 box. New as SAMUS (the demo's whole kit),
+  11-20, his scene, his first phase's own death sequence into 11-22 (as samus-chaos-arrival), 120 frames; then 1200
+  frames of L held and B every 8 (her beam diagonally up), her energy kept up and his core's and pods' HP (cvaos
+  sub_080A6ED4, sub_080A4E80) kept at 3000, so that her hits on them do not pace his fight. Judged: the orbs were in
+  reach (+0x72 bit 2 clear) on 300 slot-frames or more, and at least three of her hits (the hit pass's count, the
+  last hit's slot) were on an orb (measured 7).
+Mutation: SAMUS_CHAOS2_MUTATE=point (SM_MUT_SHOT_POINT): a shot reaches only what its centre point lies in, as
+  before; no hit on an orb (measured 0); fails.
 Mutations (SAMUS_STATUES_MUTATE): =none (SM_MUT_NO_STATUE_LOCK): nothing is locked; fails A, B and C. =casting
   (SM_MUT_LOCK_WHILE_CASTING): locked only while a statue casts, as before 2026-11-26; fails A and C. =drains
   (SM_MUT_YELLOW_DRAINS): the yellow spell takes her missiles, as before (10 to 0, measured); fails the count.
@@ -1073,6 +1083,68 @@ def samus_chaos_orbs(check="samus-chaos-orbs-mars-demo", base="mars-demo"):
 CHAOS = P0 + 0x1B * SLOT                            # Chaos's first phase (EnemyChaosUpdate)
 
 
+def samus_chaos2_orbs(check="samus-chaos2-orbs-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    import layout
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_CHAOS2_MUTATE", "")
+    img = image("chaos2-demo", base, mut, {"point": "SM_MUT_SHOT_POINT"})
+    L = layout.load()
+    orb = L.to_combined("aria", 0x080A537C) | 1                       # cvaos sub_080A537C, the small homing orbs
+    keep = {L.to_combined("aria", a) | 1 for a in (0x080A6ED4, 0x080A4E80)}   # his second phase's core and pods
+    res, P = {"mutation": mut or None, "base": base, "orb_frames": 0, "orb_frames_reach": 0, "hits": 0,
+              "orb_hits": 0}, []
+    t, p = castle(img, out, "S", P)
+    try:
+        aria_room_request(t, 11, 20, 120, 120)
+        p.run(40)
+        for i in range(300):                           # his scene
+            t.keys("A" if i % 8 < 2 else "none")
+            p.run(1)
+        t.keys("none")
+        t.write(CHAOS + 0x0B, 8, 0)
+        t.write(CHAOS + 0x0A, 8, 3)                    # his own death sequence: it takes the hero into 11-22
+        for i in range(900):
+            if i % 40 == 0:
+                t.write(0x0201327A, 16, 99)
+            p.run(1)
+            if list(W.a_room(t)) == [11, 22]:
+                break
+        res["room"] = list(W.a_room(t))
+        p.run(120)
+        for f in range(1200):
+            if f % 40 == 0:
+                t.write(0x0201327A, 16, 99)
+            for e in range(0x1B, 0x80):
+                a = P0 + e * SLOT
+                if t.read(a, 32) in keep and hp(t, a) > 0:
+                    t.write(a + 0x34, 16, 3000)
+            t.keys("L+B" if f % 8 < 2 else "L")
+            n = t.read(WPN + 0x1C, 32)
+            p.run(1)
+            d = t.read(WPN + 0x1C, 32) - n
+            if d:
+                res["hits"] += d
+                if t.read(P0 + t.read(0x0203B000 + 0x47, 8) * SLOT, 32) == orb:
+                    res["orb_hits"] += d
+            for e in range(0x49, 0xD0):
+                a = P0 + e * SLOT
+                if t.read(a, 32) == orb:
+                    res["orb_frames"] += 1
+                    res["orb_frames_reach"] += not t.read(a + 0x72, 8) & 4
+            if f == 400:
+                t.shot(os.path.join(out, "f400.png"))
+        t.keys("none")
+    finally:
+        t.close()
+    if res["room"] != [11, 22] or res["orb_frames_reach"] < 300:
+        P.append("his second phase's small orbs were not in reach long enough to judge: %r" % res)
+    elif res["orb_hits"] < 3:
+        P.append("her beam hit his second phase's small orbs %d times: %r" % (res["orb_hits"], res))
+    return finish(check, out, res, P)
+
+
 def arrival_session(img, out, tag, hero, P):
     t, p = castle(img, out, tag, P, hero)
     res = {"ys": []}
@@ -1256,7 +1328,7 @@ def samus_door_boost(check="samus-door-boost-mars-demo", base="mars-demo"):
     return finish(check, out, res, P)
 
 
-CHECKS = {"samus-door-boost-mars-demo": samus_door_boost, "samus-dryad-seed-mars-demo": samus_dryad_seed, "samus-chaos-arrival-mars-demo": samus_chaos_arrival, "samus-chaos-statues-mars-demo": samus_chaos_statues, "samus-chaos-orbs-mars-demo": samus_chaos_orbs, "samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
+CHECKS = {"samus-door-boost-mars-demo": samus_door_boost, "samus-dryad-seed-mars-demo": samus_dryad_seed, "samus-chaos-arrival-mars-demo": samus_chaos_arrival, "samus-chaos-statues-mars-demo": samus_chaos_statues, "samus-chaos-orbs-mars-demo": samus_chaos_orbs, "samus-chaos2-orbs-mars-demo": samus_chaos2_orbs, "samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
           "samus-freeze-axe-mars-demo": samus_freeze_axe, "samus-julius-crouch-mars-demo": samus_julius_crouch, "samus-graham-mars-demo": samus_graham, "samus-graham-core-mars-demo": samus_graham_core, "samus-corpses-mars-demo": samus_corpses,
           "samus-freeze-camera-mars-demo": samus_freeze_camera, "samus-gear-drop-mars-demo": samus_gear_drop,
           "samus-grand-cross-mars-demo": samus_grand_cross}
