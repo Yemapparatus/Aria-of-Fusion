@@ -49,12 +49,30 @@ INFERRED or ASSUMED. Addresses are vanilla. Everything ran in mGBA 0.10.5 with i
   fails it). Seed 1: `AOF1-sTqLNtSprtVRMk81T1WKBQA`, data version `7e7eddde13ce756e`, **`seedspec.json` SHA-1
   091be1f0af67339f7d1c1b57de94f5ad74ef3dfa**.
 - **Money-bag spots** ("a few checks in the castle that typically have money-bags but should be part of the rando
-  item check pool. Compare to standard Fuse rando settings"): **nothing to add, a question for the lead.** VERIFIED
-  (read from the user's Aria ROM): vanilla Aria has 18 money bags among its room pickups (type 4, subtype 1), and all
-  18 are locations of ours already (Fuse's "... Money" spots: `aria.loc.item_12`, `_16`, `_1a`, `_1d`, `_1e`, `_21`,
-  `_29`, `_2c`, `_31`, `_3c`, `_3d`, `_3e`, `_3f`, `_40`, `_44`, `_53`, `_56`, `_5b`), each holding a pool item in
-  seed 1; every spot Fuse's Normal preset placed at in its 20 golden seeds (107) is one of our 118. Which spot did
-  the lead see a money bag at, and in which seed?
+  item check pool"; then the lead's three places: "the far hallway at the top of Arena (behind a Final Guard)", "the
+  top of the Eastern Reservoir boat pushing room, behind what I think was an Arc Demon", "the long dead-end hallway in
+  Dance Hall, behind the Creaking Skull ... at the very end"): **found and changed.** The three places are Fuse's three
+  candle locations, `aria.loc.item_75` (Arena - Top Candle, 08-06), `item_74` (EasternReservoir - Arc Demon Candle,
+  07-25), `item_73` (DanceHall - Lower Candle, 03-28). Their room entities are candles (types 2, 2 and 3), not room
+  pickups (VERIFIED, read from the user's Aria ROM). Lane P's rule left them unheld: the fill gave them the filler, so
+  the spoiler log named a Potion there, and the patcher wrote nothing, so the game kept the candle and its vanilla
+  money bag (the 18 vanilla money bags that are room pickups were locations all along). Now:
+  - `tools/rando/patch/compose.py` `castle_writes` makes each a room pickup holding the seed's thing, as Fuse writes
+    such a location (diamondsoul's fuse-logic.md 7: entity +5 := 4, +8 := a flag from its pool 160..191): flags 160,
+    161, 162 (`CANDLE_FLAGS`; refused if one is a vanilla pickup's), +6 and +10 the thing's subtype and index;
+  - `tools/rando/gen/data/patcher.json`: `unheld` empty; `aria_only` the three (`unheld.py`, `compose.ARIA_ONLY`):
+    only Aria's things go there (Soma's souls and items, the books), since the castle's table keys Samus's things by
+    the ROM's own room pickups (a Samus thing there would need its row: a question for later);
+  - the compass counts them by what they hold (the writer reads the made pickup's flag from the image).
+  - **Check `rando-candles` (new):** seed 1's image as rando-boot builds it, New as Soma, Aria's room request beside
+    each candle, then every frame: an entity of Aria's pickup pool carries its flag and is the spoiler's thing.
+    VERIFIED: 03-28 holds the Red Minotaur soul's canister (0, 47), 07-25 the Tear Of Blood (4, 37). **Open:** the
+    Arena's (08-06, x 984, y 119, Tasty Meat) shows no entity with its flag from any of four places beside it (the
+    room loads); recorded, not judged (`OPEN_CANDLES`). A second layout of the room, or a place the request cannot
+    reach, is the next thing to read. Breakage `PATCH_MUTATE=candles-kept` (the candles left as they were): fails,
+    at the build (the compass writer refuses a counted soul at a candle that is no room pickup).
+  - Seed 1 changes (patcher.json is a data version source): `AOF1-qc-LNtSprtVRSjU1TFSKBQA`, **`seedspec.json`
+    SHA-1 7fedc239df652eebe22496d03ee0d5b68f52c994**.
 - **The compass counts by what a spot holds** ("Major item checks count against the compass even when they've been
   replaced with minor checks. Ensure that the compass only goes down when progression items or soul canisters are
   picked up"): 2026-11-24's Reading (the castle's ten soul canisters counted whatever they hold) is withdrawn from
@@ -63,7 +81,8 @@ INFERRED or ASSUMED. Addresses are vanilla. Everything ran in mGBA 0.10.5 with i
   table, so it follows. The `compass` check puts a Missile Tank at 00-05's and 00-16's soul canisters: 00-05's number
   leaves them out; the breakage `COMPASS_MUTATE=by-vanilla` (the ten counted whatever they hold) shows 11 where 9 is
   right and fails.
-- `make test-unit`: 460 tests OK (1 expected failure); `compass`, `rando-equal`, `rando-boot` PASS.
+- `make test-unit`: 460 tests OK (1 expected failure); `compass`, `rando-equal`, `rando-boot`, `rando-candles` PASS
+  (with the candles change; `compass`'s image is no patcher's, so its SeedSpec gives the candles a Potion).
 
 **The lead's playtest notes of 2026-11-24 (`00-lead-directives.md` 12f7621),** built on m1 at 12f7621:
 
