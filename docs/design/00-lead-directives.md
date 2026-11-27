@@ -4409,3 +4409,14 @@ Then, a moment later:
 What this fixes: his text in 05-07 (lane HD's text file), in place of the placeholder, for either hero, is
 "Hey there! That's a fancy ship ya got there, no wonder yer so popular with the ladies!" It is split into boxes
 and lines at natural breaks within the box's limits; the lead's wording is kept exactly.
+
+## 2026-11-26: the bat out of MP in a passage
+
+Asked whether it is acceptable that Soma, flying as the Giant Bat through a long one-block passage on the station, can
+run out of MP inside it, change back crouched, and must wait for his MP to come back before flying on (the logic counts
+no MP), or whether the logic should ask for enough MP or Skeleton Blaze for long passages, the lead answered:
+
+> Waiting is fine
+
+What this fixes: the logic stays as PB built it in batch 15 (edb2c68): the Giant Bat passes one-block passages, with
+Skula under liquid; no MP is counted.
