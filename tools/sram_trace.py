@@ -100,6 +100,11 @@ class Tracer:
         self._t.start()
         self.ready = self._line()
         self._n = 0
+        # AOF_ACCESS_MAP=LO:HI:GATE:VALUE:DIR (a study, never set by a check): every session records the tracer's access
+        # map ("access") and writes it to DIR at close, one file a session (docs/design/m5-samus-speed.md 11).
+        self._acc = os.environ.get("AOF_ACCESS_MAP", "").split(":")
+        if len(self._acc) == 5:
+            self.cmd("access %s %s %s %s" % tuple(self._acc[:4]))
 
     def _unlock(self):
         if self._locked:
@@ -227,6 +232,10 @@ class Tracer:
 
     def close(self):
         try:
+            if len(getattr(self, "_acc", ())) == 5:
+                os.makedirs(self._acc[4], exist_ok=True)
+                self.p.stdin.write("access dump %s\n" % os.path.join(self._acc[4], "%d-%d.txt" % (os.getpid(),
+                                                                                                id(self))))
             self.p.stdin.write("quit\n")
             self.p.stdin.flush()
             self.p.wait(timeout=10)

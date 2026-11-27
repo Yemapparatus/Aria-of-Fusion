@@ -5,6 +5,8 @@ of three entries; 72 % before the pass) and 00-00 at full speed with her update 
 skeletons still about 70 % (69 % before), where what is left is the swap and Fusion's own code.** Sections 1 to 6 are
 the first pass (the measurement), section 7 the second (four cuts and the check), section 8 the third (a profiler,
 eight more cuts), section 9 her drawing loops in IWRAM, section 10 the fourth (the lead's running and firing case).
+Section 11 (2026-11-27, R2 lane F): lag frames counted room by room and in Graham's fight against Soma and vanilla
+Aria, the swap's windows narrowed to what her update touches, the check `samus-lag-mars-demo`, and the options left.
 
 All runs: mGBA 0.10.5 with its HLE BIOS through `tools/sram_trace.py`, the images `make demo-mars` builds (vanilla
 `make demo` before the change only), New as Samus, the real ride and crossing into 00-04, then 00-03 and 00-06 by
@@ -382,3 +384,159 @@ None of what is left is a cheap cut; each of these needs a decision or a study o
 - **Fusion's projectile code** (update and draw) is the game's own work for each shot alive.
 
 Not measured: the vanilla demo (her kit there has no full beam), and a boss room.
+
+## 11. R2 batch 16, lane F (2026-11-27): lag frames, Graham's fight, the swap's windows
+
+The lead, playtest notes on release 344b: "Samus still has a decent amount of lag in the castle. The Graham fight was
+especially noticable." MARS demo image (the image `make demo-mars` builds); VERIFIED unless marked.
+
+### 11.1 How lag is measured now
+
+- **A lag frame** is an emulated frame in which Aria's main loop did not finish: AgbMain adds one to its frame counter
+  (0x02000000) each pass and then waits for the next VBlank, so emulated frames less the counter's rise are the frames
+  lost (read: cvaos main.c).
+- **A pass's work** (new): the tracer's `watch` now also prints the scanline of each store (`tools/sram_trace.c`), so
+  the store AgbMain makes to the counter times each pass: scanlines from the VBlank it woke at to that store, plus
+  about five lines to its wait (sub_08000424, sub_0803CDDC; every store 222 lines or less into its frame made the next
+  VBlank, of the later ones some did not). Over 228, the pass lost a frame. This shows the margin, which the lag count
+  alone does not: Soma's passes in Graham's fight are 139 to 157 lines on average.
+- **Spike** `tools/spikes/f-castle-speed/` (`lag.py HERO GROUP`, `flib.py`): Samus or Soma in the image, or vanilla
+  Aria's Soma (title, NEW, the opening; the vanilla sector table), Aria's room request, then 240 frames about the
+  hero's place (RIGHT 20, LEFT 40, RIGHT 20, B every 8 frames, a jump every 80) in 20 rooms (the corridor's first
+  rooms, and the rooms with the most enemies in Aria's room lists), or Graham's fight in 09-04: his scene, then 300
+  frames of each phase (his first form; the second with its hands; the core once the hands are down), reached for every
+  hero by writing what his hit handlers write on a lethal hit. `table.py` puts runs side by side, `prof_cat.py` sums a
+  profile by engine, `longpass.py` lists the long passes beside her counters, `access.py` and `access_sum.py` are
+  11.3's study, `check_on.py` runs the check's sessions on any image.
+
+### 11.2 Where her frame goes
+
+In Graham's first phase a pass costs her (the tracer's profile, scanlines a pass, DMA not counted) 36.3 in her unit,
+20.3 in Fusion's code and 8.6 in her IWRAM code, against Soma's own update, about 26 in Aria's code and 5.5 in the Aria
+unit's HUD; with her DMA (the swap's windows, her tiles) she adds about 60 lines to each pass in every room (00-00:
+Soma 87, her 152). Her update's own counter read 110 in Graham's room against 80 in 00-00, but 33 of that is Aria's
+VBlank interrupt, held back while her swap has interrupts off and run inside her segment 5 when they come back on
+(INFERRED from the segment and the profile): her own cost is the same in both rooms. Aria's own work in Graham's fight
+(Soma 139 to 152 a pass) leaves her less room than any other place measured. Two things of hers cost for nothing:
+
+- **The swap's windows** move about 3.8 KiB each way every frame, with pieces her update never touches (11.3).
+- **The walk for the repaired objects** (`kinds_scan`, every 16 frames) compared each of the room's 46 entity slots
+  with eight update routines, empty ones too: about 9 lines on those frames (her physics segment 7 -> 16), enough to
+  push a busy pass over its VBlank.
+
+### 11.3 The swap's windows: what her update touches
+
+`tools/sram_trace.c` has a new command, `access LO HI GATE VALUE` / `access dump PATH`: which bytes of a range are
+read and written, and by which code (Fusion's ROM, Aria's, a unit's, IWRAM code, DMA), while a word holds a value
+(kept by the store hook); loads of every width and LDM count (a new loadMultiple hook). Gated on CTL+0xBC holding
+SALL_MAGIC, it covers exactly the inside of her swap. `access.py` over 0x03000000-0x03005400 in four scenarios (00-03
+and 00-00: walking, jumps, the beam, missiles, a charge, the ball, bombs, a power bomb, the Speed Booster, a
+shinespark, zombies' hits; 00-05's water; Graham's three phases; her death) found these pieces untouched by anything:
+0x03000680-0x030007F7 (Fusion's sprite system), 0x030008D8-0x03000953 (the escape timer's and ammo digits' graphics),
+0x03000BE8-0x03000BFF, all of 0x03001458-0x030014FF (gSaXData, gNonGameplayRam), 0x03004D00-0x03004D1B,
+0x03004D90-0x03004DDB (gSaXPalette, the display registers' copies), 0x03004DE8-0x03004DFF (the music track,
+gHatchData) and all of 0x03005300-0x030053FF (gClipdataCodePointer, unread behind the clipdata gate; the animated
+graphics, tanks, scrolls, haze). With `AOF_ACCESS_MAP` set, `tools/sram_trace.py` records the same map in every tracer
+session and writes it at close, so the map can be taken over the whole samus-* suite (11.6).
+
+Found on the way (not changed): while a power bomb goes off, Fusion's code inside her update walks gSpriteData, which in
+the castle is Aria's sprite list (not loaded while the sprite-test gate is on, section 8.2), takes the words Aria's
+frame start fills with 0xFFFF as live sprites' status, and writes a byte into eight of them; the swap's full refill of
+Aria's pattern (section 10.2) puts them right. So the refill must stay whole: a cut that refilled only the ranges her
+data was loaded into was built, found wrong by this map, and not kept.
+
+### 11.4 What was cut
+
+| Cut | Where | Measured |
+|---|---|---|
+| The pieces of 11.3 are exchanged only on the swap of her first update of a boot (SamusInit runs there and may touch anything; CTL+0xF4 bit 1 remembers it for the swap out); the windows are a table of pieces with flags | `samus.c` `narrow`, `swap` | swap in + out 21.6 -> 17.6 scanlines a frame |
+| The walk skips empty slots | `samus.c` `kinds_scan` | her physics segment's peak 16 to 18 -> 10 to 11 |
+
+Her update is about 4.5 scanlines cheaper in every room (table below). No RAM, no patch, no tile or palette row
+(CTL+0xF4 is the swap's own byte). Breakages for the check: `SM_MUT_SWAP_FULL`, `SM_MUT_KINDS_EVERY_SLOT`.
+
+### 11.5 Before and after, room by room
+
+Lag frames in the window (300 frames a phase of Graham's, 240 a room) / a pass's work, mean and 90th percentile
+(scanlines of 228) / her update's mean. "before" is m1 at 43eaa87 (image 0ab643ee), "after" this lane. Single runs:
+enemies follow their own paths, which any change of timing changes, so a room's figures move by a few frames.
+
+| room | vanilla Aria's Soma | Soma (this image) | Samus before | Samus after |
+|---|---|---|---|---|
+| Graham 1 | 0 / 139, 157 | 0 / 139, 150 | 6 / 201, 212 / 109 | 5 / 197, 210 / 106 |
+| Graham 2 | 0 / 148, 159 | 0 / 152, 162 | 48 / 222, 259 / 111 | 28 / 216, 229 / 106 |
+| Graham 3 | 0 / 147, 154 | 0 / 152, 160 | 63 / 224, 274 / 111 | 18 / 212, 226 / 105 |
+| 00-00 | 0 / 87, 99 | 0 / 87, 98 | 0 / 152, 162 / 80 | 0 / 148, 158 / 75 |
+| 00-01 | 0 / 126, 134 | 0 / 127, 135 | 0 / 192, 200 / 99 | 0 / 187, 195 / 94 |
+| 00-03 | 0 / 144, 154 | 0 / 145, 155 | 12 / 209, 222 / 84 | 8 / 208, 222 / 80 |
+| 00-06 | 0 / 169, 179 | 1 / 167, 177 | 54 / 234, 307 / 86 | 53 / 229, 301 / 81 |
+| 00-10 | 0 / 150, 177 | 0 / 151, 184 | 11 / 186, 197 / 81 | 9 / 180, 193 / 77 |
+| 00-16 | 0 / 116, 131 | 0 / 121, 134 | 0 / 172, 186 / 83 | 0 / 167, 182 / 78 |
+| 00-18 | 0 / 104, 115 | 0 / 113, 128 | 2 / 173, 187 / 84 | 2 / 168, 181 / 80 |
+| 02-03 | 0 / 139, 152 | 0 / 146, 170 | 16 / 185, 223 / 89 | 34 / 186, 266 / 85 |
+| 02-10 | 0 / 99, 117 | 0 / 100, 118 | 0 / 169, 185 / 91 | 0 / 165, 180 / 87 |
+| 03-06 | 0 / 143, 156 | 0 / 148, 162 | 44 / 191, 274 / 90 | 35 / 216, 268 / 92 |
+| 03-19 | 0 / 160, 170 | 1 / 158, 170 | 68 / 240, 443 / 84 | 64 / 232, 440 / 80 |
+| 04-01 | - | - | 6 / 184, 203 / 93 | 5 / 179, 199 / 88 |
+| 04-08 | 0 / 108, 118 | 0 / 112, 122 | 5 / 156, 203 / 85 | 3 / 168, 192 / 80 |
+| 07-14 | 0 / 150, 165 | 0 / 154, 169 | 43 / 202, 275 / 108 | 38 / 198, 280 / 101 |
+| 07-18 | 0 / 122, 131 | 0 / 129, 137 | 31 / 160, 232 / 82 | 17 / 154, 223 / 77 |
+| 07-20 | 0 / 121, 134 | 0 / 128, 141 | 8 / 144, 206 / 97 | 3 / 157, 195 / 91 |
+| 07-29 | 0 / 118, 131 | 0 / 124, 137 | 23 / 188, 228 / 85 | 18 / 185, 224 / 81 |
+| 07-55 | 0 / 131, 143 | 0 / 133, 146 | 4 / 153, 202 / 79 | 2 / 150, 195 / 75 |
+| 08-11 | 0 / 134, 144 | 0 / 141, 155 | 31 / 200, 269 / 100 | 29 / 183, 273 / 99 |
+| 08-19 | 0 / 110, 121 | 0 / 115, 127 | 5 / 152, 200 / 86 | 5 / 150, 196 / 82 |
+
+Vanilla and Soma never lag (one frame each in 00-06 and 03-19 for Soma). The busiest places for her are Graham's
+fight, 00-06 and 03-19, where Soma's passes already take 150 to 170 lines. (04-01: the heroes walked out of the room in
+the vanilla and Soma runs, so their figures measure another room and are left out.)
+
+### 11.6 The check, and the checks run
+
+**`samus-lag-mars-demo`** (`tools/emu_checks/samus_lag.py`): Graham's three phases as in 11.1 (her energy put back
+every 8 frames: a death would restore her to the station), for Samus (S) and Soma (N). Judged: N no lag frame; S at
+most 70 lag frames of 900 (measured 49, image a446e483; 82 with the check's own scenario on the image before this lane), her swap at
+most 19 (17.6; 21.6 before), her physics segment never above 13 (10 to 11; 16 to 18 before). Mutation
+`SAMUS_LAG_MUTATE=old`: 141 lag frames, the swap 25.2 (each piece costs a transfer of its own), the segment 17: fails
+all three.
+
+**`samus-speed-mars-demo`** on this tree: passes; running and firing in 00-00 her update 79.1 -> 74.8 scanlines
+(budget 84), the beam phase 94.2 -> 98.3 %, the missiles 90.9 -> 98.4 %, the swap in 8.9 -> 7.0 and out 11.7 -> 9.6;
+every one of 108 swaps compared with Aria's pattern, none differing. Its mutation `old` still fails (16 judgments).
+The test switches that bring back the older swaps (CTL+0xBB bits 5 and 7, set only by that mutation) take the full
+windows too.
+
+**Every samus-* check** (84 with the new one, `test_emu.py --jobs 4`), with `AOF_ACCESS_MAP` recording the swap's
+windows in each of their 128 tracer sessions: 83 pass. The union of the maps: inside her update nothing read any byte
+of the pieces no longer exchanged; the only touches were writes on her first update of a boot, which exchanges the full
+windows: gSaXData (0x03001458-0x0300147B) by SamusInit (its only writer outside the SA-X's sprites, read: mf samus.c)
+and gClipdataCodePointer (0x03005318) by the unit's own init block.
+
+The one failure, **`samus-chaos2-orbs-mars-demo`** (lane GA, batch 14): her beam hit Chaos's small orbs 0 times
+(65 hits on other parts; at least 3 wanted). It is the check's timing, not this change: m1's own Samus code (43eaa87)
+with a delay loop added at the end of her update gives 0 orb hits for 50 iterations and 800, 7 for 150, 9 for 400
+(m1 as it is: 7); with this lane's swap and walk each undone alone (`SM_MUT_SWAP_FULL`, `SM_MUT_KINDS_EVERY_SLOT`,
+which leave her update's behaviour as on m1) it also gives 0. Its homing orbs meet her one diagonal aim or not by the
+frame. Tried and not kept: three aims in turn (diagonal, up, forward) pass on all four images but also let its
+mutation (`point`) hit an orb four times. **Not changed; for lane GA or the integrator.**
+
+`make test-unit`: 492 tests, OK (one expected failure). Image SHA-1s (this tree): `make demo` b9fab781, `make
+demo-mars` a446e483 (the check's), `make samus-mode` 40fc622c (m1: 7c6f724a, 0ab643ee, f803642b). Not run: the full
+`make test`, the vanilla demo's checks other than those named samus-*, hardware.
+
+### 11.7 What is left, and what it would take (for the lead)
+
+She still adds about 55 lines to every pass; where Aria's own pass is 150 lines or more (Graham's fight, 00-06, 03-19,
+03-06, 07-14) some passes go over. What is left is spread thin (the swap 17.6, Fusion's projectile update and drawing
+about 17 while she fires, her collision 8 to 10, the draw hook 9, physics 7.5, the hit pass 7, graphics 4), each the
+two games' own work or measured before as bound by the data it reads (m15-playtest-castle.md 4.1, 4.3). Options:
+
+1. **Faster cartridge wait states while she plays the castle** (WAITCNT 0x401B: the cartridge's first access 2 cycles
+   instead of 3; both games set 3). Measured by writing it once in 09-04 (`check_on.py`, `WAITCNT=0x401B`): Graham's
+   fight 48 -> 5 lag frames, a pass in his second phase 213 -> 203 lines. Whether every flashcart reads the ROM that
+   fast is not known (ASSUMED a risk: carts are made for the games' 3 cycles); emulators do.
+2. **Draw or update less of her shots in the castle**: no trail particles, or fewer projectiles in flight. Changes what
+   is seen; not measured.
+3. **Her shots drawn straight into Aria's OAM** instead of Fusion's ProjectileDraw into gOamData, converted and placed
+   after (about 4 to 5 lines while she fires, INFERRED from the profile): a rework of her drawing, a study of its own.
+4. **Accept** the remaining lag in the heaviest rooms and fights.
