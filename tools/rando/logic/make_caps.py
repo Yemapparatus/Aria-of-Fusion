@@ -117,6 +117,17 @@ def soma_on_station():
     return t, {"fusion.event." + k: v for k, v in bosses.items()}, soma_items
 
 
+def soma_heights():
+    """{"from|to": "hi" or "fly"} (make_heights.py; "dj", Malphas alone in the model, is asked as "hi": the model's
+    flight is the coarser one). The previous table's when Randovania's database (ref/randovania) is not here."""
+    import make_heights as MH
+    if not os.path.isdir(MH.RDV):
+        with open(os.path.join(HERE, "data", "capabilities.json"), encoding="utf-8") as f:
+            return json.load(f).get("height_edges", {}).get("soma@fusion", {})
+    out, _ = MH.compute()
+    return {k: ("hi" if v == "dj" else "fly" if v == "unplaced" else v) for k, v in sorted(out.items())}
+
+
 def samus_in_castle():
     import samus_random as SR
     t = {}
@@ -140,7 +151,10 @@ def main(argv):
            "tricks": {"soma@fusion": 0, "samus@aria": 0},
            "damage": {"soma@fusion": "ignored but the kinds the table names", "samus@aria": "ignored"},
            "soma_items": soma_items,
-           "speed_rooms": {"soma@fusion": SPEED_ROOMS}}
+           "speed_rooms": {"soma@fusion": SPEED_ROOMS},
+           # lane PB (2026-11-24): the station's edges Samus's base jump climbs and his does not (make_heights.py,
+           # from the MARS base's rooms and Randovania's node places: INFERRED, a model of his moves)
+           "height_edges": {"soma@fusion": soma_heights()}}
     path = os.path.join(HERE, "data", "capabilities.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=1)

@@ -237,9 +237,11 @@ VERIFIED (`make rando-bundle`, then `python3 -m tools.rando patch --seed 1`; the
 | this lane on m1 5fe7640 (the lead's four answers: the Winged Skeleton in the pool, the every-side missiles) | `AOF1-4K2LNtSprtVRMko1NFaKBQA` | 6e9bacc2fddb93dda010f98b77e62d8ea820f1e5 |
 | this lane on m1 694599f (five missiles, the power bombs reveal) | `AOF1-4OKLNtSprtVRMk42MFOKBQA` | c8fcb99672df7e6e59ed7d6fa0c1cde792e5602d |
 | this lane on m1 12f7621 (the Giant Ghost needs Skula under water) | `AOF1-IAaLNtSprtVRSrYwSVWKBQA` | 0be488d61e9460adf4616d82d4ce3dbfc093bc5f |
+| this lane on m1 e3edd46 (Soma's height on the station's edges) | `AOF1-9kGLNtSprtVRSjJPM1OKBQA` | 6cb9b3ad093e6981d592ca1812d327512fe33095 |
+| the same with the undecided edges on the safe side (8.1) | `AOF1-eJuLNtSprtVRsjBPtlCKBQA` | 60cdc63bc9301382d3980114db133cf993eccadb |
 
-Seeds 1-40 at each of the last three heads (`python3 -m tools.rando generate --seed N`, then `patch --seed N`; VERIFIED
-2026-11-22, 23 and 24):
+Seeds 1-40 at each of the last five heads (`python3 -m tools.rando generate --seed N`, then `patch --seed N`; VERIFIED
+2026-11-22, 23, 24 and the height fix):
 each is beatable from Samus's start and from Soma's, and every location of each is held (the patcher's report: 0 not
 held).
 
@@ -277,3 +279,75 @@ The lead: "Giant Ghost shouldn't work underwater in the station without Skula".
   (the Giant Ghost and Skula; `make_caps.py`); 24 such edges, 90 dry ones. Unit test
   `test_screw_attack_under_water_asks_skula` (Sector 4's edges the Ghost decides need Skula, Sector 1's do not);
   mutation `AOF_RANDO_MUTATE=screw_water_dry` fails it (VERIFIED).
+
+## 8. Soma's height on the station (the lead's playtest, 2026-11-24)
+
+The lead, on seed `AOF1-ZseLNjY3sDAxtDQ0MDE1tzAyNNOprtVRSjYyM1KKBQA` (seed 3708419104578216, swap anywhere, data
+tag c262): "Soma can't reach Arachnus as he can't jump high enough to make it through the first half of his room" and
+"And Samus can't defeat him".
+
+**What the logic asked there** (VERIFIED by reading the world, `W.edge_req`): Main Deck room 38 (Arachnus Arena).
+For Samus the fight (Arena to Event - Arachnus) asks `fusion.Missiles`, which a Missile Tank alone does not give (the
+derived ammo needs `fusion.MissileData`, the launcher: `world.py` `count`); with only Bombs and a Missile Tank she was
+not counted. For Soma the boss table asks nothing for Arachnus (`make_caps.py` bosses: beaten when his room is
+reached), and every edge from the door down to "Next to Pickup" and up to "Arena" asked nothing of either hero
+(Samus's base jump climbs them). So the seed's sphere 1 at the arena rested on Soma: the climb he cannot make.
+Whether that seed is beatable as built is not checked (its placement is not in this worktree: its data tag is an
+older tree's).
+
+**The model of the room** (`tools/soma_logic.py`'s walker, INFERRED): from "Next to Pickup" (the room's bottom right)
+to "Arena" (its top right) the right-hand shaft rises about twelve blocks; his base jump (four blocks up), with or
+without Malphas's double jump (six), does not climb it; flight (the Giant Bat or Hippogryph) does. This agrees with
+the lead's report; it is not measured in the emulator. Black Panther gives no height.
+
+**The general fix** (`tools/rando/logic/make_heights.py`, a build-time tool; `make_caps.py` writes its result into
+`capabilities.json` "height_edges"; `world.py` `_soma_height` applies it). Every edge of Fusion's database inside one
+room is walked with the model from its start to its end (node places: Randovania's coordinates, pixels in the room,
+read from `ref/randovania`; a door node by its door record; a point dropped to the floor below it, a point inside a
+block moved to the nearest open cell within three blocks), with every soul but his height, with Malphas, with
+flight, with both. Where the low kit fails: "hi" (Malphas or flight pass: the table's `fusion.Hi-Jump`) or "fly"
+(only flight passes: `fusion.SpaceJump`); the model's rare "Malphas passes, flight does not" is asked as "hi". Soma's
+copy of the edge is its requirement and that height. **306 edges in 128 rooms** (164 "hi", 142 "fly"); 1052 edges
+the low kit passes; 77 the model does not pass even with both (left as they are) and 63 whose places it cannot set
+(left as they are). Seed 1's Arachnus climb now asks Soma the Giant Bat or Hippogryph. Unit test
+`test_height_he_cannot_jump_asks_his_height`; mutation `AOF_RANDO_MUTATE=height_none` fails it (VERIFIED).
+
+## 9. Tanks, and every boss's requirement
+
+- **Tanks fire nothing** (the lead, 2026-11-24: "missile tanks without missile launcher, and pb tanks without power
+  bombs, do not let you fire the weapon"). VERIFIED by reading and by test: the converted logic already asks it (a
+  tank's ammo is derived ammo whose data is required: `convert_fusion.py` "needs", `world.py` `count`); no rule in the
+  logic or the fill counts a tank alone (searched `tools/rando/logic` and `tools/rando/gen` for the tanks, `ammo_of`,
+  `unlocked_by`). Unit test `test_tanks_alone_fire_nothing` (Missiles and Power Bombs from tanks alone: no; from the
+  data: yes; the Arachnus fight with Bombs and a Missile Tank: no); mutation `AOF_RANDO_MUTATE=tank_ammo` fails it.
+- **Every Fusion boss** (spike `tools/spikes/m15-playtest-station/boss_reqs.py`): the 14 boss event edges of the
+  converted graph (SA-X, Arachnus, Yakuza, Neo-Ridley, Charge Core-X, Zazabi, Nettori, B.O.X., Wide Core-X, Serris,
+  Nightmare, Varia Core-X, X-B.O.X.'s Wave Core-X, X-B.O.X.) are each Randovania's own requirement, converted again by
+  the converter from `ref/randovania` and compared: none differs (VERIFIED). Soma's side is the capability table's
+  boss rule by design (the lead's: beaten when the room is reached, but Mega-X the charged swing and the B.O.X. pair
+  the dive kick).
+
+### 8.1 The edges the model cannot decide (the coordinating session, 2026-11-24: the safe side)
+
+The first build left 77 edges the model did not pass even with Malphas and flight, and 63 it could not place, as
+they were. Now (`make_heights.py`, `world.py` `_soma_height`):
+- **44 of the 77 lie in an elevator's room** (its platform cells; the walker does not ride an elevator, Soma rides one
+  as Samus does, VERIFIED by the `soma-elevator` check): left as they are. Making them Samus's only made every seed
+  unbeatable from Soma's start (the generator's "cannot be beaten from soma's start even with every item", 9 unit
+  tests failing: VERIFIED), as the elevators join the sectors.
+- **The other 33 are Samus's only** (Soma's requirement false), by room: Main Deck/Silo Catwalk (4); Sector 2
+  (TRO)/Data Courtyard (2), Nettori Arena (4), Overgrown Spire (3), Zig-Zag-Zone (1); Sector 3 (PYR)/Fiery Storage
+  (3), Garbage Chute (1), Namihe's Lair (2), Westbound Glass Tube (2); Sector 4 (AQA)/Aquarium Kago Storage (2),
+  Aquarium Pirate Tank (2), Broken Bridge (2), Serris Speedway (1); Sector 5 (ARC)/Data Room (2); Sector 6
+  (NOC)/Entrance Lobby (2).
+- **The 63 unplaced ask flight** (the Giant Bat or Hippogryph), by room: Sector 1 (SRX)/Charge Core Arena (7);
+  Sector 2 (TRO)/Data Courtyard (2), Dessgeega Dorm (3), Zig-Zag-Zone (6); Sector 3 (PYR)/B.O.X. Arena (8), Fiery
+  Storage (2), Garbage Chute (2), Lava Maze (2), Processing Access (2), Security Access (7); Sector 4 (AQA)/Drain
+  Pipe (2), Powamp Shaft (4), Reservoir Vault (5), Serris Arena (7); Sector 6 (NOC)/Twin Caverns West (2), X-B.O.X.
+  Garage (2).
+Each is a model's verdict (INFERRED), for a later measurement to loosen. Totals: 164 edges ask "hi", 205 flight, 33
+are Samus's only.
+
+Seeds 1-40 against the build before 8.1 (VERIFIED, the SeedSpecs' locations compared): all 40 change, each in 423-440
+of its 450 locations, as any change of the logic's data reshuffles a seed (the data version is part of the seed);
+all 40 are beatable from both starts and every location of each is held.
