@@ -105,40 +105,100 @@ touched here).
 - `V-beside.png`: the vampire Metroid in 09-00 with an ordinary one beside it, Samus playing;
 - `M-09-00.png`: the room as Soma sees it.
 
+### 5.1 The coordinating session's look, and the mock (2026-11-27)
+
+The coordinating session's look at 4 x: the vampire Metroid reads as a dim purple Metroid, not as a vampire.
+
+**The mock** (`tools/spikes/vampire-metroid/mock.py`, no game change). It finds the drawn frame in the check's picture:
+frame 3 at screen (112, 111), all 141 opaque pixels equal to the castle's map. It redraws that frame in the exact
+`VAMPIRE_COLOURS`.
+
+- `build/vampire-metroid/mock-compare-zoom.png`: today's drawing beside the exact colours.
+- The two hardly differ. The map's largest error is about 6 of 31 (shell (21, 24, 23) for (24, 26, 26); eyes
+  (31, 9, 9) for (31, 8, 8)). So the dim look comes from the choice of colours, not from the row.
+- The picture's dome is two rings around a transparent inside: 9 the outer ring, 8 the inner. Index 8 was given dark
+  crimson, so the dome reads purple.
+- **An alternative** (not built): 9 white, 8 pale grey-white (24, 25, 26), 7 dark crimson (14, 0, 4), eyes red.
+  `build/vampire-metroid/mock-alt-compare-zoom.png` shows three panels: today, the alternative mapped to row 2 as the
+  castle would draw it (the eyes come out dark purple there), and the alternative in exact colours. It reads as a pale
+  Metroid with dark red eyes.
+
+### 5.2 A free OBJ palette row in 09-00 (measured; not taken)
+
+`tools/spikes/vampire-metroid/rows.py`, for each hero:
+
+- the hero reaches 09-00 as the check does;
+- with the item still there, 480 frames: still, B taps (shots or swings), A taps (jumps), R+B taps;
+- every frame: the OBJ palette row of every OAM entry drawn on the screen;
+- every 20 frames: the hardware rows and Aria's buffer.
+
+Results (`build/vampire-metroid/rows-samus.json`, `rows-soma.json`):
+
+| Hero | Rows drawn with | Rows changed | Rows all zero |
+|---|---|---|---|
+| Samus | 0, 1, 2, 5, 7, 15 | none | 13 |
+| Soma | 0, 1, 2, 3, 7 | 1 | 5, 11, 12, 13, 15 |
+
+- Neither drawn with nor changed, for both heroes: rows 4, 6, 8-14.
+- Several are claimed elsewhere: 6 is Aria's effects row; 14 is Samus's frozen row and the save statue's; 8-13 are
+  Aria's graphics slots' rows (8 + slot), and 09-00 loads none.
+- **Row 13** is all zero and drawn with by nothing, for both heroes.
+- Not covered: Soma's red souls and familiars (seed 1 starts him with Grave Keeper alone), and a soul canister broken
+  in the room.
+
+The request is in the lane's report; nothing uses the row.
+
 ## 6. Checks and tests (VERIFIED, run 2026-11-27)
 
 **`vampire-metroid`** (`tools/emu_checks/vampire_metroid.py`): seed 1's own image (`rando_build`) with the hero
-probe. PASS, about 40 s. As Samus:
+probe. PASS, about 46 s for both sessions; the tracer's limit is 120 s.
+
+**The real walk** (since 2026-11-27, the coordinating session's request). Each session:
+
+- New as Soma, then Samus made the hero by the probe.
+- **Graham beaten for real**, as `goal-graham` does it:
+  - Samus fights him with Wide, Plasma and Wave written into her beams. The new seed's plain beam did not beat him in
+    2600 frames.
+  - The seed's three souls are equipped.
+  - His fight is shortened: his HP written down, his second form's parts put into their death states.
+  - His true ending's scene is played to its end: boss flag bit 0, event 58, world flag bit 0.
+- For Soma, the lead's swap (L and R held) in place: 79 frames, his update in slot 0.
+- The walk: LEFT with A every 40 frames. 09-04's left door is above the top of its stairs, and both heroes stop at x 23
+  walking. In play in 09-00 after 133 frames (Samus) and 122 (Soma).
+
+Then Samus:
 
 - 09-00's canister is our item;
 - the colours: no green pixel around it, pale and red ones; the ordinary Metroid beside it is green;
-- her take: the foreign record's Metroid count 0 -> 1, flag 10 set, the box asked 0x7F3E, "Vampire Metroid";
-- on the station: MARS's count 1, the counts 0xFF and 6, then 6 after Graham's bit;
+- her take: the foreign record's Metroid count 0 -> 1, flag 10 set;
+- **Aria's item box drawn with 0x7F3E, "Vampire Metroid"** (`T-box.png`);
+- on the station: MARS's count 1, both counts 6 (Graham's real defeat set world flag bit 0);
 - MARS's count 5: no SA-X boss in the Operations Deck; 6: the SA-X boss.
 
-As Soma, the same take and count.
+Soma: the same take, count and box (`M-box.png`). Every chip store is owned in both sessions.
 
-Breakages:
+**Aria's area banner.** On entering 09-00, even from 09-04 after the fight, Aria shows "Top Floor" and holds the
+room's entities for about 190 frames. A drop is not set up meanwhile, and a take came no sooner (measured). The check
+waits 220 frames. It is Aria's own; nothing of ours.
+
+Breakages (rerun on the real walk):
 
 | Breakage | Result |
 |---|---|
 | `VAMPIRE_MUTATE=uncounted` (`SM_PK_MUT_VAMPIRE_UNCOUNTED`) | FAIL at T, S and M (counts 0) |
-| `SAMUS_PICKUPS_MUTATE=vampire-green` | FAIL at V (30 green pixels) |
+| `SAMUS_PICKUPS_MUTATE=vampire-green` | FAIL at V (26 green pixels) |
 
-**How the check enters 09-00.** Aria's room request straight into 09-00, or into 09-01 (the arena's other neighbour),
-never ends its room transition: in-game sub-state 3 for 600 frames. 09-04 and the other rooms tried load
-(`tools/spikes/vampire-metroid/probe.py`). So the check writes Graham's boss flag and event 58, makes the room request
-into 09-04 at x 2 and screen y 120, and holds LEFT through the door.
+**The shortcuts tried first** (`tools/spikes/vampire-metroid/probe.py`, `walk.py`; given up for the real walk):
 
-At y 150 Samus went through the door below its height. She came into 09-00 inside its floor and, once the area
-banner's hold ended (about 190 frames), fell out of the room's bottom into a transition that never ended. At y 120 she
-arrives on the stairs at (238, 111), stays in play, and walks back into 09-04. INFERRED: a walk from Graham's arena
-reaches the door at its height, as at y 120. A real walk after a real Graham fight was not run.
+- Aria's room request straight into 09-00, or 09-01, never ends its room transition (sub-state 3 for 600 frames).
+- A request into 09-04 with Graham's boss flag and event 58 written by hand finishes, but Graham still stands there,
+  his scene holds the hero, and the left door stays shut.
+- At the door's very edge (x 2, y 120) the hero went through. At y 150 Samus came into 09-00 inside its floor and fell
+  into a transition that never ended.
+- On that way in, Aria's item box never showed, for any item of ours. On the real walk it does.
 
-**Aria's item box in 09-00 was not seen** for any item of ours in this check's way of entering: Aria's box id stayed
-0 for 40 frames, with and without event 58, the ordinary Metroid's too. The vampire Metroid's box is measured where
-boxes are measured: `seed-castle-boxes` now takes kind 30 too. In the Castle Corridor its box is drawn whole for both
-heroes: 71 px, 9 tiles, ink in the last. Whether the box shows in 09-00 after a real Graham fight is not known.
+`seed-castle-boxes` also takes kind 30. In the Castle Corridor the box is drawn whole for both heroes: 71 px, 9 tiles,
+ink in the last.
 
 **Unit tests:**
 
@@ -167,6 +227,8 @@ Run and PASS on this branch:
 
 ## 7. Not done
 
-- A real Graham fight followed by the walk into 09-00 (both heroes), and the box there.
+- Graham's fight is shortened, and fought by Samus, with beams written. A full fight, and Soma fighting him, were not
+  run; his walk follows the swap.
+- The colours: the lead's choice between today's, the alternative (5.1), or row 13 (5.2).
 - The station's message after the last Metroid when the vampire one comes last. It is drained at the next start of
   Fusion, so the station's next Metroid message counts it (INFERRED, `m14-goal-station.md` 12).
