@@ -19,6 +19,71 @@ INFERRED or ASSUMED. Addresses are vanilla. Everything ran in mGBA 0.10.5 with i
 
 ## 0. What changed on 2026-11-22 (drops by kind), in short
 
+**Batch 14 (the lead's playtest notes of 2026-11-26, `00-lead-directives.md`),** built on m1 at 183999e:
+
+- **Weights in the fill** ("Raise the priority of Samus's weapons in the pool, particularly beams"; "Give Malphas and
+  Buer/Bombs higher weight than Hippogryph/Bat and Mandragora/Bomber Armor/Power Bombs ... Don't make it an
+  impossibility"): `tools/rando/gen/fill.py` `EARLY_WEIGHT`. A weight, not a rule: those items are placed first, and
+  among the locations the fill may give one (each keeps the seed beatable), every one reachable from the starts with
+  only what is placed so far weighs: her beams and Missiles 12, Super, Ice and Diffusion Missiles 6, Malphas, Buer and
+  Bombs 15; Hippogryph, the Giant Bat, Mandragora, Bomber Armor and Power Bombs 0.1 (leaning late); every other
+  location 1. Seeds 1-40, the sphere (lane L's, as the spoiler's) of each item's first find, mean (median), from
+  Samus's start (Soma's start gives the same: swaps anywhere), before -> after, VERIFIED (run):
+
+  | first | before | after |
+  |---|---|---|
+  | Samus's first beam | 1.45 (1) | 0.28 (0) |
+  | Missiles | 4.10 (4) | 2.60 (3) |
+  | Bombs | 3.23 (3) | 2.33 (1) |
+  | Malphas | 3.12 (3) | 1.90 (1) |
+  | Buer | 3.77 (3) | 1.65 (0.5) |
+  | Hippogryph | 3.83 (4) | 4.00 (4) |
+  | Giant Bat | 3.10 (2.5) | 3.27 (3) |
+  | Mandragora | 3.83 (4.5) | 4.03 (4) |
+  | Bomber Armor | 3.62 (3) | 4.53 (4.5) |
+  | Power Bombs | 3.92 (5) | 4.28 (4) |
+  | Soma's first red soul | 0 (0) | 0.03 (0) |
+  | Soma's first Aria weapon | 0.03 (0) | 0.05 (0) |
+
+  Every one of the 40 seeds is beatable from both starts. Unit test `TestWeights` (seeds 1-6; mutation `weights_off`
+  fails it). Seed 1: `AOF1-sTqLNtSprtVRMk81T1WKBQA`, data version `7e7eddde13ce756e`, **`seedspec.json` SHA-1
+  091be1f0af67339f7d1c1b57de94f5ad74ef3dfa**.
+- **Money-bag spots** ("a few checks in the castle that typically have money-bags but should be part of the rando
+  item check pool"; then the lead's three places: "the far hallway at the top of Arena (behind a Final Guard)", "the
+  top of the Eastern Reservoir boat pushing room, behind what I think was an Arc Demon", "the long dead-end hallway in
+  Dance Hall, behind the Creaking Skull ... at the very end"): **found and changed.** The three places are Fuse's three
+  candle locations, `aria.loc.item_75` (Arena - Top Candle, 08-06), `item_74` (EasternReservoir - Arc Demon Candle,
+  07-25), `item_73` (DanceHall - Lower Candle, 03-28). Their room entities are candles (types 2, 2 and 3), not room
+  pickups (VERIFIED, read from the user's Aria ROM). Lane P's rule left them unheld: the fill gave them the filler, so
+  the spoiler log named a Potion there, and the patcher wrote nothing, so the game kept the candle and its vanilla
+  money bag (the 18 vanilla money bags that are room pickups were locations all along). Now:
+  - `tools/rando/patch/compose.py` `castle_writes` makes each a room pickup holding the seed's thing, as Fuse writes
+    such a location (diamondsoul's fuse-logic.md 7: entity +5 := 4, +8 := a flag from its pool 160..191): flags 160,
+    161, 162 (`CANDLE_FLAGS`; refused if one is a vanilla pickup's), +6 and +10 the thing's subtype and index;
+  - `tools/rando/gen/data/patcher.json`: `unheld` empty; `aria_only` the three (`unheld.py`, `compose.ARIA_ONLY`):
+    only Aria's things go there (Soma's souls and items, the books), since the castle's table keys Samus's things by
+    the ROM's own room pickups (a Samus thing there would need its row: a question for later);
+  - the compass counts them by what they hold (the writer reads the made pickup's flag from the image).
+  - **Check `rando-candles` (new):** seed 1's image as rando-boot builds it, New as Soma, Aria's room request beside
+    each candle, then every frame: an entity of Aria's pickup pool carries its flag and is the spoiler's thing.
+    VERIFIED: 03-28 holds the Red Minotaur soul's canister (0, 47), 07-25 the Tear Of Blood (4, 37). **Open:** the
+    Arena's (08-06, x 984, y 119, Tasty Meat) shows no entity with its flag from any of four places beside it (the
+    room loads); recorded, not judged (`OPEN_CANDLES`). A second layout of the room, or a place the request cannot
+    reach, is the next thing to read. Breakage `PATCH_MUTATE=candles-kept` (the candles left as they were): fails,
+    at the build (the compass writer refuses a counted soul at a candle that is no room pickup).
+  - Seed 1 changes (patcher.json is a data version source): `AOF1-qc-LNtSprtVRSjU1TFSKBQA`, **`seedspec.json`
+    SHA-1 7fedc239df652eebe22496d03ee0d5b68f52c994**.
+- **The compass counts by what a spot holds** ("Major item checks count against the compass even when they've been
+  replaced with minor checks. Ensure that the compass only goes down when progression items or soul canisters are
+  picked up"): 2026-11-24's Reading (the castle's ten soul canisters counted whatever they hold) is withdrawn from
+  the table's writer (`tools/rando/patch/compass.py` `counted`): a spot counts by its item (a soul, a book, one of
+  her eighteen abilities, the Charged Swing, a keycard, a Metroid), never by its vanilla kind; the HUD counts the
+  table, so it follows. The `compass` check puts a Missile Tank at 00-05's and 00-16's soul canisters: 00-05's number
+  leaves them out; the breakage `COMPASS_MUTATE=by-vanilla` (the ten counted whatever they hold) shows 11 where 9 is
+  right and fails.
+- `make test-unit`: 460 tests OK (1 expected failure); `compass`, `rando-equal`, `rando-boot`, `rando-candles` PASS
+  (with the candles change; `compass`'s image is no patcher's, so its SeedSpec gives the candles a Potion).
+
 **The lead's playtest notes of 2026-11-24 (`00-lead-directives.md` 12f7621),** built on m1 at 12f7621:
 
 - **"Found an infant metroid in the castle, it looked kinda pink instead of green":** fixed. MARS draws the infant

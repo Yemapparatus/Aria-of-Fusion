@@ -449,6 +449,7 @@ class EveryLocationHeldTest(unittest.TestCase):
         with open(os.path.join(root, "pool.json"), encoding="utf-8") as f:
             filler = json.load(f)["filler"]
         self.assertEqual(set(rule["unheld"]), set(compose.UNHELD))
+        self.assertEqual(set(rule["aria_only"]), set(compose.ARIA_ONLY))      # lane D, 2026-11-26: the candles
         self.assertEqual(tuple(rule["special_not_at"]), compose.SPECIAL_NOT_AT)
         self.assertEqual({k: filler[k] for k in compose.FILLER}, compose.FILLER)
 
@@ -465,6 +466,9 @@ class EveryLocationHeldTest(unittest.TestCase):
             for loc in spec["locations"]:
                 if loc["id"] in compose.UNHELD:
                     self.assertTrue(compose.is_filler(loc["item"]), (seed, loc))
+                if loc["id"] in compose.ARIA_ONLY:       # the candles: Aria's things only (2026-11-26)
+                    self.assertTrue(loc["item"]["id"].startswith("aria.") and loc["item"]["kind"] != "special",
+                                    (seed, loc))
         self.assertEqual(bad, {})
 
     def test_refused(self):
