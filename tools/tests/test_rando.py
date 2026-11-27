@@ -20,6 +20,7 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
   drops_any_kind       any item at any drop (before 2026-11-22)     -> test_drops_by_kind
   souls_spread         souls over soul drops and canisters alike    -> test_every_soul_drop_holds_a_soul
   own_drops_kept       Aria's drop items not in the pool            -> test_drop_items_in_the_pool
+  weights_off          no early weights in the fill                 -> TestWeights.test_earlier
   copies_any           any restorative left out, a last copy too    -> test_drop_items_in_the_pool
   compass_drops        the compass counts the souls at drops too    -> TestCompass.test_counted_locations
 """
@@ -437,6 +438,34 @@ class TestOutput(unittest.TestCase):
                     self.assertIn(m.split(".")[0], allowed, (name, m))
             if name != "data.py":
                 self.assertNotIn("open(", src, name)
+
+
+class TestWeights(unittest.TestCase):
+    """The lead (2026-11-26): Samus's weapons, beams above all, earlier; Malphas, Buer and Bombs earlier than
+    Hippogryph, the Giant Bat, Mandragora, Bomber Armor and Power Bombs (fill.py EARLY_WEIGHT). Over seeds 1-6 from
+    Samus's start (lane L's spheres, as the spoiler's): her first beam's sphere averages at most 1, and the first group's
+    two spheres earlier than the second's at least. Measured: 0.17 and 1.06 against 3.83; without the weights 2.83 and
+    3.33 against 4.63 (the mutation weights_off fails both)."""
+
+    def first(self, seed, names):
+        from rando.logic.reach import spheres
+        r = gen({}, seed)
+        items = {l["id"]: l["item"] for l in r.spec["locations"]}
+        sph, _ = spheres(r.world, {k: v["id"] for k, v in items.items()}, start_hero="samus",
+                         starting=[i["id"] for i in r.spec["starts"]["samus"]["items"]],
+                         swap=r.spec["settings"]["swap"])
+        return next(k for k, sp in enumerate(sph) if any(items[l]["name"] in names for l in sp))
+
+    def test_earlier(self):
+        beams = {"Charge Beam", "Wide Beam", "Plasma Beam", "Wave Beam", "Ice Beam"}
+        seeds = range(1, 7)
+        beam = sum(self.first(k, beams) for k in seeds) / len(seeds)
+        early = [self.first(k, {n}) for k in seeds for n in ("Malphas", "Buer", "Bombs")]
+        late = [self.first(k, {n}) for k in seeds for n in ("Hippogryph", "Giant Bat", "Mandragora", "Bomber Armor",
+                                                             "Power Bombs")]
+        early, late = sum(early) / len(early), sum(late) / len(late)
+        self.assertLessEqual(beam, 1, beam)
+        self.assertLess(early + 2, late, (early, late))
 
 
 class TestCompass(unittest.TestCase):

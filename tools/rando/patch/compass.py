@@ -170,28 +170,32 @@ def major_area(k):
     return m[0]
 
 
-# The lead (2026-11-24): "Samus picked up a green key and the soul compass didn't decrease". **Reading** (recorded in
-# 00-lead-directives.md): the keycards and the Infant Metroids count too, and every castle canister counts whatever it
-# holds, as Fuse counts its canisters. Added here, at the table, to the SeedSpec's list (tools/rando/gen/compass.py),
-# whose file is one of the data version's sources: changing it there would move every placement. The castle's ten
-# soul canisters (m7-samus-mode.md 2) by lane L's location ids: the room pickups whose vanilla room entity is a
-# canister (type 4, subtype 6-8; VERIFIED 2026-11-24 by reading each castle location's entity in the user's Aria ROM:
-# exactly these ten). COMPASS_MUTATE=no-keys (the compass check's breakage): neither added, as before.
+# The lead (2026-11-24): "Samus picked up a green key and the soul compass didn't decrease": the keycards and the
+# Infant Metroids count too. Added here, at the table, to the SeedSpec's list (tools/rando/gen/compass.py), whose file
+# is one of the data version's sources: changing it there would move every placement.
+# The lead (2026-11-26): "Major item checks count against the compass even when they've been replaced with minor
+# checks. Ensure that the compass only goes down when progression items or soul canisters are picked up": a spot
+# counts by what it holds, never by what it held in vanilla, so the castle's ten soul canisters no longer count
+# whatever they hold (2026-11-24's Reading, withdrawn): a canister counts when it holds a soul (the generator's list).
+# Breakages (COMPASS_MUTATE): no-keys adds no keycard or Metroid; by-vanilla counts the ten canisters whatever they
+# hold, as on 2026-11-24.
 WORLD_KINDS = ("keycard", "metroid")
+# the castle's vanilla soul canisters (m7-samus-mode.md 2), for the breakage only
 CASTLE_CANISTERS = frozenset("aria.loc.item_%s" % k for k in ("05", "0b", "23", "30", "39", "43", "51", "5e", "66",
                                                                "69"))
 
 
 def counted(spec):
-    """The SeedSpec's counted locations, as listed, then the keycards, Metroids and castle canisters it does not list,
-    in SeedSpec order."""
+    """The SeedSpec's counted locations, as listed, then the keycards and Metroids it does not list, in SeedSpec
+    order."""
     listed = list((spec.get("compass") or {}).get("locations") or ())
-    if os.environ.get("COMPASS_MUTATE") == "no-keys":
+    mut = os.environ.get("COMPASS_MUTATE")
+    if mut == "no-keys":
         return listed
     have = set(listed)
     return listed + [loc["id"] for loc in spec.get("locations", ()) if loc["id"] not in have and (
-        loc["id"] in CASTLE_CANISTERS or (not loc["id"].startswith("aria.drop.")
-                                          and loc.get("item", {}).get("kind") in WORLD_KINDS))]
+        (mut == "by-vanilla" and loc["id"] in CASTLE_CANISTERS)
+        or (not loc["id"].startswith("aria.drop.") and loc.get("item", {}).get("kind") in WORLD_KINDS))]
 
 
 def lists(spec, image_of):
