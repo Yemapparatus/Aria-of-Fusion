@@ -4541,3 +4541,17 @@ Aria's one-line box), should get the same two-line box with the vanilla Fusion m
 
 What this fixes: in the castle, every Samus item shows its vanilla Fusion message in the two-line box, whichever hero
 takes it (lane C switches `AOF_FMSG_SAMUS` on). Keycards, the Metroids and the Charged Swing keep their own boxes.
+
+## 2026-11-27: the Mimic's freeze lockout
+
+Told by lane M that the Mimic's freeze is already as long as the SA-X's (80 frames, measured on both), that the
+stun-lock comes from every freezing hit renewing it (as Ice Missiles renew the SA-X's in vanilla, which has no window
+after a thaw), and offered A (once a freeze begins he cannot be frozen again or have it renewed for 200 frames; his
+freezing attacks still hurt him) or B (his freezing attacks freeze him but take no health, which does not stop the
+lock), the lead answered:
+
+> A: 200-frame lockout
+
+What this fixes: when a freeze begins on the Mimic Soma, no freeze can start or be renewed on him for 200 frames (the
+80 frozen, then about 2 s free); hits in that time still hurt him. Lane M builds it with the byte granted for it
+(struct Mh +0xF, IWRAM 0x03006C4F).
