@@ -4603,3 +4603,17 @@ rest, the lead answered:
 
 What this fixes: lane F's gains are kept and nothing more is built for her speed now. The wait states stay as they
 are (no change to WAITCNT). `samus-lag-mars-demo` holds the gain (at most 70 lag frames of 900 in Graham's fight).
+
+## 2026-11-27: the vampire Metroid's colours
+
+Shown lane V's three versions of the vampire Metroid beside an ordinary one (1 today's dark purple, from the lane's own
+choice of a dark crimson inner ring; 2 a white shell, pale grey-white inner ring and dark crimson inside in Samus's
+existing OBJ row 2, where the red eyes come out purple; 3 the same in exact colours with red eyes, which needs an OBJ
+palette row of its own in 09-00), and the pickup after a real walk past Graham, the lead answered:
+
+> 3: pale, red eyes
+
+What this fixes: the vampire Metroid is drawn pale (white shell, pale grey-white inner ring, dark crimson inside) with
+red eyes, in exact colours, from an OBJ palette row of its own in 09-00 (row 13, granted in R2-ram.md) while it stands
+there untaken. Lane V's real walk (4378ecf) stands: beaten Graham, the jump to 09-04's left door, Aria's "Vampire
+Metroid" box and the count, for both heroes.
