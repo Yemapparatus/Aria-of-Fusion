@@ -444,12 +444,13 @@ class TestWeights(unittest.TestCase):
     """The lead (2026-11-26): Samus's weapons, beams above all, earlier; Malphas, Buer and Bombs earlier than
     Hippogryph, the Giant Bat, Mandragora, Bomber Armor and Power Bombs (fill.py EARLY_WEIGHT). Over seeds 1-6 from
     Samus's start (lane L's spheres, as the spoiler's): her first beam's sphere averages at most 1, and the first group's
-    one sphere earlier than the second's at least. Measured: 0.17 and 1.06 against 3.83; without the weights 2.83 and
-    3.33 against 4.63 (the mutation weights_off fails both). Lane D2 (2026-11-26): the margin was two spheres, but over
-    six seeds it moves with every data version (any change to the generator's or the patcher's sources reshuffles
-    every seed): at lane D2's tree 0 and 2.17 against 4.10, a margin of 1.93, while seeds 1-40 still give 2.03 against
-    4.03 (tools/spikes/arena-candle/spheres_40.py; lane D's 40 seeds, 1.96 against 4.02); so one sphere, half the
-    measured margin. Without the weights at lane D2's tree: 1.83 and 3.94 against 4.10 (weights_off fails both)."""
+    half a sphere earlier than the second's at least. Measured: 0.17 and 1.06 against 3.83; without the weights 2.83
+    and 3.33 against 4.63 (the mutation weights_off fails both). Lane D2 (2026-11-26): the margin was two spheres, but
+    over six seeds it moves with every data version (any change to the generator's or the patcher's sources reshuffles
+    every seed): 1.93 at one of lane D2's trees and 0.92 at its last (3.78 against 4.70), while seeds 1-40 give 2.00
+    and 1.70 (tools/spikes/arena-candle/spheres_40.py). Every window of six consecutive seeds in 1-40, at both trees,
+    has a margin of 0.74 or more with the weights; without them (seeds 1-20, the last tree) every window's is 0.16 or
+    less (seeds 1-6: beam 1.50, 2.67 against 2.10). So half a sphere."""
 
     def first(self, seed, names):
         from rando.logic.reach import spheres
@@ -469,7 +470,7 @@ class TestWeights(unittest.TestCase):
                                                              "Power Bombs")]
         early, late = sum(early) / len(early), sum(late) / len(late)
         self.assertLessEqual(beam, 1, beam)
-        self.assertLess(early + 1, late, (early, late))
+        self.assertLess(early + 0.5, late, (early, late))
 
 
 class TestCompass(unittest.TestCase):

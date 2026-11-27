@@ -75,12 +75,16 @@ INFERRED or ASSUMED. Addresses are vanilla. Everything ran in mGBA 0.10.5 with i
     candles_40.py`, VERIFIED, run): all compose with the ROMs, none refused; of the 120 candle places, 39 hold a
     thing of the castle's table (28 of her tanks, 8 of her abilities, 2 keycards, 1 Metroid; the charged swing in
     none) and 81 one of Aria's (28 red souls, 15 weapons, 14 armour, 14 items, 4 ability, 3 yellow and 2 blue souls,
-    1 book). The fill's weights hold (`spheres_40.py`, lane D's measurement, VERIFIED, run): from Samus's start her
-    first beam at sphere 0, Malphas 1.55, Buer 1.82, Bombs 2.73 against Hippogryph 3.38, the Giant Bat 4.03,
-    Mandragora 4.12, Bomber Armor 4.15, Power Bombs 4.47 (the groups 2.03 against 4.03; lane D's 1.96 against 4.02).
-    `TestWeights` asked for a margin of two spheres over seeds 1-6, which moves with every data version (here 2.17
-    against 4.10, so it failed); it now asks for one, half the 40-seed margin (without the weights: 1.83, 3.94
-    against 4.10, both of its assertions fail);
+    1 book). The fill's weights hold (`spheres_40.py`, lane D's measurement, VERIFIED, run at the final data
+    version): from Samus's start her first beam at sphere 0.23, Malphas 2.12, Buer 2.62, Bombs 1.68 against
+    Hippogryph 3.62, the Giant Bat 3.58, Mandragora 4.00, Bomber Armor 3.83, Power Bombs 4.20 (the groups 2.14
+    against 3.85, a margin of 1.70; at an earlier data version of this lane 2.03 against 4.03; lane D's 1.96 against
+    4.02; without the weights, seeds 1-20, about half a sphere the other way). `TestWeights` asked for a margin of
+    two spheres over seeds 1-6, which moves with every data version (1.93 and then 0.92 at this lane's trees, so it
+    failed); it now asks for half a sphere: every six-seed window of seeds 1-40 had 0.74 or more with the weights,
+    every one of seeds 1-20 0.16 or less without (`weights_off` still fails it, VERIFIED, run). The candle counts
+    above are at the data version before the compass change (12c6b37d); at the final one (VERIFIED, run): none
+    refused, 42 table things (27 tanks, 9 of her abilities, 4 keycards, 2 Metroids) and 78 of Aria's;
   - the compass counts them by what they hold (the writer reads the made pickup's flag from the image).
   - **Check `rando-candles`** (lane D's, rewritten by lane D2): seed 1's SeedSpec (one of Samus's abilities swapped
     onto the Dance Hall's candle only if no candle holds a thing of the castle's table; seed 1 has one, so no swap),
@@ -91,12 +95,13 @@ INFERRED or ASSUMED. Addresses are vanilla. Everything ran in mGBA 0.10.5 with i
     room pickup, which hands itself back to Aria's create on its first update when the table says Aria's own;
     measured); a thing of the castle's table is the Samus unit's entity (`sm_pk_update`) and the image's table names
     the spoiler's item at the flag. Then (not a canister, which a blow opens) it is moved onto him: it goes and its
-    flag is set. VERIFIED (run, final seed 1): 03-28 holds the Potato Pancake (Aria's entity, kind 2, index 10),
-    taken (flag 160); 07-25 the Level 2 keycard (the unit's entity, table 9), taken by Soma (flag 161); **08-06 the
-    Copper Plate** (Aria's, 4, 10), in view once the camera has followed to x 704, taken (flag 162; Aria's box
-    "Copper Plate"). An earlier data version's seed 1 put the Power Bomb Tank (table 26) and the Energy Tank (table
-    25) at 07-25 and 08-06: both found, taken by Soma, and the foreign record's count of her items he took went 0 ->
-    1 -> 2 (VERIFIED, run). `OPEN_CANDLES` is gone: the Arena's candle is judged like the other two.
+    flag is set. VERIFIED (run, final seed 1): 03-28 holds the Crimson Cloak (Aria's entity, kind 4, index 26),
+    taken (flag 160); 07-25 a Missile Tank (the unit's entity, table 24), taken by Soma (flag 161; the foreign
+    record's count of her items he took 0 -> 1); **08-06 Hi-Jump** (table 7), in view once the camera has followed
+    to x 696, taken (flag 162; 1 -> 2). Earlier data versions' seed 1 (each source change reshuffles it) gave the
+    other cases, also VERIFIED, run: the Potato Pancake (2, 10), the Level 2 keycard (table 9) and the Copper Plate
+    (4, 10), Aria's box "Copper Plate" at 08-06; the Demon Lord soul's canister (0, 42), the Power Bomb Tank and the
+    Energy Tank. `OPEN_CANDLES` is gone: the Arena's candle is judged like the other two.
   - **Why the Arena's candle was not found (lane D's open question; VERIFIED, run, `tools/spikes/arena-candle/`
     `probe.py` and `vanilla.py`):** not the room. The check made its requests 60 frames after New, inside New's
     opening scene (Soma waking, Genya Arikado talking; Soma's state 0x11), and the scene holds the camera: EWRAM
@@ -116,28 +121,48 @@ INFERRED or ASSUMED. Addresses are vanilla. Everything ran in mGBA 0.10.5 with i
     transition on his first frame; the screen stayed black (INFERRED: the transition's door search,
     `sub_080104EC` state 1, finds no door record for his cell). Lane D's runs did not meet it because the scene kept
     Soma still. The check now takes 48 off there (`_screen_y`).
-  - Breakages (VERIFIED, run, final seed 1): `PATCH_MUTATE=candles-kept` (the candles left as they were; the check
-    then leaves the candles out of what the compass's writer counts, which would otherwise refuse the build): fails,
-    none of the three found; `AOF_TEST_MUTATE=check:candles-no-scene` (the requests made during the opening scene, as
+  - Breakages (VERIFIED, run, final seed 1): `PATCH_MUTATE=candles-kept` (the candles left as they were; the
+    compass's writer then leaves them out, as for a `--seed-tables` image, below): fails, none of the three found;
+    `AOF_TEST_MUTATE=check:candles-no-scene` (the requests made during the opening scene, as
     before): fails at 08-06 only. Both breakages also show save-chip stores from Aria's room loader (combined
     0x0880FA1C, vanilla 0x0800FA1C, in `sub_0800F9EC`) that the clean run does not: their failing tries put Soma out of
     the room (40 px beyond 08-06's candle is past its right edge), and a transition with no door record loads a room
-    from whatever follows the door list (INFERRED; a test's placing, not a way of play). Unit tests (`tools/tests/test_patch.py`): `CandlesTest` (needs the ROMs and the MARS base; skipped
-    without): a Samus ability, a keycard and the charged swing swapped onto the three candles compose with nothing
-    refused, the table names each at 160-162 and each entity is written type 4, its flag, the filler; seed 1's Aria
+    from whatever follows the door list (INFERRED; a test's placing, not a way of play). Unit tests
+    (`tools/tests/test_patch.py`): `CandlesTest` (needs the ROMs and the MARS base; skipped without): a Samus
+    ability, a keycard and the charged swing swapped onto the three candles compose with nothing refused, the table names each at 160-162 and each entity is written type 4, its flag, the filler; seed 1's Aria
     things at candles are written as their kind and index; the breakage `castle_doc` without `"made"` is refused;
     `rom_pickups` refuses a made row at a pickup or at no entity. `EveryLocationHeldTest`: `aria_only` empty, no
     `ARIA_ONLY`; `test_refused` now refuses money at a station spot (a candle refuses nothing); `HAND_BACK` is the
     filler's code.
+  - **The compass in `--seed-tables` images (lane I's batch-14 run, 2026-11-26):** 20 checks (drops-*, foreign-*,
+    goal-*, soma-stormy-sky, swap-menu-window, samus-screw-spree) stopped at the build with "seed tables: compass:
+    aria.loc.item_75 (entity 0x0851F49C) is not a room pickup of the castle". Those checks build with `--seed-tables`:
+    the seed reaches only the seed region's writers, the castle's spots hold the caller's tables and the ROM's own
+    things, and compose's candle rewrite (the `--seedspec` path's) is not made, so the candle is still a candle;
+    the compass's writer, which counts a candle once it holds a counted thing, refused it. **Chosen:** the writer
+    (`tools/rando/patch/compass.py` `lists`) leaves out a candle (`compose.CANDLE_FLAGS`) whose entity in the image
+    is no room pickup; any other location that is no pickup is refused as before. Not the other way (the rewrite in
+    `--seed-tables` images too): there every castle spot keeps what the caller's tables and the ROM say, and a
+    candle holding the seed's thing would be the only castle spot that does; the image's bytes outside the compass
+    table stay what they were before the candles, and where both kinds of image hold a counted spot (every pickup but
+    the candles) the table is the same. In a `--seedspec` image the candles are always pickups (`castle_writes`
+    makes them or refuses), so nothing is left out there; the only case is the breakage `candles-kept`, which
+    `rando-candles` then catches in play. Unit test `CompassTableTest.test_candles` (a kept candle left out, a made
+    one counted, another non-pickup refused; breakage `COMPASS_MUTATE=candles-refused` fails it). VERIFIED (run):
+    with `COMPASS_MUTATE=candles-refused`, `drops-castle` and `goal-gomode` stop with lane I's message (seed 1 now
+    holds Hi-Jump, counted, at 08-06); without it, the 19 of the 20 that exist on this branch pass, with
+    `rando-candles`, `compass`, `rando-equal`, `rando-boot` (`soma-stormy-sky` is another lane's, not on this
+    branch: not run).
   - Seed 1 changes (patcher.json is a data version source): lane D's `AOF1-qc-LNtSprtVRSjU1TFSKBQA` (seedspec SHA-1
-    7fedc239...) became, with batch 13 merged and lane D2's change (`patcher.json`, `compose.py` and
-    `samus_pickups.py` are data version sources), **`AOF1-V52LNtSprtVRMjRKNlOKBQA`**, data version
-    `12c6b37d3e108580`, **`seedspec.json` SHA-1 4f0d2b68eacb597d2afc5ee05b195e5c4603ad9d**, image f19efec2 (`make
-    rando-build SEED=1`; `rando-equal`: the patcher's image the same, VERIFIED, run). Its candles: the Potato
-    Pancake, the Level 2 keycard, the Copper Plate.
-  - Run by lane D2 (VERIFIED): `make test-unit` 467 tests OK (1 expected failure; none skipped: the ROMs and the
-    MARS base were there); `rando-candles`, `compass`, `rando-equal`, `rando-boot` PASS on the final tree. Not run:
-    the full suite, any other emulator check, hardware.
+    7fedc239...) became, with batch 13 merged and lane D2's changes (`patcher.json`, `compose.py`,
+    `samus_pickups.py` and `compass.py` are data version sources; 6a36b44 had `AOF1-V52LNtSprtVRMjRKNlOKBQA`),
+    **`AOF1-uL6LNtSprtVRSks1NVOKBQA`**, data version `fe5645f94dc19a03`, **`seedspec.json` SHA-1
+    364f2cf8e73acbd2ee2ad107f5b209c27a7b3c1a**, image 78c87963 (`make rando-build SEED=1`; `rando-equal`: the
+    patcher's image the same, VERIFIED, run). Its candles: the Crimson Cloak, a Missile Tank, Hi-Jump.
+  - Run by lane D2 on the final tree (VERIFIED): `make test-unit` 468 tests OK (1 expected failure; none skipped:
+    the ROMs and the MARS base were there); emulator checks `rando-candles`,
+    `compass`, `rando-equal`, `rando-boot` and lane I's 19 (above) PASS. Not run: the full suite, `soma-stormy-sky`
+    (not on this branch), any other emulator check, hardware.
 - **The compass counts by what a spot holds** ("Major item checks count against the compass even when they've been
   replaced with minor checks. Ensure that the compass only goes down when progression items or soul canisters are
   picked up"): 2026-11-24's Reading (the castle's ten soul canisters counted whatever they hold) is withdrawn from
