@@ -424,6 +424,16 @@ menu's MP box. **Reading:** on the station only, as Mandragora's 50 is; the cast
   96 px target's highest waiting place), absorbed on the jump's frame 13. Mutation
   `SOMA_BOSS_MUTATE=corereach` (`SOMA_MUT_CORE_REACH_NONE`) FAILS it (97.5 px not absorbed: his top 80 against its
   bottom 84.75, 4.75 px short). `sox-reach` and `sox-rest` PASS (the Ice Beam core flees at Fusion's near test first).
+- **The suite's `soma-boss-wide` (lane I's run of batch 14): the check's premise, not a fault.** The Wide Core-X's
+  target is over the boiler's control pad (Sector 3 room 25). With the grab lower he absorbs the core a frame earlier
+  and 6.5 px lower in his jump (frame 18 at y 1146; before, frame 19 at 1120), lands 2 frames sooner, and the pad,
+  which takes a hero standing still on it once the core is gone and the meltdown can be stopped (mf `misc_pad.c`, as it
+  takes Samus), took him on frame 29 after the box, before the check pressed RIGHT on frame 30; before batch 14 it took
+  him on frame 31 (VERIFIED: spike `wide_free.py`, batch 14 and the Soma sources before it, MARS). Taken, he is in
+  Fusion's pad pose with the cooling unit's message up, which waits for A, as Samus's does; after it he moves (RIGHT
+  36 sub-pixels). The check now waits for the pad and closes its message (`boiler_pad`) before asking him to move: PASS.
+- **`soma-faults` (both bases):** its part F expected Bomber Armor's 80 MP on the station; now 50 there (the castle's
+  reference measures only that MP fell, and keeps Aria's 80). PASS on both bases.
 
 ### 10.4 The bat through gaps one block high
 

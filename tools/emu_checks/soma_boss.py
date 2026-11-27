@@ -69,7 +69,15 @@ soma-boss-megax    Sector 6 room 13 through door 25, the Broadsword (heavy: a ch
             Mutation SOMA_BOSS_MUTATE=k: 3 a swing, no reaction, Mega-X outlives 9,000 frames.
 soma-boss-wide     Sector 3 room 25 through door 50. Down to the scientist; his swings make it the Wide Core-X; the
             eye (150) killed by spears, steps 4 or more; the core absorbed by a double jump from the floor: Hrunting
-            and (since 2026-11-19, m8-soma-mode.md 62) Mandragora, MARS bit 0xC; he moves after. Mutation
+            and (since 2026-11-19, m8-soma-mode.md 62) Mandragora, MARS bit 0xC; he moves after. The boiler's control
+            pad lies under the core's target (mf misc_pad.c): once the core is gone and the meltdown can be stopped, a
+            hero who lands and stands still on it is taken by it (Fusion's pose 0x36) as Samus is, and the cooling
+            unit's message follows. Lane PB, batch 14: his grab 12 px lower absorbs the core a frame earlier and 6.5 px
+            lower in the jump (frame 18 at y 1146, before frame 19 at 1120), so he lands 2 frames sooner and the pad
+            takes him on frame 29 after the box, before the check's RIGHT on frame 30 (before batch 14: frame 31, so
+            RIGHT came first and a moving hero is not taken). So the check waits 60 frames with no key; if the pad
+            takes him, A every 40 frames closes its message, and then he moves.
+            Mutation
             SOMA_BOSS_MUTATE=k: steps of 1-2 (lane B, before E10); since E10
             the spears take 10 on either scale and the mutation fails by boss.c's count of boss hits (0).
 Round 4 (m8-soma-bosses.md 9), the same image and set-up, the Broadsword equipped in the castle:
@@ -1444,8 +1452,39 @@ def wide(t, want, r, out):
     from . import soma_pickups_major as PM
     PM.box_cycle(t, MAJOR_WIDE, os.path.join(out, "wide-2-box.png"), r, "box")
     given(t, want, r, "wide", "Wide Core-X", MAJOR_WIDE, exp)
+    r["pad"] = boiler_pad(t)
+    want(r["pad"]["taken"] is None or r["pad"]["closed"] is not None,
+         "absorb: the boiler pad took him and its message did not close: %r", r["pad"])
     r["free"] = free_after(t)
     want(r["free"], "absorb: after the box he does not move: %r", r["free"])
+
+
+BOILER_PAD = 0x66                       # mf PSPRITE_BOILER_CONTROL_PAD (Sector 3 room 25, under the core's target)
+P_NAV_PAD = 0x36                        # mf SPOSE_ON_NAVIGATION_PAD
+BANNER = 0x21                           # mf PSPRITE_MESSAGE_BANNER
+
+
+def boiler_pad(t, wait=60):
+    """Lane PB, batch 14: after the Wide Core-X's box, with no key: the boiler's control pad under the core's target
+    takes a hero standing still on it (mf misc_pad.c: Fusion's pose 0x36) once the core is gone and the meltdown can be
+    stopped, and its message (the cooling unit) follows, as for Samus. Waits `wait` frames for that; if it takes him,
+    A every 40 frames until the message is gone. Facts: the frames he was taken, the banner seen, closed; the pad there."""
+    res = {"pad": any(s["id"] == BOILER_PAD for s in sprites(t)), "taken": None, "banner": None, "closed": None}
+    for f in range(wait + 900):
+        if res["taken"] is None and t.read(F_POSE, 8) == P_NAV_PAD:
+            res["taken"] = f
+        up = any(s["id"] == BANNER for s in sprites(t))
+        if up and res["banner"] is None and res["taken"] is not None:
+            res["banner"] = f
+        if res["banner"] is not None and not up:
+            res["closed"] = f
+            break
+        if res["taken"] is None and f >= wait:
+            break
+        t.keys("A" if res["banner"] is not None and f % 40 == 20 else "none")
+        t.run(1)
+    t.keys("none")
+    return res
 
 
 # ---------------------------------------------------------------- round 4 (m8-soma-bosses.md 9): Yakuza and Nettori

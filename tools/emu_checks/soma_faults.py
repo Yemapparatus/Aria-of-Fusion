@@ -21,8 +21,9 @@ soma-faults           vanilla base; the soma-life image (hero units, the test un
      and it is still out (Aria's count of red soul entities, EwramData +0x131BE, not 0), UP+B again: his state 1 (the
      attack) within 3 frames and MP not lower (measured: the same for Mandragora and the Skeleton's three bones; a press
      during that swing does nothing; tools/spikes/soma-mode/upb_again.py). Then the station for each: his record with
-     the soul and MP 200 (F_MP: two bombs' worth, so that the count refuses, not MP), the save room; UP+B throws
-     (combat.c's kind 4, the soul's MP); once the attack has ended (kind 0) with its slot still out (struct Spear +0:
+     the soul and MP 200 (F_MP: at least two throws' worth of each, so that the count refuses, not MP), the save
+     room; UP+B throws (combat.c's kind 4, the soul's MP on the station: its record's, but Bomber Armor's 50 since lane
+     PB's batch 14, the lead 2026-11-26; the castle's reference keeps Aria's 80, measured as MP down); once the attack has ended (kind 0) with its slot still out (struct Spear +0:
      0x12, 0x14, 0x18), UP+B again: kind 1 (the ground swing) on the press frame, MP not lower, still one out.
   S  New with SOMA, the Winged Skeleton and MP 80; the save room, the left hatch, Sector 1 room 21 (soma-life's walk).
      Its sprite in slot 1 is kept on the spear's centre every frame after UP+B, with its status bit HIDDEN (1 << 13),
@@ -68,11 +69,12 @@ HIDDEN, IGNORE = 1 << 13, 1 << 15
 MUTS = {"upb": "SOMA_MUT_UPB_NONE", "skip": "SOMA_MUT_SPEAR_ALL", "num": "SOMA_MUT_NUMBERS",
         "full": "SOMA_MUT_UPB_FULL_NONE", "count": "SOMA_MUT_COUNT_THROWS"}
 MERMAN = 4                        # Aria's equipped red soul byte of the Merman (one at once: its five drops)
-# Part F's souls: (name, Aria's equipped byte, struct Spear +0 on the station, MP cost). The Merman's record allows one
-# at once; the Axe Armor's three, but Aria counts the axe and its two trail copies; the Bomber Armor's two, but Aria
-# counts 2 to 4 entities for one bomb on its frames 4-52 (m8-soma-engine-r5.md 3.3).
-F_SOULS = (("merman", MERMAN, 0x12, 14), ("axe", 5, 0x14, 22), ("bomber", 47, 0x18, 80))
-F_MP = 200                        # his MP on the station for part F: two of the Bomber Armor's 80 (the limit, not MP)
+# Part F's souls: (name, Aria's equipped byte, struct Spear +0 on the station, MP cost on the station). The Merman's
+# record allows one at once; the Axe Armor's three, but Aria counts the axe and its two trail copies; the Bomber Armor's
+# two, but Aria counts 2 to 4 entities for one bomb on its frames 4-52 (m8-soma-engine-r5.md 3.3). Bomber Armor costs
+# 50 on the station since lane PB's batch 14 (combat.c sc_red_cost; its record and the castle 80).
+F_SOULS = (("merman", MERMAN, 0x12, 14), ("axe", 5, 0x14, 22), ("bomber", 47, 0x18, 50))
+F_MP = 200                        # his MP on the station for part F: more than two throws of each (the limit, not MP)
 A_ENT, A_COUNT = 0x020004E4, 0x020131BE   # Aria's player entity (+0x0A state), its count of red soul entities
 
 
