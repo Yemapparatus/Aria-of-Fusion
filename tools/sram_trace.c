@@ -29,6 +29,8 @@
  *   policy off | fusion | aria BASE  emulate the spike's proposed patches (research only; the checks never use it)
  *   policystats                    stores dropped / moved by the policy since it was set
  *   shot PATH                      the current frame as a 24-bit BMP
+ *   prof N PATH                    N frames stepped; cycles per 16-byte block of code addresses to PATH
+ *   access LO HI GATE VALUE | dump PATH   bytes of LO..HI-1 read and written while [GATE] == VALUE, and by whom
  *   quit
  * A hard wall-clock limit (default 60 s, --timeout) ends the process, so it can never keep the laptop busy.
  */
@@ -126,21 +128,62 @@ static uint32_t policyMap(uint32_t addr) {
 }
 
 /* "watch LO HI PATH" / "watch off": every store into LO..HI-1 (any region) is written to PATH as a line
- * "frame pc lr addr width value" while the watch is on, up to WATCH_MAX lines; for finding which code writes a
- * variable. Off by default: nothing changes without it. */
+ * "frame pc lr addr width value vcount" while the watch is on, up to WATCH_MAX lines; for finding which code writes a
+ * variable, and (vcount, the scanline of the store; 2026-11-27) when: a store a game's main loop makes once a pass
+ * times its frame's work (tools/spikes/f-castle-speed, docs/design/m5-samus-speed.md 11). Off by default: nothing
+ * changes without it. */
 #define WATCH_MAX 20000u
 static uint32_t watchLo, watchHi, watchN;
 static FILE* watchOut;
 static void watchStore(uint32_t addr, uint32_t width, uint32_t value) {
 	if (watchOut && addr >= watchLo && addr < watchHi && watchN < WATCH_MAX) {
-		fprintf(watchOut, "%u 0x%08X 0x%08X 0x%08X %u 0x%X\n", frame, instrPc(), (uint32_t) cpu->gprs[ARM_LR], addr,
-		        width, value);
+		fprintf(watchOut, "%u 0x%08X 0x%08X 0x%08X %u 0x%X %u\n", frame, instrPc(), (uint32_t) cpu->gprs[ARM_LR], addr,
+		        width, value, (unsigned) gba->video.vcount);
 		++watchN;
 	}
 }
 
+/* "access LO HI GATE VALUE" / "access dump PATH": which bytes of LO..HI-1 (at most 64 KiB) are read and which written,
+ * by whom, while the 32-bit word at GATE holds VALUE (GATE 0: always); a byte's read and write masks are or-ed with
+ * 0x01 for code in 0x08000000-0x087FFFFF, 0x02 in 0x08800000-0x08FFFFFF, 0x04 in 0x09000000-0x09FFFFFF, 0x08 in IWRAM,
+ * 0x10 anywhere else, 0x20 a DMA transfer. The dump writes "ADDR READMASK WRITEMASK" for every byte touched and ends
+ * the recording. For finding which of one engine's variables code run inside another engine touches (the Samus unit's
+ * swap windows, docs/design/m5-samus-speed.md 11). Off by default: nothing changes without it. */
+#define ACCESS_MAX 0x10000u
+static uint32_t accLo, accHi, accGate, accValue;
+static int accOn, accGateOn;   /* accGateOn: [GATE] == VALUE, kept by the store hook (a 32-bit store to GATE) */
+static uint8_t accR[ACCESS_MAX], accW[ACCESS_MAX];
+static uint8_t accWho(void) {
+	if (gba->performingDMA) return 0x20;
+	uint32_t pc = instrPc();
+	if (pc >= 0x08000000u && pc < 0x08800000u) return 0x01;
+	if (pc >= 0x08800000u && pc < 0x09000000u) return 0x02;
+	if (pc >= 0x09000000u && pc < 0x0A000000u) return 0x04;
+	if ((pc >> 24) == 0x03) return 0x08;
+	return 0x10;
+}
+static void accMark(uint8_t* map, uint32_t a, uint32_t n) {
+	if (!accOn || a + n <= accLo || a >= accHi) return;
+	if (accGate && !accGateOn) return;
+	uint8_t who = accWho();
+	for (uint32_t k = 0; k < n; ++k)
+		if (a + k >= accLo && a + k < accHi) map[a + k - accLo] |= who;
+}
+static void accMulti(uint8_t* map, uint32_t base, int mask, enum LSMDirection dir) {
+	uint32_t n = 0;
+	for (int i = 0; i < 16; ++i) n += (mask >> i) & 1;
+	uint32_t a = base & ~3u;
+	if (dir == LSM_IB) a += 4;
+	else if (dir == LSM_DA) a -= 4 * (n - 1);
+	else if (dir == LSM_DB) a -= 4 * n;
+	accMark(map, a, 4 * n);
+}
+
 static void record(uint32_t addr, uint32_t width, uint32_t value) {
 	watchStore(addr, width, value);
+	if (width != 99) accMark(accW, addr, width / 8);
+	if (accOn && accGate && (addr & ~3u) == accGate)
+		accGateOn = width == 32 ? value == accValue : 0;   /* a narrower store to the gate word: off (none is made) */
 	if (!tracing || (addr >> 24) < 0x0E || (addr >> 24) > 0x0F) {
 		return;
 	}
@@ -199,6 +242,7 @@ static void recordRead(uint32_t addr) {
 
 static uint32_t hookLoad8(struct ARMCore* c, uint32_t a, int* cc) {
 	recordRead(a);
+	accMark(accR, a, 1);
 	if (policy != POLICY_OFF && (a >> 24) >= 0x0E && (a >> 24) <= 0x0F) {
 		uint32_t m = policyMap(a);
 		if (!m) return 0;
@@ -209,12 +253,19 @@ static uint32_t hookLoad8(struct ARMCore* c, uint32_t a, int* cc) {
 
 static uint32_t hookLoad16(struct ARMCore* c, uint32_t a, int* cc) {
 	recordRead(a);
+	accMark(accR, a & ~1u, 2);
 	return orig.load16(c, a, cc);
 }
 
 static uint32_t hookLoad32(struct ARMCore* c, uint32_t a, int* cc) {
 	recordRead(a);
+	accMark(accR, a & ~3u, 4);
 	return orig.load32(c, a, cc);
+}
+
+static uint32_t hookLoadMultiple(struct ARMCore* c, uint32_t base, int mask, enum LSMDirection dir, int* cc) {
+	accMulti(accR, base, mask, dir);
+	return orig.loadMultiple(c, base, mask, dir, cc);
 }
 
 static void readSummary(void) {
@@ -257,6 +308,7 @@ static void hookStore32(struct ARMCore* c, uint32_t a, int32_t v, int* cc) {
 }
 
 static uint32_t hookStoreMultiple(struct ARMCore* c, uint32_t base, int mask, enum LSMDirection dir, int* cc) {
+	accMulti(accW, base, mask, dir);
 	if ((base >> 24) == 0x0E || (base >> 24) == 0x0F) {
 		record(base, 99, (uint32_t) mask); /* width 99 marks an STM; the trace keeps the base only */
 	}
@@ -273,6 +325,7 @@ static void installHooks(void) {
 		cpu->memory.load8 = hookLoad8;
 		cpu->memory.load16 = hookLoad16;
 		cpu->memory.load32 = hookLoad32;
+		cpu->memory.loadMultiple = hookLoadMultiple;
 	}
 }
 
@@ -688,6 +741,27 @@ int main(int argc, char** argv) {
 				watchOut = fopen(rest(raw, 3), "w");
 				reply("\"watching\":%s", watchOut ? "true" : "false");
 			} else { reply("\"error\":\"bad watch\""); }
+		} else if (!strcmp(c, "access") && ac >= 2) {
+			if (!strcmp(av[1], "dump") && ac >= 3) {
+				FILE* f = fopen(rest(raw, 2), "w");
+				uint32_t put = 0;
+				for (uint32_t i = 0; f && i < accHi - accLo; ++i)
+					if (accR[i] || accW[i]) { fprintf(f, "0x%08X %u %u\n", accLo + i, accR[i], accW[i]); ++put; }
+				if (f) fclose(f);
+				accOn = 0;
+				reply("\"bytes\":%u", put);
+			} else if (ac >= 5) {
+				accLo = (uint32_t) strtoul(av[1], NULL, 0);
+				accHi = (uint32_t) strtoul(av[2], NULL, 0);
+				if (accHi - accLo > ACCESS_MAX) accHi = accLo + ACCESS_MAX;
+				accGate = (uint32_t) strtoul(av[3], NULL, 0);
+				accGateOn = accGate && core->rawRead32(core, accGate, -1) == (uint32_t) strtoul(av[4], NULL, 0);
+				accValue = (uint32_t) strtoul(av[4], NULL, 0);
+				memset(accR, 0, sizeof accR);
+				memset(accW, 0, sizeof accW);
+				accOn = 1;
+				reply("");
+			} else { reply("\"error\":\"bad access\""); }
 		} else if (!strcmp(c, "audio") && ac >= 2) {
 			if (!strcmp(av[1], "start") && ac >= 3) {
 				if (audioOut) fclose(audioOut);

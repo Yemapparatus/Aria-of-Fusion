@@ -758,6 +758,13 @@ static void kinds_scan(void)
     KINDS_WAIT = 15;
     for (e = 0x1B; e <= 0x48; e++) {
         u32 fn = *(volatile u32 *)(0x020004E4u + e * 0x84) | 1;
+#ifndef SM_MUT_KINDS_EVERY_SLOT
+        /* R2 lane F (m5-samus-speed.md 11): an empty slot matches none of the eight; the walk compared each of the
+         * 46 against all of them, about 9 scanlines once every 16 frames (Graham's fight: her physics segment 7 -> 16
+         * on those frames), enough to push a busy frame past its VBlank. SM_MUT_KINDS_EVERY_SLOT: as before. */
+        if (fn == 1)
+            continue;
+#endif
         if (fn == ((u32)sm_aria_object0c_update | 1))
             k |= K_ZONE;
         else if (fn == ((u32)sm_aria_object37_update | 1) || fn == ((u32)sm_obj37_wrap | 1))
@@ -2646,14 +2653,36 @@ u32 sm_clip(struct CollisionData *c)
  * (0x03000DE8-0x030011E7) is written from slot 0 every frame (gNextOamSlot is set to 0 before her draw): it is not
  * loaded, and only the entries she wrote this frame are saved (the draw hook reads those). Ranges 1 to 4 below are
  * those pieces; 1, 3 and 5 hold Aria's sprite buffers (the pattern). */
-static const u16 narrow[][2] = {
-    {0x0000, 0x0058}, {0x0058, 0x0140}, {0x0140, 0x0680}, {0x0680, 0x0C00}, {0x0DE8, 0x11E8}, {0x11E8, 0x1458},
-    {0x1458, 0x1500}, {0x4810, 0x4814}, {0x4D00, 0x4E00}, {0x5300, 0x5400},
+/* R2 lane F (m5-samus-speed.md 11, the lead's "Samus still has a decent amount of lag in the castle"): the windows
+ * split where her update leaves whole pieces of them alone. The tracer's access map (tools/sram_trace.c "access",
+ * gated on CTL+0xBC holding SALL_MAGIC, i.e. from just after the swap in to just before the swap out; the spike
+ * tools/spikes/f-castle-speed/access.py) found no byte read or written there by any code, in play (walking, jumps,
+ * the beam, missiles, a charge, the ball and its bombs, a power bomb, the Speed Booster and a shinespark, zombies'
+ * hits), in 00-05's water, in Graham's three phases and through her death, and again over every samus-* check of the
+ * suite: 0x03000680-0x030007F7 (Fusion's sprite system: spriteset, gCurrentSprite, debris, sub-sprites, draw order,
+ * gBossWork), 0x030008D8-0x03000953 (the escape timer's and the ammo digits' graphics: Fusion's HUD, which does not
+ * run here), 0x03000BE8-0x03000BFF, all of 0x03001458-0x030014FF (gSaXData, gNonGameplayRam), 0x03004D00-0x03004D1B,
+ * 0x03004D90-0x03004DDB (gSaXPalette, the window and blend registers' copies, the elevator's direction) and
+ * 0x03004DE8-0x03004DFF (the music track, gHatchData: the hatch test is gated), and all of 0x03005300-0x030053FF
+ * (gClipdataCodePointer, which the clipdata gate makes unread, the animated graphics, the tanks' animations, the
+ * scroll data, the haze). Those pieces (N_FULL) are exchanged only on a swap of her first update of a boot, which runs
+ * SamusInit and so may touch anything (CTL[1] bit 0 at the swap in; CTL+0xF4 bit 1 remembers it for the swap out),
+ * under the test switches that bring back older swaps (CTL+0xBB bits 5 and 7), and always under SM_MUT_SWAP_FULL (the
+ * samus-lag check's breakage); otherwise Aria's bytes stay where they are and her
+ * copies in her buffer keep the values her first update left. About 1.1 KiB fewer bytes moved each way a frame. */
+#define N_PAT          0x01              /* Aria's sprite buffers there: the pattern (above) */
+#define N_SPR          0x02              /* Fusion's gSpriteData: not exchanged while the sprite-test gate is on */
+#define N_OAM          0x04              /* gOamData: not loaded; only the entries she drew saved */
+#define N_WAIT         0x08              /* 0x03004810, the CTL+0x41 bit1 test */
+#define N_FULL         0x10              /* exchanged only on a full-window swap (R2 lane F, above) */
+static const u16 narrow[][3] = {
+    {0x0000, 0x0058, 0}, {0x0058, 0x0140, N_PAT}, {0x0140, 0x0680, N_PAT | N_SPR},
+    {0x0680, 0x07F8, N_PAT | N_FULL}, {0x07F8, 0x08D8, N_PAT}, {0x08D8, 0x0954, N_PAT | N_FULL},
+    {0x0954, 0x0BE8, N_PAT}, {0x0BE8, 0x0C00, N_PAT | N_FULL},
+    {0x0DE8, 0x11E8, N_PAT | N_OAM}, {0x11E8, 0x1458, N_PAT}, {0x1458, 0x1500, N_FULL}, {0x4810, 0x4814, N_WAIT},
+    {0x4D00, 0x4D1C, N_FULL}, {0x4D1C, 0x4D90, 0}, {0x4D90, 0x4DDC, N_FULL}, {0x4DDC, 0x4DE8, 0},
+    {0x4DE8, 0x4E00, N_FULL}, {0x5300, 0x5400, N_FULL},
 };
-#define NR_PATTERN(i)  ((i) == 1 || (i) == 2 || (i) == 3 || (i) == 4 || (i) == 5)
-#define NR_SPRITES     2
-#define NR_OAM         4
-#define NR_WAIT        7                 /* 0x03004810, the CTL+0x41 bit1 test */
 #define SPRITE_LIST    ((volatile u32 *)0x03000058u)
 #define SHADOW_OAM     ((volatile u32 *)0x03000C58u)
 
@@ -2745,32 +2774,43 @@ IW_FN void pattern_iw(u32 m) { pattern_body(m); }
 
 static void swap(int in)
 {
-    u32 i, a, n, fast, m = 128, skip_sprites = !(CTL[0xBB] & 0x20) && !(CTL[0xBB] & 0x80);
-    if (in)
-        CTL[0xF4] = !(CTL[0xBB] & 0x80) && sprites_cleared();
-    fast = CTL[0xF4];
+    u32 i, a, n, f, fast, full, m = 128, skip_sprites = !(CTL[0xBB] & 0x20) && !(CTL[0xBB] & 0x80);
+    if (in) {
+        /* her first update of a boot: SamusInit (R2 lane F, above); or test switch CTL+0xBB bit 5 (Fusion's sprite
+         * code let run, which reads its sprite pieces) or bit 7 (always copy, as before m5) */
+        full = (CTL[1] & 1) || (CTL[0xBB] & 0xA0);
+#ifdef SM_MUT_SWAP_FULL
+        full = 1;
+#endif
+        CTL[0xF4] = (u8)((!(CTL[0xBB] & 0x80) && sprites_cleared()) | (full << 1));
+    }
+    fast = CTL[0xF4] & 1;
+    full = CTL[0xF4] & 2;
     if (in && !fast && !(CTL[0xBB] & 0x80))
         CTL32(0xF8)++;
     for (i = 0; i < sizeof narrow / sizeof narrow[0]; i++) {
-        if (i == NR_WAIT && (CTL[0x41] & 2))
+        f = narrow[i][2];
+        if ((f & N_FULL) && !full)
+            continue;
+        if ((f & N_WAIT) && (CTL[0x41] & 2))
             continue;                                  /* test switch: leave 0x03004810 out (the old defect) */
         a = narrow[i][0];
         n = narrow[i][1] - a;
         if (in) {
-            if (!(fast && NR_PATTERN(i)))
+            if (!(fast && (f & N_PAT)))
                 dma32(IWRAM_WIN + a, ARIA_SAVE + a, n);
-            if (!(i == NR_SPRITES && skip_sprites) && !(i == NR_OAM && !(CTL[0xBB] & 0x80)))
+            if (!((f & N_SPR) && skip_sprites) && !((f & N_OAM) && !(CTL[0xBB] & 0x80)))
                 dma32(SAMUS_BUF + a, IWRAM_WIN + a, n);
         } else {
-            if (i == NR_OAM && !(CTL[0xBB] & 0x80)) {
+            if ((f & N_OAM) && !(CTL[0xBB] & 0x80)) {
                 m = F8(gNextOamSlot);
                 if (m > 128)
                     m = 128;
                 n = m * 8;
             }
-            if (!(i == NR_SPRITES && skip_sprites) && n)
+            if (!((f & N_SPR) && skip_sprites) && n)
                 dma32(IWRAM_WIN + a, SAMUS_BUF + a, n);
-            if (!(fast && NR_PATTERN(i)))
+            if (!(fast && (f & N_PAT)))
                 dma32(ARIA_SAVE + a, IWRAM_WIN + a, narrow[i][1] - a);
         }
     }

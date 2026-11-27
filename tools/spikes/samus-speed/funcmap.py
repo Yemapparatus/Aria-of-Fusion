@@ -2,7 +2,7 @@
 """samus-speed spike: names for the code addresses of a tracer profile (tools/sram_trace.c "prof N PATH": cycles per
 16-byte block of code). Fusion functions from the decomp's "@brief ADDR | SIZE" notes and asm labels (ref/mf), Aria's
 from its asm labels and "@brief" notes (ref/cvaos, +0x800000 in the combined image), the hero units' from their ELF
-symbols (build/demo-mars/units). Reads reference clones and build outputs only.
+symbols (build/demo-mars/units, or the folder UNITS names). Reads reference clones and build outputs only.
 
     python3 tools/spikes/samus-speed/funcmap.py PROFILE.txt FRAMES     # scanlines a frame, by function
 
@@ -34,7 +34,7 @@ def build():
         for m in re.finditer(r"@brief ([0-9a-fA-F]+) \|[^\n]*\n(?:[^\n]*\n)*?\*/\s*\n([^\n(]*?)(\w+)\(", s):
             fns.append((0x08000000 + int(m.group(1), 16) + 0x800000, 0, "A:" + m.group(3)))
     nm = ".tools/arm-gnu-toolchain-14.3.rel1/bin/arm-none-eabi-nm"
-    for elf in glob.glob("build/demo-mars/units/*/*.elf"):
+    for elf in glob.glob(os.environ.get("UNITS", "build/demo-mars/units") + "/*/*.elf"):
         unit = elf.split("/")[-2]
         for line in subprocess.check_output([nm, "-n", elf], text=True).splitlines():
             p = line.split()
