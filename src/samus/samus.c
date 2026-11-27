@@ -2451,9 +2451,26 @@ static void spike_check(void)
     ceiling = 0;
 #ifndef SM_MUT_NO_CEILING_SPIKES
     {
-        u32 head = (u8)cell(x, y + ((s32)(s16)F16(gSamusData + 0x26) >> 2) - 1);
+        s32 top = y + ((s32)(s16)F16(gSamusData + 0x26) >> 2);
+        u32 head = (u8)cell(x, top - 1);
         u32 pose = F8(gSamusData + 1);
-        if (spike_cell(head) && !spike_cell(SPIKE_SEEN) && !spike_cell(SPIKE_BELOW)
+        u32 any = spike_cell(head);
+#ifndef SM_MUT_CEILING_HEAD_ONLY
+        /* Lane PA, batch 14 (the lead, 2026-11-26: "In the lower clock tower, post Skula check, the downward facing
+         * spikes on the ceiling do no damage to Samus"; m15-playtest-castle.md 6). The Clock Tower's shafts (06-21,
+         * 06-23, 06-24 and others) hang two rows of spike cells (0x04: no solid side, a hurting effect) under a solid
+         * ceiling (tools/spikes/pa-castle/ceiling_scan.py). A jump that reaches the solid row stops her head on it,
+         * inside the spikes, where the cell above her head is the solid one: nothing was taken. Aria's own hero is
+         * hurt by such a cell anywhere in a column at his x from his feet up (cvaos 0x0801B158-0x0801B1FC: the cells
+         * from his y - 4 upward), so her column is asked too, from her head down to her waist, a cell at a time.
+         * SM_MUT_CEILING_HEAD_ONLY (the samus-ceiling check's second breakage) asks the cell above her head alone. */
+        if (F8(gSamusData + 0x20) != 0) {              /* (only in the air, as the rule below asks: no cost on foot) */
+            s32 yy;
+            for (yy = top; !any && yy < y - 16; yy += 8)
+                any = spike_cell((u8)cell(x, yy));
+        }
+#endif
+        if (any && !spike_cell(SPIKE_SEEN) && !spike_cell(SPIKE_BELOW)
             && F8(gSamusData + 0x20) != 0 && !(pose >= 0x11 && pose <= 0x14)) {
             /* in the air, not being hurt or thrown already: a jump into it, as Aria's hero meets a ceiling */
             ceiling = 1;                               /* (SPIKE_SEEN stays the cell at her feet: checks read it) */
