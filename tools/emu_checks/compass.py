@@ -76,6 +76,7 @@ MUT_DEFINES = {"castle-flags": "ARIA_MUT_CP_NO_FLAGS", "station-flags": "SOMA_MU
 CASTLE_ROOM, CASTLE_FLAG = (0, 5), 17                  # 00-05's Missile Tank of the castle table (a keycard here)
 KEYCARD = {"hero": "world", "kind": "keycard", "name": "Level 2"}     # the lead's "green key"
 MINOR_AT_CANISTERS = ("aria.loc.item_05", "aria.loc.item_0b")      # 00-05's and 00-16's soul canisters
+CANDLES = ("aria.loc.item_73", "aria.loc.item_74", "aria.loc.item_75")
 # the castle's places the check visits: (room, collected flag) of a room pickup there, and the hero's place in the room
 CASTLE_TAKES = {"castle": ((0, 5), 17), "reservoir": ((7, 3), 27), "cemetery": ((7, 51), 104)}
 PLACES = {"castle": (215, 300), "reservoir": (112, 88), "cemetery": (100, 136)}   # 07-51: beside the item
@@ -164,6 +165,12 @@ def seedspec(out):
         if loc["id"] in MINOR_AT_CANISTERS:     # (not counted: the breakage by-vanilla counts them, two too many)
             loc["item"] = dict(tank)
             loc["foreign"] = True
+    potion = next(l["item"] for l in spec["locations"] if l["item"].get("name") == "Potion")
+    for loc in spec["locations"]:                # the castle's three candles: this image is no patcher's, so they stay
+        if loc["id"] in CANDLES:                 # Aria's candles (rando-candles reads the patcher's): nothing counted
+            loc["item"] = dict(potion)
+            loc["foreign"] = False
+    spec["compass"]["locations"] = [i for i in spec["compass"]["locations"] if i not in CANDLES]
     for loc in spec["locations"]:
         if loc["id"] == ids["castle"]:
             loc["item"] = dict(key)              # the green keycard at 00-05's flag 17 (counted by its kind)

@@ -44,7 +44,16 @@ SOMA_KINDS = {"item", "weapon", "armor", "red soul", "blue soul", "yellow soul",
 # other location the image cannot hold makes the patcher refuse the seed: a seed never loses an item. The charged
 # swing may lie at a castle pickup since lane D's castle table row for it (m14-drops.md 4: "gets": "Charged Swing"):
 # no location prefix keeps "special" things out any more (SPECIAL_NOT_AT empty, as gen/data/patcher.json).
-UNHELD = frozenset({"aria.loc.item_73", "aria.loc.item_74", "aria.loc.item_75"})
+UNHELD = frozenset()
+# Lane D, 2026-11-26 (the lead: money bags at the Arena's top hallway, the Eastern Reservoir's boat room behind the Arc
+# Demon, the Dance Hall's dead end; where the spoiler log named the filler): Fuse's three candle locations, which the
+# patcher used to leave as Aria's candles (their vanilla money bags), are made room pickups holding the seed's thing,
+# as Fuse writes such a location (fuse-logic.md 7: entity +5 := 4, +8 := a flag from its pool 160..191): each takes
+# the flag CANDLE_FLAGS[id], no vanilla pickup's (castle_writes checks). Only Aria's things go there (patcher.json
+# aria_only): the castle's table keys Samus's things by the ROM's own room pickups. PATCH_MUTATE=candles-kept (the
+# candles check's breakage): the candles are left as they were.
+ARIA_ONLY = frozenset({"aria.loc.item_73", "aria.loc.item_74", "aria.loc.item_75"})
+CANDLE_FLAGS = {"aria.loc.item_73": 160, "aria.loc.item_74": 161, "aria.loc.item_75": 162}
 SPECIAL_NOT_AT = ()
 FILLER = {"hero": "soma", "kind": "item", "name": "Potion"}
 
@@ -62,6 +71,10 @@ def unheld(spec):
         why = None
         if loc["id"] in UNHELD and not is_filler(it):
             why = "an unheld location (a candle, not a room pickup) holds a pool item"
+        elif loc["id"] in ARIA_ONLY and (it["hero"] == "samus" or it.get("mars") or it["kind"] in ("special",
+                                                                                                  "metroid",
+                                                                                                  "keycard")):
+            why = "one of Samus's or the world's things, or the charged swing, at a candle made a room pickup"
         elif it["kind"] == "special" and SPECIAL_NOT_AT and loc["id"].startswith(SPECIAL_NOT_AT):
             why = "a special thing at a castle pickup"
         elif ref.get("engine") == "fusion" and ref.get("mars") == "major" and not it.get("mars") and \
@@ -128,6 +141,7 @@ def castle_writes(spec, aria, unsupported):
     4) of the player's ROM. The castle's table says Aria's own there (castle_doc)."""
     A = _aria(aria)
     out = []
+    vanilla_flags = {r["flag"] for r in samus_pickups.rom_pickups(A)}
     for loc in spec["locations"]:
         ref, it = loc["ref"], loc["item"]
         if ref.get("engine") != "aria" or "entity" not in ref:
@@ -139,7 +153,15 @@ def castle_writes(spec, aria, unsupported):
             continue                                   # the candle keeps Aria's own thing (the generator's rule)
         code = _fuse_code(it["id"])                    # None for the charged swing ("aria.charged_swing")
         ent = int(ref["entity"], 16)
-        if code is None or code >> 8 not in ENTITY_KINDS or A.b[ent - 0x08000000 + 5] != 4:
+        if loc["id"] in CANDLE_FLAGS and os.environ.get("PATCH_MUTATE") == "candles-kept":
+            continue                                   # the breakage: the candle left as it was (its money bag)
+        if loc["id"] in CANDLE_FLAGS and A.b[ent - 0x08000000 + 5] != 4 and code is not None:
+            flag = CANDLE_FLAGS[loc["id"]]
+            if flag in vanilla_flags:
+                raise PatchError("candle flag %d is a vanilla pickup's" % flag)
+            out.append((ent + 5, bytes([4])))          # a room pickup, with a collected flag of its own
+            out.append((ent + 8, flag.to_bytes(2, "little")))
+        elif code is None or code >> 8 not in ENTITY_KINDS or A.b[ent - 0x08000000 + 5] != 4:
             unsupported.append({"location": loc["id"], "item": it["name"], "why": "no room pickup of Aria's holds it "
                                 "(%s at an entity of type %d)" % (it["id"], A.b[ent - 0x08000000 + 5])})
             continue
