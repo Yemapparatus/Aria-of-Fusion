@@ -359,14 +359,25 @@ class Tour:
         time until the first lit frame. Returns (facts, problems, rows from the first lit frame on)."""
         t = self.t
         want = tok_word(rec["id"])
+
+        def written(r):
+            # The token's three bytes are stored one at a time (kernel_token_write: the id's two, then the check byte;
+            # kernel_take_arrival: the check byte first, then the id's): a frame can end between two of the stores,
+            # and the word then holds the id without its check byte (measured, 2026-11-26: 0x801400 for 0x8014 in
+            # x-tubes-samus-mars-demo at 526ab29; one frame later the word was complete). The id in place is the
+            # hand-over.
+            w = r["v"][W_TOK] & 0xFFFFFF
+            return w == want or (w >> 8) == rec["id"]
         w0 = t.read(TOKEN)
         rows, _ = t.frames(maxf, WATCH, stop=(TOKEN, 32, "!=", w0))
         while len(rows) < maxf and not any(r["lit"] and not (cold and r["white"]) for r in rows[-2:]) \
-                and any((r["v"][W_TOK] & 0xFFFFFF) == want for r in rows):
+                and any(written(r) for r in rows):
             more, _ = t.frames(2, WATCH)
             rows += more
-        ho = next((i for i, r in enumerate(rows) if (r["v"][W_TOK] & 0xFFFFFF) == want), None)
+        ho = next((i for i, r in enumerate(rows) if written(r)), None)
         res = {"handover_frames": None}
+        if ho is not None and (rows[ho]["v"][W_TOK] & 0xFFFFFF) != want:
+            res["token_mid_store"] = ["0x%06X" % (r["v"][W_TOK] & 0xFFFFFF) for r in rows[ho:ho + 3]]
         if ho is None:
             seen = sorted({"0x%06X" % (r["v"][W_TOK] & 0xFFFFFF) for r in rows})
             return res, ["no hand-over to 0x%04X (tokens seen %s)" % (rec["id"], seen)], rows
