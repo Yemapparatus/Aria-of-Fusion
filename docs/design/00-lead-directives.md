@@ -4334,3 +4334,89 @@ after a room request), the lead answered:
 
 What this fixes: batch 14 takes lane D's candles as they are; the Arena spot is the lead's to confirm in play. Letting
 every item (Samus's, keycards, Metroids, the Charged Swing) stand at the three candles goes to the next batch.
+
+## 2026-11-26: batch 14 merged; Hammer, the swing's break, the bosses, the bat
+
+Asked whether to merge batch 14 (lane I2, tested 5e5133d: 475 unit tests, 487 of 487 emulator checks, 406 guards,
+web-equal and web-firefox; release c6e1) and the open questions, the lead answered:
+
+> Merge now
+>
+> Answers:
+>
+> Yes, with his normal endgame shop option
+> Yes
+> Good for now, I'll check. Yes, yes, yes, yes
+> Sector 2 behind the power bomb block in the big main upper room
+> Normal Bomber Armor cost in the castle
+> Logic should count bat, but enlarging the passages or shrinking the bat in those cases would help
+> I'll let you know if I see these again
+
+What this fixes (the answers in the order asked):
+
+- **Batch 14 is in m1** (e8ab143). Checked on m1 by the coordinating session: `make test-unit` 475 OK (one expected
+  failure); samus-mode a9e6cbd4, demo 6d9fd387, demo-mars 86395053, the same as lane I2's; `make rando SEED=1` gives
+  AOF1-XV2LNtSprtVRSjZLNVSKBQA, image 9d41bddf, lane I2's (VERIFIED, run on m1).
+- **Hammer stands in 05-07, the room before Julius, with his shop as it is at the end of the game** (X2's option H1,
+  his own lines). **Reading:** his stock is the endgame pool whatever the story flags say when the player gets there.
+- **Taking the Charged Swing's canister breaks it open**, as a soul canister breaks, with no soul flying out.
+- **The Mimic Soma's numbers stand for now** (14 of his swings of health, 3/4 of his strength); the lead checks them in
+  play.
+- **Yakuza stays weak to fire** (it is fought in the Main Deck, whose enemies are Sword), **and its fire hit effect is
+  drawn** (it needs OBJ tiles of its own in its room).
+- **Bosses' resistances follow their sector too** (Nettori loses its Ice resistance, Ridley its Fire, Nightmare resists
+  Ice instead of Dark, B.O.X. resists Fire, B.O.X. 2 Dark), as their weaknesses do since batch 14.
+- **The Core-X bosses stay neutral; the SA-X and the Omega stay Ice.**
+- **Mandragora failed while crouched in Sector 2, behind the Power Bomb block in the big main upper room.** To
+  reproduce there.
+- **Bomber Armor keeps Aria's own cost in the castle** (80 MP); 50 on the station.
+- **The logic counts the Giant Bat for one-block passages**, besides the slide; and those passages are made easier for
+  the bat, by enlarging them or shrinking the bat there. **Reading:** shrinking the bat's body in one-block passages
+  is preferred, since it needs no room edit.
+- **The unreproduced reports** (the Golem-room stairs, the Wooden Golem's platform, the ceiling spikes' exact spot)
+  wait for the lead to see them again.
+
+## 2026-11-26: soul canisters' break everywhere; Yakuza's Dark; Hammer's lines are the lead's
+
+Asked whether soul canisters should also break open in the station rooms with no free sprite slot (as the Charged
+Swing's now does, borrowing the message box's slots), and whether Yakuza should lose its Dark resistance (Main Deck
+enemies resist nothing), the lead answered, and added a wish:
+
+> Yes, and yes.
+>
+> I want to write hammer's dialogue in the Garden myself
+
+What this fixes:
+
+- **Soul canisters break open in every station room**, the rooms with no free sprite slot too, with the same borrowed
+  slots as the swing's break.
+- **Yakuza resists nothing** (as built in batch 15 by SX).
+- **Hammer's lines in 05-07 are the lead's own text.** The project builds the means: in 05-07 only, his lines come
+  from a text file of ours that the lead writes (elsewhere he keeps Aria's lines), with a guide to the box's limits.
+  Until the lead's text arrives, a placeholder stands. **Reading:** the text is the same in every image (not per
+  seed), and his shop stays as decided (the endgame stock).
+
+## 2026-11-26: Hammer's line in the Garden
+
+The lead wrote Hammer's dialogue for 05-07:
+
+> "Hey there! That's a fancy ship ya got there, no wonder you're so popular with the ladies!"
+
+Then, a moment later:
+
+> change you're to "yer"
+
+What this fixes: his text in 05-07 (lane HD's text file), in place of the placeholder, for either hero, is
+"Hey there! That's a fancy ship ya got there, no wonder yer so popular with the ladies!" It is split into boxes
+and lines at natural breaks within the box's limits; the lead's wording is kept exactly.
+
+## 2026-11-26: the bat out of MP in a passage
+
+Asked whether it is acceptable that Soma, flying as the Giant Bat through a long one-block passage on the station, can
+run out of MP inside it, change back crouched, and must wait for his MP to come back before flying on (the logic counts
+no MP), or whether the logic should ask for enough MP or Skeleton Blaze for long passages, the lead answered:
+
+> Waiting is fine
+
+What this fixes: the logic stays as PB built it in batch 15 (edb2c68): the Giant Bat passes one-block passages, with
+Skula under liquid; no MP is counted.
