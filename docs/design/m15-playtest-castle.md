@@ -446,3 +446,72 @@ unless the image is built with `SM_CELL_HITS`.
    entries; (c) a study narrowing the swap's windows (no resource, but its own lane). Which, if any? (Answered by the
    coordinating session: (b) granted, built and measured, no gain, not kept (4.1); (a) measured and proposed (4.2);
    (c) later. (a) was then granted, built and measured, no clear gain, given back (4.3).)
+
+## 10. Batch 14 (the lead's notes of 2026-11-26): the Clock Tower's ceiling spikes
+
+The lead: "In the lower clock tower, post Skula check, the downward facing spikes on the ceiling do no damage to
+Samus". `tools/spikes/pa-castle/ceiling_scan.py` found the Clock Tower's ceiling spikes: in 06-21, 06-23 and 06-24
+(and 06-02, 06-05, 06-06) two rows of spike cells (0x04: no solid side, a hurting effect) hang under a solid ceiling,
+over a shaft with gear platforms and wall spikes (`room_map.py`, read). VERIFIED.
+
+- **Measured** (`tools/spikes/pa-castle/ceiling_hit.py`, the MARS demo): a jump from 06-21's gear into the spikes does
+  hurt her (2 hits, 22 frames counted), because her head passes up through the spike rows and the cell above her head
+  is one of them. But a jump that carries her head to the solid row stops it there, inside the spikes, and the cell
+  above her head is then the solid one: nothing is taken while she stays pressed there. VERIFIED (the check's pressed
+  case below, which the old rule fails). Aria's own hero is hurt by such a cell anywhere in a column at his x from his
+  feet up (cvaos 0x0801B158-0x0801B1FC: the cells from his y - 4 upward; read). Soma lost HP jumping in 06-21
+  (measured: 320 to 109 over 400 frames of jumps; INFERRED from his column rule that the ceiling's cells are among
+  what hurt him).
+- **Fixed** (`samus.c` `spike_check`): in the air, her column is asked too, a cell at a time from her head down to her
+  waist, besides the cell above her head; as Aria asks its hero's. Only in the air, so it costs nothing on foot.
+- **Check** `samus-ceiling-mars-demo`, extended: 06-21 at x 100, her head put on the solid row and Fusion's y speed set
+  upward for 20 frames (so no rise through the spikes catches them first): within those frames the spikes are taken,
+  a hit is given and her energy falls. Breakage `SAMUS_CEILING_MUTATE=head` (`SM_MUT_CEILING_HEAD_ONLY`, the cell above
+  her head alone): no hit while pressed. VERIFIED.
+- **Not shown:** that this is the very spot the lead met. If it is not, the room and how she met them would help.
+
+## 11. Batch 14: Samus stuck on the stairs of the Floating Garden's Golem room
+
+The room is 05-13 (Golem, enemy 0x35; `aria-drops.json`). Its stairs: the two long staircases from the doors (x 64
+and 696, y 416) down to the floor at y 576, and the short ones up to the Golem's block (x 296-456, y 400-464), each a
+band of 1:1 slope cells over solid cells over a slanted underside (0x43 and 0x47 cells) with open space below
+(`room_map.py`, read). `tools/spikes/pa-castle/stairs.py` (the MARS demo, New as Samus, her feet put on the spot, keys
+held): up and down both short staircases, down and back up both long ones, across the Golem's block, a spin jump into
+the right staircase's underside from below, the crouch on it. She never stuck: the only stops were the Golem's and
+the floor enemies' hits. VERIFIED. (Two early runs that stood still were the probe's own camera placement: Soma stood
+still the same way there.) **Not reproduced; nothing changed.** Asked: which stairs, and what she was doing (running
+with the Speed Booster, in the ball, landing from a jump, after a hit).
+
+## 12. Batch 14: the stormy towers' sky
+
+The lead: "In the Stormy Towers section of Quarters, there's a few broken graphics in the background sky".
+
+- **Measured** (`tools/spikes/pa-castle/sky.py`: VRAM's BG half, the BG palette and registers in 04-00, Soma against
+  Samus): 04-00's sky is BG2 in mode 1, an affine layer with 8-bit tiles on char base 0, where the HUD's BG0 tiles live
+  (DISPCNT 0x1F01, BG2CNT char base 0). Two things of ours draw into BG0 tiles there: the Doppelganger mark (tile 0x38,
+  0x06000700, `src/aria/doppel.c`) and the castle's compass digits (tiles 0x39-0x3A, 0x06000720-0x0600075F,
+  `src/aria/compass.c`). Both test the shown layers only before drawing, and while the room comes in BG2 is set up on
+  char base 0 before it is shown: as Soma on the demo image the mark's glyph sat in the sky's tile; on a seed image the
+  compass's digits did (for either hero). VERIFIED (byte for byte against the other hero's VRAM, and the tracer's
+  watch on the tiles: stores from both units' code while 04-00 came in).
+- **Fixed** (`doppel.c` `hud_place_ok`, `compass.c` `place_ok`): a layer set up on char base 0 (its BGxCNT set)
+  counts whether or not it is shown yet, and nothing is written outside play (gEwramData+0x64 1). After the fix
+  Soma's and Samus's char base 0 are the same byte for byte in 04-00, with castle_palette `aria` and `symphony`
+  (seed 1 patched with each; Symphony's seed code AOF1-vG6LNtSpVkpOLC7JSY0vSMxJLSlJVbJSKq7MLcjIz6tUqtVRSk02MVGKBQA). VERIFIED.
+  Not our OBJ tiles, not MARS art, not the recolour.
+- **Check** `soma-stormy-sky` (`tools/emu_checks/castle_sky.py`, lane D's seed image with seed 1's tables: the mark and
+  the compass both there): the mark is beside the HUD in 00-00; no store of our code reaches 0x06000700-0x0600075F
+  while 04-00 comes in and plays (Aria's own loader's 48 stores are its sky's). Breakage `AOF_SKY_MUTATE=shown-only`
+  (`ARIA_MUT_DG_MARK_SHOWN_ONLY`, both tests as before): 24 stores, from both units. VERIFIED. `compass`,
+  `doppel-castle`, `doppel-castle-mars-demo` and `doppel-castle-r5` pass with the change.
+
+## 13. Batch 14: a frozen Wooden Golem's platform
+
+The lead: "I froze a Wooden Golem and it had a clipdata that was way too tall". Measured (`tools/spikes/pa-castle/
+golem.py`, the MARS demo, 03-26, two shots of her Ice Beam): the golem's body (enemy 0x22) uses one hitbox entry
+(0x1C) all through its animation, 16 x 61 px, the same for its attack and for the player's (VERIFIED over 400 frames
+near it); her frozen platform is that box, [199, 130] to [214, 190]; the frozen sprite is drawn from about y 135 to 191
+(measured from the screenshot), so the platform's top is about 5 px above the drawn top. The golem's eleven parts
+freeze with it but have no box (their entries are 0 x 0). Another frozen enemy beside it (enemy 0x20) is 16 x 40 by
+its own box, which is its sprite's height. VERIFIED. Soma has no freeze to compare with. **Not reproduced as "way too
+tall"; nothing changed.** Asked: which room, and what she did with it (stood on it, jumped onto it, walked into it).

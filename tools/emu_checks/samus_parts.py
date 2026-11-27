@@ -86,7 +86,12 @@ samus-ceiling-mars-demo   Spikes in a ceiling (the lead: "there are some spikes 
   08-11 just under its ceiling at x 200 (no spikes above: the yardstick) and at x 396 (under its spike cells, row 72,
   measured), 30 frames each. Judged: none taken at x 200, and at x 396 a spike above her head counted and her spike
   hit given (the unit's counters at 0x0203DC2C and 0x0203F628).
+  Batch 14 (the lead, 2026-11-26: the lower Clock Tower's ceiling spikes): 06-21 at x 100, driven up into its
+  ceiling (her head put on the solid row and Fusion's y speed set upward for 20 frames, so no rise through the spikes
+  catches them first): her head stays at the solid row, inside two rows of spike cells. Judged: within those 20 frames the
+  ceiling's spikes are taken and a spike hit is given (her hurt pose then holds the rest off), and her energy falls.
 Mutation: SAMUS_CEILING_MUTATE=none (SM_MUT_NO_CEILING_SPIKES): only the cells at her feet are asked; no hit.
+  SAMUS_CEILING_MUTATE=head (SM_MUT_CEILING_HEAD_ONLY): the cell above her head alone; pressed, no hit.
 
 samus-freeze-parts-mars-demo   A frozen enemy is frozen whole (the lead's freezing notes: "Poison worm ... still move
   while frozen", "Frozen Triton still has a hitbox on his trident", "Ice doesn't seem to freeze fish head";
@@ -754,6 +759,8 @@ def samus_ceiling(check="samus-ceiling-mars-demo", base="mars-demo"):
     opts.update(W.starts())
     if mut == "none":
         opts["defines"] = {"SM_MUT_NO_CEILING_SPIKES": 1}
+    elif mut == "head":
+        opts["defines"] = {"SM_MUT_CEILING_HEAD_ONLY": 1}
     img, _ = C.build_variant("ceiling-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -776,12 +783,45 @@ def samus_ceiling(check="samus-ceiling-mars-demo", base="mars-demo"):
                          "hits": t.read(0x0203F628, 32) - h0}
             t.shot(os.path.join(out, name + ".png"))
             p.run(60)
+        # batch 14 (the lead, 2026-11-26: the lower Clock Tower's ceiling spikes): 06-21's two rows of spike cells
+        # (y 64-79) under its solid ceiling (y 63 and up). She is put under them at x 100 and driven up into the
+        # ceiling (Fusion's y speed, gSamusData +0x1C, set upward each frame for 20 frames): her head stops at the
+        # solid row, inside the spikes.
+        sd = 0x02035800 + 0x1244
+        aria_room_request(t, 6, 21, 100, 60)
+        p.run(60)
+        t.write(0x02035800 + 0x1310 + 2, 16, 900)
+        t.write(0x02035800 + 0x1310, 16, 900)
+        c0, h0, e0 = t.read(0x0203DC2C, 16), t.read(0x0203F628, 32), t.read(0x02035800 + 0x1310, 16)
+        heads, pressed_frames, pressed_hits = [], 0, 0
+        for k in range(40):
+            if k == 20:
+                pressed_frames = t.read(0x0203DC2C, 16) - c0
+                pressed_hits = t.read(0x0203F628, 32) - h0
+            if k < 20:
+                t.write(sd + 0x16, 16, (100 + 64) * 4)
+                if k == 0:                             # her head on the solid row from the start: no way up
+                    top = t.read(sd + 0x26, 16)        # through the spikes for the cell above it to catch
+                    t.write(sd + 0x18, 16, 63 * 4 - (top - 0x10000 if top & 0x8000 else top))
+                t.write(sd + 0x1C, 16, 0x60)
+            p.run(1)
+            top = t.read(sd + 0x26, 16)
+            heads.append((t.read(sd + 0x18, 16) + (top - 0x10000 if top & 0x8000 else top)) >> 2)
+        res["pressed"] = {"room": list(W.a_room(t)), "ceiling": t.read(0x0203DC2C, 16) - c0,
+                          "ceiling_while_pressed": pressed_frames, "hits_while_pressed": pressed_hits,
+                          "hits": t.read(0x0203F628, 32) - h0, "head_min": min(heads),
+                          "energy": [e0, t.read(0x02035800 + 0x1310, 16)]}
+        t.shot(os.path.join(out, "pressed.png"))
     finally:
         t.close()
     if res["plain"]["ceiling"] or res["plain"]["hits"]:
         P.append("under a plain ceiling she was hurt: %r" % res["plain"])
     if not (res["spikes"]["room"] == [8, 11] and res["spikes"]["ceiling"] and res["spikes"]["hits"]):
         P.append("under the ceiling's spikes she was not hurt: %r" % res["spikes"])
+    pr = res.get("pressed") or {}
+    if not (pr.get("room") == [6, 21] and pr.get("head_min", 99) <= 66 and pr.get("ceiling_while_pressed", 0) >= 1
+            and pr.get("hits_while_pressed") and pr["energy"][1] < pr["energy"][0]):
+        P.append("pressed against 06-21's ceiling, inside its spikes, she was not hurt: %r" % pr)
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)
