@@ -158,3 +158,96 @@ suites, about 70 minutes): **400 unit tests OK** (one expected failure); **441 e
 
 Images (VERIFIED, built): `make demo` f35d33f5, `make demo-mars` 1791f9d5 (both change with the elevator fix, section
 4).
+
+# Batch 14 (lane PC, 2026-11-26): two pictures from the lead's playtest of 2026-11-26
+
+The notes (`00-lead-directives.md`, 2026-11-26, "more playtest notes"):
+
+> There was a broken charged swing canister pre-Mega X E-tank check in sector 6
+
+> Charge Core boss had a broken graphic
+
+The lead's seed is not named; the checks below run on today's seed 1 with the spots set as needed. Merged first: m1
+183999e (batches 5-12).
+
+## 7. The Charged Swing's canister, and every canister with no sprite slot
+
+**Which spot.** On the way to the Varia Core-X (the "Mega-X", MARS's `MEGA_X`, Sector 6 room 13) the route runs
+Nocturnal Playground, Clogged Cavern, **Catacombs (room 26), whose Energy Tank spot** is the one before it, then the
+Warehouse and the Data Room (VERIFIED by reading Randovania's `Sector 6 NOC` database). Its sprite set (0x36: the
+SA-X of Sector 6 in slots 0-1) leaves slots 2-7 free (VERIFIED, `tools/spikes/m15-playtest/slot_census.py`): no clash.
+
+**Cause: not a clash.** The station's table gives the seed's Charged Swing at a tank spot the ability canister's
+picture code (`tools/soma_pickups.py` `picture`, R2 lane P), but the canister drawn whole as sprites (round 4, P12,
+`src/soma/pickups.c` `cn_room`) took its kind from the spot's souls only, and the swing is no soul: `cn_room` returned
+and the spot kept P6's BG picture, the upper half of a canister in a 16 x 16 block, at every spot, for both heroes
+(VERIFIED: struct Cn off in Catacombs as Soma and as Samus, `tools/spikes/m15-playtest/canister_rooms.py`; the picture
+looked at: half a canister). **Fix:** a canister picture holding no soul takes the kind its picture names, so the swing
+stands whole in the ability kind's colours (VERIFIED: Cn on, slot 2, five entries drawn, both heroes; picture looked
+at). It still breaks by a hit and is taken as before; no soul flies out (it holds none).
+
+**The same half picture elsewhere.** A canister also kept P6's half picture where the room's sprite set leaves no
+graphics slot and holds no message box (round 6 gave a canister the box's second slot where the set holds one). By a
+count of every sprite set every tank room can load (`slot_census.py`, the MARS base and vanilla): **Sector 2 rooms 10,
+27 and 31 under MARS's reactor outage** (their second set 0x1E, MARS's event 0x47, which holds once Yakuza's or
+Nettori's major is taken, `room-states.s`), and, with section 8's rule, Main Deck room 38 (Arachnus's arena). Rooms 10
+(map x 1) and 31 (map x 2) are at Sector 2's left. **Reading:** lane D's unreproduced "far left check in sector 2 has a
+broken canister graphic when playing as Samus" (`m14-drops.md`) was one of them, after Yakuza or Nettori. **Fix:** that
+BG picture is now the whole canister halved (`canister_pictures`: every other row of Aria's body column, the soul
+halved both ways in front of its upper half), not its upper half (VERIFIED: Data Courtyard, room 31, with Yakuza's bit
+set: Cn has no slot, 0xFE, and the picture's lower half is Aria's body's rows 18-30; the four pictures looked at,
+`tools/spikes/m15-playtest/canister_preview.py`).
+
+## 8. The Charge Core-X's graphics
+
+**Cause.** The Charge Core Arena (Sector 1 room 40) has a tank spot of its own (its Energy Tank, block (12, 8)). Its
+sprite set holds only the Chozo statue (0x52) in slot 0, so a canister there took slot 1 (VERIFIED on seed 1 of before
+this batch: Arachne there, Cn slot 1, `tools/spikes/m15-playtest/core_x.py`). When the fight starts the statue loads
+the Charge Beam Core-X's graphics into slots 0-4 and its colours into OBJ rows 8-12 (mf `chozo_statue.c`:
+`SpriteLoadGfx(PSPRITE_CHARGE_BEAM_CORE_X, 0, k)`, `SpriteLoadPal(.., 0, 5)`; its graphics 5 slots long in the image,
+VERIFIED by reading), and the canister wrote its tiles over slot 1 every 16 frames and its colours over row 9 every
+frame: a broken Core-X, for either hero (the canister stands for Samus too in the one pool). VERIFIED by the
+`loaders` mutation below: with the old count, after the statue's load (done through the probe), slot 1 and row 9 are
+not the Core-X's. The fight itself was not run (the spikes could not start it by placing the hero).
+
+Thirteen other sprites load another sprite's graphics this way at run time, from slot 0 (read in mf: a boss's Core-X
+appearing, Arachnus and Zazabi forming over all eight slots, Ridley, the gunship's end, the SA-X's cutscene). The sets
+of the tank rooms hold two of them: the arena's statue and Main Deck room 38's Morph Ball Core-X (VERIFIED, counted).
+**Fix** (`src/soma/pickups.c` `set_free_slots`, `SET_LOADS`): a set holding such a sprite counts the loaded sprite's
+slots from 0 as taken (every palette loaded so has no more rows than its graphics has slots, VERIFIED by reading). In
+the arena the canister now stands in slot 5 (VERIFIED, both heroes); in room 38 it has no slot and shows section 7's
+whole BG picture (INFERRED from the count; not run). The canister's break uses the same count. Not changed: the LEVEL UP
+sign and the element effects (`combat.c`) take the highest free slot, 7, above every 5-slot Core-X, and already count a
+live sprite outside the set (lane SX); INFERRED enough for the two formations, not run.
+
+**Without the MARS base:** no image on the vanilla base has the station's table (the one pool and the station's table
+need MARS), so no canister stands there and no picture of ours writes a sprite slot (INFERRED from the build's options;
+no fight run on the vanilla base).
+
+## 9. The check, its mutations, resources
+
+**`seed-canister-slots`** (`tools/emu_checks/playtest_seed.py`): seed 1 with its Charged Swing at Catacombs' spot and
+a soul at the arena's and at Data Courtyard's (swapped in from other station spots), for Soma (the probe's hand-over to
+the station) and Samus (New as Samus):
+
+- Catacombs: the swing stands whole as sprites (Cn on, a slot, five entries);
+- the Charge Core Arena: the canister's slot is past the Core-X's graphics (its length from the image); then the
+  statue's load done as the statue does it (`SpriteLoadGfx(0x56, 0, k)`, `SpriteLoadPal(0x56, 0, 5)` through the
+  probe's CALL) and 40 frames: slots 0-4 and OBJ rows 8-12 hold the Core-X's own graphics and colours, byte for byte
+  as the image has them;
+- Data Courtyard with MARS's Yakuza bit: no slot (0xFE), and the BG picture's lower half where Aria's canister body has
+  its rows 18-30 (the user's ROM).
+
+PASS (VERIFIED, run). Mutations (VERIFIED, run; each FAILs where it should, for both heroes):
+`SOMA_CANISTERS_MUTATE=swing` (`SOMA_MUT_PK_SWING_HALF`): Catacombs; `=loaders` (`SOMA_MUT_PK_LOADERS`): the arena,
+"slot 1, among the Charge Beam Core-X's 0-4", "slots [1] and OBJ rows [9] are not its own";
+`AOF_TEST_MUTATE=check:half-canister` (the image's BG pictures put back to the half ones): Data Courtyard.
+
+Also run, all PASS: `soma-pickup-pictures`, `soma-canisters-a`, `-b`, `foreign-canister-break`,
+`seed-station-pictures`. `make test-unit`: 459 tests OK, one expected failure (VERIFIED, run). The full suite is lane
+I's.
+
+**Resources:** no RAM, patch site, OBJ tile or palette row; the canister keeps choosing among the slots its room leaves
+free, by a stricter count. **Seed codes move:** `tools/soma_pickups.py` is one of the patcher's files the data version
+hashes (`tools/rando/gen/data.py` `PATCH_FILES`), so this batch gives every seed a new code (seed 1 is
+`AOF1-HgKLNtSprtVRMrcwNleKBQA` on this branch).

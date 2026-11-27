@@ -976,19 +976,44 @@ def icon_id(rom, kind, n):
     return rom[a + 2]
 
 
-def canister_pictures(rom):
-    """The four canister pictures (red, blue, yellow, ability), 0x80 bytes each, and their colour maps' errors: the
-    canister's upper 16 rows as Aria draws it (its body's column flipped on the left, the soul in front, one row
-    down, as the castle spike saw them in 00-05), every colour mapped to the nearest of Aria's OBJ row 6."""
+def _half(px):
+    """A picture halved both ways: of each 2 x 2 block the colour most of its pixels have (the top left's on a tie),
+    transparent only when the whole block is."""
+    out = []
+    for y in range(0, len(px), 2):
+        row = []
+        for x in range(0, len(px[0]), 2):
+            b = [px[y][x], px[y][x + 1], px[y + 1][x], px[y + 1][x + 1]]
+            v = [c for c in b if c]
+            row.append(max(v, key=lambda c: (v.count(c), c == b[0])) if v else 0)
+        out.append(row)
+    return out
+
+
+def canister_pictures(rom, half=False):
+    """The four canister pictures (red, blue, yellow, ability), 0x80 bytes each, and their colour maps' errors, every
+    colour mapped to the nearest of Aria's OBJ row 6. The picture shows in the spot's 16 x 16 BG block only where the
+    canister cannot stand whole as sprites (src/soma/pickups.c cn_prep: no sprite graphics slot left for it).
+    Lane PC, batch 14 (docs/design/m15-playtest-seed.md 7; the lead, 2026-11-26: "a broken charged swing canister"):
+    the whole canister, its 32 rows halved to 16 (every other row of Aria's body column, flipped on the left), the
+    soul halved both ways in front of its upper half, one row down, as Aria puts it. half=True: the picture of before,
+    the canister's upper 16 rows at full size, which looked like a broken canister (a check's breakage)."""
     row6 = _u16s(rom, ARIA_OBJ_ROWS[6], 16)
-    col = [_tile_px(rom, COMMON_SHEET + 0x20 * (16 * r + 9)) for r in (8, 9)]
-    body = [row for t in col for row in t]                        # 8 wide, 16 high
+    col = [_tile_px(rom, COMMON_SHEET + 0x20 * (16 * r + 9)) for r in ((8, 9) if half else (8, 9, 10, 11))]
+    body = [row for t in col for row in t]                        # 8 wide, 16 high (half) or 32
+    if not half:
+        body = body[::2]                                          # the whole column, every other row: 16 high
     soul = [[0] * 16 for _ in range(16)]
     for r in (0, 1):
         for c in (0, 1):
             t = _tile_px(rom, COMMON_SHEET + 0x20 * (16 * (5 + r) + 9 + c))
             for y in range(8):
                 soul[8 * r + y][8 * c:8 * c + 8] = t[y]
+    if not half:                                                  # halved, centred, one row down in the halved tube
+        small = _half(soul)
+        soul = [[0] * 16 for _ in range(16)]
+        for y in range(8):
+            soul[y][4:12] = small[y]
     bused = {v for r in body for v in r} - {0}
     sused = {v for r in soul for v in r} - {0}
     blut, berr, bmean = colour_lut(_u16s(rom, ARIA_OBJ_ROWS[CANISTER_BODY_ROW], 16), row6, bused)
