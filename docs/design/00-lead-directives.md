@@ -4312,3 +4312,14 @@ What this fixes:
 - **Reading:** the hero who warps stays the hero (Soma warps without swapping, as asked on 2026-11-26), not the hero
   who made the save; the warps are refused only where the menus are (scenes, transitions), since a restore is clean
   wherever a death is.
+
+## 2026-11-26: the station warp's load animation
+
+Asked whether, after a warp to start on the station, Fusion's "loading a save" animation (213 frames, about 3.5 s,
+as MARS's own warp plays it) before the hero moves is acceptable, the lead answered:
+
+> That's fine
+
+What this fixes: the animation stays as built (SW, 526ab29). Also recorded from SW's batch: in the castle a swap keeps
+the 16 breakable walls Aria's save flags carry; while one of 05-14's two flagless walls is broken, SWAP is refused in
+that room (the decision of 2026-11-26: never leave the hero inside solid ground).
