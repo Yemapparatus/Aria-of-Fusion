@@ -222,6 +222,26 @@ class OfflineUse(unittest.TestCase):
         self.assertIn('b"if (!r || !r.redirected) return r;"', ff)     # the breakage edits these very lines
 
 
+class HowToPlay(unittest.TestCase):
+    """The lead (2026-11-26): How to play explains the compass, travelling between the station and the castle (the
+    ship, Mina or Arikado), and the warps to start."""
+
+    def setUp(self):
+        if not os.path.isdir(WEB):
+            self.skipTest("no web/")
+        t = read("web", "index.html")
+        self.how = t[t.index('id="how"'):]
+        self.how = self.how[:self.how.index("</section>")]
+
+    def test_parts(self):
+        for anchor, words in (("how-compass", ("Cemetery", "progression item", "soul in a canister")),
+                              ("how-travel", ("To castle", "Return to the station?", "Mina", "Arikado")),
+                              ("how-warp", ("beside SWAP", "castle's first room", "without swapping"))):
+            self.assertIn('id="%s"' % anchor, self.how)
+            for w in words:
+                self.assertIn(w, self.how, (anchor, w))
+
+
 class CreditsSection(unittest.TestCase):
     """The lead (2026-11-23, bc5a4dd): a credits section at the bottom of the page (index.html and heroes.html) for the
     MARS Team, Randovania, fusecv and JonataGuitar, with the line on Claude Opus 5.5, each credit linked to about.html's

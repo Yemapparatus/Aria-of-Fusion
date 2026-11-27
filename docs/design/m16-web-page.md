@@ -448,3 +448,25 @@ folder's trailing slash).
 
 `make test-unit` (VERIFIED, run at this head): 457 tests, one failure, `test_mars_seed`'s pin test, from this
 worktree's `.tools/mars-pydeps` link for `make web-release`; the link removed, `test_mars_seed` passes.
+
+## 13. How to play: the compass, travelling, the warps (the lead, 2026-11-26)
+
+"Add info about the compass to the how to play section"; "Add info about how to go between the station and the castle
+with mina and the ship"; "also the new warps once built" (the coordinating session's reading of the same day).
+`index.html` How to play gains three parts (`id` `how-compass`, `how-travel`, `how-warp`; test `HowToPlay`):
+
+- **The compass:** the number beside the hero's HP in either world (`m15-compass.md` 1, 4); per area, a castle area or
+  a station sector, the Underground Cemetery its own (`m15-compass.md` 2.3); it counts the places still holding a
+  progression item or a soul in a canister, by what each holds in this seed. **The rule is lane D's of batch 14** (the
+  lead: "Ensure that the compass only goes down when progression items or soul canisters are picked up"): written as
+  the lead decided it, to be checked against D's result before release.
+- **Travelling** (VERIFIED by reading): the ship in the docking bay refills and asks "Save, or swap characters?" with
+  Save, Swap and To castle, To castle flying to the castle's start; with the swap rule "never", "Save, or go to the
+  castle?" (`m14-swap.md` 10.2, check `ship-prompt`); Mina's or Arikado's "Return to the station?" at the end of their
+  talk in the castle's start, for either hero, Yes to the docking bay under the ship (`m7-samus-mode.md` 8,
+  `m8-soma-mode.md` section 1, `m14-goal-station.md` 6, check `goal-way-back`); neither offered from the destruct
+  sequence (`goal-way-back` X, `ship-prompt` D). The doors between the worlds lead back the same way (`m14-crossings.md` 8).
+- **The warps: lane SW's work of batch 14, written from the Readings of the directive** (the castle: a pause-menu entry
+  beside SWAP, for either hero, to the castle's first room; Soma on the station: to where Samus's warp goes, without
+  swapping; Samus's own: the L prompt "Warp, or swap characters?", `m15-swap-anywhere.md`). ASSUMED until SW's result
+  is merged; to be checked against it before release.
