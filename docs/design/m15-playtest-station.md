@@ -236,9 +236,10 @@ VERIFIED (`make rando-bundle`, then `python3 -m tools.rando patch --seed 1`; the
 | 059ee06 (this lane's first head: every red soul with a hit a logic missile) | `AOF1-prWLNtSprtVRMkxNNlWKBQA` | 65e6bbd16d564093b20bb3977cd4f85d7aef5a7d |
 | this lane on m1 5fe7640 (the lead's four answers: the Winged Skeleton in the pool, the every-side missiles) | `AOF1-4K2LNtSprtVRMko1NFaKBQA` | 6e9bacc2fddb93dda010f98b77e62d8ea820f1e5 |
 | this lane on m1 694599f (five missiles, the power bombs reveal) | `AOF1-4OKLNtSprtVRMk42MFOKBQA` | c8fcb99672df7e6e59ed7d6fa0c1cde792e5602d |
+| this lane on m1 12f7621 (the Giant Ghost needs Skula under water) | `AOF1-IAaLNtSprtVRSrYwSVWKBQA` | 0be488d61e9460adf4616d82d4ce3dbfc093bc5f |
 
-Seeds 1-40 at each of the last two heads (`python3 -m tools.rando generate --seed N`, then `patch --seed N`; VERIFIED
-2026-11-22 and 2026-11-23):
+Seeds 1-40 at each of the last three heads (`python3 -m tools.rando generate --seed N`, then `patch --seed N`; VERIFIED
+2026-11-22, 23 and 24):
 each is beatable from Samus's start and from Soma's, and every location of each is held (the patcher's report: 0 not
 held).
 
@@ -261,3 +262,18 @@ unit's ROM) and in `crossing.c` and `mode.c` (the Aria unit's ROM), called from 
 
 Run at the last head: `make test-unit` and the `soma-*`, `hatch-*` and `rando-*` emulator checks (the lane's report);
 the full suite is lane I's.
+
+## 7. The Giant Ghost under water (the lead, 2026-11-24)
+
+The lead: "Giant Ghost shouldn't work underwater in the station without Skula".
+
+- **In play** (`combat.c`): with his lower probe in a liquid and Skula not worn, R brings no Giant Ghost out, and one
+  already out goes (as R again would put it away), like the Giant Bat and Black Panther. `SOMA_MUT_GHOST_WET` restores
+  the rule as before. Check `soma-fixes-1118` step `wet` (the room given water 40 px over his feet): without Skula R
+  brings none out; with Skula it comes out, and it goes once Skula is off. VERIFIED: passes; mutation `ghostwet` fails
+  it (it came out and stayed out).
+- **In the logic** (`world.py` `_soma_water`, beside lane D's `_soma_gravity` and its rule for a room of water): where
+  Fusion's database asks the Screw Attack in a room of water, Soma is asked the table's `fusion.ScrewAttack.water`
+  (the Giant Ghost and Skula; `make_caps.py`); 24 such edges, 90 dry ones. Unit test
+  `test_screw_attack_under_water_asks_skula` (Sector 4's edges the Ghost decides need Skula, Sector 1's do not);
+  mutation `AOF_RANDO_MUTATE=screw_water_dry` fails it (VERIFIED).

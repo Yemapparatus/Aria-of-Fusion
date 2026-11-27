@@ -773,6 +773,8 @@ function init() {
   });
   updateBuild();
   restoreRoms();
+  // Offline use (web/sw.js): the page, the builder, Pyodide and the pack kept once loaded; never a ROM
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => null);
   startWorker();
 }
 init();

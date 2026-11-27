@@ -211,11 +211,13 @@ static u32 swap_offered(void)
 
 /* sub_08054280's replacement (swap_hooks.s aria_swap_prompt_hook): 1 = the dialogue is drawn; 0 = draw the vanilla
  * prompt. The statue's own prompt loads its palette rows first; so does this. The text engine's state is put back. */
+void aria_heal_other(void);                     /* crossing.c (lane SW, 2026-11-24) */
 u32 aria_swap_prompt(void)
 {
     u32 keep[0x30 / 4];
     unsigned i;
 
+    aria_heal_other();                           /* R2 lane SW: a save room heals both heroes (the lead, 2026-11-24) */
 #ifdef ARIA_MUT_SWAP_NO_DIALOGUE
     return 0;
 #endif

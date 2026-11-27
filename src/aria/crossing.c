@@ -775,8 +775,32 @@ static void swap_heal(unsigned hero)
     b[6] = 0xA0;
     kernel_hero_write(KERNEL_ENGINE_ARIA, hero, b);
 }
+/* The lead, 2026-11-24: "Recharge rooms and Aria save rooms should heal both Soma and Samus" (lane SW,
+ * docs/design/m15-swap-anywhere.md 12). At a statue's touch (its prompt opening: swap.c aria_swap_prompt, every rule)
+ * the hero standing there is healed by the statue as always; the other hero's record is healed as swap_heal heals the
+ * incoming hero's, written only when something changes (a full record costs no chip store). ARIA_MUT_NO_HEAL_OTHER (a
+ * check's breakage): the other hero is left as recorded. */
+void aria_heal_other(void)
+{
+    u32 r[KERNEL_HERO_SOMA_SIZE / 4];
+    u8 *b = (u8 *)r, *p = b + SR_HDR;
+    unsigned hero = kernel_hero_active() == KERNEL_HERO_SOMA ? KERNEL_HERO_SAMUS : KERNEL_HERO_SOMA;
+    u32 n = hero == KERNEL_HERO_SOMA ? SR_PAYLOAD : 0x20;
+
+#ifdef ARIA_MUT_NO_HEAL_OTHER
+    return;
+#endif
+    if (!aria_in_adventure() || !kernel_hero_read(hero, r) || b[0] != hero + 1 || b[1] != 1
+        || (b[2] | (u32)b[3] << 8) != n || (b[4] | (u32)b[5] << 8) != sr_crc16(p, n))
+        return;
+    if (hero == KERNEL_HERO_SOMA ? (p[0x1E] == p[0x22] && p[0x1F] == p[0x23] && p[0x20] == p[0x24] && p[0x21] == p[0x25])
+                                 : (p[0] == p[2] && p[1] == p[3] && p[4] == p[6] && p[5] == p[7] && p[8] == p[9]))
+        return;
+    swap_heal(hero);
+}
 #else
 static void swap_heal(unsigned hero) { (void)hero; }
+void aria_heal_other(void) {}
 #endif
 
 /* The outgoing hero faces left? Soma: slot 0's +0x58 bit 6. Samus: her own gSamusData.direction (KEY_LEFT 0x20), in
