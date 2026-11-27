@@ -64,6 +64,9 @@ def main():
         d = "LEFT"
     log = []
     key = d + ("+A" if move == "jump" else "")
+    if move.startswith("run"):
+        p.keys(d)
+        p.run(90)                               # her full speed
     p.keys(d)
     p.run(20)
     if move == "jump":
@@ -95,6 +98,11 @@ def main():
         p.run(3)
         p.keys(k)
         p.run(8)
+        if move.endswith("warp"):                 # on to Warp (the dialogue's first answer)
+            p.keys("LEFT")
+            p.run(3)
+            p.keys(k)
+            p.run(8)
     log.append(["on swap", where(t)])
     p.keys(("A+" + k) if hold and "A" not in k else "A")
     p.run(2)

@@ -193,7 +193,13 @@ fusion_hook_roomreset_loading:
     beq     1f                          @ displaced (beq 0x08064E28)
     ldr     r0, =fusion_roomreset_loading
     bx      r0
-1:  ldr     r0, =fusion_roomreset_door_tail
+1:
+.if AOF_HERO_UNITS && AOF_SAVE_LAYER
+    ldr     r3, =fusion_swap_blocks_cleanup @ R2 batch 14, lane SW (blocks.c): an ordinary room load: a swap's kept
+    bl      9f                          @ blocks are Fusion's own again
+    movs    r2, #0                      @ the door tail's camera x/y value, as on the vanilla path
+.endif
+    ldr     r0, =fusion_roomreset_door_tail
     bx      r0
 2:  ldr     r3, =fusion_resume_place
     bl      9f

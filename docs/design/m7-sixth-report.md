@@ -757,6 +757,10 @@ floats at 1205, and the falling water is never reached; fails. `samus-waterfall-
 
 ## 27. Chaos's statues lock her abilities
 
+**Superseded in part (2026-11-26, batch 14, `m14-goal-castle.md` 5.5):** each lock now lasts while its statue lives
+(HP above 0), not only while it casts, and the yellow spell no longer drains her missiles. The section below is the
+round 7 build as it was.
+
 **The lead** (`00-lead-directives.md`, 2026-11-18): "The statues in Chaos Phase 1 need a function for Samus. For Soma
 they lock up his souls. For Samus let's lock her abilities. Red statue: Samus can't charge her beam / Blue statue:
 Samus can't use Screw Attack or Space Jump / Yellow Statue: Samus can't use missiles".

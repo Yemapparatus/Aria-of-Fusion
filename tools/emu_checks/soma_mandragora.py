@@ -28,7 +28,10 @@ soma-mandragora      vanilla base; the soma-life image (hero units, the test uni
      16 px ahead and 12 px up (lowered by his crouch, 14 px: a Reading). Then, its blast over, two controls, Aria's rule
      (no red soul thrown from a crouch, all 55 measured, 2.4: the crouched swing): with 10 MP (refused) and with the
      spear's soul (another red soul), UP+B is the crouched swing (kind 3), no throw, no MP spent (his MP may grow by its
-     regeneration meanwhile). The ceiling put back.
+     regeneration meanwhile). Lane PB, batch 14 (the lead, 2026-11-26: "Bomber Armor needs to be useable while
+     crouched"; m15-playtest-station.md 10): then Bomber Armor (red soul 46, byte 47) poked in as his soul, MP 200:
+     UP+B in the tunnel throws its bomb from the crouch for 50 MP (its new cost), he crouched throughout, the bomb made
+     8 px ahead and 12 px up (Aria's 8 and 26, lowered by his crouch, 14 px: a Reading). The ceiling put back.
 soma-mandragora-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_MANDRAGORA_MUTATE), each must make the check fail:
@@ -39,6 +42,8 @@ Mutations (SOMA_MANDRAGORA_MUTATE), each must make the check fail:
   crouchnone   SOMA_MUT_CROUCH_UPB_NONE: UP+B while he stays crouched does nothing, as before round 6 (T fails).
   crouchswing  SOMA_MUT_CROUCH_MD_SWING: Mandragora is the crouched swing in the gap, as any other soul (T fails).
   crouchthrow  SOMA_MUT_CROUCH_THROW: UP+B while he stays crouched throws any red soul (T's spear fails).
+  crouchba     SOMA_MUT_CROUCH_BA_SWING: Bomber Armor is the crouched swing in the gap, as before batch 14 (T's Bomber
+               Armor fails).
 """
 import json
 import os
@@ -59,10 +64,12 @@ SPRITES = 0x03000140              # mf gSpriteData, 0x38 each: +0 status, +0x2C 
 MD_ON, MD_BLAST = 4, 5
 MUTS = {"screamhits": "SC_MUT_MD_SCREAM_HITS", "cost": "SC_MUT_MD_COST", "noblast": "SC_MUT_MD_NO_BLAST",
         "crouchnone": "SOMA_MUT_CROUCH_UPB_NONE", "crouchswing": "SOMA_MUT_CROUCH_MD_SWING",
-        "crouchthrow": "SOMA_MUT_CROUCH_THROW"}
+        "crouchthrow": "SOMA_MUT_CROUCH_THROW", "crouchba": "SOMA_MUT_CROUCH_BA_SWING"}
 SOMA_S = 0x03006000               # soma.c struct SomaState: +2 grounded, +0x23 move (1 crouched)
 ANIM = 0x03006070                 # soma_gfx.c struct Anim: +0 the animation drawn
 SPEAR_BYTE = 1                    # the Winged Skeleton's soul (Aria's equipped byte)
+BA_BYTE = 47                      # Bomber Armor's (red soul 46)
+K_THROW = 0x18                    # reds.c: the shared thrower's slot kind (Bomber Armor's bomb)
 AN_CROUCH = 2
 
 
@@ -146,12 +153,26 @@ def tunnel(t, out, want):
              "T: %s: UP+B in the tunnel is not the crouched swing with nothing thrown: %r", tag,
              {"mp": k["mp"], "thrown": k["thrown"], "kinds": kinds[:4]})
         t.run(30)
+    # lane PB, batch 14: Bomber Armor from the crouch (50 MP; its bomb 8 px ahead, 12 up)
+    r["quiet3"] = quiet(t)
+    t.write(CMB + 5, 8, BA_BYTE)
+    t.write(SOMA_MP, 16, 200)
+    b = r["ba"] = press("ba", 30)
+    th = next((w for w in b["rows"] if w["on"] == K_THROW), None)
+    b["pos"] = (round(th["sx"] - x / 4, 2), round(th["sy"] - y / 4, 2)) if th else None
+    want(b["mp"][0] - b["mp"][1] == 50 and b["thrown"] == 1,
+         "T: UP+B in the tunnel did not throw Bomber Armor for 50: %r", {k: b[k] for k in ("mp", "thrown")})
+    want(all(w["move"] == 1 for w in b["rows"]), "T: he did not stay crouched through Bomber Armor's throw: %r",
+         [w["move"] for w in b["rows"]])
+    want(b["pos"] is not None and abs(abs(b["pos"][0]) - 8) <= 1 and abs(b["pos"][1] + 12) <= 1,
+         "T: Bomber Armor's bomb not made 8 px ahead and 12 px up: %r", b["pos"])
+    r["quiet4"] = quiet(t)
     if "soul_before" in r:
         t.write(CMB + 5, 8, r["soul_before"])
     for xy, v in old.items():
         t.write(clip_addr(t, *xy), 16, v)
     t.run(20)
-    for k in ("md", "refused", "spear"):
+    for k in ("md", "refused", "spear", "ba"):
         if k in r:
             r[k]["rows"] = [[w["kind"], w["t"], w["move"], w["drawn"], w["on"]] for w in r[k]["rows"]]
     return r

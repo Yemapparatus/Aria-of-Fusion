@@ -470,6 +470,10 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 hero_start.append(start)
             else:
                 hero_start.append(crossings.parse_arrival(fe["start_arrival_" + HERO_NAMES[h]], model))
+        # R2 playtest batch 14, lane SW (docs/design/m15-swap-anywhere.md 14): the castle's warp to start arrives here
+        warp_castle = crossings.parse_arrival(fe.get("warp_arrival_castle", "aria:castle-corridor-00-00"), model)
+        if warp_castle >> 15 != 1 or warp_castle & 0x7FFF == 0:
+            raise BuildError("layout.json front_end.warp_arrival_castle must be an Aria arrival point")
         # m14 (R1, lane S2): the ship's departure and the flight after the Omega (layout.json ship); since R2 (lane GF,
         # docs/design/m14-goal-station.md 6) also Mina's and Arikado's way back to the station and the ship's release
         # there (AOF_WAY_BACK, the return arrival), until then the Samus playtest mode's (group "samus-mode") only.
@@ -494,6 +498,9 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     local_continue = int(fe["local_continue"], 0)
     local_resume = int(fe.get("local_resume", "0x7FFD"), 0)
     local_resume_left = int(fe.get("local_resume_left", "0x7FFC"), 0)
+    local_warp = int(fe.get("local_warp", "0x7FFB"), 0)
+    if len({local_continue, local_resume, local_resume_left, local_warp}) != 4 or local_warp >= 0x7FFF:
+        raise BuildError("front_end: local_continue, local_resume, local_resume_left and local_warp must differ")
     if start & 0x7FFF == 0 or any(a & 0x7FFF == 0 for a in hero_start):
         raise BuildError("a start arrival must be an arrival point, not a normal boot (local 0)")
     if cold_boot_hero in (None, ""):
@@ -534,7 +541,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     boot = "front-end" if front else ("arrival" if cold != NO_ARRIVAL else "selector")
     counts = crossings.counts(model)
     for eng in ("fusion", "aria"):
-        if counts[eng] >= min(local_continue, local_resume, local_resume_left):
+        if counts[eng] >= min(local_continue, local_resume, local_resume_left, local_warp):
             raise BuildError("%s has %d arrivals: local indexes reach front_end.local_continue" % (eng, counts[eng]))
     ho = L.raw["handover"]
     all_defs = {"AOF_TOKEN": int(ho["token"], 0), "AOF_TOKEN_SALT": int(ho["token_salt"], 0),
@@ -544,6 +551,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 "AOF_SAVE_LAYER": 1 if save_layer else 0, "AOF_FRONT_END": 1 if front else 0,
                 "AOF_START_ARRIVAL": start, "AOF_LOCAL_CONTINUE": local_continue,
                 "AOF_LOCAL_RESUME": local_resume, "AOF_LOCAL_RESUME_LEFT": local_resume_left,
+                "AOF_LOCAL_WARP": local_warp, "AOF_WARP_ARRIVAL_CASTLE": warp_castle,
                 "AOF_START_ARRIVAL_SAMUS": hero_start[0], "AOF_START_ARRIVAL_SOMA": hero_start[1],
                 "AOF_DEFAULT_HERO": default_hero, "AOF_COLD_BOOT_HERO": cold_hero,
                 "AOF_HERO_SCREEN": 1 if hero_screen else 0, "AOF_HERO_UNITS": 1 if hero_units else 0,

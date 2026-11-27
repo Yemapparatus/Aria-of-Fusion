@@ -1137,3 +1137,112 @@ changed since batch 12 (VERIFIED, `git diff --name-only dd138fc 82f67c1 -- src/`
   777573f7e4102210314d4e4203ebc2b5149fe4b4.
 
 Count lines (`CLAUDE.md`, `tools/README.md`) at 461 and 463.
+
+## 18. Batch 14 (2026-11-26): the lead's notes of 2026-11-26, the warps, the ship and the candles
+
+Lane I merged the batch's lanes (rows 1-14) and ran the suite: 24 emulator checks failed. Lane I2 took over from its
+branch, merged the three fixes (rows 16-18), made three check-side fixes of its own (18.1) and ran everything again.
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | Lane PB 8b9f1c7: Soma on the station: Bomber Armor, the Core-X grab (`soma-core-reach`), the bat's gaps (`soma-bat-gap`), hurt in water (`soma-water-hurt`) | 4d366f8 | none |
+| 2 | Lane SX 7cb1646: the Mimic Soma (`soma-sax-mimic`), the bosses' sector weaknesses, Ridley's grab (`soma-ridley-wall`); `m14-sox.md` 13, the playtest pair rebuilt | 226eb07 | `tools/emu_checks/soma_boss.py`: PB's `corereach` and SX's `ridleywall` mutations and both checks kept |
+| 3 | Lane PA 4a850a1: the ceiling spikes (130729f), the stairs, the stormy towers' sky (0254d12, `soma-stormy-sky`), the frozen golem written up | b3b5473 | none |
+| 4 | Lane D 4501877: the fill's weights (EARLY_WEIGHT); the compass counts by what a spot holds | db7d4f6 | none |
+| 5 | Lane PC 94f590e: the Charged Swing's canister whole, the Charge Core-X's graphics kept, no half canisters (`seed-canister-slots`) | 5ca2de2 | `docs/README.md`: two index rows edited by both sides; both edits kept |
+| 6 | Lane X2 1ca0b3f: the Underground Cemetery an area of its own in the shuffle (`cem-07-13-left`, `cem-07-10-right` appended; `x-cemetery-samus`, `x-cemetery-soma`) | ade2ce1 | none |
+| 7 | Lane W1 7368369: How to play explains the compass, the travel between the worlds and the warps | be102ce | none |
+| 8 | Lane GA e2d0a1a: the station's books (`goal-books-station-mars-demo`), missiles on Graham's core (`samus-graham-core-mars-demo`), Chaos's orbs (`samus-chaos-orbs-mars-demo`), the statues' locks | 1cbd7e3 | none |
+| 9 | Lane SW 526ab29: a swap keeps the room's broken blocks (754438a, 5ed38e5; `swap-blocks`), Samus's warp keeps no motion (20ac12f), the warps to start (`warp-start`; `kernel_warp_entry`, `layout.json` `front_end.local_warp` 0x7FFB) | 307f1f5 | none |
+| 10 | Lane W1 b8a087a: How to play says a warp to start loses everything since the last save | 4869033 | none |
+| 11 | Lane GA bfc0d0f: Samus's castle hit pass: a shot reaches what its own Fusion box meets (Chaos's phase-2 orbs; `samus-chaos2-orbs-mars-demo`) | 517e15d | none |
+| 12 | Lane X2 0ae70ae (b350d7c, the ship in 05-07, and world row bit 4 `KERNEL_WORLD_LANDED`; the `ship-garden-*` checks, eight) | 0f92133 | none |
+| 13 | Lane D b4eae1e: the castle's three candles as room pickups, flags 160-162 (`rando-candles`) | bc1e211 | none |
+| 14 | Lane D2 6a36b44 (contains b4eae1e): any thing at the candles (`compose.ARIA_ONLY` gone, `samus_pickups.rom_pickups` adds flags 160-162), the Arena candle judged in play; brings `m1` 6d7bbc3 (a directives entry) | 68b2753 | none |
+| 15 | Lane I's branch (`worktree-agent-ad696af453b9874aa` 68b2753, rows 1-14) into `m1/crossing-prototype` 2e4a7b3 (four directive entries since) | 3c407e2 | none |
+| 16 | Lane PB (`worktree-agent-abd2eb6204be6d267` d85a426): `soma-faults` (both bases) expects Bomber Armor's 50 MP on the station; `soma-boss-wide` waits for the boiler's pad and closes its message first (`boiler_pad`; spike `wide_free.py`). Checks only | 102827e | none (`soma_boss.py` merged by itself) |
+| 17 | Lane SW (`worktree-agent-a61b940308ff80946` 79d897b over 7bff04e): `_common.handover_row` takes only the complete hand-over token (the id and its check byte) and records the words caught mid-store; used by `x_crossings` and `aria_bounds`; unit test `test_handover_token.py`. Checks only | 5297512 | none (`x_crossings.py` merged by itself) |
+| 18 | Lane D2 (`worktree-agent-a4125840546de4d48` 5dba866 over 6a36b44): `compass.py` `lists()` leaves out a candle whose entity in a `--seed-tables` image is no room pickup (`CompassTableTest.test_candles`, breakage `COMPASS_MUTATE=candles-refused`); `TestWeights` at half a sphere. A new data version | 51fdded | none (`test_rando.py` merged by itself) |
+| - | The integration: `CandlesTest` and `TestWeights` on the merged tree (18.1) | c35f9a1 | - |
+| - | The integration: `rando-candles` waits for the last room change before the next request (18.1) | 5e5133d | - |
+
+**Where the lanes meet** (lane I, VERIFIED, read against `R2-ram.md` and the diffs):
+- SW claims no new patch site, RAM, OBJ tile or palette row; its diff agrees: no `patches.json` changed, `blocks.c`
+  uses Fusion's own `gNeverReformBlocks` (EWRAM 0x02036000) and `gDecompBg0Map` (0x02029000) as scratch, called from
+  the existing room-load hook in `hooks.s`; the new local index 0x7FFB is taken by nothing else in `layout.json`.
+- X2's EWRAM 0x0203F2A8-0x0203F2B7 ends just below CP's compass (0x0203F2B8-0x0203F2BF); no other `src/` or `tools/`
+  name falls in 0x0203F2A0-0x0203F2B7. The compass's palette row 13 is a BG row; X2's rows 12-13 are OBJ rows in 05-07.
+  World row bit 4 is used by nothing else (`grep` of `KERNEL_WORLD_` and `+0x2A0`).
+- D's candle flags 160-162: no other unit or tool names a pickup flag in 160-191; D's `compose.py` refuses a candle flag
+  that is a vanilla pickup's.
+- GA's `weapons.c` change adds no RAM.
+- Rows 16-18 change no `src/` file, no `patches.json` and no `layout.json` (lane I2, VERIFIED, each merge's diff).
+
+### 18.1 Lane I's 24 failures, and three check-side fixes on the merged tree
+
+- **Lane I's 24 failures all PASS** in this run (VERIFIED, matched by name): the 20 that stopped at the build on
+  "seed tables: compass: aria.loc.item_75 ... is not a room pickup of the castle" (`drops-castle`,
+  `drops-first-records`, `foreign-boxes`, `foreign-canister`, `foreign-canister-break`, `foreign-drains`,
+  `foreign-keycards`, `foreign-metroid`, `foreign-pictures`, `foreign-pictures-swap`, `foreign-swing`,
+  `goal-destruct`, `goal-flight`, `goal-gomode`, `goal-metroid-text`, `goal-mimic`, `goal-way-back`,
+  `samus-screw-spree`, `soma-stormy-sky`, `swap-menu-window`; D2's fix), `soma-faults`, `soma-faults-mars-demo` and
+  `soma-boss-wide` (PB's), `x-tubes-samus-mars-demo` (SW's).
+- **The data version moved, and three tests hung on seed 1 or on six seeds.** D2's change to
+  `tools/rando/patch/compass.py` is a hashed source, so the merged tree's data version (8be8e7d7 without a bundle,
+  c6e1090b with the release's) reshuffles every seed against both lane I's tree and D2's (INFERRED from
+  `rando/gen/data.py`'s hash; the seeds themselves VERIFIED, run). Seed 1 now holds the Combat Knife, the Cockatrice
+  soul and the Charged Swing at the three candles (03-28, 07-25, 08-06).
+  - `test_patch.CandlesTest` (2 errors, `StopIteration`): its `spec()` swaps the charged swing onto
+    `aria.loc.item_75` from a spot outside the candles, and seed 1 already holds it there. **Fix (c35f9a1):** a
+    candle that already holds the wanted kind is left as it is (two lines). `CandlesTest` 4 of 4 OK.
+  - `test_rando.TestWeights.test_earlier` (failed): over seeds 1-6 the margin was 0.10 with the weights; with
+    `AOF_RANDO_MUTATE=weights_off` it was 0.79, beam 0.83, so the test would have **passed without the weights**.
+    Measured at this data version (a scratch script with the test's metric, VERIFIED, run): seeds 1-40 give a margin
+    of 1.75 with the weights; every twelve-seed window of 1-40 has 1.08 or more, beam 0.50 or less; seeds 1-12
+    without the weights 0.45, beam 1.08. **Fix (c35f9a1; the margin's threshold the coordinating session's):** seeds
+    1-12, a margin of 0.75, the beam's threshold (1) as it was. It passes (1.08, beam 0.17); under `weights_off` it
+    fails on the beam (1.08) and, with the beam's assertion recorded instead of raised, on the margin itself (2.75
+    against 3.20, 0.45). The test takes about 85 s alone.
+  - `rando-candles` (failed in the suite and alone): seed 1 now puts a soul canister at 07-25. The check finds a
+    canister before its room is entered and does not take it, so it wrote the Arena's request (08-06) while Aria's
+    menu was still 8, the 07-25 room change running (VERIFIED, run with each request's state logged): Soma went to
+    11-02, then to 08-06 with the camera held at 72, and the Charged Swing never came into view. Lane I's and D2's
+    seed 1 held things taken at 07-25 (Burtgang, a Missile Tank), and the take ran frames enough (INFERRED). Not a
+    game fault. **Fix (5e5133d):** before each request the check waits (at most 600 frames) while `A_MENU` is 8; it
+    took one frame. VERIFIED, run: PASS (the Combat Knife taken at 03-28, the canister at 07-25, the Charged Swing at
+    08-06 with the camera at 696, taken); `PATCH_MUTATE=candles-kept` fails (none of the three found);
+    `AOF_TEST_MUTATE=check:candles-no-scene` fails at 08-06 only (entered, the camera at 0), the documented cause.
+    `rando-equal`, `rando-boot` and `rando-candles` PASS at 5e5133d.
+
+### 18.2 Checked (VERIFIED, run)
+
+- `make test-unit` at 5e5133d: **475 tests OK (one expected failure, 2.6)**. Before c35f9a1: 475 run, 1 failure and
+  2 errors (18.1).
+- `make test-emu JOBS=10` at 51fdded (the merges; c35f9a1 and 5e5133d change only `tools/tests/` and
+  `rando_candles`): **486 of 487 emulator checks PASS** in one run (24 min 14 s), judged against `--list` (487
+  names, each named once, no SKIP); the one FAIL `rando-candles`, PASS at 5e5133d (18.1). 487 = 463 + 24:
+  `goal-books-station-mars-demo`, `rando-candles`, `samus-chaos-orbs-mars-demo`, `samus-chaos2-orbs-mars-demo`,
+  `samus-graham-core-mars-demo`, `seed-canister-slots`, the eight `ship-garden-*`, `soma-bat-gap`, `soma-core-reach`,
+  `soma-ridley-wall`, `soma-sax-mimic`, `soma-stormy-sky`, `soma-water-hurt`, `swap-blocks`, `warp-start`,
+  `x-cemetery-samus`, `x-cemetery-soma`; none removed. `samus-speed-mars-demo` 79.1 (budget 84), hit pass 4.5;
+  `soma-cost-mars-demo` 9.07, 10.22. About 20 GB of images deleted after the run.
+- `make guards` 406 of 406.
+- `make web-equal` PASS (data version c6e1090bbfa989b1; seeds 1-3 9d41bddf, 8b889b92 from its code, 065b3157).
+  `make web-firefox` PASS on the release (the link walk under the Pages-like server with the service worker
+  active: 10 steps, all followed; Firefox 160 headless, seed 1 in 12.8 s, 9d41bddf, the command line's).
+- Seeds 1-40 with the default settings and the release's bundle: all 40 generated and beatable from both starts
+  (the generator's own report).
+- **The images** (built at 5e5133d; all changed from batch 13): `make samus-mode`
+  **a9e6cbd474046f3972ab840a601873177e393e60**, `make demo` 6d9fd387d63f80af0e8d57a3a10db76cc6e348ee, `make demo-mars`
+  86395053c942cbbebf8cb51d426335cdb201b85f. The samus-mode image zipped for playtest:
+  `build/playtest/aria-of-fusion-samus-mode-b14.zip`, 9,370,717 bytes, SHA-1
+  250ec1ce63819841de4c7bf6746efc714299690e.
+- **Seed 1** (`make rando SEED=1` on the release's bundle): code **`AOF1-XV2LNtSprtVRSjZLNVSKBQA`**, image
+  **9d41bddfcf15e43d48769bbd095fd2665c76166e** (the worker's under Node and Firefox too), `seedspec.json`
+  031cb0aa8eabe821afc28e0f3a868c4f647bc117, `spoiler.txt` a2f0b6cc3bc9c831124a0933de6953912791fc9f, unsupported 0.
+- **The release** (`make web-release` at 5e5133d, a clean tree): a new data version, folder
+  **`build/web/release/c6e1`** (23 files, 23.9 MB); no ROM window in our files (1780 blobs), Pyodide's windows
+  reported; zip copied to **`build/playtest/aria-of-fusion-web-c6e1.zip`**, 15,349,506 bytes (15.3 MB), SHA-1
+  0364c86aa5f821913000ba704746afc38f79d510.
+
+Count lines (`CLAUDE.md`, `tools/README.md`) at 475 and 487.

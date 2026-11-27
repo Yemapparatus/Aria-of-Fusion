@@ -124,6 +124,7 @@ CS_OAM = 0x03001484 + 0x21C                                          # .oam[20],
 SEED = 1
 MODEL = savelayout.load(one_pool=True)                   # the one-pool block's model (its world row)
 WORLD_GRAHAM, WORLD_DESTRUCT, WORLD_FLOWN, WORLD_MIMIC = 0x01, 0x02, 0x04, 0x08   # kernel.h KERNEL_WORLD_*
+WORLD_LANDED = 0x10                    # kernel.h KERNEL_WORLD_LANDED: the ship has landed (lane X2, ship.c, 2026-11-26)
 STORY_FLAGS, SAX_DEFEATED = 0x030006AC + 0x0C, 0x100     # MARS MiscProgress_StoryFlags, StoryFlag_SaxDefeated
 PROMPT_KIND = 0x03006FDC + 1                             # src/fusion/swap.c STATE +1: 0 Fusion's own, 1 a station's,
 #                                                          2 the ship's, 4 the ship's without Swap
@@ -528,8 +529,10 @@ def goal_flight():
         p.press("A", 4, 30)
         p.run(300)
         k = res["K"] = {"saves": SS.saves(t), "world": world(t)}
-        want(k["saves"] == 1 and k["world"]["committed"] == ALL,
-             "K: Stay at the landing did not commit world flags 14: %r", k)
+        # 2026-11-26 (lane X2, with the coordinating session's OK): the ship landed in 05-07 before the question, so
+        # the save holds bit 4 as well (KERNEL_WORLD_LANDED): 14 | 16 = 30
+        want(k["saves"] == 1 and k["world"]["committed"] == ALL | WORLD_LANDED,
+             "K: Stay at the landing did not commit world flags 30 (14 and the ship landed): %r", k)
     finally:
         t.close()
     res["problems"] = problems + P + p.violations

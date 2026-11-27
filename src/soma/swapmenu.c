@@ -54,6 +54,7 @@ typedef signed short s16;
 #define PAL_DIM 10u
 
 enum { R_NONE = 0, R_ROOMS, R_WINDOW, R_FIGHT };
+u32 soma_warp_entry(void);
 
 u32 soma_swap_entry(void)
 {
@@ -76,14 +77,11 @@ static u32 in_save_room(void)
     return 0;
 }
 
-u32 soma_swap_refusal(void)
+/* The refusals a swap and a warp share: the mimic's window, a fight. */
+static u32 play_refusal(void)
 {
-    u32 w;
+    u32 w = kernel_world_flags();
 
-#ifdef SOMA_MUT_SWAP_NO_REFUSAL
-    return R_NONE;
-#endif
-    w = kernel_world_flags();
     if ((w & KERNEL_WORLD_MIMIC) && !(w & KERNEL_WORLD_FLOWN))
         return R_WINDOW;
 #if AOF_GOAL_FUSION
@@ -92,6 +90,19 @@ u32 soma_swap_refusal(void)
 #endif
     if (LOCKED_HATCHES && DOOR_UNLOCK_TIMER >= 0)
         return R_FIGHT;
+    return R_NONE;
+}
+
+u32 soma_swap_refusal(void)
+{
+    u32 r;
+
+#ifdef SOMA_MUT_SWAP_NO_REFUSAL
+    return R_NONE;
+#endif
+    r = play_refusal();
+    if (r != R_NONE)
+        return r;
     if (kernel_swap_rule() == KERNEL_SWAP_SAVE_ROOMS && !in_save_room())
         return R_ROOMS;
     return R_NONE;
@@ -116,9 +127,13 @@ static void px_put(u32 tile, u32 x, u32 y, u32 v)
  * 0x340 + 16 i, which his menu loads at the same place). */
 struct Letter { u16 tile; u8 col, w, flip; };
 static const struct Letter LETTERS[4] = { { 0x380, 0, 6, 0 }, { 0x3A0, 21, 7, 1 }, { 0x370, 0, 6, 0 }, { 0x350, 26, 6, 0 } };
+/* Batch 14: WARP, as the castle's (src/aria/menu_swap.c): W, A, EQUIP's P with a leg drawn below (R), P. */
+static const struct Letter WLETTERS[4] = { { 0x3A0, 21, 7, 1 }, { 0x370, 0, 6, 0 }, { 0x350, 26, 6, 0 },
+                                           { 0x350, 26, 6, 0 } };
 
-/* The label at BG0 row `row`, columns 2-7: composed, then its cells in the row for its state. */
-void soma_swap_label(u32 row, u32 refused, u32 selected)
+/* The fifth row's label (SWAP, or WARP: batch 14) at BG0 row `row`, columns 2-7: composed, then its cells in the row
+ * for its state. */
+void soma_row_label(u32 row, u32 warp, u32 refused, u32 selected)
 {
     volatile u32 *t = (volatile u32 *)(BG0_TILES + SWAP_TILE * 32);
     u32 i, x, y, at = 0, pal = refused ? PAL_DIM : selected ? PAL_ON : PAL_OFF;
@@ -126,20 +141,35 @@ void soma_swap_label(u32 row, u32 refused, u32 selected)
     for (i = 0; i < 6 * 8; i++)
         t[i] = 0;
     for (i = 0; i < 4; i++) {
-        const struct Letter *L = &LETTERS[i];
+        const struct Letter *L = warp ? &WLETTERS[i] : &LETTERS[i];
         for (x = 0; x < L->w; x++)
             for (y = 0; y < 6; y++)
                 if (px_get(L->tile, L->col + x, L->flip ? 5 - y : y))
                     px_put(SWAP_TILE, at + x, y, 1);
+        if (warp && i == 2) {               /* R's leg: "##.##." and "##..##" under the bowl */
+            px_put(SWAP_TILE, at + 3, 4, 1);
+            px_put(SWAP_TILE, at + 4, 4, 1);
+            px_put(SWAP_TILE, at + 4, 5, 1);
+            px_put(SWAP_TILE, at + 5, 5, 1);
+        }
         at += L->w + 1;
     }
     for (i = 0; i < 6; i++)
         MAP0[row * 32 + 2 + i] = (u16)(pal << 12 | (SWAP_TILE + i));
 }
 
-/* The help line's text (amenu.c's text(): to 0x0A). */
-const u8 *soma_swap_help(u32 refused)
+/* The help line's text (amenu.c's text(): to 0x0A). With WARP there, SWAP's says RIGHT reaches it (batch 14). */
+const u8 *soma_row_help(u32 warp, u32 ask, u32 refused)
 {
+    if (warp)
+        return (const u8 *)(refused != R_NONE ? "Cannot warp now.\x0A"
+                            : ask ? "Lose what is not saved and\x06warp?   A: yes   B: no\x0A"
+                            : soma_swap_entry() ? "Warp to the start.\x06LEFT: swap characters.\x0A"
+                            : "Warp to the start.\x06What is not saved is lost.\x0A");
+    if (soma_warp_entry())
+        return (const u8 *)(refused == R_NONE ? "Swap characters.\x06RIGHT: warp to the start.\x0A" :
+                            refused == R_ROOMS ? "Swap only in a save room.\x06RIGHT: warp to the start.\x0A"
+                            : "Cannot swap characters now.\x06RIGHT: warp to the start.\x0A");
     return (const u8 *)(refused == R_NONE ? "Swap characters.\x0A" :
                         refused == R_ROOMS ? "Swap only in a save room.\x0A" : "Cannot swap characters now.\x0A");
 }
@@ -150,6 +180,34 @@ void soma_swap_leave(void)
 #ifndef SOMA_MUT_SWAP_NO_EXIT
     XING_EXIT = 0x10000u | KERNEL_ARRIVAL(KERNEL_ENGINE_FUSION, KERNEL_LOCAL_RESUME);
 #endif
+}
+
+/* ---- R2 playtest batch 14, lane SW (the lead, 2026-11-26: "Add an option for Soma in the Station to warp to start
+ * without swapping to Samus first"; confirmed Reading: it goes where Samus's warp goes; m15-swap-anywhere.md 14). WARP
+ * shares the fifth row with SWAP (amenu.c: RIGHT on SWAP shows it, LEFT goes back; A asks, a second A warps). Only on a
+ * MARS base (where Samus has MARS's warp to start) in an image with the save layer. Choosing it, the menu closes as for
+ * a swap and the warp's exit is made pending: InGameHandler's case 0 (fusion_leave, which writes nothing for a warp)
+ * goes through the kernel's warp (the lead, 2026-11-26: "Warp to start loses anything not done since the last save":
+ * the checkpoint restored as at a death, the hero kept) to Fusion's KERNEL_LOCAL_WARP, which loads the restored copy
+ * at MARS's StartingLocation (crossing.c fusion_warp_start). Nothing is committed. Never refused here (the Reading
+ * recorded with the lead's answer: the menus' own refusals only). Breakage: SOMA_MUT_WARP_NO_ENTRY (no WARP). */
+u32 soma_warp_entry(void)
+{
+#if defined(SOMA_MUT_WARP_NO_ENTRY) || !defined(AOF_FUSION_MARS)
+    return 0;
+#else
+    return AOF_SAVE_LAYER;
+#endif
+}
+
+u32 soma_warp_refusal(void)
+{
+    return R_NONE;
+}
+
+void soma_warp_leave(void)
+{
+    XING_EXIT = 0x10000u | KERNEL_ARRIVAL(KERNEL_ENGINE_FUSION, KERNEL_LOCAL_WARP);
 }
 
 /* ---- The lead, 2026-11-24: "Add a feature to swap characters by holding the two triggers" (docs/design/

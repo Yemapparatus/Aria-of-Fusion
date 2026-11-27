@@ -14,8 +14,11 @@ rando-boot    The same seed's build image in the emulator (through the tracer, t
               item in MARS's minor table, a castle pickup holding the spoiler's Samus item in the castle's table, a
               castle pickup holding the spoiler's Soma thing in its room entity, a station spot holding the spoiler's
               Soma thing in the station's table.
+rando-candles The castle's three candles (Fuse's candle locations, the lead's money bags of 2026-11-26) in play: each
+              holds the seed's thing, Aria's or one the castle's table gives (rando_candles below).
 
-Mutations (AOF_TEST_MUTATE):
+Mutations (AOF_TEST_MUTATE; and PATCH_MUTATE=candles-kept, the patcher's own, for rando-candles):
+  check:candles-no-scene   rando-candles makes its room requests during New's opening scene: it fails at the Arena
   check:rando-table-byte   one byte of the patcher's image changed in a seed table (Aria's crossing table's first
                            record): rando-equal fails
   check:rando-entity       the castle pickup's room entity put back to the player's ROM's bytes in the image before
@@ -227,4 +230,210 @@ def rando_boot():
     return not P, res
 
 
-CHECKS = {"rando-equal": rando_equal, "rando-boot": rando_boot}
+P0, SLOT, POOL = 0x020004E4, 0x84, (0x49, 0xD0)   # Aria's entities; the pickup pool (slots 0x49-0xCF)
+FLAGS = 0x02000360                                 # Aria's collected flags (a bit by flag index)
+CAM_HOLD = 0x02000427      # cvaos unk_427: while above 0, the camera does not follow the hero (sub_0800ED24)
+FOREIGN = 0x0203DCE9       # src/samus/pickups.c PK +0x29: items of hers Soma took in the castle (the foreign record)
+
+
+def _table_thing(it):
+    """A thing the castle's table gives (compose.castle_writes): Samus's, a keycard, a Metroid, the charged swing."""
+    return it["hero"] == "samus" or bool(it.get("mars")) or it["kind"] == "special"
+
+
+def _candles_spec(spec):
+    """Seed 1's SeedSpec, and, unless one of the three candles holds a thing of the castle's table already, the Dance
+    Hall's candle swapped with the first castle place holding one of Samus's abilities (so that every run sees both
+    kinds at a candle). Returns (spec, the swap or None)."""
+    from rando.patch import compose
+    spec = json.loads(json.dumps(spec))
+    locs = {l["id"]: l for l in spec["locations"]}
+    if any(_table_thing(locs[lid]["item"]) for lid in compose.CANDLE_FLAGS):
+        return spec, None
+    src = next(l for l in spec["locations"] if l["id"].startswith("aria.loc.") and l["id"] not in compose.CANDLE_FLAGS
+               and l["item"]["hero"] == "samus" and l["item"]["kind"] == "ability")
+    dst = locs["aria.loc.item_73"]
+    dst["item"], src["item"] = src["item"], dst["item"]
+    return spec, {"to": dst["id"], "from": src["id"], "item": dst["item"]["name"]}
+
+
+def _screen_y(A, sector, room, y):
+    """The hero's place on the screen for Aria's room request (crossing_progress.aria_room_request gives his place on
+    the screen with the camera at 0, 0) so that he stands at room y `y`: Aria shows a room one screen tall with its
+    camera 48 px down (measured after a request: 03-28 and 08-06 read camera y 48; the layer's height in screens is
+    byte 1 of the room's first layer, cvaos sub_0800ECA0), so 48 comes off there. Without it his room y in 03-28 (184)
+    lay below the room's floor bound (cvaos sub_08011A44: height - 0x30) and the game began a door transition out of
+    the room on his first frame (lane D2, measured)."""
+    hdr = A.rooms()[(sector, room)]
+    return y - 48 if A.b[A.w(A.w(hdr + 8) + 8) - 0x08000000 + 1] == 1 else y
+
+
+def _with_flag(t, flag):
+    """[(slot, entity bytes)] of the pickup pool's live entities carrying that collected flag (one read)."""
+    d = t.mem(P0 + SLOT * POOL[0], SLOT * (POOL[1] - POOL[0]))
+    out = []
+    for i in range(POOL[1] - POOL[0]):
+        b = d[SLOT * i:SLOT * (i + 1)]
+        if int.from_bytes(b[0:4], "little") and not b[0x59] & 8 and (b[0x30] | b[0x31] << 8) == flag:
+            out.append((POOL[0] + i, b))
+    return out
+
+
+def _flag_set(t, flag):
+    return bool((t.read(FLAGS + (flag >> 3), 8) >> (flag & 7)) & 1)
+
+
+def _take(t, flag, frames=60):
+    """The pickup with that flag moved onto the hero, frame by frame (both are screen positions), until it is gone;
+    then whether its collected flag is set."""
+    for _ in range(frames):
+        got = _with_flag(t, flag)
+        if not got:
+            break
+        a = P0 + SLOT * got[0][0]
+        t.write(a + 0x42, 16, t.read(P0 + 0x42, 16))
+        t.write(a + 0x46, 16, (t.read(P0 + 0x46, 16) - 8) & 0xFFFF)
+        t.run(1)
+    t.run(4)
+    return not _with_flag(t, flag) and _flag_set(t, flag)
+
+
+def rando_candles():
+    """The lead (2026-11-26): money bags at "the far hallway at the top of Arena (behind a Final Guard)", "the top of
+    the Eastern Reservoir boat pushing room, behind what I think was an Arc Demon", "the long dead-end hallway in Dance
+    Hall, behind the Creaking Skull ... at the very end": Fuse's three candle locations (aria.loc.item_75, _74, _73),
+    which the patcher left as Aria's candles while the spoiler log named the filler there. The patcher makes each a
+    room pickup with a flag of its own (compose.py CANDLE_FLAGS) holding the seed's thing, whatever it is (lane D2:
+    Samus's things through the castle's table's row for the flag).
+
+    Seed 1's SeedSpec (_candles_spec: one of Samus's abilities swapped onto the Dance Hall's candle unless a candle
+    holds a thing of the castle's table already), built as rando-boot builds; New as SOMA, then A through New's
+    opening scene until he is in control, as a player does: the scene holds the camera (EWRAM 0x02000427, cvaos
+    sub_0800ED24) until it ends, and a room request made during it left the camera on the room's first screen, so
+    the Arena's candle (08-06, x 984, its fourth screen) never came into view (lane D's open question, measured by
+    lane D2: tools/spikes/arena-candle/). For each candle, Aria's room request beside it; every frame, the pickup pool
+    is searched for its flag: Aria's thing is an entity of Aria's own with the spoiler's kind and index (a soul: its
+    canister, kind - 5, index - 1); a thing of the castle's table is the Samus unit's entity (sm_pk_update) and the
+    image's table names the spoiler's item at the flag. Then (not a canister, which a blow opens) it is moved onto him:
+    gone and its flag set. Pictures before and after.
+
+    Breakages: PATCH_MUTATE=candles-kept (the candles left as they were; the compass's writer then leaves them out, as
+    for a --seed-tables image): fails, none found. AOF_TEST_MUTATE=check:candles-no-scene (the
+    request made during the opening scene, as before): fails at the Arena's candle."""
+    import struct
+    from .compass import castle_rooms_of_entities
+    from .crossing_progress import aria_room_request
+    from .save_survival import aria_in_control
+    from . import samus_pickups as SPK
+    import samus_pickups as SP
+    from rando.patch import compose
+    na = _unavailable()
+    if na:
+        return na
+    out = C.out_dir("rando-candles")
+    mut = os.environ.get("PATCH_MUTATE")
+    no_scene = C.check_mutation("candles-no-scene")
+    P, res = [], {"seed": SEED, "mutation": mut or ("check:candles-no-scene" if no_scene else None)}
+    spec, res["swap"] = _candles_spec(_seed())
+    img_path, info = _seed_image(out, spec)
+    with open(img_path, "rb") as f:
+        img = f.read()
+    table = int(info["seed"]["symbols"]["sm_pk_table"], 16) - 0x08000000
+    ours = SPK._symbol(os.path.join(C.projconfig.ROOT, info["units"]["samus"]["elf"]), "sm_pk_update")
+    ups = SP.upgrades(one_pool=True)
+    rooms, A = castle_rooms_of_entities()
+    locs = {l["id"]: l for l in spec["locations"]}
+    s = Session(out, "candles", img_path, info, b"\xff" * T.SRAM_SIZE, P)
+    p = s.open()
+    t = p.t
+    try:
+        H.new_game(p, 1, P, "New as Soma")
+        p.run(60)
+        spent = 0
+        while not no_scene and spent < 4000:          # the opening scene, by A as a player passes it
+            if aria_in_control(t):
+                t.run(30)
+                if aria_in_control(t):
+                    break
+                continue
+            t.press("A", 2, 10)
+            spent += 12
+        res["scene"] = {"frames": spent, "in_control": aria_in_control(t), "camera_hold": t.read(CAM_HOLD, 8)}
+        if not no_scene and (not res["scene"]["in_control"] or res["scene"]["camera_hold"]):
+            P.append("Soma is not in control after New's opening scene, or the camera is held: %r" % res["scene"])
+        for lid, flag in sorted(compose.CANDLE_FLAGS.items()):
+            loc = locs[lid]
+            it = loc["item"]
+            e = int(loc["ref"]["entity"], 16)
+            x, y = struct.unpack_from("<hh", A.b, e - 0x08000000)
+            sector, room = rooms[e]
+            r = res[lid] = {"label": loc["label"], "room": "%02d-%02d" % (sector, room), "spoiler": it["name"],
+                            "tries": []}
+            if _table_thing(it):
+                name = "Infant Metroid" if it["kind"] == "metroid" else it["name"]
+                r["want"] = {"update": "sm_pk_update", "table": ups[name]}
+                canister = False
+            else:
+                code = int(it["id"][5:], 16)
+                canister = code >> 8 >= 5
+                r["want"] = list(((code >> 8) - 5, (code & 0xFF) - 1) if canister else (code >> 8, code & 0xFF))
+            got = []
+            for dx in (-24, 24, -40, 40):            # beside it (on it, an item is taken at once)
+                # the last request's room change finished first (lane I2: a canister, found before its room is
+                # entered and not taken, left the change running, menu 8; a request then sent Soma astray)
+                for _ in range(600):
+                    if t.read(C.A_MENU, 8) != 8:
+                        break
+                    t.run(1)
+                aria_room_request(t, sector, room, max(x + dx, 16), _screen_y(A, sector, room, y))
+                entered = False
+                for _ in range(240):                 # every frame from the request
+                    t.run(1)
+                    entered = entered or (t.read(0x0200009E, 8), t.read(0x0200009F, 8)) == (sector, room)
+                    got = _with_flag(t, flag)
+                    # an item of Aria's is first an entity of the Samus unit's (the gate on Aria's create makes one
+                    # for every room pickup with --one-pool), which hands itself back to Aria's own on its first
+                    # update when the table says Aria's own (src/samus/pickups.c pk_hand_back): judged after that
+                    if got and (_table_thing(it) or canister or
+                                all(int.from_bytes(b[0:4], "little") & ~1 != ours for _, b in got)):
+                        break
+                r["tries"].append([dx, entered, len(got)])
+                if got:
+                    break
+            r["got"] = [{"slot": k, "update": "0x%08X" % (int.from_bytes(b[0:4], "little") & ~1), "kind": b[0x36],
+                         "value": b[0x32] | b[0x33] << 8, "ours": (int.from_bytes(b[0:4], "little") & ~1) == ours}
+                        for k, b in got]
+            r["camera"] = t.read(0x0200A098, 32) >> 16
+            for _ in range(90):                      # its picture once it is on the screen (the camera may follow)
+                seen = _with_flag(t, flag)
+                if not seen or 8 <= int.from_bytes(seen[0][1][0x42:0x44], "little", signed=True) <= 232:
+                    break
+                t.run(1)
+            t.shot(os.path.join(out, "%s.png" % lid.split(".")[-1]))
+            if _table_thing(it):
+                r["table"] = img[table + flag]
+                held = len(got) == 1 and r["got"][0]["ours"] and r["table"] == ups[name]
+            else:
+                held = len(got) == 1 and not r["got"][0]["ours"] and [r["got"][0]["kind"],
+                                                                     r["got"][0]["value"]] == r["want"]
+            if not held:
+                P.append("%s (%s): the room does not hold the spoiler's %s with flag %d: %r" % (
+                    lid, loc["label"], it["name"], flag, r))
+                continue
+            if canister:
+                r["taken"] = "a canister: opened by a blow, not taken here"
+                continue
+            before = t.read(FOREIGN, 8)
+            r["taken"] = _take(t, flag)
+            r["foreign_record_takes"] = [before, t.read(FOREIGN, 8)]
+            t.shot(os.path.join(out, "%s-taken.png" % lid.split(".")[-1]))
+            if not r["taken"]:
+                P.append("%s (%s): moved onto Soma, the flag-%d pickup was not taken: %r" % (lid, loc["label"], flag,
+                                                                                            r))
+    finally:
+        res["session"] = {k: v for k, v in s.close().items() if k not in ("events", "final")}
+    res["problems"] = P
+    return not P, res
+
+
+CHECKS = {"rando-equal": rando_equal, "rando-boot": rando_boot, "rando-candles": rando_candles}

@@ -225,6 +225,34 @@ void fusion_continue(void)
     gMainGameMode = GAME_MODE_IN_GAME;
 }
 
+/* What the title and file select would have done for "new file" (Sram_CheckLoadSaveFile's new-file branch,
+ * 0x08080664-0x080806D8 and 0x080806E0-0x08080716). fusion_arrive's fresh start; since batch 14 also a warp's into a
+ * file whose checkpoint holds no copy of Fusion (fusion_warp_start). */
+static void new_file_state(void)
+{
+    gButtonAssignments[0] = sDefaultButtonAssignments[0];
+    gButtonAssignments[1] = sDefaultButtonAssignments[1];
+    gBootDebugOptions[0] = sDefaultBootDebugOptions[0];
+    gBootDebugOptions[1] = sDefaultBootDebugOptions[1];
+    gBootDebugOptions[2] = sDefaultBootDebugOptions[2];
+    gIsLoadingFile = 0;
+    Sram_InitSaveFile();
+    gGameCompletion[0] = 0;
+    gGameCompletion[1] = 0;
+    gGameCompletion[2] = 0;
+    gUnk_3000be3 = 0;               /* the next room load is the first of a game: graphics, Samus, HUD from scratch */
+    gMonochromeFading = 0;
+    gDisableSoftReset = 0;
+    gMaxInGameTimeFlag = 0;
+    gDisableMusicFlag = 0;
+    gSkipDoorTransition = 0;
+    gPauseScreenFlag = 0;
+    gUnk_3000b85 = 0;
+    gDisablePauseFlag = 0;
+    gSamusDoorPositionOffset = 0;
+    gDebugFlag = 0;
+}
+
 #if AOF_HERO_UNITS && AOF_SAVE_LAYER
 /* Round R1, lane S (docs/design/m14-swap.md 5.1): the kernel's "resume" entry (KERNEL_LOCAL_RESUME), which a swap at
  * a save station hands over to (swap.c, fusion_leave below). Fusion has no suspend of its own, so in Fusion this entry
@@ -313,6 +341,104 @@ static void fusion_resume_swap(void)
     gSubGameMode2 = 0;
     gMainGameMode = GAME_MODE_IN_GAME;
 }
+
+#ifdef AOF_FUSION_MARS
+/* R2 playtest batch 14, lane SW (docs/design/m15-swap-anywhere.md 14): the kernel's KERNEL_LOCAL_WARP, a warp to start
+ * on the station (Samus's L dialogue, src/fusion/menu_swap.c; Soma's menu, src/soma/swapmenu.c; through fusion_leave
+ * and kernel_warp_entry, which has restored the checkpoint: the lead, 2026-11-26, "Warp to start loses anything not
+ * done since the last save"). Fusion's live copy, now the committed one, is loaded as fusion_load_live loads it, with
+ * MARS's StartingLocation written into it first exactly as MARS's own warp writes it (start-warp.s, @ReloadAtStart:
+ * area, room and door; in Main Deck room 0 the backgrounds at 1088, 128 and the hero at 1600, 703, elsewhere the
+ * location's x and y; the room's track in music slot 1 and the slot's other fields 0): the hero stands where MARS's
+ * warp put Samus, in Fusion's "loading a save" pose as after it. Where the checkpoint holds no copy of Fusion (never
+ * saved: New; or saved in the castle before Fusion was ever left), Fusion's new game, which MARS starts at the same
+ * StartingLocation (SetSamusExitPos on a game's first room load; FUSION_PLACE_WARP lets it run after her record is
+ * taken). MARS's data is reached through its reserved pointer (StartingLocationPointer, MARS address 0x087FF014).
+ * FUSION_MUT_WARP_NO_START (a check's breakage): the location is not written, so the hero stands where the
+ * checkpoint's copy holds him. */
+#define MARS_START_PTR (*(const u8 *const *)0x087FF014)
+#define WARP_AREA_LEVELS ((const u8 *const *)0x0879B8BC)   /* sAreaRoomEntryPointers (MARS's AreaLevels), 0x3C a room */
+#define FUSION_PLACE_WARP 3
+
+static void put16(u8 *p, u32 v)
+{
+    p[0] = (u8)v;
+    p[1] = (u8)(v >> 8);
+}
+
+static void fusion_warp_start(void)
+{
+    u32 file = kernel_save_active_file();
+    u8 *sd;
+
+    SetLanguage(0);
+    gMostRecentSaveFile = (u8)file;
+    if (!kernel_save_live_valid(KERNEL_ENGINE_FUSION)) {
+        const u8 *sl = MARS_START_PTR;
+
+        new_file_state();
+        gEventCounter = 0;                          /* as fusion_arrive's fresh start on MARS */
+        fusion_xing_place = FUSION_PLACE_WARP;
+#if !defined(AOF_NO_NATIVE_RECORD)
+        *(volatile u8 *)0x03006FDF = (u8)(kernel_hero_active() == KERNEL_HERO_SAMUS);
+#endif
+        gCurrentArea = sl[0];
+        gCurrentRoom = sl[1];
+        gLastDoorUsed = sl[2];
+        gDisableDrawingSamusAndScrollingFlag = 0;
+        gCurrentCutscene = 0;
+        latch_held_keys();
+        gSubGameMode1 = 0;
+        gSubGameMode2 = 0;
+        gMainGameMode = GAME_MODE_IN_GAME;
+        return;
+    }
+    SramWriteUnchecked(sSaveDataSramBackupPointers[file], sSaveDataEwramBackupPointers[file], SAVE_FILE_SIZE);
+    if (unk_7fdb0(1) != 0)
+        kernel_reset_entry();
+    swap_copies(file);
+    sd = (u8 *)sSaveDataEwramPointers[file];
+#ifndef FUSION_MUT_WARP_NO_START
+    {
+        const u8 *sl = MARS_START_PTR, *room;
+        u32 i, area = sl[0], r = sl[1];
+
+        sd[0x1D] = (u8)area;                        /* SaveData_Area, _Room, _PreviousDoor */
+        sd[0x1E] = (u8)r;
+        sd[0x1F] = sl[2];
+        if (area == 0 && r == 0) {
+            for (i = 0; i < 4; i++) {
+                put16(sd + 0x40 + 4 * i, 1088);     /* SaveData_BG0XPosition .. BG3 */
+                put16(sd + 0x42 + 4 * i, 128);
+            }
+            put16(sd + 0x60 + 0x16, 1600);          /* SaveData_SamusState + SamusState_PositionX, Y */
+            put16(sd + 0x60 + 0x18, 703);
+        } else {
+            put16(sd + 0x60 + 0x16, sl[4] | sl[5] << 8);
+            put16(sd + 0x60 + 0x18, sl[6] | sl[7] << 8);
+        }
+        room = WARP_AREA_LEVELS[area] + r * 0x3C;
+        put16(sd + 0xE8, room[0x3A] | room[0x3B] << 8);   /* SaveData_MusicSlot1 := LevelMeta_Music */
+        sd[0xEC] = 0;                               /* _MusicSlotSelect, _MusicUnk1, _MusicUnk2 */
+        sd[0xED] = 0;
+        put16(sd + 0xEE, 0);
+    }
+#endif
+    gFileInfo_03000B94[file * FILE_INFO_STRIDE] = 1;
+    Sram_CheckLoadSaveFile();
+    swap_copies(file);
+    if (gIsLoadingFile != 1)
+        kernel_reset_entry();
+    gSamusData_velocity[0] = 0;                     /* stored still (fusion_store_live); to be sure */
+    gSamusData_velocity[1] = 0;
+    native_apply();
+    gCurrentCutscene = 0;
+    latch_held_keys();
+    gSubGameMode1 = 0;
+    gSubGameMode2 = 0;
+    gMainGameMode = GAME_MODE_IN_GAME;
+}
+#endif
 #endif
 
 #if AOF_WAY_BACK
@@ -347,6 +473,12 @@ void fusion_arrive(void)
         fusion_resume_swap();
         return;
     }
+#ifdef AOF_FUSION_MARS
+    if (local == KERNEL_LOCAL_WARP) {
+        fusion_warp_start();                        /* R2 batch 14, lane SW: Soma's warp to start */
+        return;
+    }
+#endif
 #endif
 #if AOF_FRONT_END
     /* A front-end image never shows Fusion's title: Fusion started with nothing pending (a native reboot such as
@@ -377,29 +509,7 @@ void fusion_arrive(void)
     gMostRecentSaveFile = (u8)file;
 
     if (!resumed) {
-        /* What the title and file select would have done for "new file" (Sram_CheckLoadSaveFile's new-file branch,
-         * 0x08080664-0x080806D8 and 0x080806E0-0x08080716). */
-        gButtonAssignments[0] = sDefaultButtonAssignments[0];
-        gButtonAssignments[1] = sDefaultButtonAssignments[1];
-        gBootDebugOptions[0] = sDefaultBootDebugOptions[0];
-        gBootDebugOptions[1] = sDefaultBootDebugOptions[1];
-        gBootDebugOptions[2] = sDefaultBootDebugOptions[2];
-        gIsLoadingFile = 0;
-        Sram_InitSaveFile();
-        gGameCompletion[0] = 0;
-        gGameCompletion[1] = 0;
-        gGameCompletion[2] = 0;
-        gUnk_3000be3 = 0;           /* the next room load is the first of a game: graphics, Samus, HUD from scratch */
-        gMonochromeFading = 0;
-        gDisableSoftReset = 0;
-        gMaxInGameTimeFlag = 0;
-        gDisableMusicFlag = 0;
-        gSkipDoorTransition = 0;
-        gPauseScreenFlag = 0;
-        gUnk_3000b85 = 0;
-        gDisablePauseFlag = 0;
-        gSamusDoorPositionOffset = 0;
-        gDebugFlag = 0;
+        new_file_state();
 #ifdef AOF_FUSION_MARS
         /* MARS base: Sram_InitSaveFile is MARS's NewGameInit, which gave MARS's starting state (its StartingItems:
          * energy, ammo, the security levels as a bit mask, the maps; SamusInit copies the same items into
@@ -736,9 +846,20 @@ static void fusion_foreign_drain(void) {}
  * Order (kernel contract, m1-shared-save.md section 12): clear the flag, write the copy, verify it, mark it. The
  * committed copy (the main slot) is not written: Sram_BackupCurrentFile_Unused writes the backup slot only. */
 static void fusion_store_live(void);
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+void fusion_swap_blocks_cleanup(void);  /* blocks.c */
+void fusion_swap_keep_blocks(void);
+#endif
 
 void fusion_leave(u32 arrival)
 {
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+    /* R2 playtest batch 14, lane SW (m15-swap-anywhere.md 14): a warp to start (Samus's L dialogue, Soma's menu) leaves
+     * through here too. Nothing is written: the kernel's warp restores the checkpoint (the lead, 2026-11-26: "Warp to
+     * start loses anything not done since the last save"), keeps the hero, and enters fusion_warp_start below. */
+    if (arrival == KERNEL_ARRIVAL(KERNEL_ENGINE_FUSION, KERNEL_LOCAL_WARP))
+        kernel_warp_entry(arrival);
+#endif
     fusion_store_live();
 #if AOF_HERO_UNITS && AOF_SAVE_LAYER && !defined(FUSION_MUT_SWAP_SAME_HERO)
     /* Round R1, lane S: a swap at a save station (swap.c) leaves through here with the resume entry as its target,
@@ -762,8 +883,46 @@ static void fusion_store_live(void)
     else
         gMostRecentSaveFile = (u8)(f = kernel_save_active_file());
     kernel_save_clear_live(KERNEL_ENGINE_FUSION);
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+    /* R2 playtest batch 14, lane SW (blocks.c): a swap keeps the room's broken blocks; any other way out writes the
+     * never-reform list as Fusion's own */
+    fusion_swap_blocks_cleanup();
+    if ((fusion_xing_exit & 0xFFFF0000u) == 0x10000u
+        && (fusion_xing_exit & 0xFFFFu) == KERNEL_ARRIVAL(KERNEL_ENGINE_FUSION, KERNEL_LOCAL_RESUME))
+        fusion_swap_keep_blocks();
+#endif
     SramWrite_WorldData();              /* as Sram_QuickSave stage 1: the save is built in the EWRAM main copy */
+#ifndef FUSION_MUT_STORE_KEEPS_MOTION
+    {
+        /* R2 playtest batch 14, lane SW (the lead, 2026-11-26: "I had the same momentum bug occur when I warped to
+         * start"; m15-swap-anywhere.md 14): the copy built here stays the EWRAM main copy of the file in use, and
+         * MARS's warp to start reloads exactly that copy (start-warp.s, @ReloadAtStart), so the motion of the hero who
+         * left (a walk into a crossing, a pause-menu swap while walking) came back on the warp: measured, Soma's walk
+         * left stored at -48 a frame, Samus swapped in still, then L's Warp: she slid left from the first frame of
+         * play, out of the room (tools/spikes/swap-anywhere/warp_probe.py). The copy is built with the hero still (the
+         * fields fusion_resume_swap clears); the live state is put back for whatever runs before the hand-over (the
+         * ship's departure). FUSION_MUT_STORE_KEEPS_MOTION (a check's breakage) stores the motion as it is. */
+        volatile u8 *sd = &gSamusData_pose;            /* gSamusData + 0x01 */
+        s16 vx = gSamusData_velocity[0], vy = gSamusData_velocity[1];
+        u8 turn = sd[1], forced = sd[2], wall = sd[3], boost = sd[5];
+
+        gSamusData_velocity[0] = 0;
+        gSamusData_velocity[1] = 0;
+        sd[1] = 0;                                     /* +0x02 turning */
+        sd[2] = 0;                                     /* +0x03 forcedMovement */
+        sd[3] = 0;                                     /* +0x04 walljumpTimer */
+        sd[5] = 0;                                     /* +0x06 speedboostingCounter */
+        SramWrite_ToEwram();
+        gSamusData_velocity[0] = vx;
+        gSamusData_velocity[1] = vy;
+        sd[1] = turn;
+        sd[2] = forced;
+        sd[3] = wall;
+        sd[5] = boost;
+    }
+#else
     SramWrite_ToEwram();
+#endif
 #ifdef AOF_FUSION_MARS
     {
         /* MARS base: what vanilla's Sram_BackupCurrentFile_Unused does (0x0807FB48, a 16-bit DMA of 0x1200 bytes,
@@ -986,6 +1145,9 @@ void fusion_quicksave(u32 stage)
         return;
     }
     if (stage == 1) {
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+        fusion_swap_blocks_cleanup();   /* R2 batch 14, lane SW (blocks.c): a save holds Fusion's own list only */
+#endif
         SramWrite_WorldData();
         SramWrite_ToEwram();
         return;
@@ -1106,6 +1268,16 @@ u32 fusion_mars_exit_pos(const u8 *door)
 {
     u32 how = fusion_xing_place;
 
+#if AOF_HERO_UNITS && AOF_SAVE_LAYER
+    if (how == FUSION_PLACE_WARP) {         /* R2 batch 14, lane SW: a warp's new game (fusion_warp_start): her record */
+        fusion_xing_place = 0;              /* taken, then MARS's own new-game placement at its StartingLocation */
+#if !defined(AOF_NO_NATIVE_RECORD)
+        if (*(volatile u8 *)0x03006FDF)
+            native_apply();
+#endif
+        return 0;
+    }
+#endif
     if (how != FUSION_PLACE_FRESH && how != FUSION_PLACE_RESUMED)
         return 0;
     fusion_xing_place = 0;

@@ -820,6 +820,19 @@ static u32 enemy_box(u32 e, s32 *x0, s32 *y0, s32 *x1, s32 *y1)
             return 0;
 #endif
     }
+#ifndef SM_MUT_SHOT_SHIELD
+    /* Lane GA, batch 14 (the lead, 2026-11-26: "MIssiles don't seem to do damage to Graham phase 3";
+     * docs/design/m14-goal-castle.md 5.3): an entity with HP but no hit handler (+0x80) takes nothing from a hit of
+     * hers (hit_enemy has no handler to call) and shows nothing, as it takes and shows nothing from Aria's own attack,
+     * which reaches an enemy only through its handler. Graham's second form is one: its body (enemy 0x6F, update
+     * vanilla 0x080D5DF4, HP 5000, defence 80) covers his core (the part with the handler, sub_080D5E44, HP 2000,
+     * defence 110), so a missile fired at the core struck the body first and ended there, while her plasma beam went
+     * through it to the core (measured: tools/spikes/goal-castle/graham_missiles.py). Such an entity no longer stops a
+     * shot: her shots pass it, as Soma's do. No damage changes anywhere. SM_MUT_SHOT_SHIELD (the
+     * samus-graham-core check's breakage): it stops them again. */
+    else if (!*(volatile u32 *)(ent + 0x80))
+        return 0;
+#endif
 #ifndef SM_MUT_HIT_ANY
     if ((*(volatile u8 *)(ent + 0x72) & 4) && !chronomage(ent))
         return 0;                                      /* Aria's own gate: the player's attack cannot reach it */
@@ -875,7 +888,23 @@ static u32 hit_live_rom(u8 *live, u32 all) { return hit_live_body(live, all); }
  * the pass walked only 0x1B-0x48 (measured: corpses in slots 0x4B-0x56). Soma's attack reaches them through each
  * one's own update. Past 0x48 the pass now takes an entity with HP of its own, while there is room in the list
  * (from the cartridge: the IWRAM walk has no room left). SM_MUT_LOW_SLOTS is the check's breakage (the walk of
- * before). */
+ * before).
+ * Lane GA, batch 14 (the lead, 2026-11-26: "Chaos mini-orbs were really hard to hit when shooting with a fully
+ * upgraded beam"; docs/design/m14-goal-castle.md 5.4): and, as the walk of 0x1B-0x48 does, an entity with a hit
+ * handler that Aria's own gate lets the player reach (+0x72 bit 2 clear), HP or not. Chaos's red statue makes its
+ * three shots, the small orbs (update cvaos sub_080A33B8, hit handler sub_080A3504, HP 0, +0x72 1), in slots past
+ * 0x48, and the pass never took them: no shot of hers could hit one (measured: tools/spikes/goal-castle/
+ * chaos_kinds.py, 0 hits of 30 with a plain beam and with every beam). SM_MUT_HIGH_HP_ONLY (the samus-chaos-orbs
+ * check's breakage): HP only, as before. */
+static u32 high_hittable(const u8 *x)
+{
+#ifdef SM_MUT_HIGH_HP_ONLY
+    return *(const u32 *)x && *(const s16 *)(x + 0x34) > 0;
+#else
+    return *(const u32 *)x && (*(const s16 *)(x + 0x34) > 0 || (*(const u32 *)(x + 0x80) && !(x[0x72] & 4)));
+#endif
+}
+
 static u32 high_live(u8 *live, u32 ne)
 {
 #ifndef SM_MUT_LOW_SLOTS
@@ -892,7 +921,7 @@ static u32 high_live(u8 *live, u32 ne)
     for (; b < b1; b++, x += 0x84) {
         bit = 1u << (b & 7);
         m = mask[b >> 3];
-        if (*(const u32 *)x && *(const s16 *)(x + 0x34) > 0) {
+        if (high_hittable(x)) {
             if (!(m & bit)) {
                 mask[b >> 3] = (u8)(m | bit);
                 n++;
@@ -908,7 +937,7 @@ static u32 high_live(u8 *live, u32 ne)
             continue;
         for (b = 0; b < 8 && ne < LIVE_MAX; b++) {
             x = (const u8 *)(0x020004E4u + (0x49 + i * 8 + b) * 0x84);
-            if (((m >> b) & 1) && *(const u32 *)x && *(const s16 *)(x + 0x34) > 0)
+            if (((m >> b) & 1) && high_hittable(x))
                 live[ne++] = (u8)(0x49 + i * 8 + b);
         }
     }
@@ -1059,10 +1088,18 @@ void sw_hit_pass(u8 *player)
         }
     }
 
-    for (i = 0; i < 16; i++) {
+    /* Lane GA, batch 14 (the lead, 2026-11-26: "I was talking about the small blue homing orbs on Chaos phase 2";
+     * docs/design/m14-goal-castle.md 5.6): a shot reaches what its own box meets, as in Fusion (mf
+     * ProjectileCheckHittingSprite: the projectile's hitboxTop/Bottom/Left/Right, +0x16-+0x1C, sub-pixels, against
+     * the sprite's box), not what its centre point lies in. Her beam's box is 5 px each way (MARS's, measured); Chaos's
+     * small homing orbs (cvaos sub_080A537C) have a 6 x 6 box, which a point had to land in on the frame it passed:
+     * measured, no shot of any beam hit one in 900 frames of his second phase (tools/spikes/goal-castle/chaos2_orbs.py).
+     * The bomb and the flare keep their fixed reach. And with nothing in the room to hit, no shot is looked at.
+     * SM_MUT_SHOT_POINT (the samus-chaos2-orbs check's breakage): the centre point, as before. */
+    for (i = 0; i < 16 && ne; i++) {
         volatile u8 *pr = (volatile u8 *)(SAMUS_BUF + 0x960 + i * 0x20);
         u32 t = pr[0x0F];
-        s32 px, py, rx = 0, ry = 0;
+        s32 px, py, sx0, sy0, sx1, sy1;
         if (!(pr[0] & 1) || t == 17)
             continue;                                  /* a laid power bomb hurts nothing: its blast does */
         px = *(volatile u16 *)(pr + 0x0A) / 4 - X_OFF;
@@ -1072,24 +1109,32 @@ void sw_hit_pass(u8 *player)
              * environment" set, cleared one frame later), in the reach of its explosion: 16 px each way. */
             if (pr[0x12] != 3 || !(pr[0] & 0x10) || (W8(0x2F) & T_NOBLAST))
                 continue;
-            rx = 16; ry = 16;
+            sx0 = px - 16; sx1 = px + 16; sy0 = py - 16; sy1 = py + 16;
         } else if (t == 15) {
-            rx = 16; ry = 16;                          /* the flare: Fusion's box is one block each way */
+            sx0 = px - 16; sx1 = px + 16; sy0 = py - 16; sy1 = py + 16;   /* the flare: one block each way */
         } else if ((t == 14 || t == 18) && !(pr[0] & 0x10))
             continue;                                  /* m7: Fusion hits only with a projectile that can affect
                                                         * its surroundings (mf ProjectileCheckHittingSprite: EXISTS
                                                         * and CAN_AFFECT_ENVIRONMENT): a charged diffusion missile
                                                         * that has burst into flakes is their invisible centre, and a
                                                         * flake not yet set up has no box */
+        else {
+#ifdef SM_MUT_SHOT_POINT
+            sx0 = sx1 = px; sy0 = sy1 = py;
+#else
+            sx0 = px + *(volatile s16 *)(pr + 0x1A) / 4; sx1 = px + *(volatile s16 *)(pr + 0x1C) / 4;
+            sy0 = py + *(volatile s16 *)(pr + 0x16) / 4; sy1 = py + *(volatile s16 *)(pr + 0x18) / 4;
+#endif
+        }
         rule = ice_rule(t);
         for (j = 0; ; j++) {
-            j = IW_PICK(fast, hit_reach_iw, hit_reach_rom)(box, j, ne, px - rx, py - ry, px + rx, py + ry);
+            j = IW_PICK(fast, hit_reach_iw, hit_reach_rom)(box, j, ne, sx0, sy0, sx1, sy1);
             if (j >= ne)
                 break;
             e = live[j];
             if (!(ent = enemy_box(e, &x0, &y0, &x1, &y1)))
                 continue;
-            if (px + rx < x0 || px - rx > x1 || py + ry < y0 || py - ry > y1)
+            if (sx1 < x0 || sx0 > x1 || sy1 < y0 || sy0 > y1)
                 continue;
             if ((*(volatile u8 *)(ent + 0x72) & 4) && chronomage(ent)) {
                 /* out of the player's reach by Aria's own bit: only her ice holds him (above) */

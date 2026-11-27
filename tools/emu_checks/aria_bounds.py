@@ -26,7 +26,7 @@ import os
 import sys
 
 from . import _common as C
-from .aria_crossing import TOKEN, tok_word, image_room, sx, P, A_PRIO, A_CAM_X, A_CAM_Y
+from .aria_crossing import TOKEN, image_room, sx, P, A_PRIO, A_CAM_X, A_CAM_Y
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import sram_trace as T  # noqa: E402
@@ -79,9 +79,12 @@ def ctl_row(rows, after):
 def arrive(t, rec, rows, expect_token_from, cold_boot=False, vcur=None):
     """Judge one arrival from per-frame rows that start before its hand-over. Returns the result dict. cold_boot:
     allow the hardware's power-on white (forced blank) before Aria's main loop first runs (aria-crossing's rule)."""
-    want = tok_word(rec["id"])
     res = {"end": rec["name"], "id": "0x%04X" % rec["id"]}
-    ho = next((i for i, r in enumerate(rows) if i >= expect_token_from and (r["v"][0] & 0xFFFFFF) == want), None)
+    # the first frame with the complete token (its id and the right check byte); a frame that ended inside the
+    # kernel's byte stores (the id without its check byte) is recorded, not taken (C.handover_row)
+    ho, mid = C.handover_row([r["v"][0] for r in rows], rec["id"], expect_token_from)
+    if mid:
+        res["token_mid_store"] = mid
     res["handover_row"] = ho
     if ho is None:
         res["tokens_seen"] = sorted({"0x%06X" % (r["v"][0] & 0xFFFFFF) for r in rows})
