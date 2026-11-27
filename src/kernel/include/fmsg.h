@@ -13,7 +13,8 @@
  *  +0x02 u8  the frame counter's low byte of the last frame taken (the HP display's draw runs up to three times)
  *  +0x03 u8  the upgrade asked for (MARS's id)
  *  +0x04 u8  boxes opened   +0x05 u8 boxes closed (diagnostic)
- *  +0x06 u8  gEwramData+0xA074 as it was at the opening (bit 1: START and SELECT open the pause menu and the map)
+ *  +0x06 u8  gEwramData+0xA074 as it was at the opening (bit 0: the entities' updates stopped, Aria's world stop;
+ *            bit 1: START and SELECT open the pause menu and the map); both put back at the close
  *  +0x07 u8  the box's first map column   +0x08 u8 its columns
  *  +0x09 u8  the message's entry in the image's English table   +0x0A u8 1 = the table is vanilla Fusion's
  *  +0x0B u8  frames it waited before opening (diagnostic)

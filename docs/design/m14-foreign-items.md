@@ -422,7 +422,7 @@ Sector 1's west tube into the castle) takes the Bombs; the box's two lines are c
 message read from the user's Fusion ROM (vanilla's own table) and put into Aria's format by the same rule; its cells,
 ink, the hold (RIGHT for 30 frames: 0 px), the invulnerability counter, START refused, the clean close with A, and the
 hero moving again. VERIFIED (run): PASS. The breakage `CASTLE_MESSAGES_MUTATE=name-box` (`SM_PK_MUT_FMSG_NAME`, Aria's
-one-line name box as before) FAILS (29 problems). Pictures `build/test/castle-messages/A-bombs-box.png` (Soma),
+one-line name box as before) FAILS (34 problems with the world stop's steps). Pictures `build/test/castle-messages/A-bombs-box.png` (Soma),
 `B-bombs-box.png` (Samus), `A-energy-tank-box.png`, looked at: the two lines in the statue's box style under the HUD.
 
 Two checks follow the change. `seed-castle-boxes` (`playtest_seed.py`): for her abilities and tanks the two-line box
@@ -433,17 +433,28 @@ count, set to its last frame. Breakage `PLAYTEST_MUTATE=fmsg-name` FAILS (42 pro
 old box back (its names are not shown otherwise). `foreign-castle`: the Missile Tank asks for the two-line box (0xF018
 recorded), closed with A before the Metroid's take. Both PASS. VERIFIED (run).
 
-### 14.3 Holding the whole world (measured, not built: asked)
+### 14.3 Holding the whole world (granted 2026-11-27, built)
 
 Aria's own world stop is a bit, not a site: gEwramData+0xA074 bit 0 (cvaos `sub_08000B64`: while it is set every
 entity's update is skipped and their draws still run; main.c sets it with START when bit 1 allows, the pause menu's
-way in). `tools/spikes/c16-compass/world_hold.py` on the check's image, Soma in 00-05 with the box up: with the hero
-held only, 5 of the room's 17 entities moved over 60 frames; with bit 0 set, none moved, the box stayed and A closed
-it (its frame runs from the HP display's draw), and after bit 0 was cleared 6 moved again. VERIFIED (run, Soma; Samus
-not run). So holding the world needs no patch site: fmsg.c would set bit 0 with the hold and clear it at the close.
+way in). Measured first (`tools/spikes/c16-compass/world_hold.py`, Soma in 00-05 with the box up): with the hero held
+only, 5 of the room's 17 entities moved over 60 frames; with bit 0 set, none moved, the box stayed and A closed it (its
+frame runs from the HP display's draw), and after bit 0 was cleared 6 moved again. VERIFIED (run).
+
+Built: `fmsg.c` sets bit 0 with the hold every frame the box is up and puts bits 0 and 1 back as they were at the
+close. Since every entity's update waits, no item can be taken and no soul absorbed while the box is up, so no Aria
+item box or soul banner can draw over it (the gap of the first build: closed; INFERRED from `sub_08000B64`, and the
+check's item moved onto the held hero is not taken). Samus too: her update is the player slot's, so it waits; her
+draw runs. `castle-messages` judges it for both heroes (14.2's steps plus): over the 30 frames of the hold the room's
+16-17 entities do not change (update, position), the hero's position neither (Samus: her own gSamusData in the
+castle's swap buffer, position and velocities), OAM still shows the hero (1 entry near Soma, 9 near Samus); after A the
+hero stands still 10 frames and then walks LEFT as far as before the take (Soma -34 and -34 px, Samus -30 and -31);
+for Soma the Energy Tank moved onto him during the Bombs' box is not taken; Samus jumps and is caught in the air by the
+Energy Tank's box: she hangs there 30 frames with her velocity kept (y 1645, falling speed 142), and after A lands on
+the floor she left in 12 frames. VERIFIED (run): PASS. Breakage `CASTLE_MESSAGES_MUTATE=no-stop`
+(`ARIA_MUT_FMSG_NO_STOP`, the hero held alone) FAILS: 7 problems (5 entities moved for each hero, Soma's Energy Tank
+taken under the box, Samus falling through it); `name-box` still FAILS.
 
 ### 14.4 Not done, not run
 
-- The world hold of 14.3 (asked); with it, an item falling onto the held hero or a canister's soul flying to him
-  would wait too (today the first is queued, the second's banner could draw over the box's glyph area: not seen).
 - The full suite; a drop's take (the same `sm_pk_touch`); the vanilla base (one-pool images are MARS-based).

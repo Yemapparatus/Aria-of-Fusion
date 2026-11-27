@@ -22,7 +22,11 @@
  * question holds him; the pad swap refuses while bit 0 is set, menu_swap.c) and cannot be hurt (Aria's invulnerability
  * counter of the player, slot 0 +0x1E, kept at 2 or more: Samus's hits in the castle go through it too, samus.c); the
  * pause menu and the map cannot open (gEwramData+0xA074 bit 1, Aria's own leave for START and SELECT, cvaos main.c and
- * GameModeInGameUpdate: cleared, put back at the close), so neither SWAP nor WARP. It opens only in play with none of
+ * GameModeInGameUpdate: cleared, put back at the close), so neither SWAP nor WARP; and the whole world waits, as
+ * Aria's pause makes it wait (gEwramData+0xA074 bit 0: cvaos sub_08000B64 skips every entity's update while it is set
+ * and still runs their draws, so this frame, called from a draw, runs on; granted 2026-11-27; put back at the close):
+ * nothing moves, falls or hits, and no item box of Aria's can be asked for over this one. ARIA_MUT_FMSG_NO_STOP is the
+ * check's breakage (the hero held alone, as first built). It opens only in play with none of
  * the glyph area's other users up (the statue's question and the landing's, aria_swap_state +0 and +5; the playtest
  * mode's, aria_mode_state +0; a scene, gEwramData+0x42C bits 0, 9, 24, 25; Aria's own item box, +0x422 and +0x423:
  * one shown for a take just before is closed by Aria's own count, set to its last frame), and those cannot open while
@@ -224,6 +228,9 @@ static void hold(void)
     if (PLAYER[0x1E] < 2)
         PLAYER[0x1E] = 2;                            /* no hit lands */
     A074 &= (u8)~2u;                                 /* START and SELECT open nothing */
+#ifndef ARIA_MUT_FMSG_NO_STOP
+    A074 |= 1u;                                      /* the world stopped, as Aria's pause stops it */
+#endif
 }
 
 /* From the HP display's draw (doppel.s aria_dg_hud_hook), every frame in play, for either hero. */
@@ -263,7 +270,7 @@ void aria_fmsg_frame(void)
         return;
     close_box();
     aria_scene_flags &= ~1u;
-    A074 = (u8)((A074 & ~2u) | (S[6] & 2u));
+    A074 = (u8)((A074 & ~3u) | (S[6] & 3u));         /* the world and START as they were */
     S[5]++;
     if (S[0x0C]) {                                   /* a take that came while it was up: its box next */
         S[3] = S[0x0C];

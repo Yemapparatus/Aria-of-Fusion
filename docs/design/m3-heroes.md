@@ -1093,8 +1093,9 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   (BG0 tiles 0x280-0x33F) and BG0 map rows 5-8, columns 3-28, zeroed when it closes; BG rows 13-14 read only (row 14
   named); Aria EWRAM **0x0203F200-0x0203F26F** (`src/kernel/include/fmsg.h`: state, the two lines). Never up with the
   statue's question, the landing's or the playtest mode's. Writes Aria's own gEwramData+0x42C bit 0 (the hold),
-  +0xA074 bit 1 (START and SELECT) and the player's invulnerability counter (slot 0 +0x1E, kept at 2 or more) while
-  up. No patch site, OBJ tile or palette row written (`src/aria/fmsg.c`).
+  +0xA074 bits 0 (the world stopped, Aria's pause's own bit; granted 2026-11-27) and 1 (START and SELECT), and the
+  player's invulnerability counter (slot 0 +0x1E, kept at 2 or more) while up, the A074 bits put back at the close.
+  No patch site, OBJ tile or palette row written (`src/aria/fmsg.c`).
 - **The SA-X's Soma** (round 5, lane S, `m12-sax-soma.md`), only in Main Deck room 13 in go mode (the SA-X boss's sprite
   data, spriteset 84: the SA-X boss alone, gfx slot 0) while the mirror is drawn (from its appearance to the monster's
   spawn): OBJ tiles 0x200-0x23F (the SA-X's own frame tiles, rows 16-17: his body's 64 x 64 frame as eight 32 x 16

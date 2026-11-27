@@ -17,8 +17,16 @@ castle-messages  One image: the bare MARS base, the front end with the hero ques
              zero, the scene hold off, the START bit as before) and LEFT moves him again. Then the Energy Tank
              (flag 64): its two lines; A closes it.
           B  New as SAMUS, Sector 1's west tube and LEFT into the castle, 00-05: the Bombs moved onto her and taken:
-             the same box with the same lines, held still, START refused, A closes it and she moves again.
-Mutation (CASTLE_MESSAGES_MUTATE=name-box: SM_PK_MUT_FMSG_NAME, Aria's one-line name box as before): fails.
+             the same box with the same lines, held still, START refused, A closes it and she moves again. Then her
+             jump (A) and the Energy Tank moved onto her on the way up: the box holds her where it caught her (no
+             fall while it is up), and after A she comes down to the floor she left.
+        Batch 16, the world stopped while the box is up (gEwramData+0xA074 bit 0, Aria's own pause's; granted
+        2026-11-27): for both heroes the room's entities (slots 1-0xCF: update, position) do not change over the 30
+        frames of the hold, the hero's position neither, and OAM still shows the hero; after A he (she) stands still
+        10 frames and then walks LEFT as far as before the take (within 2 px). For Soma the Energy Tank moved onto him
+        while the Bombs' box is up is not taken (no Aria box can come over this one), and is taken after.
+Mutations (CASTLE_MESSAGES_MUTATE, each fails): name-box (SM_PK_MUT_FMSG_NAME, Aria's one-line name box as before);
+no-stop (ARIA_MUT_FMSG_NO_STOP, the hero held but the world not stopped).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -28,7 +36,8 @@ import struct
 from . import _common as C
 from . import frontend_common as F
 from .demo_world import a_room, a_x
-from .foreign_items import aria_in_play, take_onto_him, to_room, TUBE_ROOM
+from . import samus_pickups as SPK
+from .foreign_items import aria_in_play, ours_in, take_onto_him, to_room, TUBE_ROOM
 from .samus_pickups import _symbol
 from .soma_life import Play
 
@@ -37,11 +46,12 @@ import samus_pickups as SAP  # noqa: E402
 import verify_roms  # noqa: E402
 
 BASE = "mars"
-MUT_DEFINES = {"name-box": "SM_PK_MUT_FMSG_NAME"}
+MUT_DEFINES = {"name-box": "SM_PK_MUT_FMSG_NAME", "no-stop": "ARIA_MUT_FMSG_NO_STOP"}
 FM = 0x0203F200                            # src/kernel/include/fmsg.h: the box's state, +0x10 and +0x40 its lines
 GLYPHS, GLYPH_BYTES = 0x06005000, 0x1800
 BG0_MAP, MAP_ROW = 0x0600E000, 5
-A074, IN_PLAY, PLAYER, SCENE = 0x0200A074, 0x02000064, 0x020004E4, 0x0200042C
+A074, IN_PLAY, PLAYER, SCENE, OAM = 0x0200A074, 0x02000064, 0x020004E4, 0x0200042C, 0x07000000
+SD = 0x02035800 + 0x1244                   # her gSamusData in the castle's swap buffer (samus_plats.py)
 LOOKUP, ENGLISH = 0x0879CDF4, 2            # Fusion's MessageTextPtrs (mf_u.sym), language 2 English
 BOMBS, ENERGY_TANK = 6, 25                 # MARS's upgrade ids
 MARS_ENTRY = {6: 7, 25: 50}                # MARS's English table entries (fmsg.h fmsg_entry)
@@ -134,7 +144,54 @@ def rows_clear(t):
     return not any(m[2 * MAP_ROW * 32:2 * (MAP_ROW + 4) * 32])
 
 
-def take(t, delta, ours, flag, up, want_lines, tag, out, r, want, hold_test=True):
+def entities(t):
+    """{slot: (update, x, y)} of the room's entities but the hero (slots 1-0xCF)."""
+    b = bytes(t.mem(PLAYER, 0x84 * 0xD0))
+    out = {}
+    for i in range(1, 0xD0):
+        e = b[0x84 * i:0x84 * (i + 1)]
+        if any(e[0:4]):
+            out[i] = e[0:4].hex() + e[0x40:0x48].hex()
+    return out
+
+
+def hero_pos(t, samus):
+    """Soma: Aria's player's x on the screen and y. Samus: her own gSamusData in the castle's swap buffer
+    (0x02035800 + 0x1244: +0x16 x, +0x18 y, +0x1A and +0x1C their velocities, as samus_plats.py reads it), where her
+    position and momentum live (Aria's entity follows her x for the camera, not her y)."""
+    if samus:
+        return [t.read(SD + o, 16) for o in (0x16, 0x18, 0x1A, 0x1C)]
+    return [a_x(t), t.read(PLAYER + 0x44, 32)]
+
+
+def hero_drawn(t):
+    """OAM entries shown within the hero's 64 x 96 pixels of the screen (Aria's +0x42, +0x46: his screen position)."""
+    hx, hy = t.read(PLAYER + 0x42, 16), t.read(PLAYER + 0x46, 16)
+    hx, hy = hx - 0x10000 if hx & 0x8000 else hx, hy - 0x10000 if hy & 0x8000 else hy
+    o, n = bytes(t.mem(OAM, 1024)), 0
+    for i in range(128):
+        a0, a1 = struct.unpack_from("<HH", o, 8 * i)
+        if (a0 & 0x300) == 0x200:
+            continue
+        y, x = a0 & 0xFF, a1 & 0x1FF
+        y, x = y - 256 if y > 160 else y, x - 512 if x > 240 else x
+        n += abs(x - hx) < 32 and -64 < y - hy < 32
+    return n
+
+
+def walk(t, keys, frames=20):
+    x0 = a_x(t)
+    t.keys(keys)
+    t.run(frames)
+    t.keys("none")
+    t.run(6)
+    return a_x(t) - x0
+
+
+def take(t, delta, ours, flag, up, want_lines, tag, out, r, want, hold_test=True, onto=None, samus=False):
+    if hold_test:
+        r["walk_before"] = walk(t, "LEFT")
+        walk(t, "RIGHT")
     want(take_onto_him(t, delta, ours, flag), "%s: the flag-%d item was not taken", tag, flag)
     for _ in range(10):
         if t.read(FM, 8) == 2:
@@ -154,12 +211,31 @@ def take(t, delta, ours, flag, up, want_lines, tag, out, r, want, hold_test=True
     want(r["ink"] > 200, "%s: the box's glyph tiles hold little ink (%d bytes)", tag, r["ink"])
     t.shot(os.path.join(out, "%s-box.png" % tag))
     if hold_test:
-        x0 = a_x(t)
+        x0, p0, e0, d0 = a_x(t), hero_pos(t, samus), entities(t), hero_drawn(t)
         t.keys("RIGHT")
         t.run(30)
         t.keys("none")
         r["x_moved_held"] = a_x(t) - x0
         want(r["x_moved_held"] == 0, "%s: RIGHT moved the hero %d px while the box was up", tag, r["x_moved_held"])
+        e1 = entities(t)
+        r["entities"] = len(e1)
+        r["entities_moved"] = sorted(i for i in e0 if i in e1 and e0[i] != e1[i])
+        want(not r["entities_moved"] and len(e1) >= 3, "%s: %d of the room's %d entities moved while the box was up "
+             "(slots %r)", tag, len(r["entities_moved"]), len(e1), r["entities_moved"][:8])
+        r["hero_pos_held"] = [p0, hero_pos(t, samus)]
+        want(p0 == r["hero_pos_held"][1], "%s: the hero moved or fell while the box was up: %r", tag,
+             r["hero_pos_held"])
+        r["hero_drawn"] = [d0, hero_drawn(t)]
+        want(d0 > 0 and r["hero_drawn"][1] > 0, "%s: the hero is not drawn while the box is up (OAM entries %r)",
+             tag, r["hero_drawn"])
+        if onto is not None:            # an item moved onto the held hero is not taken while the box is up
+            r["onto_taken"] = take_onto_him(t, delta, ours, onto, frames=20)
+            want(not r["onto_taken"] and t.read(FM, 8) == 2 and not t.read(FM + 0x0C, 8),
+                 "%s: the flag-%d item was taken while the box was up", tag, onto)
+            mine = ours_in(t, delta, ours)
+            if onto in mine:            # put back beside him, for its own take after the box
+                a = SPK.P0 + mine[onto]["slot"] * SPK.SLOT
+                t.write(a + 0x42, 16, (t.read(PLAYER + 0x42, 16) + 72) & 0xFFFF)
         r["invulnerable"] = t.read(PLAYER + 0x1E, 8)
         want(r["invulnerable"] >= 1, "%s: Aria's invulnerability counter is %d while the box is up", tag,
              r["invulnerable"])
@@ -182,16 +258,57 @@ def take(t, delta, ours, flag, up, want_lines, tag, out, r, want, hold_test=True
                    "glyphs_clear": not any(bytes(t.mem(GLYPHS, GLYPH_BYTES))),
                    "scene_bit0": t.read(SCENE) & 1, "a074": t.read(A074, 8)}
     want(st2["phase"] == 0 and r["closed"]["rows_clear"] and r["closed"]["glyphs_clear"]
-         and not r["closed"]["scene_bit0"] and (r["closed"]["a074"] & 2) == (st["a074_saved"] & 2),
+         and not r["closed"]["scene_bit0"] and (r["closed"]["a074"] & 3) == (st["a074_saved"] & 3),
          "%s: A did not close the box cleanly: %r", tag, r["closed"])
     if hold_test:
+        p1 = hero_pos(t, samus)
         t.run(10)
-        x0 = a_x(t)
-        t.keys("LEFT")                     # (RIGHT walks into 00-05's canister of ours, the table's Missiles)
-        t.run(20)
-        t.keys("none")
-        r["x_moved_after"] = a_x(t) - x0
-        want(r["x_moved_after"] != 0, "%s: the hero is still held after the box closed", tag)
+        r["drift_after"] = [p1, hero_pos(t, samus)]
+        want(p1 == r["drift_after"][1], "%s: the hero moved by himself after the box closed (momentum, a fall): %r",
+             tag, r["drift_after"])
+        r["walk_after"] = walk(t, "LEFT")  # (RIGHT walks into 00-05's canister of ours, the table's Missiles)
+        want(r["walk_after"] != 0 and abs(r["walk_after"] - r["walk_before"]) <= 2,
+             "%s: the hero does not walk as before after the box (%r px, before %r)", tag, r["walk_after"],
+             r["walk_before"])
+
+
+def air_take(t, delta, ours, flag, tag, r, want):
+    """Her take in the air: A (her jump), the item moved onto her on the way up; while the box is up she hangs where
+    it caught her, her velocities kept (the world stopped: no fall); after A she comes down to the floor she
+    left (her own y, gSamusData +0x18)."""
+    for _ in range(120):                 # standing still first: no velocity, her y the same 10 frames on
+        a = hero_pos(t, True)
+        t.run(10)
+        if a == hero_pos(t, True) and a[2] == 0 and a[3] == 0:
+            break
+    y_floor = t.read(SD + 0x18, 16)
+    r["stood"] = hero_pos(t, True)
+    t.keys("A")
+    t.run(6)
+    took = take_onto_him(t, delta, ours, flag, frames=10)
+    t.keys("none")
+    for _ in range(10):
+        if t.read(FM, 8) == 2:
+            break
+        t.run(1)
+    p_up = hero_pos(t, True)
+    t.run(30)
+    r.update({"taken": took, "phase": t.read(FM, 8), "y_floor": y_floor, "caught": p_up,
+              "held": hero_pos(t, True)})
+    want(took and r["phase"] == 2 and p_up[1] != y_floor and r["held"] == p_up,
+         "%s: in the air the box did not hold her where it caught her: %r", tag, r)
+    t.keys("A")
+    t.run(2)
+    t.keys("none")
+    land = None
+    for f in range(90):
+        if t.read(SD + 0x18, 16) == y_floor:
+            land = f
+            break
+        t.run(1)
+    r["landed_after"] = land
+    r["closed"] = t.read(FM, 8) == 0
+    want(r["closed"] and land is not None, "%s: after A she did not come down to the floor: %r", tag, r)
 
 
 def castle_messages(check="castle-messages"):
@@ -224,7 +341,7 @@ def castle_messages(check="castle-messages"):
         want(aid is not None and aria_in_play(t), "A: New as Soma did not reach the castle (%r)", aid)
         want(to_room(t, 0, 5, 215, 300), "A: 00-05 was not entered")
         t.run(10)
-        take(t, delta, ours, 17, BOMBS, want_bombs, "A-bombs", out, A["bombs"], want)
+        take(t, delta, ours, 17, BOMBS, want_bombs, "A-bombs", out, A["bombs"], want, onto=64)
         take(t, delta, ours, 64, ENERGY_TANK, want_tank, "A-energy-tank", out, A["energy_tank"], want,
              hold_test=False)
     finally:
@@ -244,7 +361,9 @@ def castle_messages(check="castle-messages"):
              aid)
         want(to_room(t, 0, 5, 215, 300), "B: 00-05 was not entered")
         t.run(10)
-        take(t, delta, ours, 17, BOMBS, want_bombs, "B-bombs", out, B["bombs"], want)
+        take(t, delta, ours, 17, BOMBS, want_bombs, "B-bombs", out, B["bombs"], want, samus=True)
+        B["air"] = {}
+        air_take(t, delta, ours, 64, "B-air", B["air"], want)
         B["room"] = list(a_room(t))
     finally:
         t.close()
