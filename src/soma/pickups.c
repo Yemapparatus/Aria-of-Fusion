@@ -1251,6 +1251,7 @@ typedef signed char s8;
 
 #define CB_SOULS      5
 #define CB_PUFFS      9
+#define CB_PUFF_LAST  17                             /* the break's last frame that makes a puff (every odd one) */
 #define CB_SPARKS     32
 #define CB_INST       10                             /* animations by row: souls x 4, sparkles x 4, puffs, burst */
 #define CB_FRAMES     64
@@ -1777,8 +1778,25 @@ static void cb_start(u32 idx, const u8 *t, u32 n)
     if (idx >= soma_pk_count || soma_pk_pic[idx] < PIC_CANISTER || CB.on)
         return;
     slots = pick_slots();                            /* P9: none free (every slot the set's, Main Deck room 69 and */
-    if (slots == 0xFF)                               /* Sector 4 rooms 6 and 28): nothing drawn, the box as before P7 */
+    if (slots == 0xFF) {                             /* Sector 4 rooms 6 and 28): nothing drawn, the box as before P7 */
+#ifndef SOMA_MUT_PK_SWING_NO_BREAK
+        /* Lane PC, batch 15: a canister with no soul (the Charged Swing) breaks there too, in the two slots MARS's box
+         * takes there at this touch: the set's box slot and the next, or 6 and 7 where the set has no box (mf
+         * MessageBannerInit, SPRITE_GFX_SLOT_SPECIAL). The box is held until the break is over and then loads its
+         * graphics and colours anew (cb_step), as it does anyway where the set has none. Souls' canisters keep P9's
+         * rule (no break there). */
+        if (cb_kinds(t, n))
+            return;
+        slots = SLOTS_DEFAULT;
+        for (i = 0; i < 15; i++)
+            if (SET_IDS[i] == BANNER_ID && (SET_SLOTS[i] & 7) < 7) {
+                slots = (SET_SLOTS[i] & 7) << 4 | ((SET_SLOTS[i] & 7) + 1);
+                break;
+            }
+#else
         return;
+#endif
+    }
     CB.n = 0;
     for (i = 0; i < n && CB.n < CB_SOULS; i++) {
         kind = t[2 * i];
@@ -1796,8 +1814,14 @@ static void cb_start(u32 idx, const u8 *t, u32 n)
 #endif
         CB.s[k].launch = (u8)(SOUL_GAP * k), CB.s[k].age = 0, CB.s[k].out = 0;
     }
+    /* Lane PC, batch 15 (docs/design/m15-playtest-seed.md 10; the lead, 2026-11-26: taking the Charged Swing's canister
+     * breaks it open, as a soul canister breaks, with no soul flying out): a canister holding no soul (the station's
+     * table's swing, section 7's whole canister) breaks too: the break's puffs and song, no soul.
+     * SOMA_MUT_PK_SWING_NO_BREAK: no break for it, as before. */
+#ifdef SOMA_MUT_PK_SWING_NO_BREAK
     if (!CB.n)
         return;
+#endif
     CB.launched = CB.arrived = CB.puffs = CB.bursts = CB.held = CB.heldFrames = 0;
     CB.sparks = CB.t = CB.timeouts = CB.pending = 0;
     CB.banner = CB.slot = 0xFF;
@@ -1960,7 +1984,7 @@ static void cb_step(void)
             CB.p[i].y -= 0x8000;
             CB.p[i].on = (u8)anim_next(I_PUFF, &CB.p[i].e, &CB.p[i].left);
         }
-    if ((CB.t & 1) && CB.t <= 17 && CB.puffs < CB_PUFFS) {   /* cvaos sub_08044840 state 1, sub_0806D5C0 */
+    if ((CB.t & 1) && CB.t <= CB_PUFF_LAST && CB.puffs < CB_PUFFS) {   /* cvaos sub_08044840 state 1, sub_0806D5C0 */
         struct CbPuff *q = &CB.p[CB.puffs++];
         q->x = CB.bx + (s32)(cb_rand() & 0x7FFFF) - 0x40000;
         q->y = CB.by + (s32)(cb_rand() & 0x7FFFF) - 0x40000;
@@ -2031,9 +2055,16 @@ static void cb_step(void)
     for (i = 0; i < CB_SPARKS; i++)
         busy |= CB.k[i].on;
     bn = cb_hold();
-    if (CB.arrived == CB.n && !busy && !CB.pending) {
-        if (bn && CB.held == 1 && bn[0x24] == BANNER_HOLD)
+    /* (batch 15: a break with no soul ends once its puffs are made and gone, not on its first frame) */
+    if (CB.arrived == CB.n && !busy && !CB.pending && (CB.n || CB.t > CB_PUFF_LAST)) {
+        if (bn && CB.held == 1 && bn[0x24] == BANNER_HOLD) {
+            u32 g = bn[0x1F] & 7;                    /* the box's graphics slot (two slots) */
             bn[0x24] = CB.heldPose;
+            if (CB.heldPose == BANNER_POPUP && (g == SLOT_A || g == SLOT_B || g + 1 == SLOT_A || g + 1 == SLOT_B)) {
+                bn[0x24] = BANNER_GFX;               /* batch 15: the break drew in its loaded slots: load them anew */
+                bn[6] = 9, bn[7] = 0;                /* (mf MessageBanner workY: its graphics' parts, counted down) */
+            }
+        }
         CB.held = 2;
         CB.releases++;
         if (PMT < 96)

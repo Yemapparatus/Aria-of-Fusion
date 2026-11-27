@@ -251,3 +251,49 @@ I's.
 free, by a stricter count. **Seed codes move:** `tools/soma_pickups.py` is one of the patcher's files the data version
 hashes (`tools/rando/gen/data.py` `PATCH_FILES`), so this batch gives every seed a new code (seed 1 is
 `AOF1-HgKLNtSprtVRMrcwNleKBQA` on this branch).
+
+## 10. Batch 15 (2026-11-26): the Charged Swing's canister breaks open
+
+The lead's answer to section 9's question ("Yes", `00-lead-directives.md`, "batch 14 merged; Hammer, the swing's
+break, ..."): taking the Charged Swing's canister breaks it open as a soul canister breaks, with no soul flying out.
+Merged first: m1 ef45db9 (batch 14).
+
+**Built** (`src/soma/pickups.c`, `cb_start`, `cb_step`). The break (P7) began only for a canister with souls. A
+canister with none (the swing; section 7's whole canister) now breaks too: the break's own sequence, as for souls,
+with its song and the nine puffs rising where it stood, the canister and its BG picture gone, and MARS's box held until
+the last puff is gone; it ends after the puffs (with no soul there is nothing else to wait for). Both heroes: his swing
+and her shots break it, as any canister of the station's table.
+
+- **Rooms whose set leaves no slot** (section 7's half-size fallback rooms, Sector 2 rooms 10, 27 and 31 under MARS's
+  reactor outage; and the sets with the box, Main Deck room 69, Sector 1 rooms 32, 43 and 47, Sector 4 rooms 6, 28 and
+  33): the swing's break takes the two slots MARS's box takes there at that touch, the set's box slot and the next, or
+  6 and 7 where the set has no box (mf `MessageBannerInit`, `SPRITE_GFX_SLOT_SPECIAL`). The box is held until the break
+  is over (as everywhere) and loads its graphics and colours there afterwards: measured, MARS's box for a station spot
+  is held in its loading pose (1, workY 9) in all three kinds of room, so it loads them anew in any case; when a box is
+  held already loaded (pose 2) in the slots the break drew in, it is now sent back to its loading pose
+  (`cb_step`). A soul canister in those rooms keeps P9's rule (no break there): **Reading**, the lead asked about the
+  swing only; the same would work for souls (a question below).
+
+**Check `seed-swing-break`** (`tools/emu_checks/playtest_seed.py`): seed 1 with the Charged Swing at the tank spots of
+Catacombs (free slots), Data Courtyard (with MARS's Yakuza bit: no slot, no box in the set) and Habitation Deck (Main
+Deck room 69: no slot, the box in the set at slot 2); for Soma (his record made valid by the probe, then the station)
+and Samus (New as Samus; her ship's pad pose put to standing, which the rando image's start keeps through the probe's
+room loads), each room: struck (his swing) or shot (her beam from two blocks); judged:
+
+- the break: begun once (struct Cb `starts`), no soul, nine puffs, run to its end; its slots 6-7, 6-7 and 2-3;
+- MARS's box then shows (pop-up) with its own graphics in its two slots, byte for byte as the image's
+  (`sSpritesGraphicsPointers[0x21]`), and closes;
+- the swing given: his record's status byte +8 bit 0, or for her the foreign record's bit of the spot;
+- nothing left drawn: struct Cn's and Cb's entries none, the spot's BG picture blank.
+
+PASS, six rooms (VERIFIED, run; pictures looked at: the puffs where the canister stood, for both heroes). Mutation
+`SOMA_SWING_MUTATE=nobreak` (`SOMA_MUT_PK_SWING_NO_BREAK`, as before this batch): FAIL, 14 problems, every room of both
+heroes (VERIFIED, run).
+
+Also run, all PASS (VERIFIED): `seed-canister-slots`, `soma-pickup-pictures`, `soma-canisters-a`, `-b`,
+`foreign-canister-break`. `make test-unit`: see the batch's report. **Resources:** none (no RAM, patch site, OBJ tile or
+palette row; the break borrows only the box's own slots, before the box loads them). No generator or patcher source
+changed: the data version moves only through the release's code bundle, as with any change to `src/`.
+
+**Question for the lead:** in the rooms where a canister has no free slot, soul canisters still give their souls with no
+break (round P9's rule). Should they break open there too, in the box's slots, as the swing now does?
