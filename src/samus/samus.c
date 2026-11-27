@@ -2286,7 +2286,16 @@ static void waterfall_check(void)
  * (weaponsStatus bits 0-3, mf MBF_ANY_MISSILE: Fusion arms none without them). What the lock took is kept and given
  * back as soon as no statue of that colour casts, or she is out of the room; nothing she has switched off herself is
  * switched on. LATE+4..+6 the bits taken from the three words, +7 the colours casting this frame (bit per index), +8
- * u16 frames anything was locked. SM_MUT_NO_STATUE_LOCK is the check's breakage. m7-sixth-report.md 27. */
+ * u16 frames anything was locked. SM_MUT_NO_STATUE_LOCK is the check's breakage. m7-sixth-report.md 27.
+ * Lane GA, batch 14 (the lead, 2026-11-26: "The Chaos phase 1 statues didn't properly take Samus's abilities like we
+ * discussed"; "Remove the missile drain effect of the yellow statue. Just disable missile use while the statue lives.
+ * Samus can't regain missiles during the fight to it's unfair to take them all in phase 1"; m14-goal-castle.md 5.5):
+ * a colour's lock now lasts while its statue lives (in its slot with HP above 0), not only while it casts: measured,
+ * the casts left her every ability on most frames of the fight (tools/spikes/goal-castle/chaos_statues.py). The
+ * lead's words are the yellow statue's; the red and the blue follow the same rule (Reading). And the yellow spell's
+ * drain of the MP word, which is her missile count while she plays (life.c), is not taken from her: life.c asks
+ * sm_statue_locks(). SM_MUT_LOCK_WHILE_CASTING (the samus-chaos-statues check's breakage): the casts only, as
+ * before. */
 #define LOCK_TAKEN     ((volatile u8 *)(LATE + 4))
 #define LOCK_ACTING    (*(volatile u8 *)(LATE + 7))
 #define LOCK_FRAMES    (*(volatile u16 *)(LATE + 8))
@@ -2344,9 +2353,15 @@ static void statue_lock(void)
             u32 st;
             if ((*(const volatile u32 *)s | 1) != ((u32)sm_aria_chaos_statue_update | 1))
                 continue;
+#ifdef SM_MUT_LOCK_WHILE_CASTING
             st = s[0x0B];
             if ((st == 10 || st == 20 || st == 30) && s[0x22] < 3)
                 acting |= 1u << s[0x22];
+#else
+            (void)st;
+            if (*(const volatile s16 *)(s + 0x34) > 0 && s[0x22] < 3)
+                acting |= 1u << s[0x22];
+#endif
         }
 #endif
     LOCK_ACTING = (u8)acting;
@@ -2370,6 +2385,12 @@ static void statue_lock(void)
         F8(gSamusData + 0x0C) = 0;                     /* mf chargeBeamCounter: a charge held is gone too */
     if (acting)
         LOCK_FRAMES++;
+}
+
+/* The colours locked on her last frame (bit per statue index: 1 red, 2 blue, 4 yellow), for life.c. */
+u32 sm_statue_locks(void)
+{
+    return LOCK_ACTING;
 }
 
 /* The lead's sixth play report (2026-11-16): "The backdash puzzle in study is impossible with Samus", and the answer,

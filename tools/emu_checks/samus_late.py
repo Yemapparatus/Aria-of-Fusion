@@ -10,6 +10,18 @@ samus-graham-mars-demo   Graham's fight (09-04; src/samus/weapons.c enemy_box, t
   eight hits of 1, his defence 100).
 Mutation: SAMUS_GRAHAM_MUTATE=flash (SM_MUT_FLASH_HOLDS): a set +0x2D holds her off for good, as before; one hit.
 
+samus-graham-core-mars-demo   Her missiles on Graham's last phase (lane GA, batch 14; the lead, 2026-11-26: "MIssiles
+  don't seem to do damage to Graham phase 3"; weapons.c enemy_box). New as SAMUS (the demo's whole kit), 09-04, his
+  scene; his first form's HP written to 1 and her beam until his second form stands; his two hands put down (state
+  0xF0, HP 0, as goal-graham does), so that his core (the part with the hit handler, cvaos sub_080D5E44) is what is
+  left; RIGHT for 34 frames (she stands under the core, x 109); then missiles fired straight up (UP and R held, B
+  every 12 frames) for 240 frames, her energy and missiles kept up. Judged: the core's HP falls, by at least three of
+  her missile hits on it (the hit pass's last hit a missile type, 10-14, against its defence); and his body (enemy
+  0x6F with no hit handler, update vanilla 0x080D5DF4, which covers the core) keeps its HP, as Aria's own attacks
+  leave it (it has no handler to take a hit).
+Mutation: SAMUS_GRAHAM_CORE_MUTATE=shield (SM_MUT_SHOT_SHIELD): the body stops her missiles again; the core keeps its
+  HP; fails.
+
 samus-corpses-mars-demo   Legion's corpses (07-37; weapons.c hit_live_body). New as SAMUS, put in 07-36 at x 20 and
   walked RIGHT into 07-37 for 420 frames, 500 frames with no key (Legion's intro and the start of his fight), then B
   tapped for 600 frames. Judged: a corpse (enemy 0x6C with 200 HP, made in slots 0x49-0xCF by EntityCreateInRange,
@@ -91,18 +103,35 @@ samus-pseudo-screw-mars-demo   Her pseudo Screw Attack (the lead: "spin jumping 
   +0x2F4) moved in K and T.
 Mutations: SAMUS_PSEUDO_MUTATE=none (SM_MUT_NO_PSEUDO_SCREW): no pseudo screw; K fails (he lives, she is hurt);
   =figure (SM_MUT_PSEUDO_FIGURE): MARS's pseudo screw figure, as before; T fails (890 against 181).
-samus-chaos-statues-mars-demo   Chaos's statues lock her abilities while they cast (the lead, 2026-11-18: "Red statue:
+samus-chaos-statues-mars-demo   Chaos's statues lock her abilities while they live (the lead, 2026-11-18: "Red statue:
   Samus can't charge her beam / Blue statue: Samus can't use Screw Attack or Space Jump / Yellow Statue: Samus can't
-  use missiles"; src/samus/samus.c statue_lock). New as SAMUS (the demo's whole kit), Aria's room request into 11-20
-  (Chaos's first phase) at x 120, A tapped through his scene (300 frames), then B held for 620 frames, her energy
-  kept up (Aria's HP word every 40 frames). Every frame: which statues cast (slots 0x49-0x7F holding cvaos
-  sub_080A2B90; a statue casts while its +0x0B is 10, 30 or 20 for its index +0x22 0 red, 1 blue, 2 yellow), her
-  three equipment words (gEquipment +0x0A-+0x0C in her swap buffer) and her charge (gSamusData +0x0C). Judged: each
-  colour cast on 10 frames or more; on every frame a colour cast and had cast the frame before, its bits (red the
-  Charge Beam, blue the Space Jump and Screw Attack, yellow the four missile bits) are off, and on every frame it did
-  neither they are as before the fight; her charge stays 0 while the red statue casts and reaches 64 when it does not;
-  and after the statues have cast, a frame with none casting has her words as before the fight.
-Mutation: SAMUS_STATUES_MUTATE=none (SM_MUT_NO_STATUE_LOCK): nothing is locked; fails.
+  use missiles"; 2026-11-26: "The Chaos phase 1 statues didn't properly take Samus's abilities like we discussed",
+  "Remove the missile drain effect of the yellow statue. Just disable missile use while the statue lives";
+  src/samus/samus.c statue_lock, life.c life_pull). New as SAMUS (the demo's whole kit), Aria's room request into
+  11-20 (Chaos's first phase) at x 120, A tapped through his scene (300 frames), her energy kept up throughout. A statue
+  is a slot 0x49-0x7F holding cvaos sub_080A2B90, its index +0x22 (0 red, 1 blue, 2 yellow); it lives while its HP is
+  above 0; it casts while its +0x0B is 10, 30 or 20 for its index.
+  A  B held for 620 frames; every frame which statues live and which cast, her three equipment words (gEquipment
+     +0x0A-+0x0C in her swap buffer), her charge (gSamusData +0x0C) and her missile count (gEquipment +4). Judged:
+     each colour cast on 10 frames or more (the yellow spell, which takes a point of the MP word a frame, ran); on
+     every frame a colour lived and had lived the frame before its bits (red the Charge Beam, blue the Space Jump and
+     Screw Attack, yellow the four missile bits) are off, cast or not; her charge stays 0 (the red statue lives).
+  B  R held, B every 12 frames, 120 frames: no missile of hers is alive on any frame (her projectile types 10-14); and
+     her missile count after B is the one before A (the yellow spell's drain falls in A or in B, by its timing).
+  C  the red statue beaten: its HP written to 1 (the others' kept at 3000) and her beam tapped until it no longer lives
+     (at most 1200 frames), then 40 frames: the Charge Beam bit as before the fight, the blue's and the yellow's bits
+     still off; B held for 120 frames: her charge reaches 64.
+samus-chaos-orbs-mars-demo   Chaos's small orbs (lane GA, batch 14; the lead, 2026-11-26: "Chaos mini-orbs were really
+  hard to hit when shooting with a fully upgraded beam"; weapons.c high_live). The red statue's spell makes three shots
+  (update cvaos sub_080A33B8, hit handler sub_080A3504, HP 0, +0x72 bit 2 clear: Aria lets the player reach them) in
+  slots past 0x48. New as SAMUS (the demo's whole kit), 11-20, his scene; then 700 frames of L held and B every 8
+  (her beam diagonally up), her energy kept up. Judged: the orbs were there (their slot-frames), and at least three
+  of her hits (the hit pass's count, the last hit's slot, CTL+0x47) were on an orb.
+Mutation: SAMUS_ORBS_MUTATE=hponly (SM_MUT_HIGH_HP_ONLY): past 0x48 the pass takes only entities with HP, as before;
+  no hit on an orb; fails.
+Mutations (SAMUS_STATUES_MUTATE): =none (SM_MUT_NO_STATUE_LOCK): nothing is locked; fails A, B and C. =casting
+  (SM_MUT_LOCK_WHILE_CASTING): locked only while a statue casts, as before 2026-11-26; fails A and C. =drains
+  (SM_MUT_YELLOW_DRAINS): the yellow spell takes her missiles, as before (10 to 0, measured); fails the count.
 samus-chaos-arrival-mars-demo   Her arrival in Chaos's second phase (the lead, 2026-11-18: "Samus spawns in to the Chaos
   Phase 2 too low into the floor"; src/samus/samus.c, the resync when the engine moves slot 0). Two sessions, New as
   SOMA (the yardstick) and New as SAMUS: Aria's room request into 11-20, A tapped through Chaos's scene (300 frames),
@@ -238,6 +267,81 @@ def samus_graham(check="samus-graham-mars-demo", base="mars-demo"):
     res["falls"] = falls
     if falls < 3:
         P.append("Graham's HP fell %d times under 400 frames of her fire: %r" % (falls, res))
+    return finish(check, out, res, P)
+
+
+WPN = 0x0203DD00                                    # weapons.c's block: +0x1C hits, +0x30 type, +0x3E defence
+
+
+def samus_graham_core(check="samus-graham-core-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    import layout
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_GRAHAM_CORE_MUTATE", "")
+    img = image("graham-core-demo", base, mut, {"shield": "SM_MUT_SHOT_SHIELD"})
+    L = layout.load()
+    f1, hand, core, body = (L.to_combined("aria", a) for a in (0x080D4C98, 0x080D5E6C, 0x080D5E44, 0x080D5DF4))
+    res, P = {"mutation": mut or None, "base": base}, []
+    t, p = castle(img, out, "S", P)
+
+    def part(pred):
+        s = slots(t, lambda a: t.read(a + 0x36, 8) == GRAHAM and pred(a))
+        return P0 + s[0] * SLOT if s else None
+
+    try:
+        aria_room_request(t, 9, 4, 40, 120)
+        p.run(40)
+        t.keys("RIGHT")
+        p.run(60)
+        tap(t, "A", 700)
+        for i in range(1500):                          # his first form: HP 1 and her beam
+            t.write(0x0201327A, 16, 99)
+            a1 = part(lambda a: t.read(a + 0x80, 32) & ~1 == f1 and hp(t, a) > 0)
+            if a1 is None and part(lambda a: t.read(a + 0x80, 32) & ~1 == core):
+                break
+            if a1 is not None and hp(t, a1) > 1:
+                t.write(a1 + 0x34, 16, 1)
+            t.keys("B" if i % 8 < 2 else "A" if i % 8 == 4 else "none")
+            t.run(1)
+        for e in slots(t, lambda a: t.read(a + 0x36, 8) == GRAHAM and t.read(a + 0x80, 32) & ~1 == hand):
+            for o, b, v in ((0x34, 16, 0), (0x0A, 8, 0xF0), (0x0B, 8, 0), (0x0C, 8, 0)):
+                t.write(P0 + e * SLOT + o, b, v)
+        for i in range(34):
+            t.write(0x0201327A, 16, 99)
+            t.keys("RIGHT")
+            t.run(1)
+        t.keys("none")
+        t.run(10)
+        ac, ab = part(lambda a: t.read(a + 0x80, 32) & ~1 == core), part(lambda a: t.read(a, 32) & ~1 == body)
+        res["her"] = [W.a_x(t), room_y(t)]
+        res["core_hp0"], res["body_hp0"] = (hp(t, ac) if ac else None), (hp(t, ab) if ab else None)
+        cdef = t.read(ac + 0x3D, 8) if ac else None
+        hits = {}
+        for i in range(240):
+            t.write(0x0201327A, 16, 99)
+            t.write(0x0201327C, 16, 99)                # her missiles (Aria's MP word, life.c)
+            t.keys("UP+R+B" if i % 12 < 2 else "UP+R")
+            n = t.read(WPN + 0x1C, 32)
+            t.run(1)
+            if t.read(WPN + 0x1C, 32) != n:
+                k = "%d/d%d" % (t.read(WPN + 0x30, 16), t.read(WPN + 0x3E, 8))
+                hits[k] = hits.get(k, 0) + 1
+        t.keys("none")
+        res["hits"] = hits
+        res["core_hp1"], res["body_hp1"] = (hp(t, ac) if ac else None), (hp(t, ab) if ab else None)
+        res["core_missile_hits"] = sum(v for k, v in hits.items()
+                                       if 10 <= int(k.split("/")[0]) <= 14 and int(k.split("/d")[1]) == cdef)
+        t.shot(os.path.join(out, "core.png"))
+    finally:
+        t.close()
+    if res.get("core_hp0") is None or res.get("body_hp0") is None:
+        P.append("his second form's core or body was not found: %r" % res)
+    else:
+        if res["core_missile_hits"] < 3 or res["core_hp1"] >= res["core_hp0"]:
+            P.append("her missiles fired up at Graham's core did not hurt it: %r" % res)
+        if res["body_hp1"] != res["body_hp0"]:
+            P.append("his body's HP changed under her missiles (Aria's own attacks leave it): %r" % res)
     return finish(check, out, res, P)
 
 
@@ -785,72 +889,184 @@ STATUE_STATE = {0: 10, 1: 30, 2: 20}                # a statue's +0x0B while its
 LOCK_BITS = {0: (0, 0x01), 1: (2, 0x0C), 2: (1, 0x0F)}   # colour -> (word, bits): charge; SJ+SA; missiles
 
 
+SB_MISSILES = 0x02035800 + (0x03001314 - 0x03000000)  # gEquipment.currentMissiles (+4), her swap buffer
+SB_PROJ = 0x02035800 + 0x960                         # her projectiles (weapons.c SAMUS_BUF + 0x960), 16 of 0x20
+
+
 def samus_chaos_statues(check="samus-chaos-statues-mars-demo", base="mars-demo"):
     if C.base_unavailable(base):
         return C.base_unavailable(base)
     import layout
     out = C.out_dir(check)
     mut = os.environ.get("SAMUS_STATUES_MUTATE", "")
-    img = image("statues-demo", base, mut, {"none": "SM_MUT_NO_STATUE_LOCK"})
+    img = image("statues-demo", base, mut, {"none": "SM_MUT_NO_STATUE_LOCK", "casting": "SM_MUT_LOCK_WHILE_CASTING",
+                                            "drains": "SM_MUT_YELLOW_DRAINS"})
     upd = layout.load().to_combined("aria", 0x080A2B90) | 1          # cvaos sub_080A2B90, the statue
     res, P = {"mutation": mut or None, "base": base}, []
     t, p = castle(img, out, "S", P)
     rows = []
+
+    def statues():
+        """{index: slot address} of the statues in their slots."""
+        out_ = {}
+        for e in range(0x49, 0x80):
+            a = P0 + e * SLOT
+            if t.read(a, 32) == upd and t.read(a + 0x22, 8) < 3:
+                out_[t.read(a + 0x22, 8)] = a
+        return out_
+
+    def words():
+        return [t.read(SB_WORDS + w, 8) for w in range(3)]
+
+    try:
+        words0 = words()                               # her kit before his room (his statues live from his scene on)
+        aria_room_request(t, 11, 20, 120, 120)
+        p.run(40)
+        for i in range(300):                           # Chaos's scene
+            t.keys("A" if i % 8 < 2 else "none")
+            p.run(1)
+        miss0 = t.read(SB_MISSILES, 16)
+        # ---- A: B held (her charge), every frame which statues live and cast, her words, charge and missiles
+        t.keys("B")
+        for f in range(620):
+            if f % 40 == 0:
+                t.write(0x0201327A, 16, 99)            # her energy kept up
+            p.run(1)
+            alive = casting = 0
+            for k, a in statues().items():
+                if hp(t, a) > 0:
+                    alive |= 1 << k
+                if t.read(a + 0x0B, 8) == STATUE_STATE[k]:
+                    casting |= 1 << k
+            rows.append((alive, casting, words(), t.read(SB_CHARGE, 8), t.read(SB_MISSILES, 16)))
+            if f in (200, 260):
+                t.shot(os.path.join(out, "f%03d.png" % f))
+        t.keys("none")
+        p.run(4)
+        res["A"] = {"missiles_before": miss0, "missiles_after": t.read(SB_MISSILES, 16)}
+        # ---- B: missiles asked for
+        fired, mb0 = 0, t.read(SB_MISSILES, 16)
+        for f in range(120):
+            if f % 40 == 0:
+                t.write(0x0201327A, 16, 99)
+            t.keys("R+B" if f % 12 < 2 else "R")
+            p.run(1)
+            fired += sum(1 for k in range(16) if t.read(SB_PROJ + k * 0x20, 8) & 1
+                         and 10 <= t.read(SB_PROJ + k * 0x20 + 0x0F, 8) <= 14)
+        t.keys("none")
+        p.run(4)
+        res["B"] = {"missile_frames": fired, "missiles_before": mb0, "missiles_after": t.read(SB_MISSILES, 16)}
+        # ---- C: the red statue beaten (the others kept at their HP), then her words and her charge
+        st = statues()
+        res["C"] = {"red_found": 0 in st}
+        if 0 in st:
+            t.write(st[0] + 0x34, 16, 1)
+            gone_at = None
+            for f in range(1200):
+                if f % 40 == 0:
+                    t.write(0x0201327A, 16, 99)
+                for k, a in statues().items():
+                    if k and hp(t, a) > 0:
+                        t.write(a + 0x34, 16, 3000)
+                t.keys("B" if f % 8 < 2 else "none")
+                p.run(1)
+                s0 = statues().get(0)
+                if s0 is None or hp(t, s0) <= 0:
+                    gone_at = f
+                    break
+            t.keys("none")
+            p.run(40)
+            alive = sum(1 << k for k, a in statues().items() if hp(t, a) > 0)
+            wc = words()
+            t.keys("B")
+            ch = 0
+            for f in range(120):
+                p.run(1)
+                ch = max(ch, t.read(SB_CHARGE, 8))
+            t.keys("none")
+            res["C"].update({"gone_at": gone_at, "alive": alive, "words": wc, "charge_max": ch})
+            t.shot(os.path.join(out, "C.png"))
+    finally:
+        t.close()
+    res["words0"] = words0
+    cast = {k: [i for i, r in enumerate(rows) if (r[1] >> k) & 1] for k in range(3)}
+    res["cast_frames"] = {k: (len(v), v[:1] + v[-1:]) for k, v in cast.items()}
+    res["alive_frames"] = {k: sum(1 for r in rows if (r[0] >> k) & 1) for k in range(3)}
+    wrong = []
+    for i in range(1, len(rows)):
+        for k, (w, bits) in LOCK_BITS.items():
+            if (rows[i][0] >> k) & 1 and (rows[i - 1][0] >> k) & 1 and rows[i][2][w] & bits & words0[w]:
+                wrong.append((i, k, "on while its statue lives", rows[i][2], "casting" if (rows[i][1] >> k) & 1
+                              else "not casting"))
+    res["wrong"] = wrong[:12]
+    res["charge_max_A"] = max(r[3] for r in rows) if rows else None
+    for k, name in ((0, "red"), (1, "blue"), (2, "yellow")):
+        if len(cast[k]) < 10:
+            P.append("A: the %s statue (index %d) did not cast: %r" % (name, k, res["cast_frames"]))
+        if res["alive_frames"][k] < len(rows) - 2:
+            P.append("A: the %s statue did not live through the phase: %r" % (name, res["alive_frames"]))
+    if wrong:
+        P.append("A: her abilities were on while their statues lived: %r" % wrong[:6])
+    if res["charge_max_A"] != 0:
+        P.append("A: her charge reached %r while the red statue lived" % res["charge_max_A"])
+    if res["B"]["missiles_after"] != res["A"]["missiles_before"]:
+        P.append("A, B: her missiles went from %d to %d while the yellow statue lived (it cast on %d frames of A)"
+                 % (res["A"]["missiles_before"], res["B"]["missiles_after"], len(cast[2])))
+    if res["B"]["missile_frames"]:
+        P.append("B: she fired missiles while the yellow statue lived: %r" % res["B"])
+    c = res["C"]
+    if not c.get("red_found") or c.get("gone_at") is None:
+        P.append("C: the red statue was not beaten: %r" % c)
+    else:
+        w = c["words"]
+        if c["alive"] != 6:
+            P.append("C: not the blue and the yellow statue alone alive after the red one fell: %r" % c)
+        if (w[0] & 1) != (words0[0] & 1):
+            P.append("C: her Charge Beam was not given back when the red statue fell: %r (before %r)" % (w, words0))
+        if w[2] & 0x0C & words0[2] or w[1] & 0x0F & words0[1]:
+            P.append("C: the blue's or the yellow's abilities came back with the red's: %r" % w)
+        if c["charge_max"] < 64:
+            P.append("C: her charge after the red statue fell: %r (64 a full charge)" % c["charge_max"])
+    return finish(check, out, res, P)
+
+
+def samus_chaos_orbs(check="samus-chaos-orbs-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    import layout
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_ORBS_MUTATE", "")
+    img = image("orbs-demo", base, mut, {"hponly": "SM_MUT_HIGH_HP_ONLY"})
+    orb = layout.load().to_combined("aria", 0x080A33B8) | 1             # cvaos sub_080A33B8, the red spell's shots
+    res, P = {"mutation": mut or None, "base": base, "orb_slot_frames": 0, "hits": 0, "orb_hits": 0}, []
+    t, p = castle(img, out, "S", P)
     try:
         aria_room_request(t, 11, 20, 120, 120)
         p.run(40)
         for i in range(300):                           # Chaos's scene
             t.keys("A" if i % 8 < 2 else "none")
             p.run(1)
-        words0 = [t.read(SB_WORDS + w, 8) for w in range(3)]
-        t.keys("B")                                    # her charge held through the fight
-        for f in range(620):
+        for f in range(700):
             if f % 40 == 0:
-                t.write(0x0201327A, 16, 99)            # her energy kept up
+                t.write(0x0201327A, 16, 99)
+            t.keys("L+B" if f % 8 < 2 else "L")
+            n = t.read(WPN + 0x1C, 32)
             p.run(1)
-            casting = 0
-            for e in range(0x49, 0x80):
-                a = P0 + e * SLOT
-                if t.read(a, 32) == upd:
-                    k = t.read(a + 0x22, 8)
-                    if k < 3 and t.read(a + 0x0B, 8) == STATUE_STATE[k]:
-                        casting |= 1 << k
-            rows.append((casting, [t.read(SB_WORDS + w, 8) for w in range(3)], t.read(SB_CHARGE, 8),
-                         t.read(LOCK + 3, 8)))
-            if f in (200, 260):
-                t.shot(os.path.join(out, "f%03d.png" % f))
+            d = t.read(WPN + 0x1C, 32) - n
+            if d:
+                res["hits"] += d
+                if t.read(P0 + t.read(0x0203B000 + 0x47, 8) * SLOT, 32) == orb:
+                    res["orb_hits"] += d
+            res["orb_slot_frames"] += sum(1 for e in range(0x49, 0xD0) if t.read(P0 + e * SLOT, 32) == orb)
+            if f == 350:
+                t.shot(os.path.join(out, "f350.png"))
         t.keys("none")
-        p.run(4)
-        words1 = [t.read(SB_WORDS + w, 8) for w in range(3)]
     finally:
         t.close()
-    res.update({"words0": words0, "words1": words1, "room": None})
-    cast = {k: [i for i, r in enumerate(rows) if (r[0] >> k) & 1] for k in range(3)}
-    res["cast_frames"] = {k: (len(v), v[:1] + v[-1:]) for k, v in cast.items()}
-    wrong = []
-    for i in range(1, len(rows)):
-        for k, (w, bits) in LOCK_BITS.items():
-            both = (rows[i][0] >> k) & 1 and (rows[i - 1][0] >> k) & 1
-            neither = not (rows[i][0] >> k) & 1 and not (rows[i - 1][0] >> k) & 1
-            have = rows[i][1][w] & bits & words0[w]
-            if both and have:
-                wrong.append((i, k, "on while casting", rows[i][1]))
-            if neither and have != bits & words0[w]:
-                wrong.append((i, k, "off while not casting", rows[i][1]))
-    res["wrong"] = wrong[:12]
-    red = [rows[i][2] for i in cast[0][1:]]
-    other = [r[2] for r in rows if not r[0] & 1]
-    res["charge_red_max"], res["charge_else_max"] = max(red or [None]), max(other or [None])
-    for k, name in ((0, "red"), (1, "blue"), (2, "yellow")):
-        if len(cast[k]) < 10:
-            P.append("the %s statue (index %d) did not cast: %r" % (name, k, res["cast_frames"]))
-    if wrong:
-        P.append("her abilities did not follow the statues: %r" % wrong[:6])
-    if not red or max(red) != 0 or not other or max(other) < 64:
-        P.append("her charge under the red statue: max %r (and %r elsewhere, from 64 a full charge)"
-                 % (res["charge_red_max"], res["charge_else_max"]))
-    if not any(r[0] == 0 and r[1] == words0 for r in rows[max(cast[0] + cast[1] + cast[2] or [0]) // 2:]):
-        P.append("her kit was not given back after the statues cast: %r" % words0)
+    if res["orb_slot_frames"] < 100:
+        P.append("the red statue's small orbs were not there: %r" % res)
+    elif res["orb_hits"] < 3:
+        P.append("her beam hit the small orbs %d times: %r" % (res["orb_hits"], res))
     return finish(check, out, res, P)
 
 
@@ -1040,7 +1256,7 @@ def samus_door_boost(check="samus-door-boost-mars-demo", base="mars-demo"):
     return finish(check, out, res, P)
 
 
-CHECKS = {"samus-door-boost-mars-demo": samus_door_boost, "samus-dryad-seed-mars-demo": samus_dryad_seed, "samus-chaos-arrival-mars-demo": samus_chaos_arrival, "samus-chaos-statues-mars-demo": samus_chaos_statues, "samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
-          "samus-freeze-axe-mars-demo": samus_freeze_axe, "samus-julius-crouch-mars-demo": samus_julius_crouch, "samus-graham-mars-demo": samus_graham, "samus-corpses-mars-demo": samus_corpses,
+CHECKS = {"samus-door-boost-mars-demo": samus_door_boost, "samus-dryad-seed-mars-demo": samus_dryad_seed, "samus-chaos-arrival-mars-demo": samus_chaos_arrival, "samus-chaos-statues-mars-demo": samus_chaos_statues, "samus-chaos-orbs-mars-demo": samus_chaos_orbs, "samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
+          "samus-freeze-axe-mars-demo": samus_freeze_axe, "samus-julius-crouch-mars-demo": samus_julius_crouch, "samus-graham-mars-demo": samus_graham, "samus-graham-core-mars-demo": samus_graham_core, "samus-corpses-mars-demo": samus_corpses,
           "samus-freeze-camera-mars-demo": samus_freeze_camera, "samus-gear-drop-mars-demo": samus_gear_drop,
           "samus-grand-cross-mars-demo": samus_grand_cross}

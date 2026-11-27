@@ -13,6 +13,18 @@ goal-books-mars-demo   The books' text (src/aria/goal.c 1; tools/rando/patch/cas
   Aria's (two lines each).
 Mutation: GOAL_CASTLE_MUTATE=notext (ARIA_MUT_GOAL_NO_TEXT): Aria's text; fails.
 
+goal-books-station-mars-demo   The books' text in Soma's menu on the station (batch 14; the lead, 2026-11-26: "I had
+  one seed where the book text was fully vanilla, but the spoiler log indicated they had been randomized";
+  src/soma/texts.c goal_book). Its own image: make samus-mode's options (Mina's "Return to the station?") with the
+  goal and this module's SeedSpec. New as SOMA, Mina's question, Yes: he is the hero at the station
+  (soma_walker.to_station); his record holds the three Ancient Books and no other use item; START, DOWN, DOWN, A (his
+  ITEM USE page, Am +7 page 3, the cursor on Ancient Book 1), DOWN (Ancient Book 3; the list's entry checked each
+  time). Judged on the description box (screen rows 128-151, x 38-229): for each book the image's pixels differ from
+  those of the same image built with ARIA_MUT_GOAL_NO_TEXT (Aria's own text in every menu), and book 1's differ from
+  book 3's.
+Mutation: GOAL_CASTLE_MUTATE=stationbooks (SOMA_MUT_GOAL_BOOKS_ARIA: only his station menu and the station's pickup
+  box read Aria's own text, as before 2026-11-26); fails.
+
 goal-graham-mars-demo   Graham's rolled souls (goal.c 2). In 09-04: his scene (A tapped, 700 frames), then his
   first form's HP written to 1 while Samus fires (B), and once his second form fights, its two parts put in their hit
   handlers' lethal states (0xF0 and 0xE0, as cvaos sub_080D5E6C and sub_080D5E44 do on a lethal hit), then A tapped.
@@ -67,16 +79,19 @@ from . import _common as C
 from . import adventure_play as AP
 from . import demo_world as W
 from . import samus_late as SL
+from . import soma_menu as SM
+from . import soma_walker as SW
 from . import swap_statue as SS
 from .crossing_progress import aria_room_request
 
 import savelayout  # noqa: E402
+import sram_trace as T  # noqa: E402
 
 BASE = "mars-demo"
 MUTATIONS = {"notext": "ARIA_MUT_GOAL_NO_TEXT", "vanilla": "ARIA_MUT_GOAL_VANILLA_SOULS",
              "noworld": "ARIA_MUT_GOAL_NO_WORLD", "noseal": "ARIA_MUT_GOAL_NO_SEAL", "nofire": None,
              "falls": "SM_MUT_ENDING_FALLS", "nodialogue": "ARIA_MUT_SWAP_NO_DIALOGUE",
-             "nosmoke": "ARIA_MUT_GOAL_NO_SMOKE"}
+             "nosmoke": "ARIA_MUT_GOAL_NO_SMOKE", "stationbooks": "SOMA_MUT_GOAL_BOOKS_ARIA"}
 SOULS = (("red", "Gladiator", "aria.52a", "Winged Skeleton"), ("blue", "Curly", "aria.614", "Blue Crow"),
          ("yellow", "Quezlcoatl", "aria.71b", "Peeping Eye"))
 SEED_SOULS = (0x2A, 0x14, 0x1B)
@@ -207,6 +222,78 @@ def goal_books(check="goal-books-mars-demo"):
             P.append("Ancient Book %d: the description is not the seed's one-line text: %r" % (b, res["book%d" % b]))
     if _crop(s[1], line1) == _crop(s[3], line1):
         P.append("Ancient Books 1 and 3 show the same text")
+    return finish(check, out, res, P)
+
+
+def station_image(define=None):
+    """make samus-mode's options (soma_quarantine_bay.build_image's) with the goal and this module's SeedSpec."""
+    out = C.out_dir("goal-castle-images")
+    path = os.path.join(out, "seedspec.json")
+    with open(path, "w") as f:
+        json.dump(spec(), f, indent=1)
+    sm = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["samus_mode"]
+    opts = dict(C.base_opts(BASE))
+    opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
+                     samus_mode=True, samus_pickups="seeds/samus-pickups.json", soma_pickups="seeds/soma-pickups.json"))
+    if define:
+        opts["defines"] = {define: 1}
+    img, info = C.build_variant("goal-station" + C.base_suffix(BASE) + ("-" + define if define else ""), units="all",
+                                front_end=True, hero_screen=True, hero_units=True, links=sm["links"], one_pool=True,
+                                goal=True, seed_tables=path, **opts)
+    return img
+
+
+BOOKS = (26, 27, 28)                               # Aria's use items: Ancient Book 1-3 (descriptions 374-376)
+
+
+def station_books_session(img, out, tag, P):
+    t = T.Tracer(img, os.path.join(out, "tmp-" + tag), timeout=150)
+    p = AP.Play(t, P)
+    shots, res = {}, {}
+    try:
+        SW.to_station(t, p, P)
+        t.run(60)
+        for i in range(26):
+            t.write(SM.PB + 0x38 + i, 8, 0)            # no other use item in his list
+        for i in BOOKS:
+            t.write(SM.PB + 0x38 + i, 8, 1)
+        t.run(10)
+        for k, n in (("START", 40), ("DOWN", 8), ("DOWN", 8), ("A", 40)):
+            SM.press(t, k, n)
+        for b, k in ((1, None), (3, "DOWN")):
+            if k:
+                SM.press(t, k, 12)
+            am = SM.am(t)
+            lst = list(t.mem(SM.WK_LIST, max(1, t.read(SM.WK_COUNT, 8))))
+            res["book%d" % b] = {"page": am["page"], "cur": am["cur"], "list": lst,
+                                 "item": lst[am["cur"]] if am["cur"] < len(lst) else None}
+            shots[b] = t.pixels(os.path.join(out, "%s-book%d.png" % (tag, b)))
+    finally:
+        t.close()
+    return shots, res
+
+
+def goal_books_station(check="goal-books-station-mars-demo"):
+    if C.base_unavailable(BASE):
+        return C.base_unavailable(BASE)
+    out = C.out_dir(check)
+    mut = _mutation()
+    res, P = {"mutation": mut or None}, []
+    s, res["S"] = station_books_session(station_image(MUTATIONS[mut] if mut == "stationbooks" else None), out, "S", P)
+    v, res["V"] = station_books_session(station_image(MUTATIONS["notext"]), out, "V", P)
+    box = (128, 152)
+    for tag, r in (("S", res["S"]), ("V", res["V"])):
+        for b, item in ((1, BOOKS[0]), (3, BOOKS[2])):
+            e = r["book%d" % b]
+            if e["page"] != 3 or e["item"] != item:
+                P.append("%s: his ITEM USE page is not on Ancient Book %d: %r" % (tag, b, e))
+    for b in (1, 3):
+        same = _crop(s[b], box) == _crop(v[b], box)
+        res["book%d_differs_from_aria" % b] = not same
+        if same:
+            P.append("Ancient Book %d in his menu on the station: Aria's own text, not the seed's" % b)
+    if _crop(s[1], box) == _crop(s[3], box):
+        P.append("Ancient Books 1 and 3 show the same text in his menu on the station")
     return finish(check, out, res, P)
 
 
@@ -536,4 +623,4 @@ def goal_finale_statue(check="goal-finale-statue-mars-demo"):
 
 CHECKS = {"goal-books-mars-demo": goal_books, "goal-graham-mars-demo": goal_graham, "goal-seal-mars-demo": goal_seal,
           "goal-julius-mars-demo": goal_julius, "goal-ending-mars-demo": goal_ending,
-          "goal-finale-statue-mars-demo": goal_finale_statue}
+          "goal-finale-statue-mars-demo": goal_finale_statue, "goal-books-station-mars-demo": goal_books_station}
