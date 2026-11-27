@@ -1,0 +1,257 @@
+"""A Samus item taken in the castle shows vanilla Fusion's message for it in a two-line box, and the game waits for A
+(batch 16, lane C; the lead, 2026-11-27: "Samus item descriptions shouid match vanilla when Soma picks them up", the
+castle's box "Two-line dialogue box", and "Yes, same box" for Samus's own castle takes; m14-foreign-items.md 14;
+src/aria/fmsg.c, src/kernel/include/fmsg.h). The station's part is foreign_messages.py.
+
+castle-messages  One image: the bare MARS base, the front end with the hero question, the hero units, the test unit
+        hero-probe, the station's playtest table, --one-pool, and the castle's playtest table with 00-05's flag-17
+        pickup made Bombs (a message with a button) beside its flag-64 Energy Tank. What the box must say is worked
+        out here from the user's vanilla Fusion ROM: vanilla's English message table (0x0879CDF4, language 2) at the
+        item's vanilla entry, its two lines put into Aria's text format by fmsg.c's rule (Fusion's letters, figures and
+        signs; its tags give nothing; a button its name).
+          A  New as SOMA, 00-05: the Bombs moved onto him and taken. The box comes up (fmsg.h state 2) with the two
+             lines wanted, byte for byte; BG0 map rows 5-8 name the glyph area's tile rows 1-4 in palette row 14 and
+             those tiles hold ink; a picture. While it is up: RIGHT held 30 frames moves him not a pixel, Aria's
+             invulnerability counter of the player is 1 or more, gEwramData+0xA074 bit 1 is clear and START opens no
+             pause menu (gEwramData+0x64 stays 1, the box stays). A: the box closes (the cells and the glyph area
+             zero, the scene hold off, the START bit as before) and LEFT moves him again. Then the Energy Tank
+             (flag 64): its two lines; A closes it.
+          B  New as SAMUS, Sector 1's west tube and LEFT into the castle, 00-05: the Bombs moved onto her and taken:
+             the same box with the same lines, held still, START refused, A closes it and she moves again.
+Mutation (CASTLE_MESSAGES_MUTATE=name-box: SM_PK_MUT_FMSG_NAME, Aria's one-line name box as before): fails.
+Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
+"""
+import json
+import os
+import struct
+
+from . import _common as C
+from . import frontend_common as F
+from .demo_world import a_room, a_x
+from .foreign_items import aria_in_play, take_onto_him, to_room, TUBE_ROOM
+from .samus_pickups import _symbol
+from .soma_life import Play
+
+import layout  # noqa: E402
+import samus_pickups as SAP  # noqa: E402
+import verify_roms  # noqa: E402
+
+BASE = "mars"
+MUT_DEFINES = {"name-box": "SM_PK_MUT_FMSG_NAME"}
+FM = 0x0203F200                            # src/kernel/include/fmsg.h: the box's state, +0x10 and +0x40 its lines
+GLYPHS, GLYPH_BYTES = 0x06005000, 0x1800
+BG0_MAP, MAP_ROW = 0x0600E000, 5
+A074, IN_PLAY, PLAYER, SCENE = 0x0200A074, 0x02000064, 0x020004E4, 0x0200042C
+LOOKUP, ENGLISH = 0x0879CDF4, 2            # Fusion's MessageTextPtrs (mf_u.sym), language 2 English
+BOMBS, ENERGY_TANK = 6, 25                 # MARS's upgrade ids
+MARS_ENTRY = {6: 7, 25: 50}                # MARS's English table entries (fmsg.h fmsg_entry)
+BUTTONS = ("Up", "Down", "Left", "Right", "A", "B", "L", "R")
+
+
+def mutation():
+    m = os.environ.get("CASTLE_MESSAGES_MUTATE", "")
+    if m and m not in MUT_DEFINES:
+        raise ValueError("CASTLE_MESSAGES_MUTATE must be one of %s" % ", ".join(MUT_DEFINES))
+    return m
+
+
+def vanilla_lines(van, up):
+    """The vanilla message of MARS's upgrade `up`, as fmsg.c must put it: two lines in Aria's text format."""
+    k = MARS_ENTRY[up]
+    k = k - 1 if k <= 22 else k - 11
+    lst = struct.unpack_from("<I", van, LOOKUP + 4 * ENGLISH - 0x08000000)[0]
+    a = struct.unpack_from("<I", van, lst + 4 * k - 0x08000000)[0] - 0x08000000
+    lines, cur = [], ""
+    while True:
+        c = struct.unpack_from("<H", van, a)[0]
+        a += 2
+        if c == 0xFF00:
+            break
+        if c in (0xFE00, 0xFD00):
+            lines.append(cur)
+            cur = ""
+            if len(lines) == 2:
+                break
+            continue
+        hi = c >> 8
+        if 0x80 <= hi <= 0x83 or hi == 0xE1 or c >> 12 in (9, 0xA):
+            continue
+        if 0x300 <= c < 0x310:
+            cur += "" if c & 1 else BUTTONS[(c - 0x300) >> 1]
+        elif c == 0x42:
+            cur += '"'
+        elif 0x40 <= c < 0x60:
+            cur += chr(c - 0x20)
+        elif 0x81 <= c <= 0x9A:
+            cur += chr(ord("A") + c - 0x81)
+        elif 0xC1 <= c <= 0xDA:
+            cur += chr(ord("a") + c - 0xC1)
+        else:
+            cur += "?"
+    if len(lines) < 2:
+        lines.append(cur)
+    return [b"\x01\x00" + ln.rstrip(" ").encode("latin-1") + b"\x0a\x00" for ln in lines[:2]]
+
+
+def castle_seed(out):
+    """seeds/samus-pickups.json with 00-05's flag-17 pickup (x 208, y 248) made Bombs."""
+    s = SAP.load("seeds/samus-pickups.json")
+    rows = [r for r in s["pickups"] if r["room"] == "00-05" and (r["x"], r["y"]) == (208, 248)]
+    if len(rows) != 1:
+        raise RuntimeError("the castle seed has no single pickup at 00-05 (208, 248)")
+    rows[0]["gets"] = "Bombs"
+    s["name"] = "castle-messages"
+    path = os.path.join(out, "castle-seed.json")
+    with open(path, "w") as f:
+        json.dump(s, f, indent=1)
+    return path
+
+
+def box_state(t):
+    b = bytes(t.mem(FM, 0x70))
+
+    def line(o):
+        x = b[o:o + 48]
+        return x[:x.index(b"\x0a") + 2] if b"\x0a" in x else x
+
+    return {"phase": b[0], "timer": b[1], "up": b[3], "opened": b[4], "closed": b[5], "a074_saved": b[6],
+            "col": b[7], "cols": b[8], "entry": b[9], "vanilla_table": b[10], "waited": b[11],
+            "lines": [line(0x10), line(0x40)]}
+
+
+def cells_named(t, col, cols):
+    """Whether BG0 map rows 5-8, columns col.., name the glyph area's tile rows 1-4 in palette row 14."""
+    m = bytes(t.mem(BG0_MAP, 0x800))
+    for r in range(4):
+        for c in range(col, col + cols):
+            if struct.unpack_from("<H", m, 2 * ((MAP_ROW + r) * 32 + c))[0] != (14 << 12 | (0x280 + (1 + r) * 32 + c)):
+                return False
+    return True
+
+
+def rows_clear(t):
+    m = bytes(t.mem(BG0_MAP, 0x800))
+    return not any(m[2 * MAP_ROW * 32:2 * (MAP_ROW + 4) * 32])
+
+
+def take(t, delta, ours, flag, up, want_lines, tag, out, r, want, hold_test=True):
+    want(take_onto_him(t, delta, ours, flag), "%s: the flag-%d item was not taken", tag, flag)
+    for _ in range(10):
+        if t.read(FM, 8) == 2:
+            break
+        t.run(1)
+    t.run(4)
+    st = box_state(t)
+    r["box"] = dict(st, lines=[x.hex() for x in st["lines"]])
+    want(st["phase"] == 2, "%s: the box is not up (state %r)", tag, r["box"])
+    want(st["up"] == up, "%s: the box is for upgrade %r, wanted %d", tag, st["up"], up)
+    want(st["lines"] == want_lines, "%s: the box's lines %r are not vanilla's %r", tag, st["lines"], want_lines)
+    r["cells"] = cells_named(t, st["col"], st["cols"])
+    want(r["cells"] and st["cols"] >= 8, "%s: BG0 rows 5-8 do not show the box (col %r, cols %r)", tag, st["col"],
+         st["cols"])
+    g = bytes(t.mem(GLYPHS + 32 * 32, 4 * 32 * 32))
+    r["ink"] = sum(1 for b in g if b)
+    want(r["ink"] > 200, "%s: the box's glyph tiles hold little ink (%d bytes)", tag, r["ink"])
+    t.shot(os.path.join(out, "%s-box.png" % tag))
+    if hold_test:
+        x0 = a_x(t)
+        t.keys("RIGHT")
+        t.run(30)
+        t.keys("none")
+        r["x_moved_held"] = a_x(t) - x0
+        want(r["x_moved_held"] == 0, "%s: RIGHT moved the hero %d px while the box was up", tag, r["x_moved_held"])
+        r["invulnerable"] = t.read(PLAYER + 0x1E, 8)
+        want(r["invulnerable"] >= 1, "%s: Aria's invulnerability counter is %d while the box is up", tag,
+             r["invulnerable"])
+        r["a074"] = t.read(A074, 8)
+        want(not r["a074"] & 2, "%s: START and SELECT still open the menus (0x0200A074 = 0x%02X)", tag, r["a074"])
+        t.keys("START")
+        t.run(2)
+        t.keys("none")
+        t.run(20)
+        r["in_play_after_start"] = t.read(IN_PLAY, 8)
+        want(r["in_play_after_start"] == 1 and t.read(FM, 8) == 2,
+             "%s: START opened something while the box was up (gEwramData+0x64 %r)", tag, r["in_play_after_start"])
+    t.run(30)
+    t.keys("A")
+    t.run(2)
+    t.keys("none")
+    t.run(4)
+    st2 = box_state(t)
+    r["closed"] = {"phase": st2["phase"], "rows_clear": rows_clear(t),
+                   "glyphs_clear": not any(bytes(t.mem(GLYPHS, GLYPH_BYTES))),
+                   "scene_bit0": t.read(SCENE) & 1, "a074": t.read(A074, 8)}
+    want(st2["phase"] == 0 and r["closed"]["rows_clear"] and r["closed"]["glyphs_clear"]
+         and not r["closed"]["scene_bit0"] and (r["closed"]["a074"] & 2) == (st["a074_saved"] & 2),
+         "%s: A did not close the box cleanly: %r", tag, r["closed"])
+    if hold_test:
+        t.run(10)
+        x0 = a_x(t)
+        t.keys("LEFT")                     # (RIGHT walks into 00-05's canister of ours, the table's Missiles)
+        t.run(20)
+        t.keys("none")
+        r["x_moved_after"] = a_x(t) - x0
+        want(r["x_moved_after"] != 0, "%s: the hero is still held after the box closed", tag)
+
+
+def castle_messages(check="castle-messages"):
+    if C.base_unavailable(BASE):
+        return C.base_unavailable(BASE)
+    out = C.out_dir(check)
+    mut = mutation()
+    o = dict(C.base_opts(BASE))
+    o.update(units="all", front_end=True, hero_screen=True, hero_units=True, test_hooks="hero-probe",
+             samus_pickups=castle_seed(out), soma_pickups="seeds/soma-pickups.json", one_pool=True,
+             defines={MUT_DEFINES[mut]: 1} if mut else None)
+    img, info = C.build_variant("castle-messages" + ("-" + mut if mut else ""), **o)
+    van = verify_roms.verified_rom("fusion")
+    delta = layout.load().aria_delta
+    ours = _symbol(os.path.join(C.projconfig.ROOT, info["units"]["samus"]["elf"]), "sm_pk_update")
+    want_bombs, want_tank = vanilla_lines(van, BOMBS), vanilla_lines(van, ENERGY_TANK)
+    problems = []
+    res = {"base": BASE, "mutation": mut or None,
+           "want": {"bombs": [x.hex() for x in want_bombs], "energy_tank": [x.hex() for x in want_tank]}}
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    A = res["A"] = {"bombs": {}, "energy_tank": {}}
+    p = Play(img, out, "tmp-a")
+    t = p.t
+    try:
+        aid = p.new(soma=True)
+        want(aid is not None and aria_in_play(t), "A: New as Soma did not reach the castle (%r)", aid)
+        want(to_room(t, 0, 5, 215, 300), "A: 00-05 was not entered")
+        t.run(10)
+        take(t, delta, ours, 17, BOMBS, want_bombs, "A-bombs", out, A["bombs"], want)
+        take(t, delta, ours, 64, ENERGY_TANK, want_tank, "A-energy-tank", out, A["energy_tank"], want,
+             hold_test=False)
+    finally:
+        t.close()
+    B = res["B"] = {"bombs": {}}
+    p = Play(img, out, "tmp-b")
+    t = p.t
+    try:
+        aid = p.new(soma=False)
+        want(aid is not None and p.fusion_lit(), "B: New as Samus did not reach the station (%r)", aid)
+        aid = p.exit_to(TUBE_ROOM)
+        want(aid == TUBE_ROOM and p.fusion_lit(), "B: no arrival in Sector 1's tube room (%r)", aid)
+        t.keys("LEFT")
+        aid = F.catch_entry(t, 400)
+        t.keys("none")
+        want(aid is not None and aid & 0x8000 and aria_in_play(t), "B: LEFT made no crossing into the castle (%r)",
+             aid)
+        want(to_room(t, 0, 5, 215, 300), "B: 00-05 was not entered")
+        t.run(10)
+        take(t, delta, ours, 17, BOMBS, want_bombs, "B-bombs", out, B["bombs"], want)
+        B["room"] = list(a_room(t))
+    finally:
+        t.close()
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
+CHECKS = {"castle-messages": castle_messages}

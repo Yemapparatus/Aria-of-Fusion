@@ -40,7 +40,7 @@ def facts(t):
             "mark": "0x%04X" % cell(t, 4, 3), "c0": "0x%04X" % cell(t, 6, 3), "c1": "0x%04X" % cell(t, 7, 3),
             "ink": any(tiles), "cb0_layers": [i for i in range(1, 4) if ((bg[i] >> 2) & 3) == 0
                                               and ((d & (0x100 << i)) or bg[i])],
-            "ctl": AS.controllable(t)}
+            "ctl": AS.controllable(t), "pal13_15": t.mem(0x05000000 + 13 * 32, 96).hex()}
 
 
 def rooms(spec):

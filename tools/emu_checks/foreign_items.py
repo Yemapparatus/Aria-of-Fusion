@@ -30,9 +30,9 @@ foreign-castle    a Samus item in the castle taken as Soma. Session C, New with 
      The room request into 00-05: the table's two room pickups there (flag 17, Missile Tank; flag 64, made an infant
      Metroid) are Fusion items of ours although he is the hero, and her rows 2 and 3 hold Fusion's common OBJ rows 3
      and 4 (read from the image) while they are on his screen. Each moved onto him: taken by Aria's contact rule;
-     his player block is as before; Aria's flag is set; the box's text id is Missile Tank's of his takes (0x7F38; no
-     "Samus: " since 2026-11-22) and the
-     Metroid's (0x7F3C); the live foreign record holds one Missile Tank in her part and one Metroid in the station's.
+     his player block is as before; Aria's flag is set; the Missile Tank asks for the castle's two-line box of its
+     vanilla Fusion message (0xF018 recorded, batch 16; A closes it; castle-messages judges the box) and the
+     Metroid for Aria's box with its own text id (0x7F3C); the live foreign record holds one Missile Tank in her part and one Metroid in the station's.
      A save (the probe's in Aria: Aria's slot and the kernel's commit) and a death: Continue in the castle; the record
      is still so and neither pickup comes back in 00-05. A power cycle and Continue: the same. The room request into
      03-23 and RIGHT through its door: the station with him as the hero; there the Metroid is in MARS's count
@@ -453,10 +453,17 @@ def castle_session(img, info, out, want, S, ours, res):
             t.run(2)
             boxes[flag] = t.read(PKA + 0x2E, 16)
             want(SPK.flag_set(t, flag), "C: Aria's flag %d not set", flag)
+            if flag == 17:                   # batch 16: her Missile Tank's two-line box (src/aria/fmsg.c) holds
+                t.run(30)                    # him until A (castle-messages judges it)
+                t.keys("A")
+                t.run(2)
+                t.keys("none")
+                t.run(6)
         t.shot(os.path.join(out, "C-taken.png"))
         r["boxes"] = {k: "0x%04X" % v for k, v in boxes.items()}
-        want(boxes.get(17) == 0x7F00 + 32 + U_MISSILE_TANK and boxes.get(64) == 0x7F00 + 32 + U_METROID,
-             "C: the boxes' text ids %r", r["boxes"])
+        want(boxes.get(17) == 0xF000 + U_MISSILE_TANK and boxes.get(64) == 0x7F00 + 32 + U_METROID,
+             "C: the boxes asked %r (her Missile Tank's two-line box 0xF018, batch 16; the Metroid's 0x7F3C)",
+             r["boxes"])
         blk1 = bytes(t.mem(BLK, 0x190))
         diff = [i for i in range(0x190) if blk0[i] != blk1[i] and i not in range(0x1E, 0x22)]
         r["block_changed"] = diff

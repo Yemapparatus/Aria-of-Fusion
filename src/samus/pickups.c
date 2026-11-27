@@ -124,6 +124,7 @@ typedef void (*entity_fn)(u8 *e);
  * graphic 30 (UpgradeSprite_InfantMetroid, enums.inc), not its upgrade id. */
 #include "kernel.h"
 #include "foreign.h"
+#include "fmsg.h"
 #define U_METROID      28u
 /* Lane D, 2026-11-22: Soma's charged swing may lie at a castle pickup too (the seed's "special"; tools/samus_pickups.py
  * SPECIALS): id 29, no MARS upgrade's, drawn with MARS's anonymous item graphic 27 (UpgradeSprite_Anonymous). Whoever
@@ -610,8 +611,17 @@ static void pk_foreign_take(u8 *e, u32 up, u32 f)
             sm_aria_play_song(SND_ARIA_ITEM);
     }
     if (!(PK8(0) & 2)) {
-        sm_aria_item_box(id);
-        PK16(0x2E) = (u16)id;
+#ifndef SM_PK_MUT_FMSG_NAME             /* batch 16's breakage: Aria's one-line name box, as before */
+        if (fmsg_entry(up)) {           /* batch 16 (fmsg.h): her item's vanilla Fusion message, the castle's two-line
+                                         * box (src/aria/fmsg.c); keycards and the Metroid keep their own boxes */
+            fmsg_ask(up);
+            PK16(0x2E) = (u16)(0xF000 | up);
+        } else
+#endif
+        {
+            sm_aria_item_box(id);
+            PK16(0x2E) = (u16)id;
+        }
     }
     if (f && !(e[0x0B] & 2))
         FLAGS[f >> 5] |= 1u << (f & 31);
@@ -756,8 +766,17 @@ void sm_pk_touch(u8 *e)
         }
     }
     if (!(PK8(0) & 2)) {
-        sm_aria_item_box(TEXT_FIRST + up);
-        PK16(0x1C) = (u16)(TEXT_FIRST + up);
+#if AOF_ONE_POOL && !defined(SM_PK_MUT_FMSG_NAME)
+        if (fmsg_entry(up)) {           /* batch 16 (the lead, 2026-11-27: "Yes, same box"): her own take shows the
+                                         * same two-line box of the vanilla message as his (src/aria/fmsg.c) */
+            fmsg_ask(up);
+            PK16(0x1C) = (u16)(0xF000 | up);
+        } else
+#endif
+        {
+            sm_aria_item_box(TEXT_FIRST + up);
+            PK16(0x1C) = (u16)(TEXT_FIRST + up);
+        }
     }
 #ifndef SM_PK_MUT_NO_FLAG                /* the check's deliberate breakage: the flag is not set, so it comes back */
     if (f && !(e[0x0B] & 2))             /* as sub_080441F8 sets it (cvaos 0x08044508) */

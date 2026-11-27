@@ -20,8 +20,8 @@ foreign-messages  One image: the bare MARS base, the front end with the hero que
         item, struct Pk's text not pending).
 Mutation (FOREIGN_MESSAGES_MUTATE=name-box: SOMA_MUT_FG_NAME_BOX, his box the item's name alone and a blank line, as
 before batch 16): fails.
-Not here: the castle's box (Aria's one-line item box cannot hold Fusion's two lines; m14-foreign-items.md 13 asks the
-lead), a major spot (the same code: fg_samus_box from soma_pk_major_obtain).
+Not here: the castle's box (castle_messages.py, batch 16's two-line box), a major spot (the same code: fg_samus_box
+from soma_pk_major_obtain).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json

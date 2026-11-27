@@ -356,7 +356,7 @@ touch) are hers byte for byte, nothing of ours was pending, his take counted. VE
 Pictures `build/test/foreign-messages/S-box.png` and `M-box.png` looked at: the same two lines over his HUD as over
 hers.
 
-### 13.3 Not built: the castle (the lead's choice; asked)
+### 13.3 The castle: the options put to the lead (he chose 1, "Two-line dialogue box": section 14)
 
 Aria's item box (cvaos `sub_0800E0E8`, `sub_0800DE4C`) is one line of text in a 32-tile glyph window and breaks past
 about 113 px; Fusion's message is two lines up to 143 px, some with button glyphs Aria lacks. So the castle cannot
@@ -380,3 +380,70 @@ for both keeps the castle's item boxes the same whoever takes the item).
 `foreign-castle`, `foreign-boxes`, `foreign-keycards`, `seed-castle-boxes`, `rando-boot`, `rando-equal` PASS on this
 branch (VERIFIED, run with 4 jobs). Not run: a major spot taken by Soma (the same `fg_samus_box`; INFERRED), the full
 suite.
+
+## 14. Batch 16 (2026-11-27, lane C): the castle's two-line box
+
+The lead (`00-lead-directives.md` a991ca6): option 1 of 13.3, "Two-line dialogue box"; and for Samus's own castle
+takes, "Yes, same box". The coordinating session: the game waits for A, the hero held and not hurt; never open with
+the glyph area's other users; SWAP, WARP, the pad swap and START refused while it is up.
+
+### 14.1 Built (`src/aria/fmsg.c`, `src/kernel/include/fmsg.h`, `src/samus/pickups.c`, `doppel.s`; one-pool images)
+
+- **Who asks:** the Samus unit, at either hero's take of one of her items in the castle (a castle-table spot or a
+  drop): `pk_foreign_take` (Soma) and her own take in `sm_pk_touch` call `fmsg_ask(up)` instead of Aria's item box
+  when `fmsg_entry(up)` names a message (her eighteen abilities and three tanks). Keycards, the infant Metroids and
+  the Charged Swing keep their own boxes. A take that comes while a box is asked or up waits for it (one deep).
+- **The text:** read at run time from the image's Fusion half: the English list Fusion's MessageTextPtrs (0x0879CDF4,
+  language 2) names, MARS's on the MARS bases, vanilla's (0x0879C810) on the vanilla base (the entry less 1 or 11).
+  Its two lines are put into Aria's text format: Fusion's codes 0x40-0x5F (less 0x20; 0x42 its closing quote),
+  0x81-0x9A and 0xC1-0xDA (the letters); its tags give nothing. **The buttons are written by name** ("R", "B", "Down"):
+  Fusion's button glyphs are two 8 x 16 halves in its font (`sCharactersGfx`, 4 bits a pixel, its own ink values),
+  taller than Aria's 12-pixel text rows, and Aria's text engine cannot draw them: drawing them would need a blitter of
+  ours placing pixels beside Aria's text and the font's address on each base. Not cheap; names chosen.
+- **The box:** the statue's question box (swap.c's helpers, as mode.c's and the landing's): Aria's text engine into
+  the glyph area 0x06005000-0x060067FF, text rows 1 and 2 on a box of colour 2, text colour 15, BG palette row 14
+  (read only: rows 13 and 14 hold the same colours 2 and 15 in all 337 castle rooms measured), shown by BG0 map rows
+  5-8, centred in columns 3-28 (22 columns for Bombs' message). Zeroed when it closes.
+- **While it is up:** the hero held (gEwramData+0x42C bit 0 and SetPlayerInput(1, 0) every frame, the landing's hold),
+  not hurt (Aria's invulnerability counter of the player, slot 0 +0x1E, kept at 2 or more), START and SELECT refused
+  (gEwramData+0xA074 bit 1 cleared, Aria's own leave for the pause menu and the map, cvaos main.c and
+  GameModeInGameUpdate; put back at the close): so neither SWAP nor WARP; the pad swap refuses while bit 0 is set
+  (`menu_swap.c` play_refusal; the box's frame runs before it in the HUD hook). It opens only in play with none of
+  the statue's question, the landing's, the playtest mode's (`aria_swap_state` +0, +5, `aria_mode_state` +0), a scene
+  (gEwramData+0x42C bits 0, 9, 24, 25) or Aria's own item box (+0x422, +0x423) up; they cannot open while it is up
+  (the hero is held). A closes it after 20 frames.
+- **Resources** (granted, `R2-ram.md` 2026-11-27): the glyph area and BG0 rows 5-8, columns 3-28, only while it is up;
+  BG rows 13-14 read only; Aria EWRAM 0x0203F200-0x0203F26F (`fmsg.h`). No patch site.
+
+### 14.2 The check `castle-messages` (`tools/emu_checks/castle_messages.py`, about 30 s)
+
+Its docstring has the steps: 00-05's flag-17 pickup made Bombs; Soma takes it and the Energy Tank, Samus (through
+Sector 1's west tube into the castle) takes the Bombs; the box's two lines are compared byte for byte with the vanilla
+message read from the user's Fusion ROM (vanilla's own table) and put into Aria's format by the same rule; its cells,
+ink, the hold (RIGHT for 30 frames: 0 px), the invulnerability counter, START refused, the clean close with A, and the
+hero moving again. VERIFIED (run): PASS. The breakage `CASTLE_MESSAGES_MUTATE=name-box` (`SM_PK_MUT_FMSG_NAME`, Aria's
+one-line name box as before) FAILS (29 problems). Pictures `build/test/castle-messages/A-bombs-box.png` (Soma),
+`B-bombs-box.png` (Samus), `A-energy-tank-box.png`, looked at: the two lines in the statue's box style under the HUD.
+
+Two checks follow the change. `seed-castle-boxes` (`playtest_seed.py`): for her abilities and tanks the two-line box
+must come up for that kind with two lines and close with A (both heroes, every kind: the lines seen are vanilla's, e.g.
+Missiles' with "R" and "B"); the Metroid, the levels and the swing keep Aria's box, judged as before. Its first run
+found the box waiting behind Aria's own item box of the take before (4 s): such a box is now closed by Aria's own
+count, set to its last frame. Breakage `PLAYTEST_MUTATE=fmsg-name` FAILS (42 problems); `prefix` now also builds the
+old box back (its names are not shown otherwise). `foreign-castle`: the Missile Tank asks for the two-line box (0xF018
+recorded), closed with A before the Metroid's take. Both PASS. VERIFIED (run).
+
+### 14.3 Holding the whole world (measured, not built: asked)
+
+Aria's own world stop is a bit, not a site: gEwramData+0xA074 bit 0 (cvaos `sub_08000B64`: while it is set every
+entity's update is skipped and their draws still run; main.c sets it with START when bit 1 allows, the pause menu's
+way in). `tools/spikes/c16-compass/world_hold.py` on the check's image, Soma in 00-05 with the box up: with the hero
+held only, 5 of the room's 17 entities moved over 60 frames; with bit 0 set, none moved, the box stayed and A closed
+it (its frame runs from the HP display's draw), and after bit 0 was cleared 6 moved again. VERIFIED (run, Soma; Samus
+not run). So holding the world needs no patch site: fmsg.c would set bit 0 with the hold and clear it at the close.
+
+### 14.4 Not done, not run
+
+- The world hold of 14.3 (asked); with it, an item falling onto the held hero or a canister's soul flying to him
+  would wait too (today the first is queued, the second's banner could draw over the box's glyph area: not seen).
+- The full suite; a drop's take (the same `sm_pk_touch`); the vanilla base (one-pool images are MARS-based).

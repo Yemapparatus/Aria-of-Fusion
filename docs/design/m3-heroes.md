@@ -1088,6 +1088,13 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   (`compass.c` `aria_hud_tiles`). Measured unused in play: 0x3E0-0x3EF held no pixel and was named by no map in
   13,348 samples (every room, scenes, the statue's question, both heroes). EWRAM 0x0203F2BA (+2 of the compass's 8 B,
   unused before): the place last drawn.
+- **The castle's two-line box of a Samus item** (lane C, batch 16, 2026-11-27, `m14-foreign-items.md` 14; granted in
+  R2-ram.md), one-pool images, for either hero, only while it is up: the statue's glyph area 0x06005000-0x060067FF
+  (BG0 tiles 0x280-0x33F) and BG0 map rows 5-8, columns 3-28, zeroed when it closes; BG rows 13-14 read only (row 14
+  named); Aria EWRAM **0x0203F200-0x0203F26F** (`src/kernel/include/fmsg.h`: state, the two lines). Never up with the
+  statue's question, the landing's or the playtest mode's. Writes Aria's own gEwramData+0x42C bit 0 (the hold),
+  +0xA074 bit 1 (START and SELECT) and the player's invulnerability counter (slot 0 +0x1E, kept at 2 or more) while
+  up. No patch site, OBJ tile or palette row written (`src/aria/fmsg.c`).
 - **The SA-X's Soma** (round 5, lane S, `m12-sax-soma.md`), only in Main Deck room 13 in go mode (the SA-X boss's sprite
   data, spriteset 84: the SA-X boss alone, gfx slot 0) while the mirror is drawn (from its appearance to the monster's
   spawn): OBJ tiles 0x200-0x23F (the SA-X's own frame tiles, rows 16-17: his body's 64 x 64 frame as eight 32 x 16
