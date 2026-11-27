@@ -743,8 +743,9 @@ static void fg_message(const u8 *t, u32 n)
 }
 
 /* The upgrades MARS can give at a spot, by its id (enums.inc), in our words. 0: no box of ours (none, the security
- * levels, the ice trap, the Metroids: the station's own). The box names the item alone (lane D, 2026-11-22: no
- * "Samus: " prefix, the lead: "Every item and pickup is pretty explicitly Samus or Soma's"). */
+ * levels, the ice trap, the Metroids: the station's own). The box named the item alone (lane D, 2026-11-22: no
+ * "Samus: " prefix, the lead: "Every item and pickup is pretty explicitly Samus or Soma's"); since batch 16 MARS's own
+ * message stands instead (fg_samus_box), and these names are the check's breakage's (SOMA_MUT_FG_NAME_BOX). */
 static const char *const FG_NAMES[29] = {
     0, 0, "Missiles", "Morph Ball", "Charge Beam", 0, "Bombs", "Hi-Jump", "Speed Booster", 0, "Super Missiles",
     "Varia Suit", 0, "Ice Missiles", "Wide Beam", "Power Bombs", "Space Jump", "Plasma Beam", "Gravity Suit", 0,
@@ -759,6 +760,28 @@ static void fg_samus_box(u32 up)
     u32 m, k;
     if (!s)
         return;
+#ifndef SOMA_MUT_FG_NAME_BOX
+    /* Batch 16, lane C (the lead, 2026-11-27: "Samus item descriptions shouid match vanilla when Soma picks them
+     * up"; the Reading: the message vanilla Fusion shows for that item, in either world; m14-foreign-items.md 13):
+     * MARS's own message stands, as for Samus. MARS's English table points the upgrades' and the tanks' messages at
+     * vanilla Fusion's own texts, their bytes unchanged in the image (VERIFIED, tools/spikes/c16-compass/
+     * msg_tables.py: MARS's entries 1-22 and 50-52 are vanilla's 0-21 and 39-41). So nothing of ours is drawn: only
+     * the state of a box of ours still up is put back, as below, so that MARS's box keeps its own colour.
+     * SOMA_MUT_FG_NAME_BOX is the check's breakage (the name alone and a blank line, as before). */
+    if ((PK.page & 0x80) && TX[126] < 16)
+        ((volatile u16 *)0x05000200)[16 * TX[126] + 15] = TX[127];
+    TX[126] = 0xFFFF;
+    PK.page = 0;
+    HT.small = 0;
+    PK.pending = 0;                                  /* no text of ours waits for this box */
+    FG.whose = 0;
+    FG.lastUp = (u8)up;
+    FG.samusItems++;
+    (void)d;
+    (void)m;
+    (void)k;
+    return;
+#endif
     k = 0;
     while (*s && k < TXT_MAX)
         d[k++] = (u8)*s++;

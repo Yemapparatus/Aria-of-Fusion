@@ -312,3 +312,71 @@ item; every enemy's drop can hold any item of either game, at Aria's drop rate.
 `make test JOBS=6` in this worktree on 01f08da (the code of this commit; only this document changed after it): 273 unit
 tests OK, 372 of 372 emulator checks PASS (the 370 of m1 53cb484 and `foreign-station`, `foreign-castle`), none
 skipped; 44 minutes, the laptop shared with the other lanes' runs. VERIFIED (run).
+
+## 13. Batch 16 (2026-11-27, lane C): a Samus item Soma takes shows vanilla Fusion's message
+
+The lead (`00-lead-directives.md`, 2026-11-27, playtest notes on release 344b): "Samus item descriptions shouid match
+vanilla when Soma picks them up". **Reading** (the directive's): the text is the message vanilla Fusion shows for that
+item, in either world.
+
+### 13.1 Measured
+
+| Who takes a Samus item, where | Shown before batch 16 | How measured |
+|---|---|---|
+| Samus, station (MARS's own item) | MARS's message banner: two lines, the item's acquisition line and its effect line | VERIFIED: picture, `foreign-messages` session S |
+| Soma, station (MARS's own item: a tank spot or a major) | the item's name alone and a blank second line (`fg_samus_box`, since 2026-11-22) | VERIFIED: picture of the breakage `name-box` (the code of before), session M |
+| Samus, castle (a castle-table spot or a drop) | Aria's one-line item box, the name alone (`sm_pk_texts`) | VERIFIED: `seed-castle-boxes` (every kind, both heroes) PASS on this branch, and the code |
+| Soma, castle (the same) | the same box and name (`sm_pk_texts_more`, no prefix since 2026-11-22) | the same |
+
+- **What vanilla shows** (`tools/spikes/c16-compass/fusion_msgs.py`; it prints to the terminal only, no game text is
+  in any file): each of the 25 messages of the upgrades, the security levels and the tanks is two lines. In Aria's box
+  font (its glyph advances, 0x080E2EC0) the lines are 87 to 143 px wide; one message of the 25 has both lines within
+  the 113 px Aria's item box holds (`m15-playtest-seed.md` 2), and seven (Missiles, Super Missiles, Bombs, Power
+  Bombs, Diffusion Missiles, Morph Ball, Charge Beam) have a control line with Fusion's button glyphs, which Aria's
+  font does not have. VERIFIED (read from the user's ROMs).
+- **MARS's messages are vanilla's** (`tools/spikes/c16-compass/msg_tables.py`, and the check's `table` part): the
+  English table at Fusion's MessageTextPtrs (0x0879CDF4) of a MARS-based image points its entries 1-22 (security
+  levels 1-4 and the eighteen upgrades) and 50-52 (the three tanks) at vanilla's entries 0-21 and 39-41, and the text
+  bytes there are the vanilla ROM's. So what Samus sees on the station is vanilla Fusion's message. VERIFIED (the
+  lead's seed image and the check's image).
+
+### 13.2 Built: the station
+
+`src/soma/pickups.c` `fg_samus_box` (Soma's take of one of MARS's own items, from a tank spot or from
+`soma_pk_major_obtain`) no longer makes a box of ours: MARS's own message stands, as for Samus. It still puts back
+the state of a box of ours still up (its colour row), clears our pending text and counts the take (`struct Fg` +4,
++6). Breakage `SOMA_MUT_FG_NAME_BOX` (the name and a blank line, as before). No RAM, patch site, tile or palette row.
+
+**Check `foreign-messages`** (`tools/emu_checks/foreign_messages.py`, about 20 s): the station table without Sector 4
+room 23's spot (57, 19), so MARS's own Power Bomb Tank lies there; the table part above; Samus (New as Samus, the
+probe's hand-over) and Soma (his record written, the same hand-over) each take it: both boxes come and close, both
+lines have ink, his two rendered lines (Fusion's text buffers at EWRAM 0x02000000 and 0x02000800, 40 frames after the
+touch) are hers byte for byte, nothing of ours was pending, his take counted. VERIFIED (run): PASS; the breakage
+`FOREIGN_MESSAGES_MUTATE=name-box` FAILS (his lines differ from hers in 569 and 740 bytes; his second has no ink).
+Pictures `build/test/foreign-messages/S-box.png` and `M-box.png` looked at: the same two lines over his HUD as over
+hers.
+
+### 13.3 Not built: the castle (the lead's choice; asked)
+
+Aria's item box (cvaos `sub_0800E0E8`, `sub_0800DE4C`) is one line of text in a 32-tile glyph window and breaks past
+about 113 px; Fusion's message is two lines up to 143 px, some with button glyphs Aria lacks. So the castle cannot
+show it as it is. The options:
+
+1. **A two-line box in Aria's own dialogue style** (the box the statue's question uses: its glyph area
+   0x06005000-0x060067FF and BG0 rows, `m7-samus-mode.md` 8, lane S's `swap.c`), both lines at once, the game held
+   until A as Fusion's banner holds it; the button glyphs as letters ("R", "B", "Down"). Needs the glyph area, BG0 rows
+   and a palette row while it shows (a grant). INFERRED about a day with its check.
+2. **Two of Aria's item boxes in turn** (the first line, then the second), through a wider glyph window of ours for
+   the lines over 113 px (up to 143 px; Aria's box frame takes up to 28 cells). Aria's look, no hold; the button
+   glyphs as letters. INFERRED about a day.
+3. **No change in the castle** (the name alone), the station showing vanilla's message.
+
+**Recommended: 1**, for Soma's take and for Samus's own take in the castle alike (the lead asked about Soma; one box
+for both keeps the castle's item boxes the same whoever takes the item).
+
+### 13.4 Run
+
+`foreign-messages` and its breakage; `soma-pickups`, `soma-pickups-major`, `soma-pickup-box`, `foreign-station`,
+`foreign-castle`, `foreign-boxes`, `foreign-keycards`, `seed-castle-boxes`, `rando-boot`, `rando-equal` PASS on this
+branch (VERIFIED, run with 4 jobs). Not run: a major spot taken by Soma (the same `fg_samus_box`; INFERRED), the full
+suite.
