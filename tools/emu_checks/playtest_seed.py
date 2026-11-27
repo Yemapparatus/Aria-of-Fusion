@@ -23,8 +23,9 @@ seed-station-pictures  "There are wrong pickup graphics on the station. Morph ba
                  RoomTanks sprite the one the table sets (1), and its tiles none of MARS's frames of any item.
 seed-castle-boxes  "There was a pb tank pickup in corridor with no text label". In the Castle Corridor (the probe's
         hand-over to bound-00-04-left), for each hero (Soma; Samus made the hero by the probe), every kind of Samus item
-        the castle can hold (MARS's upgrades 1-26, the infant Metroid, the Charged Swing) dropped beside the hero as a
-        drop of ours (pickups.c sm_pk_drop, through the probe's CALL) and taken: Aria's box asks for a text id of ours,
+        the castle can hold (MARS's upgrades 1-26, the infant Metroid, the Charged Swing, and since lane V the vampire
+        Metroid) dropped beside the hero as a drop of ours (pickups.c sm_pk_drop, through the probe's CALL) and taken:
+        Aria's box asks for a text id of ours,
         the name the text gate gives for it has no "Samus: " (the lead, 2026-11-22), and Aria's box draws all of it:
         the box's text row (BG0 map row 0x13, screen base 0x0600E000) holds ceil(w / 8) text tiles, w the name's width
         by Aria's own glyph table (the user's ROM, 0x080E2EC0 +1, the table cvaos sub_08040C60 reads), and its last
@@ -99,7 +100,8 @@ BOX_ID, BOX_DRAW = 0x02000420, 0x02000423        # gEwramData unk_420 (the box's
 BOX_TEXT_ROW = 0x0600E000 + 0x13 * 0x40          # BG0 screen base 28, the box's middle row (cvaos sub_0800E0E8)
 BG0_TILES = 0x06000000
 TEXT_FIRST = 0x7F00
-KINDS = list(range(1, 27)) + [28, 29]            # MARS's upgrades 1-26, the infant Metroid (28), the Charged Swing (29)
+KINDS = list(range(1, 27)) + [28, 29, 30]        # MARS's upgrades 1-26, the infant Metroid (28), the Charged Swing (29),
+#                                                 the vampire Metroid (30; lane V, 2026-11-27)
 CORRIDOR = "bound-00-04-left"                    # a Castle Corridor arrival (the castle's 00-04)
 ONCE = 400                                       # drop-once bits used by the check (no seed slot reaches them)
 

@@ -642,6 +642,69 @@ class CastleSwingTest(unittest.TestCase):
         self.assertFalse([w for w in writes if ent <= w[0] < ent + 12])   # no entity write: the table gives it
 
 
+class VampireTableTest(unittest.TestCase):
+    """The vampire Metroid (lane V, 2026-11-27; docs/design/m14-vampire-metroid.md) in seed 1's tables: the castle's
+    table gives 09-00's canister (flag 10, Fuse's TopFloor - Boss Black Panther) MARS id 30, which is drawn with the
+    infant Metroid's picture through a colour map of its own: none of the Metroid's green, its shell pale, its eyes red;
+    the station's goal table counts 6 (5 scattered and it) and MARS's own byte stays within MARS's 0-20. Needs the ROMs
+    and the MARS base (skipped without them). Breakage SAMUS_PICKUPS_MUTATE=vampire-green (the infant Metroid's own
+    colours) fails it."""
+
+    FLAG = 10
+
+    @staticmethod
+    def luts(text):
+        lines = text.splitlines()
+        i = next(k for k, l in enumerate(lines) if l.startswith("sm_pk_luts:"))
+        rows = next(k for k, l in enumerate(lines) if l.startswith("sm_pk_rows:"))
+        return ([[int(v) for v in l.split(".byte", 1)[1].split(",")] for l in lines[i + 1:i + 33]],
+                [int(v) for v in lines[rows + 1].split(".byte", 1)[1].split(",")])
+
+    def test_vampire_row_and_colours(self):
+        try:
+            import crossings
+            import fusion_base
+            import verify_roms
+            aria = verify_roms.verified_rom("aria")
+            fb = fusion_base.rom("mars")
+        except Exception as e:      # no ROMs, no MARS base patch here
+            self.skipTest("needs the ROMs and the MARS base: %s" % e)
+        import samus_pickups as SPK
+        from rando.patch import compose, goal_fusion, mars
+        spec = seed1()
+        texts, report, _, _ = compose.sources(spec, layout.load().raw, crossings.load(), fb, aria)
+        self.assertEqual(report["unsupported"], [])
+        table = CandlesTest.table(texts["samus_pickups"])
+        self.assertEqual(table[self.FLAG], 30)
+        self.assertEqual(SPK.upgrades(True)["Vampire Metroid"], 30)
+        self.assertEqual(table.count(30), 1)
+        luts, rows = self.luts(texts["samus_pickups"])
+        pal = {r: SPK._pal(fb, a) for r, a in SPK.HER_ROWS}
+
+        def colours(u):
+            return {i: SPK._rgb(pal[rows[u]][luts[u][i]]) for i in range(1, 16)}
+        metroid, vampire = colours(28), colours(30)
+        shell, membrane, eyes, fangs = (vampire[i] for i in (9, 8, 15, 13))
+        tiles = SPK.find_tank_tiles(fb)
+        pic = fb[tiles - 0x08000000 + 512 * 30:tiles - 0x08000000 + 512 * 31]       # the picture's own indices
+        used = sorted(({b & 15 for b in pic} | {b >> 4 for b in pic}) - {0})
+        greenish = [i for i in used if vampire[i][1] > vampire[i][0] + 6 and vampire[i][1] > vampire[i][2] + 6]
+        self.assertEqual(greenish, [], vampire)                                 # no green left
+        self.assertTrue(min(shell) >= 18 and max(shell) - min(shell) <= 4, shell)     # pale grey-white
+        self.assertTrue(max(membrane) <= 14 and membrane[1] <= 4, membrane)          # dark, no green
+        self.assertTrue(eyes[0] >= 28 and eyes[1] <= 12 and eyes[2] <= 12, eyes)     # red
+        self.assertEqual(fangs, (31, 31, 31))                                        # white
+        self.assertTrue(metroid[9][1] > 25 and metroid[9][0] < 10, metroid[9])       # the ordinary one: green
+        self.assertEqual({i: metroid[i] for i in (2, 3, 4, 5, 6)}, {i: vampire[i] for i in (2, 3, 4, 5, 6)})
+        got = goal_fusion.decode(goal_fusion.encode(spec, 256))
+        self.assertEqual((got["count"], got["required"], got["graham"]), (6, 6, True))
+        big = copy.deepcopy(spec)
+        big["goal"]["metroids"] = {"count": 21, "required": 21, "vampire": "aria.loc.item_66"}
+        self.assertEqual(goal_fusion.decode(goal_fusion.encode(big, 256))["required"], 21)
+        self.assertEqual(mars.patch_data(big)["required_metroid_count"], 20)
+        self.assertEqual(mars.patch_data(spec)["required_metroid_count"], 6)
+
+
 class CompassTableTest(unittest.TestCase):
     """The compass's writer (lane CP, docs/design/m15-compass.md) on a stand-in image reader: each counted location by
     its area and flag, the setting's bit, the refusals. The image readings themselves are the compass check's

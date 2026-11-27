@@ -67,6 +67,21 @@ UPGRADES = {"Missiles": 2, "Morph Ball": 3, "Charge Beam": 4, "Bombs": 6, "Hi-Ju
 # generated table is what it was.
 METROID = {"Infant Metroid": 28}
 GRAPHIC = {28: 30}
+# Lane V, 2026-11-27 (the lead: "Always replace the vanilla Black Panther canister behind Graham with an 'Evil vampire
+# baby metroid' ... Change the colors of this Metroid to look like a little vampire"; --one-pool only): id 30, no MARS
+# upgrade's (src/samus/pickups.c U_VAMPIRE), drawn with the infant Metroid's picture (30) in colours of ours, and taken
+# as an infant Metroid (the station's count, whoever takes it). Its colours: the Metroid's own palette (MARS's palette
+# 1, read from the ROM at build time) with the indices below replaced by ours (5-bit RGB), then mapped to her row's
+# nearest as every item is (her_row_maps): a pale grey-white shell, a dark crimson membrane over a black inside, red
+# eyes, white fangs. The indices are the picture's parts (VERIFIED 2026-11-27 by drawing its four frames with each
+# index its own colour: 9 the shell's rim, 8 the membrane, 7 its darkest, 14 and 15 the nuclei, 12 and 13 the fangs;
+# 2-6 the item box, kept). The lane's proposal, for the lead to approve.
+METROID["Vampire Metroid"] = 30
+GRAPHIC[30] = 30
+VAMPIRE_COLOURS = {9: (24, 26, 26), 8: (12, 0, 10), 7: (4, 4, 8), 14: (12, 0, 12), 15: (31, 8, 8), 12: (16, 16, 16),
+                   13: (31, 31, 31)}
+if os.environ.get("SAMUS_PICKUPS_MUTATE") == "vampire-green":    # the breakage: the ordinary Metroid's colours
+    VAMPIRE_COLOURS = {}
 # R2 (lane D, docs/design/m14-drops.md; --one-pool only): the security levels too (MARS's Upgrade_SecurityLevel0-4,
 # drawn with their own item graphics, which have the same numbers): shared by both heroes, the station's whoever takes
 # one in the castle (the lead, 2026-11-21), as the Metroid is.
@@ -90,7 +105,8 @@ PALETTE1 = {"Speed Booster", "Super Missiles", "Plasma Beam", "Diffusion Missile
             # lane D, 2026-11-24 (the lead: "Found an infant metroid in the castle, it looked kinda pink instead of
             # green"): TankPalettes gives the infant Metroid's picture (30) palette 1 too; with palette 0 it was pink.
             # The breakage SAMUS_PICKUPS_MUTATE=metroid-palette0 (foreign-boxes) leaves it out, as before.
-            "Infant Metroid"}
+            "Infant Metroid",
+            "Vampire Metroid"}     # lane V: its colours start from the infant Metroid's (VAMPIRE_COLOURS)
 if os.environ.get("SAMUS_PICKUPS_MUTATE") == "metroid-palette0":
     PALETTE1 = PALETTE1 - {"Infant Metroid"}
 
@@ -250,6 +266,13 @@ def _rgb(c):
     return (c & 31, (c >> 5) & 31, (c >> 10) & 31)
 
 
+def vampire_palette(metroid):
+    """The vampire Metroid's 16 colours (GBA 15-bit): the infant Metroid's own (MARS's palette 1, from the ROM) with
+    VAMPIRE_COLOURS in their places."""
+    return [(lambda c: c[0] | c[1] << 5 | c[2] << 10)(VAMPIRE_COLOURS[i]) if i in VAMPIRE_COLOURS else metroid[i]
+            for i in range(16)]
+
+
 def colour_error(a, b):
     """Distance of two GBA colours in 5-bit RGB units (Euclidean; 0 the same colour, 53.7 black to white)."""
     return sum((x - y) ** 2 for x, y in zip(_rgb(a), _rgb(b))) ** 0.5
@@ -267,6 +290,8 @@ def her_row_maps(from_, tiles, one_pool=False):
     for u in range(32):
         name = next((n for n, v in ups.items() if v == u), None)
         own = pals[1 if name in PALETTE1 else 0]
+        if name == "Vampire Metroid":       # lane V: the Metroid's own palette with our colours (VAMPIRE_COLOURS)
+            own = vampire_palette(own)
         gu = GRAPHIC.get(u, u)
         g = from_[tiles - 0x08000000 + 512 * gu:tiles - 0x08000000 + 512 * (gu + 1)] if name else b""
         used = sorted(({b & 15 for b in g} | {b >> 4 for b in g}) - {0}) or list(range(1, 16))

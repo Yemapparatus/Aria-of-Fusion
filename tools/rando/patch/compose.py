@@ -203,7 +203,10 @@ def castle_doc(spec, aria, unsupported):
         ours = it["hero"] == "samus" or (it["hero"] == "world" and it["kind"] in ("metroid", "keycard")) or \
             it["kind"] == "special"
         if ours and kind == 4 and flag in by_flag:
-            gets[flag] = "Infant Metroid" if it["kind"] == "metroid" else it["name"]
+            # the infant Metroids by one name; lane V (2026-11-27): the vampire Metroid behind Graham by its own
+            # (tools/samus_pickups.py METROID: its own colours, taken as an infant Metroid)
+            metroid = it["kind"] == "metroid" and it["name"] not in samus_pickups.METROID
+            gets[flag] = "Infant Metroid" if metroid else it["name"]
         elif ours:
             unsupported.append({"location": loc["id"], "item": it["name"], "why": "not a room pickup the castle's "
                                 "table holds (entity type %d)" % kind})

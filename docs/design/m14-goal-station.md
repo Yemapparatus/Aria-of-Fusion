@@ -440,6 +440,22 @@ See the final report: `make test JOBS=10` at the branch's head.
   (Samus's SA-X or lane SX's SO-X) was not run with the goal image; SX's ending is ASSUMED to keep the core X's flight
   (section 8).
 
+## 12a. The vampire Metroid (R2 batch 16, lane V, 2026-11-27)
+
+The lead: every seed puts "an 'Evil vampire baby metroid'" in the canister behind Graham (09-00, Fuse's `TopFloor -
+Boss Black Panther`), and go mode needs it as well as the Metroids chosen ("5 + the 1"). With 0 chosen it alone is
+needed (the lead's answer, "Yes, still needed").
+
+For this page:
+
+- `goal.metroids.count` and `required` are N + 1. The table `station_goal`'s +2 and +3 hold that sum, so go mode, MARS's
+  messages and the pause screen count it: 6 for seed 1.
+- It is taken in the castle as an infant Metroid of id 30, and reaches MARS's count at the next start of Fusion like
+  every castle Metroid.
+
+VERIFIED by `vampire-metroid`: MARS's count 1 after her take and the hand-over, go mode at 6 and not at 5.
+`goal-gomode` now reads the seed's count (6). Everything else: `m14-vampire-metroid.md`.
+
 ## 13. Questions for the lead (answered 2026-11-22: "Yes" to each)
 
 1. **The Metroid message before Graham.** With every Metroid found and Graham not yet defeated, MARS says "Enough

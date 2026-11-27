@@ -6,7 +6,7 @@ import json
 from . import compass
 from . import items as I
 from .fill import MUTATION
-from .settings import SWAP_RULE, canonical
+from .settings import SWAP_RULE, canonical, metroids_needed
 
 ARRIVALS = {"samus": "fusion/md-docking-bay-ship", "soma": "aria/castle-start-00-00"}   # the character select's
 
@@ -69,8 +69,9 @@ SCHEMA = {
                                                   "colour": {"enum": ["red", "blue", "yellow"]},
                                                   "text": {"type": "string"}}}}}},
                 "metroids": {"type": "object", "required": ["count", "required"], "additionalProperties": False,
-                             "properties": {"count": {"type": "integer", "minimum": 0, "maximum": 20},
-                                            "required": {"type": "integer", "minimum": 0, "maximum": 20}}},
+                             "properties": {"count": {"type": "integer", "minimum": 0, "maximum": 21},
+                                            "required": {"type": "integer", "minimum": 0, "maximum": 21},
+                                            "vampire": {"type": "string"}}},
                 "point_of_no_return": {"const": "destruct"},
                 "end": {"const": "chaos"}}},
         "chaos_ring": {"type": "boolean"},
@@ -132,6 +133,18 @@ def enemy_of(W, cat, lid):
     raise ValueError("drop %s has no enemy name in lane L's world" % lid)
 
 
+def metroids_block(cat, placement, settings):
+    """goal.metroids: every Infant Metroid of the seed, the scattered ones and the vampire one behind Graham (lane V,
+    2026-11-27; settings.metroids_needed: 5 chosen, 6), all needed ("find every Metroid"); "vampire" names its
+    location when the seed has it."""
+    n = metroids_needed(settings)
+    out = {"count": n, "required": n}
+    at = [lid for lid, it in sorted(placement.items()) if it == cat.vampire]
+    if at:
+        out["vampire"] = at[0]
+    return out
+
+
 def links_block(facts):
     """The link table as a links file of crossings/README.md (rules "world"; with lane X's resolved settings under
     "crossings", so a build applies the seed's groups), and how many of its pairs join station and castle, the
@@ -173,8 +186,7 @@ def build(W, cat, placement, settings, seed, code, data_version, facts, goal_sou
         "graph": "rando.logic (lane L): Randovania's Fusion database and Fuse's Aria graph",
         "settings": json.loads(canonical(settings)), "swap_rule": SWAP_RULE[settings["swap"]], "starts": starts,
         "links": links_block(facts),
-        "goal": {"graham": {"souls": souls, "books": books},
-                 "metroids": {"count": settings["metroids"], "required": settings["metroids"]},
+        "goal": {"graham": {"souls": souls, "books": books}, "metroids": metroids_block(cat, placement, settings),
                  "point_of_no_return": "destruct", "end": "chaos"},
         "chaos_ring": facts["chaos_ring"],
         "left_out": [item_json(W, it) for it in facts["left_out"]],

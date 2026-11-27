@@ -59,7 +59,11 @@ The page builds its whole form from the schema the worker returns, so a new sett
 
 - **What it holds:** `defaults` (the generator's `DEFAULTS`), `sections`, `fields` (each: `key`, `path`, `section`,
   `label`, `kind`, `default` or `default_by`, optional `help`, `advanced`, `choices`, `min`, `max`, `optional`,
-  `min_count`), `objects` (how an object setting is written), `presets`, `code_prefix`, `max_seed`.
+  `min_count`, `total`), `objects` (how an object setting is written), `presets`, `code_prefix`, `max_seed`.
+  `total` (lane V, 2026-11-27; on the Metroid count only): `{add, add_at_zero, text}`. The page shows `text` under the
+  field with `{n}` replaced by the value plus `add`, or by `add_at_zero` when the value is 0. For the Metroid count it
+  reads "Needed in all: 6" for 5 scattered: the vampire Metroid behind Graham comes on top (`m14-vampire-metroid.md`).
+  `test_metroids_in_all` checks every value against the generator's `settings.metroids_needed`.
   `max_seed` (2^63 - 1) is a decimal string, which the page reads with `BigInt`: `JSON.parse` would round it to 2^63
   (lane W2's note, 2026-11-23). Every number in the schema is below 2^53 (`test_numbers_exact_in_a_browser`).
 - **Kinds:** `choice`, `multi`, `int`, `bool`, `names` (a comma-separated list), `json` (for experts), `const`.

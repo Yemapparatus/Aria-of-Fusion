@@ -129,8 +129,15 @@ typedef void (*entity_fn)(u8 *e);
  * SPECIALS): id 29, no MARS upgrade's, drawn with MARS's anonymous item graphic 27 (UpgradeSprite_Anonymous). Whoever
  * takes it, it is his (pk_swing_take). */
 #define U_SWING        29u
-#define U_LAST         29u
-#define PK_GFX(up)     ((up) == U_METROID ? 30u : (up) == U_SWING ? 27u : (up))
+/* Lane V, 2026-11-27 (docs/design/m14-vampire-metroid.md; the lead: "Always replace the vanilla Black Panther canister
+ * behind Graham with an 'Evil vampire baby metroid' ... Change the colors of this Metroid to look like a little
+ * vampire"): id 30, no MARS upgrade's, the infant Metroid's picture (30) in colours of its own (its own colour map,
+ * sm_pk_luts row 30, made by tools/samus_pickups.py from VAMPIRE_COLOURS), taken as an infant Metroid by either hero
+ * (the station's count: pk_foreign_take). The generator puts it at 09-00's canister behind Graham in every seed. */
+#define U_VAMPIRE      30u
+#define U_LAST         30u
+#define PK_GFX(up)     ((up) == U_METROID || (up) == U_VAMPIRE ? 30u : (up) == U_SWING ? 27u : (up))
+#define PK_METROID(up) ((up) == U_METROID || (up) == U_VAMPIRE)       /* the station's count, whoever takes it */
 #else
 #define U_LAST         26u
 #define PK_GFX(up)     (up)
@@ -203,6 +210,8 @@ static const char n_l0[] = NAME("Security Level 0"), n_l1[] = NAME("Security Lev
  * wrapped and showed its last letters; a first letter "C" lost its left edge), so it is named as the station's, as
  * the keycards' are; the station's box gives the whole sentence (src/soma/pickups.c) */
 static const char n_swing[] = NAME("Station: Charged Swing");
+/* lane V, 2026-11-27: the vampire Metroid's box (Reading: its own name, the lead's "vampire baby metroid") */
+static const char n_vampire[] = NAME("Vampire Metroid");
 /* Lane PC (2026-11-22, docs/design/m15-playtest-seed.md 2): the lead's "pb tank pickup in corridor with no text label"
  * was this table's "Samus: Power Bomb Tank" before batch 3: 114 px by Aria's glyph widths, more than Aria's one-line
  * box holds (measured: "Samus: Diffusion Missiles", 110 px, drawn whole; 114 px drawn as an empty box; cvaos
@@ -219,7 +228,7 @@ const char *const sm_pk_texts_more[32] = {
     HNAME("Ice Missiles"), HNAME("Wide Beam"), HNAME("Power Bombs"), HNAME("Space Jump"), HNAME("Plasma Beam"),
     HNAME("Gravity Suit"), n_l4, HNAME("Diffusion Missiles"), HNAME("Wave Beam"), HNAME("Screw Attack"),
     HNAME("Ice Beam"), HNAME("Missile Tank"), HNAME("Energy Tank"), HNAME("Power Bomb Tank"), n_none, n_metroid,
-    n_swing, n_none, n_none,
+    n_swing, n_vampire, n_none,
 };
 #endif
 
@@ -590,12 +599,15 @@ static void pk_foreign_take(u8 *e, u32 up, u32 f)
     kernel_hero_read(KERNEL_HERO_FOREIGN, r);
     r[FR_FORMAT_OFF] = FR_FORMAT;
 #ifndef SM_PK_MUT_FR_LOST                /* the foreign-items check's breakage: his take of her item is lost */
-    fr_add_samus(r, up);
+#ifdef SM_PK_MUT_VAMPIRE_UNCOUNTED       /* vampire-metroid's breakage: the vampire Metroid counts nothing */
+    if (up != U_VAMPIRE)
+#endif
+    fr_add_samus(r, up == U_VAMPIRE ? U_METROID : up);   /* lane V: the vampire one is an infant Metroid */
 #endif
     PK8(0x2D) = (u8)(((PK8(0x2D) + 1) & 0x7F)
                      | (kernel_hero_write(KERNEL_ENGINE_ARIA, KERNEL_HERO_FOREIGN, r) ? 0x80 : 0));
     PK8(0x2B) = (u8)up;
-    if (up == U_METROID || fr_level(up) >= 0)    /* the station's things: Metroids and (R2) keycards */
+    if (PK_METROID(up) || fr_level(up) >= 0)     /* the station's things: Metroids and (R2) keycards */
         PK8(0x2A)++;
     else
         PK8(0x29)++;
@@ -722,7 +734,7 @@ void sm_pk_touch(u8 *e)
         pk_swing_take(e, f);
         return;
     }
-    if (up && (!pk_her() || up == U_METROID || fr_level(up) >= 0)) {   /* R2: keycards are the station's too */
+    if (up && (!pk_her() || PK_METROID(up) || fr_level(up) >= 0)) {   /* R2: keycards are the station's too */
         pk_foreign_take(e, up, f);
         return;
     }

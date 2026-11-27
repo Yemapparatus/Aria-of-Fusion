@@ -137,9 +137,14 @@ class Filler:
         self.hint_at = {}
         self.left_out = []
         self.soul_copies = []               # lane D, 2026-11-22: (soul drop, soul) second copies (_souls_first)
+        # lane V, 2026-11-27: what lies at a location before the fill (the vampire Metroid behind Graham): every sweep
+        # sees it there, and the fill places nothing there (its location is never empty)
+        self.fixed = cat.fixed(settings)
 
     def run(self, hero, placement, assumed=(), swap=None):
-        return sweep(self.W, {lid: it.id for lid, it in placement.items()}, start_hero=hero,
+        held = dict(self.fixed)
+        held.update(placement)
+        return sweep(self.W, {lid: it.id for lid, it in held.items()}, start_hero=hero,
                      starting=self.start + list(assumed), swap=swap or _swap(self.settings))
 
     def fill(self, prog, junk, rng, starts, hints):
@@ -177,7 +182,7 @@ class Filler:
         rng.shuffle(order)
         weights = {} if MUTATION == "weights_off" else EARLY_WEIGHT
         order.sort(key=lambda i: weights.get(i, 1) > 1)       # the early-leaning ones are placed first (popped last)
-        placement = {}
+        placement = dict(self.fixed)                          # lane V: taken before the fill, never a candidate
         self.prog_locs = []
         banned = set(self.finale) | (set() if MUTATION == "drops_for_logic" else self.drops)
         while order:
