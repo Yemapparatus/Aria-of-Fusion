@@ -4442,3 +4442,78 @@ the lead answered:
 What this fixes: m1 has batch 15 (aae94f4). Checked on m1 by the coordinating session: `make test-unit` 492 OK (one
 expected failure); samus-mode f803642b, demo 7c6f724a, demo-mars 0ab643ee, the same as lane I2's; `make rando SEED=1`
 gives AOF1-q82LNtSprtVRMjYxSVKKBQA, image 71b5d76f, lane I2's (VERIFIED, run on m1).
+
+## 2026-11-27: playtest notes on release 344b (heals, pictures, the compass, swaps, the areas, the Mimic, a vampire Metroid, the ship, Hammer)
+
+With the spoiler log of the seed played (`AOF1-zKqLNrEwtDQwNjI3NzO0NDE1NNapVkpOLC7JSY0vSMxJLSlJVbJSKq7MLcjIz6tUqtVRMjYxSVKKBQA`):
+
+> * Any heal, like a save or Orb in the castle or a recharge room or Core-X in the station should heal both characters
+>   back to full
+> * There was a bad cansiter graphic in the following rooms: Arachnus arena, Under lava in Sector 1, above lava in
+>   Sector 3 bottom right corner
+> * The yellow keycard in Zazabi speedway appeared red
+> * The Metroid in Crumble City top had wrong colors
+> * I lost my soul compass in Stormy Towers
+> * Samus item descriptions shouid match vanilla when Soma picks them up
+> * Major bug: I swapped characters mid elevator ride and got stuck, so forbid that
+> * Softlock bug: Missile block guarding min--fridge re-formed when I went to exit. Ensure blocks that are supposed to
+>   stay broken do so
+> * Samus still has a decent amount of lag in the castle. The Graham fight was especially noticable
+> * I felt like I cleared everything but never found Dance Hall, Chapel, Cemetery, or the Forbidden entrance? Were
+>   those looped and inaccessible? All areas should be reachable in every seed
+> * Mimic Soma stays frozen for too long when hit with freeze by the player. It's easy to stunlock him. Make his freeze
+>   really short like it is for the SA-X and prevent the cheese win
+> * When the Mimic Core X steals Soma's souls, we hear the "good" sound effect of Soma gaining a soul. Replace that
+>   with like a grunt or some negative sound
+> * Have the SO-X Core-X give the player Lightning Doll if they don't have it already, for consistency
+> * Change the spoiler log to have more comprehensible area names. It's tough to read as is
+>
+> * New idea: Always replace the vanilla Black Panther canister behind Graham with an "Evil vampire baby metroid" So if
+>   the player chooses 5 metroids to win, 5 will be scattered as usual, but they will need 5 + the 1 vampire metroid
+>   behind Graham to win. Change the colors of this Metroid to look like a little vampire
+>
+> * Can you make the ship full size and park it up higher so that it matches the docking bay? Also can you have the
+>   tractor beam underneath function for the save/swap function just as it did in the docking bay?
+> * As for Hammer, his dialogue needs to immobilize the player during. I was able to pause during dialogue and it
+>   really messed up the screen
+> * Make sure there's an option to save progress at the Hammer Ship
+> * The bottom of the ship graphic also looks a bit messed up, almost like a bad reflection
+
+What this fixes (all go into batch 16, each lane fresh from m1 7be2e9d):
+
+- **Every heal heals both heroes to full (lane K).** A castle save statue, a boss's orb (Aria's `Create_BossOrb`
+  0x080D6F18), a station recharge room and absorbing a Core-X refill the hero in play and the other hero's record.
+  This widens 2026-11-24 ("recharge rooms and Aria's save rooms heal both heroes"). **Reading:** "Orb" is the orb a
+  castle boss leaves; "full" is each hero's own as on 2026-11-24 (Samus's energy, missiles and power bombs; Soma's HP
+  and MP); Fusion's save stations still do not heal, as in vanilla; the Mimic's and SO-X's Core-X count as Core-X.
+- **No swap during an elevator ride (lane K),** a refused window like 05-14's broken wall; the logic's swap windows
+  (`W.swap_ok`) learn it.
+- **A block that stays broken in vanilla stays broken (lane K):** the missile block on the way out of Sector 5's
+  Mini-Fridge (room 14, Randovania's name) came back and shut the lead in. **Reading:** the cause is to be found
+  (our swap-block keeping of 2026-11-26 is the first suspect); the fix covers every block of that kind, not this one.
+- **Samus's speed in the castle (lane F):** she still lags there, worst in Graham's fight.
+- **Every location is reachable in every seed (lane R).** VERIFIED (the coordinating session, the generator's own
+  sweep with the seed's placement, from each start): the lead's seed leaves 27 locations and 18 drops unreachable even
+  with everything: 12 in the Chapel, 9 in the Dance Hall, 4 in the Cemetery, 2 in the Forbidden Area. The generator
+  today requires only that the seed is beatable. **Reading:** a link table that cuts off any location, from either
+  start, is rolled again; enemy drops count as locations.
+- **The spoiler log in plain names (lane R):** areas by the games' own names (the castle's as Aria names them, the
+  station's sectors as Fusion names them), and crossing ends by area, room and side instead of `aria/bound-00-27-left`.
+- **Pictures on the station (lane G):** the canister in Arachnus's arena, under the lava in Sector 1 and above the
+  lava in Sector 3's bottom right corner; the yellow keycard in Zazabi Speedway drawn red; the Metroid at the top of
+  Crumble City in the wrong colours.
+- **The castle's compass and the items' text (lane C):** the soul compass disappeared in the Stormy Towers; a
+  Samus item Soma takes shows its vanilla Fusion description. **Reading:** the text is the message
+  vanilla Fusion shows for that item, in either world.
+- **The Mimic and the SO-X (lane M):** the Mimic Soma's freeze is very short, as the SA-X's is, so he cannot be
+  stun-locked; when the Mimic's Core-X takes Soma's souls the sound is a hurt or negative one, not the soul-gained
+  sound; the SO-X's Core-X gives Lightning Doll if Soma does not have it.
+- **The vampire Metroid (lane V), new:** the location behind Graham where vanilla has Black Panther (`TopFloor - Boss
+  Black Panther`) always holds an extra Infant Metroid, drawn in vampire colours. Go mode needs the chosen number of
+  scattered Metroids plus this one (5 chosen: 5 scattered and the vampire one, 6 in all). Black Panther goes into the
+  pool like any other soul. **Reading:** the HUD's and the messages' Metroid count show the total (6); the colours are
+  the lane's proposal, shown to the lead before release. The case of 0 Metroids chosen is asked.
+- **The ship in 05-07 (lane S):** full size, parked high as in the docking bay, its tractor beam underneath doing the
+  save and the swap as there; the save is offered there as on the station; the bottom of its picture is fixed.
+  Hammer's lines hold the player still, and START does not open the pause menu while he speaks. **Reading:** if the
+  full-size ship does not fit the room's sprite budget, the lane reports the options before building.
