@@ -96,7 +96,7 @@ class SettingsTest(unittest.TestCase):
     def test_defaults_are_the_leads_default(self):
         c = W.resolve_settings({})
         self.assertEqual(c["preset"], "default")
-        self.assertEqual(c["groups"], ["tube", "elevator", "transition", "forbidden"])
+        self.assertEqual(c["groups"], ["tube", "elevator", "transition", "forbidden", "cemetery"])
         self.assertEqual(c["pairing"], "cross-first")
         self.assertEqual(c["version"], 1)
         self.assertEqual(W.resolve_settings({"crossings": {}}), c)      # the whole settings or the member alone

@@ -133,7 +133,7 @@ class Schema(unittest.TestCase):
         s = dict(d, crossings={"version": 1, "preset": "default"})
         self.assertEqual(SC.normalise(sc, s)["crossings"], d["crossings"])
         s = dict(d, crossings={"version": 1, "preset": "sectors", "pairing": "any", "groups": [
-            "tube", "elevator", "transition", "forbidden"]})
+            "tube", "elevator", "transition", "forbidden", "cemetery"]})
         self.assertEqual(SC.normalise(sc, s)["crossings"], {"version": 1, "preset": "sectors"})
         s = dict(d, crossings={"version": 1, "preset": "sectors", "pairing": "cross-first"})
         self.assertEqual(SC.normalise(sc, s)["crossings"],
