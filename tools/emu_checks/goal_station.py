@@ -43,8 +43,8 @@ goal-flight    One session: New as SOMA, Mina's "Go to the station?" (the way ba
      front view (sub-stage 6 or later), and only then the hand-over to the landing's arrival (ship.landing_arrival),
      judged as a crossing; the world flags in the live block are 14 (bits 1 and 2: the destruct sequence, the flight;
      bit 3: the mimic, written at the flight's write of the live copy).
-  L  the landing's question (the ship after the Omega) offers Swap again: it opens, with Swap and Stay.
-  K  Stay at the landing's question: the save (the kernel's commit) keeps them: the committed flags are 14.
+  L  the landing's question (the ship after the Omega) offers Swap again: it opens, with Save and Swap (lane S).
+  K  Save at the landing's question: the save (the kernel's commit) keeps them: the committed flags are 14.
   Mutations: nostation (FUSION_MUT_FLIGHT_NO_STATION: the departure's cut, the station ended) fails F; noflown
   (FUSION_MUT_NO_FLOWN_FLAG) fails F and K.
 
@@ -516,23 +516,23 @@ def goal_flight():
              and fl["world_at_handover"]["read"] == ALL,
              "F: the flight did not hand over to the landing with world flags 14 in the live block: %r", fl)
         # ---------------- L: the ship after the Omega offers Swap again
-        rows, r = p.until(lambda r: t.read(SS.A_SWAP_STATE + 5, 8) == SS.L_UP, 200)
+        rows, r = p.until(lambda r: t.read(SS.A_SWAP_STATE + 5, 8) == SS.L_UP, 400)    # ship.c lowers him first
         p.run(12)
         t.shot(os.path.join(out, "L-question.png"))
-        p.press("LEFT", 2, 6)                            # onto Swap, then back onto Stay
-        on_swap = t.read(SS.A_SWAP_STATE + 6, 8)
-        p.press("RIGHT", 2, 6)
-        res["L"] = lq = {"asked": r is not None, "cursor_left": on_swap, "cursor_back": t.read(SS.A_SWAP_STATE + 6, 8)}
-        want(r is not None and on_swap == 0 and lq["cursor_back"] == SS.L_STAY,
+        p.press("RIGHT", 2, 6)                           # onto Swap, then back onto Save (lane S of batch 16: Save
+        on_swap = t.read(SS.A_SWAP_STATE + 6, 8)         # first, then Swap)
+        p.press("LEFT", 2, 6)
+        res["L"] = lq = {"asked": r is not None, "cursor_right": on_swap, "cursor_back": t.read(SS.A_SWAP_STATE + 6, 8)}
+        want(r is not None and on_swap == 1 and lq["cursor_back"] == SS.L_SAVE,
              "L: the landing's question after the Omega did not offer Swap: %r", lq)
-        # ---------------- K: Stay, the save
+        # ---------------- K: Save
         p.press("A", 4, 30)
         p.run(300)
         k = res["K"] = {"saves": SS.saves(t), "world": world(t)}
         # 2026-11-26 (lane X2, with the coordinating session's OK): the ship landed in 05-07 before the question, so
         # the save holds bit 4 as well (KERNEL_WORLD_LANDED): 14 | 16 = 30
         want(k["saves"] == 1 and k["world"]["committed"] == ALL | WORLD_LANDED,
-             "K: Stay at the landing did not commit world flags 30 (14 and the ship landed): %r", k)
+             "K: Save at the landing did not commit world flags 30 (14 and the ship landed): %r", k)
     finally:
         t.close()
     res["problems"] = problems + P + p.violations

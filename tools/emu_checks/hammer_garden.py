@@ -170,7 +170,7 @@ def garden(hero):
             R.want(gold1 < gold0 and len(changed) == 1 and changed[0][2] == changed[0][1] + 1,
                    "B: buying did not take his gold and give him one item: %r", b)
         leave_shop(R)
-        R.res["after"] = a = {"menu": t.read(A_MENU, 8), "samus": G.is_samus(t), "ship": G.ours_in_oam(t),
+        R.res["after"] = a = {"menu": t.read(A_MENU, 8), "samus": G.is_samus(t), "ship": G.ours_in_oam(t)[0],
                               "room": [t.read(0x0200009E, 8), t.read(0x0200009F, 8)]}
         t.shot(os.path.join(R.out, "after-shop.png"))
         R.want(a["menu"] == 1 and a["samus"] == (hero == "samus") and a["ship"] >= 3 and a["room"] == [5, 7],
