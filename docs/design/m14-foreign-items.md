@@ -312,3 +312,136 @@ item; every enemy's drop can hold any item of either game, at Aria's drop rate.
 `make test JOBS=6` in this worktree on 01f08da (the code of this commit; only this document changed after it): 273 unit
 tests OK, 372 of 372 emulator checks PASS (the 370 of m1 53cb484 and `foreign-station`, `foreign-castle`), none
 skipped; 44 minutes, the laptop shared with the other lanes' runs. VERIFIED (run).
+
+## 13. Batch 16, lane G (2026-11-27): the station's pictures, room by room
+
+The lead's playtest of release 344b (`00-lead-directives.md`, 2026-11-27; seed
+`AOF1-zKqLNrEwtDQwNjI3NzO0NDE1NNapVkpOLC7JSY0vSMxJLSlJVbJSKq7MLcjIz6tUqtVRMjYxSVKKBQA`, data version
+344bdc01f5aded68; rebuilt here from m1 43eaa87 with `make rando-bundle` and `python3 -m tools.rando patch --code ...`:
+its spoiler is the lead's file byte for byte, VERIFIED):
+
+> * There was a bad cansiter graphic in the following rooms: Arachnus arena, Under lava in Sector 1, above lava in
+>   Sector 3 bottom right corner
+> * The yellow keycard in Zazabi speedway appeared red
+> * The Metroid in Crumble City top had wrong colors
+
+### 13.1 Which locations
+
+From the spoiler, Randovania's database (`ref/randovania`: rooms, blocks, minimap places, nodes) and the rooms' block
+maps (`tools/spikes/station-pictures/room_map.py`); what was drawn read in the lead's image
+(`tools/spikes/station-pictures/lead_rooms.py`, pictures looked at). VERIFIED unless said.
+
+| The lead's words | Location (spoiler) | Room, block | Held | Drawn before this batch |
+|---|---|---|---|---|
+| Arachnus arena | Arachnus Arena - Pickup (Energy Tank) | Main Deck 38, (53, 10) | Bat (red soul) | P6's BG picture, the canister halved in the icons' colours |
+| | Arachnus Arena - Pickup (Morph Ball) | the boss's major | Potion | MARS's Core-X (no canister) |
+| under lava in Sector 1 | Lava Lake - Pickup (Missile Tank in Lava) | Sector 1 room 17, (44, 19) | Siren (red soul) | P6's BG picture |
+| above lava in Sector 3's bottom right corner | Sova Processing - Pickup (Missile Tank) | Sector 3 room 19 (minimap 16-19, 9-11), (19, 13) | Biphron (red soul) | whole, its top behind a one-block corridor's ceiling |
+| | Sova Processing - Pickup (Energy Tank) | the same room, (43, 10) | Man-Eater (red soul) | P6's BG picture |
+| the yellow keycard in Zazabi Speedway | Zazabi Speedway - Pickup (Power Bomb Tank) | Sector 2 room 55, (7, 4) | Level 3 | MARS's keycard in Aria's row 6: red |
+| the Metroid at the top of Crumble City | Crumble City - Pickup (Energy Tank) | Sector 2 room 54, (4, 5) | Infant Metroid 4 | MARS's Metroid in Aria's row 6 |
+
+**Reading** for Sector 3: of Sova Processing's two spots the Missile Tank's is the one above the lava (Randovania's
+node "Beside Lava" leads to it; the room's lava lies below its corridor); the Energy Tank's corridor is covered by a
+layer of the room drawn in front of the sprites (nothing of it shows), so the lead cannot have seen that one. Both are
+dealt with below.
+
+### 13.2 Causes
+
+1. **One canister a room.** `struct Cn` (P12) drew one canister whole, the room's first; every other canister of the
+   room kept P6's BG picture, the canister halved into its 16 x 16 block in the icons' colours: Lava Lake's Siren
+   (beside its Cockatrice), Sova Processing's Man-Eater (beside its Biphron). VERIFIED (struct Px and Cn read).
+2. **A boss's loads counted for good.** Lane PC's `SET_LOADS` (batch 14) counted the slots a sprite of the set loads at
+   run time as taken whatever happened. Arachnus's arena's set holds the Morph Ball Core-X (0x3F), which forms Arachnus
+   over all eight slots, so its canister never had a slot, even after the fight. VERIFIED: once Arachnus is beaten
+   (MARS's major-location bit) sprite 0x3F is gone from the room's first frame and slots 5-7 are free
+   (`tools/spikes/station-pictures/arachnus.py`); the spot (y 10) is a screen and a half above the fight (y 25).
+3. **The spare BG row overwritten.** P6 wrote Aria's OBJ row 6 over the tileset's spare BG row (the row MARS's
+   alternate tank metatiles 0x53 + k name) at the room's load and every animation step. MARS draws its items of
+   TankPalettes 1 (the security levels, the Infant Metroid, the Speed Booster, the Super and Diffusion Missiles, the
+   Plasma Beam) in that row with its own AltTankPal, so in a room with any picture of ours (Zazabi Speedway: the hidden
+   Disc Armor canister; Crumble City: the Rune Ring) they showed Aria's colours. VERIFIED (palette RAM row 15 read in
+   both rooms: Aria's row 6; pictures looked at).
+4. **A canister under a ceiling** (Sova Processing's Missile Tank) is the lead's choice of 2026-11-19 ("Keep it
+   whole"): not changed; a question (13.6).
+
+### 13.3 Built (`src/soma/pickups.c`)
+
+- **Every canister of the room stands whole** in the canister's one sprite graphics slot (`cn_draw`, `cn_stands`):
+  the body's tiles are shared; the soul's four tiles are there twice (the slot's tiles + 2, + 3, + 34, + 35 and + 4,
+  + 5, + 36, + 37), the second set on the next four free indices of the slot's row (`cn_smap_b`), so two kinds show at
+  once in their own colours (seed 1's Reservoir Vault: Catoblepas and Axe Armor; Alcove: Harpy and Skula). A third
+  kind at the same time shows the first set's colours (INFERRED: three canisters of three kinds in one room; none in
+  the sweep's seeds). While a break draws in the canister's slot (a room with one free slot: Sova Processing) the others
+  stand aside (`cn_break_over`), as for a box. Struct Cn keeps the first canister and the shared slot; the others are
+  read from the room each frame: no RAM.
+- **A boss's loads count while it lives** (`loader_slots`, `loader_live`: a primary sprite of the loader's or the
+  loaded sprite's id in Fusion's sprite table). A canister with no slot tries again every 16 frames; one whose slot a
+  live loader now needs gives it up (`cn_slot_watch`); the slot is chosen from the room's first frame, hidden or not
+  (`cn_choose`). The Charge Core Arena's statue lives until it turns into its Core-X: its canister stays in slot 5
+  (`seed-canister-slots` PASS).
+- **The spare BG row is shared** (`row_plan`, `draw_slot`, `put_row`): while one of MARS's items of that row is in the
+  room (hidden or not), the row keeps the tileset's own colours (`sTilesetEntries` in the ROM) at every index the
+  item's four frames use, and ours take the rest: each of our colours keeps its own index of row 6 where MARS's item
+  leaves it, else (most pixels first) MARS's index of the same colour, else the lowest free index, else the nearest
+  colour; our pictures' pixels are mapped to match. Which of MARS's items use that row is MARS's own TankPalettes,
+  read where MARS's RevealTank loads it (`tank_alt`, `tools/spikes/station-pictures/tank_palettes.py`; nothing of
+  MARS's copied). With no such item the row is Aria's row 6 as before.
+
+Crumble City's two pictures beside the games' own (`tools/spikes/station-pictures/shared_row.py`, looked at): the
+Metroid exact; the Rune Ring 3 of its 6 colours exact (its orange among them), the other three the nearest.
+
+**For lane V:** this changes how a **station** tank spot's Infant Metroid is coloured (MARS's AltTankPal again, kept
+beside our pictures). A Metroid in the castle (the Samus unit's castle table, OBJ rows 2-3) is unchanged.
+
+### 13.4 The checks (`tools/emu_checks/station_pictures.py`)
+
+Every tank spot of a room, after Fusion's own room load, judged against what the games draw, read from the image:
+MARS's item: its frames (@TankTiles) and the BG row its metatile names equal to the tileset's (or `sCommonTilesPal`'s
+for rows 0-2, vanilla 0x083734D0, found by its colours: `tools/spikes/station-pictures/common_rows.py`) at the indices
+its frames use; Aria's icon: Aria's own icon (its table and sheets) in Aria's row 6, pixel for pixel (sharing the row
+with MARS's item: MARS's exact and at least as many of the icon's colours exact as the free indices allow); a canister:
+five OAM entries on its block, rendered from OAM, OBJ VRAM and palette RAM, equal to Aria's own canister (its sheet's
+body and soul in Aria's row 8 and its kind's), pixel for pixel; the BG picture only where the room's sprites leave no
+slot. Hidden spots are revealed for the look.
+
+- `station-pictures-lead`: seed 1 with the lead's ten items moved into the lead's five rooms, both heroes, and
+  Arachnus's arena again with its major bit set (after the fight). PASS, 22 rows (VERIFIED, run).
+- `station-pictures-sweep`: every station location of seeds 1 and 2 (`AOF1-sdOLNtSprtVRSkwysFSKBQA`,
+  `AOF1-bg6LNtKprtVRSkwysFSKBQA`: the generator's codes without a bundle, unchanged by this lane), Samus; the table
+  of every room is `build/test/station-pictures-sweep/table.txt`: 252 locations, 206 judged (the 46 majors listed,
+  not judged), 206 PASS (VERIFIED, run).
+
+Mutations (`STATION_PICTURES_MUTATE=<name>`), each run and failing (VERIFIED):
+
+| Name | Define | `station-pictures-lead` | `station-pictures-sweep` |
+|---|---|---|---|
+| `row` | `SOMA_MUT_PK_ROW_OVER` (row 6 over the whole row, as before) | FAIL, 4: Zazabi's keycard, Crumble City's Metroid, both heroes | FAIL, 1: seed 1's Ripper Tower Level 3 keycard (hidden) |
+| `one` | `SOMA_MUT_PK_ONE_CANISTER` (one canister a room) | FAIL, 4: Lava Lake's Siren, Sova Processing's Man-Eater, both heroes | FAIL, 2: seed 1's Alcove (Skula), Reservoir Vault (Axe Armor) |
+| `static` | `SOMA_MUT_PK_LOADERS_STATIC` (loads counted for good) | FAIL, 3: Arachnus's arena after the fight, both heroes | not run (no fight in the sweep) |
+
+Also run, PASS (VERIFIED): `seed-station-pictures`, `seed-canister-slots`, `seed-swing-break`, `seed-soul-break`,
+`soma-pickup-pictures`, `soma-canisters-a`, `-b`, `soma-canister-break`, `soma-canister-hits`, `soma-pickup-reveal`,
+`soma-pickups`, `soma-pickups-major`, `soma-pickups-playtest`, `soma-pickup-box`, `soma-levelup`,
+`soma-levelup-mars-demo`, `soma-quarantine-bay`, `foreign-canister`, `foreign-canister-break`, `foreign-pictures`,
+`foreign-pictures-swap`, `foreign-metroid`, `foreign-keycards`, `samus-pickups-mars-demo`. After them `row_plan`
+gained its guard for rows 0-2 (no tileset's spare row is below 12: rows 12-15, VERIFIED from the MARS base's
+tilesets), and the two new checks, their five mutations, `seed-station-pictures`, `soma-pickup-pictures`,
+`seed-canister-slots` and `soma-canisters-a` were run again on the final code: as above. `make test-unit`: 492
+tests OK (1 expected failure). Not run: the full suite (lane I's), hardware, a fight against Arachnus.
+
+### 13.5 Resources
+
+No RAM, patch site, palette row or seed-region range. Four more OBJ tiles of the canister's own slot (the soul's
+second set; `m3-heroes.md` 6). The BG row is P6's, now shared. Every image with `--soma-pickups` changes (the Soma
+unit); with it the release's code bundle, so every released seed code moves (INFERRED, as with any change to `src/`;
+the generator's own data version, without a bundle, does not: seeds 1 and 2 above are m1's).
+
+### 13.6 Open, for the lead
+
+**A canister under a ceiling.** 31 of the station's 103 tank spots have a block right above them
+(`tools/spikes/station-pictures/low_spots.py`, the bare MARS base's clipdata; most of them hidden tanks in walls), so
+a canister there stands 16 x 32 with its top behind that block, as decided on 2026-11-19 ("Keep it whole"). The lead
+now calls Sova Processing's (above the lava, Sector 3's bottom right) a bad graphic. Options: (a) keep it whole;
+(b) at those spots only, the canister halved into its own block (16 x 16, as sprites, in its own colours); (c) at those
+spots, the whole canister drawn in front of the walls. Recommendation: (b).
