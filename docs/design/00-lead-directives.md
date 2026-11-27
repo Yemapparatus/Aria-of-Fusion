@@ -4589,3 +4589,17 @@ the lead answered:
 
 What this fixes: 2026-11-19's "Keep it whole" stands at every spot, under a ceiling too. Lane G's 9f20b68 is as built;
 nothing changes for the 31 spots.
+
+## 2026-11-27: Samus's remaining lag in the castle is accepted
+
+Told by lane F that Samus's lag in Graham's fight fell from 117 to 51 lag frames of 900 (8ca9cb5: her swap narrowed,
+an empty-slot scan skipped; Soma, in our image and in vanilla, lags nowhere), that where Aria's own pass is already
+heavy (Graham, 00-06, 03-19, 03-06, 07-14) her remaining cost still pushes some passes over, and offered faster
+cartridge wait states in the castle (WAITCNT 0x401B; Graham's phase 2 from 48 lag frames to 5, flashcart support
+unknown), drawing less of her shots, drawing her shots straight into Aria's sprite list (a study), or accepting the
+rest, the lead answered:
+
+> Accept the rest
+
+What this fixes: lane F's gains are kept and nothing more is built for her speed now. The wait states stay as they
+are (no change to WAITCNT). `samus-lag-mars-demo` holds the gain (at most 70 lag frames of 900 in Graham's fight).
