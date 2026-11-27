@@ -185,6 +185,16 @@ entity loses HP while its HP is already below 0. Measured: none (14 contact hits
 killed). Breakage `AOF_SPREE_MUTATE=hit-dying` (`SM_MUT_HIT_DYING`: both rules off): it fails (the 07-25 Arc Demon
 from -70 to -184). VERIFIED.
 
+### 2.3 The Creaking Skull's bones after its death (the lead, 2026-11-24)
+
+The lead: "Creaking Skull's head is still shootable after death". Measured (`tools/spikes/pa-castle/skull.py`, the
+demo image, 00-10, the body left 1 HP and shot): the body (slot 30, enemy 0x21) dies and its slot is emptied (update
+0); its thirteen bones stay, each enemy 0x21 with HP 0, a hit handler and +0x1C on the body's emptied slot, and one of
+them (+0x72 1, reachable) took 15 of her shots after the death. Section 2.2's rule followed a part to a body below 0
+HP, not to an empty slot. **Fixed** (`weapons.c` `enemy_box`): a part whose body's slot is empty is not reached
+either. **Check** `samus-skull-bones` (`tools/emu_checks/samus_spree.py`): the body dies to her shots and none hits
+anything after; breakage `AOF_SPREE_MUTATE=hit-dying` fails it (12 shots on the bone). VERIFIED.
+
 ## 3. Aria's bosses immune to the Screw Attack, but the first four
 
 Built in `src/samus/weapons.c` (`screw_boss_room`, `screw_immune`, the contact loop of `sw_hit_pass`):

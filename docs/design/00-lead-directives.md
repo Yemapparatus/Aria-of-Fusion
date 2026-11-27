@@ -4069,3 +4069,162 @@ What this fixes:
 - **The remaining work goes on without waiting for the weekly reset:** swapping by L+R, both heroes healed at
   recharge rooms and Aria's save rooms, then the next batch. (If the weekly limit is reached, work stops until it
   resets; nothing can be done about that.)
+
+## 2026-11-24: batch 11 merged
+
+> Merge now
+
+What this fixes:
+
+- **R2's batch 11 (lane I's 59bfc10: pad swaps without the jingle, both heroes healed, swapping by L+R, Giant Ghost
+  under water, the green Infant Metroid, the compass counting keycards, Metroids and the castle's canisters, Creaking
+  Skull's bones, the page's ability toggles) is merged into m1.** Release candidate 7139 is built from it.
+
+## 2026-11-24: the page's links fixed; batch 12 merged
+
+The lead reported that none of the dev site's links worked (an error page on every click). Cause, found by lane W1:
+Cloudflare Pages redirects `x.html` to `x`, and the first service worker cached those redirected answers and served
+them to page loads, which Chromium-based browsers refuse; Firefox accepts them, so the local checks passed. Fixed in
+service worker v2 (pages network-first, nothing redirected stored or served, the old cache replaced), with a
+Pages-like server and a link walk added to `make web-firefox`. Release 7139 was rebuilt in place (the same pack). The
+lead:
+
+> Merge now
+
+What this fixes:
+
+- **R2's batch 12 (lane I's dd138fc: service worker v2, the release rule allowing a page-only rebuild of a folder) is
+  merged into m1.**
+
+## 2026-11-24: the dev site works
+
+> Good to go now, thank you
+
+What this fixes:
+
+- **Release 7139 with service worker v2 works on the lead's Cloudflare Pages dev deployment** (the links included),
+  as the lead reports. Publishing it at AriaofFusion.pages.dev stays the lead's step.
+
+## 2026-11-24: Soma's jump height on the station (a logic gap)
+
+The coordinating session explained the spoiler of seed AOF1-ZseLN... (swap anywhere: both heroes counted as available;
+the early game on Soma's souls). The lead:
+
+> Ok but Soma can't reach Arachnus as he can't jump high enough to make it through the first half of his room
+
+What this fixes:
+
+- **A logic defect:** Fusion's database assumes Samus's base jump, so a height it asks nothing for is counted free for
+  Soma too. Every station edge whose height Soma's base jump and ledge grab cannot climb must ask him for his height
+  (Malphas, Hippogryph or the Giant Bat, as the room needs); Arachnus's approach first (lane PB).
+
+> And Samus can't defeat him
+
+- **A second logic defect, the same seed:** with sphere 0's kit (no Missile Launcher; its spot holds a Missile Tank)
+  Samus cannot defeat Arachnus, yet the logic opens his arena's pickup at sphere 1. Lane PB checks what the logic asks
+  for Arachnus, measures what the game needs, and audits every Fusion boss's requirement against Randovania's.
+
+> I can confirm that missile tanks without missile launcher, and pb tanks without power bombs, do not let you fire the
+> weapon
+
+- **In the game, tanks only add capacity:** firing missiles needs the Missile Launcher (Missiles), firing power bombs
+  needs Power Bombs (the lead, confirmed in play). The logic must ask exactly that; no requirement may be met by a
+  tank alone (lane PB checks the converted logic and the fill).
+
+## 2026-11-26: playtest notes (spikes, weapon priority, souls while crouched, Core-X grab, money bags, compass, warps, swap and room state)
+
+> * In the lower clock tower, post Skula check, the downward facing spikes on the ceiling do no damage to Samus
+> * Raise the priority of Samus's weapons in the pool, particularly beams. Soma is getting weapons way faster.
+> * Make Bomber Armor cost 50MP
+> * Samus got stuck on the stairs in the Garden room containing a Golem
+> * Several Core-X become grabbable at a point slightly too high in the air for Soma to reach without any height
+>   upgrades. Make the grab point a little lower
+> * There are a few checks in the castle that typically have money-bags but should be part of the rando item check
+>   pool. Compare to standard Fuse rando settings to see these checks
+> * In the Stormy Towers section of Quarters, there's a few broken graphics in the background sky
+> * Bomber Armor needs to be useable while crouched, and I still couldn't deploy Mandragora while crouched either
+> * Major item checks count against the compass even when they've been replaced with minor checks. Ensure that the
+>   compass only goes down when progression items or soul canisters are picked up
+> * I froze a Wooden Golem and it had a clipdata that was way too tall
+> * Add an option to warp to the start of the castle from inside the castle (equivalent to the ability to warp to
+>   start as Samus in the station
+> * Add an option for Soma in the Station to warp to start without swapping to Samus first
+> * Swapping characters refreshes the room state, which respawns enemies and breakable blocks. The enemies isn't a huge
+>   issue.
+
+What this fixes (lanes: PA the castle and Samus, PB Soma on the station, D the pool and the compass, SW the menus and
+the swap):
+
+- **Defects, castle (PA):** the Lower Clock Tower's ceiling spikes after the Skula check do not hurt Samus; Samus
+  stuck on the stairs of the Floating Garden's Golem room; broken background sky in Inner Quarters' stormy towers; a
+  frozen Wooden Golem's platform far too tall.
+- **Soma on the station (PB):** Bomber Armor costs 50 MP; Bomber Armor and Mandragora can be used while crouched;
+  every Core-X's grab point a little lower, so Soma reaches it without height.
+- **The pool and the compass (D):** Samus's weapons, beams above all, placed earlier (a fill priority); the castle's
+  money-bag spots that Fuse's standard settings count as checks join the pool; the compass counts only progression
+  items and soul canisters, by what a spot holds, not what it held in vanilla.
+- **Menus (SW):** "warp to start" in the castle, as Samus has on the station; Soma on the station can warp to start
+  without swapping; **a swap keeps the room's broken blocks** (respawned enemies are acceptable).
+- **Batch 13 (the height logic) is re-run:** lane I stopped on an expired sign-in before its suite.
+
+## 2026-11-26: more playtest notes (broken blocks after a swap, the books, Chaos, Soma on the station, weights, the ship's drop-off)
+
+> * The enemies aren't a huge issue, but the breakable blocks are. If the player stands where a breakable block was and
+>   then swaps characters, that character will swap and clip inside the new blocks, causing clipping out of bounds and
+>   all sorts of weird stuff that we want to avoid
+> * I had one seed where the book text was fully vanilla, but the spoiler log indicated they had been randomized
+> * I had the same momentum bug occur when I warped to start
+> * There was a broken charged swing canister pre-Mega X E-tank check in sector 6
+> * Ridley let me go after grabbing me (Soma) and I zipped through the wall and out of bounds
+> * MIssiles don't seem to do damage to Graham phase 3
+> * The Mimic Soma needs way more health and a bit less strength
+> * The Chaos phase 1 statues didn't properly take Samus's abilities like we discussed
+> * Remove the missile drain effect of the yellow statue. Just disable missile use while the statue lives. Samus can't
+>   regain missiles during the fight to it's unfair to take them all in phase 1
+> * Chaos mini-orbs were really hard to hit when shooting with a fully upgraded beam
+> * Cemetery should count as an area and be shuffled
+> * Add info about the compass to the how to play section
+> * Add info about how to go between the station and the castle with mina and the ship (in the how to play section)
+> * Charge Core boss had a broken graphic
+> * I had a lot of trouble flying Soma as bat through 1-tile gaps in the Station and would waste lots of MP.
+> * When Soma is hit in water in the station, he falls really slowly and doesn't regain movement until he hits the
+>   ground. Match his "taking damage in the water on the station" to Samus behavior instead
+> * Make Yakuza weak to fire (I assume Nettori already is, but if not, them too) All bosses should have the same
+>   weakness as the rest of their sector enemies
+> * Give Malphas and Buer/Bombs higher weight than Hippogryph/Bat and Mandragora/Bomber Armor/Power Bombs. It can be
+>   frustrating trying to get to bomb checks with only PBs, and Soma's movement without malphas is really tough. Don't
+>   make it an impossibliitiy , but make it less common.
+>
+> * Finally, see what your options are for having Samus's ship literally drop the player off in the Garden room
+>   pre-Julius. Also look to see if it's possible to place Hammer there with his shop and custom dialogue.
+
+Then: "Get to work on all of these notes, and restart batch 13 run and get that all going".
+
+What this fixes (with the first notes of the day, all go into batch 14; batch 13 is re-run first):
+
+- **A swap keeps the room's broken blocks (SW), and this is the important half.** Today a swap rebuilds the room, so
+  blocks the player broke come back, and the hero who arrives can stand inside them and clip out of bounds. After a
+  swap, blocks broken before it stay broken, in both worlds; enemies may come back. **Reading:** if a block cannot be
+  kept broken in some case, the swap must still never put the hero inside solid ground.
+- **Warp to start (SW):** the momentum bug (the hero keeps walking through the fade) also happens on a warp to start,
+  and is to be fixed there too. **Reading:** the castle's warp to start is a pause-menu entry beside SWAP, for either
+  hero in the castle, and goes to the castle's first room; Soma's warp on the station goes where Samus's goes.
+- **The castle's goal and Chaos (GA):** one seed showed vanilla book text while its spoiler log listed randomized
+  text; missiles do not hurt Graham's third phase; Chaos's first-phase statues did not lock Samus's abilities as
+  decided on 2026-11-18 (red her charge, blue Screw Attack and Space Jump, yellow her missiles); **the yellow statue
+  drains no missiles, it only stops her firing them while it lives**; the small orbs are hard to hit with a fully
+  upgraded beam.
+- **The SO-X ending and the station's bosses (SX):** the Mimic Soma gets far more health and a little less strength;
+  every station boss has the weakness of its sector's enemies (Yakuza weak to fire; Nettori checked); Ridley's grab
+  must not release Soma into a wall.
+- **Soma on the station (PB):** flying as the bat through one-tile gaps costs too much MP and is hard; hit in water,
+  he falls slowly and has no control until he lands: he is to react as Samus does.
+- **Pictures (PC):** the Charged Swing canister before Sector 6's Mega-X Energy Tank check is drawn broken; the Charge
+  Core-X has a broken graphic.
+- **Weights (D):** Malphas, and Buer and Bombs, come earlier than Hippogryph and Giant Bat, and than Mandragora,
+  Bomber Armor and Power Bombs. A weight, not a rule: no seed is barred.
+- **The Cemetery is an area of its own in the shuffle (X2)**, as it already is for the compass (2026-11-23).
+- **The page's How to play (W1):** a part on the compass, and a part on travelling between the station and the castle
+  (Mina, the ship); also the new warps once built.
+- **A study, nothing built yet (X2):** can Samus's ship set the player down in the Floating Garden's room before
+  Julius, and can Hammer stand there with his shop and new lines? Options and costs go to the lead first.

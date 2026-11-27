@@ -1040,3 +1040,67 @@ Seed 1 (`make rando SEED=1`, on the scanned bundle the release ships): code **`A
 version 49a8622bdfdb97d2, image **7028d2705d0102e8f354aff8e3672f1dbd54c76c** (the worker's under Node and Firefox
 too), `seedspec.json` c972131fc533dfa81fc5f1009a38605cdc839454, `spoiler.txt` ea00ec802065a681d38abea59c2d0f635d58b242,
 unsupported 0.
+
+## 15. Batch 11 (2026-11-24): the lead's notes of 2026-11-24
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` 5e8f972 (batch 10 in m1; the lead's directives) | 1af8ecc | none |
+| 2 | Lane PA (`worktree-agent-aff513efa0be0b8e3` 628a77d, `weapons.c`): parts whose body's slot is empty are no longer hit; check `samus-skull-bones` | 27f2c1e | none |
+| 3 | Lane PB (`worktree-agent-abd2eb6204be6d267` 278f0ff): Giant Ghost needs Skula under water (`combat.c`; the logic's `_soma_water`, `capabilities.json` regenerated); `soma-fixes-1118`'s wet step | 797bac2 | none |
+| 4 | Lane D (`worktree-agent-ab4125d36f52451be` 04b8a91): the Infant Metroid's palette 1 (`samus_pickups.py`), check `foreign-metroid`; the compass writer counting keycards, Metroids and the ten castle canisters. D's branch predates 14.1: the integration's fixed `foreign-swap` and `goal-mimic` are kept (VERIFIED, read after the merge) | fb7e119 | none |
+| 5 | Lane SW (`worktree-agent-a61b940308ff80946` 6547287): pad swaps skip the jingle; both heroes healed at statues and recharge pads (`aria_heal_other`; check `swap-heal`; `swap-statue` step E changed); L+R held 60 frames swaps (check `swap-lr`; Fusion EWRAM 0x020334FB; a marked call in `doppel.s`) | bef22ea | none |
+| 6 | Lane W1 (`worktree-agent-a8b37e95efcbd3ba4` f7c034f): `heroes.html` explains Samus's ability toggles in the castle | ada384d | none |
+| - | The integration: `heroes.html`'s swap rules gain "Or hold L and R together for a second." (`test_web` passes) | 4b5c7a0 | - |
+
+No `patches.json` or `layout.json` change; `make guards` 406 of 406.
+
+**The suite** (`make test JOBS=10` at 4b5c7a0, VERIFIED): **456 unit tests OK (one expected failure, 2.6); 463 of 463
+emulator checks PASS** in one run (24 min 45 s), judged against `--list` (463 names, each named once by a PASS line).
+463 = 459 + `samus-skull-bones`, `foreign-metroid`, `swap-heal`, `swap-lr`. `samus-speed-mars-demo` 80.9 (budget 84),
+hit pass 6.5; `soma-cost-mars-demo` 9.03, 10.18. About 18 GB of images deleted. Count lines (`CLAUDE.md`,
+`tools/README.md`) at 456 and 463.
+
+**The page** (VERIFIED): `make web-equal` PASS (seeds 1-3: ab37e455, c5654aeb with the palette, 98860c0d); `make
+web-firefox` PASS (Firefox 160 headless, seed 1 in 12.5 s, ab37e455, the command line's). **The release** (`make
+web-release` at 4b5c7a0, a clean tree): folder **`build/web/release/7139`**, 23 files, 23.6 MB; zip
+**`build/web/release/aria-of-fusion-web-7139.zip`**, 15.1 MB; no ROM window in our files (1728 blobs).
+
+**The images** (VERIFIED, built at 4b5c7a0): `make samus-mode` **7e940a39879238e818b7bf07e5b38a6fb872e95c**, `make
+demo` 8d38176c96630987f129c4b563c26a165b7bb676, `make demo-mars` ec7eabfc4db784187a272ad9dea0230e5dc57049 (all changed
+from batch 10).
+
+**Seed 1** (`make rando SEED=1` on the release's bundle): code **`AOF1-qZqLNtSprtVRMjc0tlSKBQA`**, data version
+7139e93512246d36, image **ab37e45501f4e174792395e3dd7744a97641f70e** (the worker's under Node and Firefox too),
+`seedspec.json` 7842b14dcb112d02790ab9e0a0d75c4137861e70, `spoiler.txt` 7c852d6be0dd8832edcfbb3c1771e9b4e1829062,
+unsupported 0.
+
+## 16. Batch 12 (2026-11-24): the service worker v2, and a page-only rebuild of release 7139
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | `m1/crossing-prototype` a68dc28 (batch 11 in m1) | 10f8ed8 | none |
+| 2 | Lane W1 (`worktree-agent-a8b37e95efcbd3ba4` 3345e2c): `web/sw.js` v2 (the lead's dev site's links all failed: Pages' pretty-URL 308 redirects were cached and served to page loads, which Chromium refuses); `make web-firefox` with a Pages-like server and a link walk (breakage `WEB_FIREFOX_MUTATE=sw-v1`); a unit test | 5ae22bb | none |
+| - | The integration: `web_release.py`'s rule for a folder already there (below) | 22ff206 | - |
+
+**No game code and no generator:** `git diff --stat 59bfc10` to 5ae22bb touches only `docs/`, `tools/tests/test_web.py`,
+`tools/web_firefox.py` and `web/sw.js` (VERIFIED); no emulator suite (the coordinating session's word).
+
+**The release rule (22ff206).** `make web-release` writes `build/web/release/<data tag>/`; with a release already
+there it refused unless the data version and the code bundle were the same. Now `pack_differs()` compares the
+release.json already in the folder with the new one by the data version, the code bundle's SHA-256 and the packed
+Python (`py/aof-py.zip`, by its SHA-256): when all three are the same the folder is rebuilt and the page's changed
+files are printed; otherwise the release is refused as before, naming what differs. Unit test
+`test_web.ReleaseRule` (page files only: allowed; each of the three changed: refused).
+
+**Checked** (VERIFIED, run at 22ff206): `make test-unit` **459 OK** (one expected failure); `make web-equal` PASS, data
+version 7139e93512246d36 unchanged, seeds 1-3 ab37e455, c5654aeb, 98860c0d as in batch 11; `make web-release` rebuilt
+7139 over the release of 4b5c7a0, "the same pack; the page's files changed: py/pack.json, site.js, source.zip, sw.js";
+`make web-firefox` PASS on it (the link walk under the Pages-like server with the service worker active: 10 steps,
+all followed; seed 1 ab37e455, the command line's).
+
+**The release:** folder `build/web/release/7139` (23 files, 23.6 MB), zip **`build/web/release/aria-of-fusion-web-7139.zip`**,
+15,114,446 bytes (15.1 MB). **After uploading:** open `.../7139/`, wait a few seconds and reload once (the new service
+worker takes over); if a link still fails, clear the site's data once.
+
+Count lines (`CLAUDE.md`, `tools/README.md`) at 459 and 463.
