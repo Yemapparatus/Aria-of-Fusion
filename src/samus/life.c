@@ -113,6 +113,7 @@ extern void sm_aria_death_a(u32 n);          /* cvaos sub_08021E50 */
 extern void sm_aria_death_b(u32 n);          /* cvaos sub_0800C5A8 */
 extern void sm_hud_set_digits(u8 *e, s32 value);   /* cvaos sub_08042C78 */
 extern void sm_hud_draw_digits(u8 *e);              /* cvaos sub_08042E98: the HP display's draw */
+extern u32 sm_statue_locks(void);                   /* samus.c: Chaos's statues' colours locked (4 yellow) */
 
 static void dma32(u32 src, u32 dst, u32 bytes)
 {
@@ -201,6 +202,15 @@ static unsigned life_pull(int in)
         HER8(F_EQUIPMENT + 0x0F, in) = HER16(F_EQUIPMENT, in) < 30;
     }
     mp = (s16)BLK16(B_MP);
+#ifndef SM_MUT_YELLOW_DRAINS
+    /* Lane GA, batch 14 (the lead, 2026-11-26: "Remove the missile drain effect of the yellow statue. Just disable
+     * missile use while the statue lives"): while Chaos's yellow statue lives her missiles are locked (samus.c
+     * statue_lock), so a fall of the word is its spell's (cvaos sub_080A35A0 takes a point a frame), never hers: her
+     * count stays, and life_push writes it back into the word. SM_MUT_YELLOW_DRAINS (the samus-chaos-statues check's
+     * breakage): the fall is taken, as before. */
+    if (mp < (s32)LIFE16(L_HELD_MP) && (sm_statue_locks() & 4))
+        mp = (s32)LIFE16(L_HELD_MP);
+#endif
     if (mp != (s32)LIFE16(L_HELD_MP)) {
         /* Integration (samus-weapons merged): what Aria did to the word is a difference, added to her count as it is
          * now. Her count is no longer only Aria's to change: she fires missiles inside her swap, after the word was

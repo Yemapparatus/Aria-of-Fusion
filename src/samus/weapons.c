@@ -820,6 +820,19 @@ static u32 enemy_box(u32 e, s32 *x0, s32 *y0, s32 *x1, s32 *y1)
             return 0;
 #endif
     }
+#ifndef SM_MUT_SHOT_SHIELD
+    /* Lane GA, batch 14 (the lead, 2026-11-26: "MIssiles don't seem to do damage to Graham phase 3";
+     * docs/design/m14-goal-castle.md 5.3): an entity with HP but no hit handler (+0x80) takes nothing from a hit of
+     * hers (hit_enemy has no handler to call) and shows nothing, as it takes and shows nothing from Aria's own attack,
+     * which reaches an enemy only through its handler. Graham's second form is one: its body (enemy 0x6F, update
+     * vanilla 0x080D5DF4, HP 5000, defence 80) covers his core (the part with the handler, sub_080D5E44, HP 2000,
+     * defence 110), so a missile fired at the core struck the body first and ended there, while her plasma beam went
+     * through it to the core (measured: tools/spikes/goal-castle/graham_missiles.py). Such an entity no longer stops a
+     * shot: her shots pass it, as Soma's do. No damage changes anywhere. SM_MUT_SHOT_SHIELD (the
+     * samus-graham-core check's breakage): it stops them again. */
+    else if (!*(volatile u32 *)(ent + 0x80))
+        return 0;
+#endif
 #ifndef SM_MUT_HIT_ANY
     if ((*(volatile u8 *)(ent + 0x72) & 4) && !chronomage(ent))
         return 0;                                      /* Aria's own gate: the player's attack cannot reach it */
@@ -875,7 +888,23 @@ static u32 hit_live_rom(u8 *live, u32 all) { return hit_live_body(live, all); }
  * the pass walked only 0x1B-0x48 (measured: corpses in slots 0x4B-0x56). Soma's attack reaches them through each
  * one's own update. Past 0x48 the pass now takes an entity with HP of its own, while there is room in the list
  * (from the cartridge: the IWRAM walk has no room left). SM_MUT_LOW_SLOTS is the check's breakage (the walk of
- * before). */
+ * before).
+ * Lane GA, batch 14 (the lead, 2026-11-26: "Chaos mini-orbs were really hard to hit when shooting with a fully
+ * upgraded beam"; docs/design/m14-goal-castle.md 5.4): and, as the walk of 0x1B-0x48 does, an entity with a hit
+ * handler that Aria's own gate lets the player reach (+0x72 bit 2 clear), HP or not. Chaos's red statue makes its
+ * three shots, the small orbs (update cvaos sub_080A33B8, hit handler sub_080A3504, HP 0, +0x72 1), in slots past
+ * 0x48, and the pass never took them: no shot of hers could hit one (measured: tools/spikes/goal-castle/
+ * chaos_kinds.py, 0 hits of 30 with a plain beam and with every beam). SM_MUT_HIGH_HP_ONLY (the samus-chaos-orbs
+ * check's breakage): HP only, as before. */
+static u32 high_hittable(const u8 *x)
+{
+#ifdef SM_MUT_HIGH_HP_ONLY
+    return *(const u32 *)x && *(const s16 *)(x + 0x34) > 0;
+#else
+    return *(const u32 *)x && (*(const s16 *)(x + 0x34) > 0 || (*(const u32 *)(x + 0x80) && !(x[0x72] & 4)));
+#endif
+}
+
 static u32 high_live(u8 *live, u32 ne)
 {
 #ifndef SM_MUT_LOW_SLOTS
@@ -892,7 +921,7 @@ static u32 high_live(u8 *live, u32 ne)
     for (; b < b1; b++, x += 0x84) {
         bit = 1u << (b & 7);
         m = mask[b >> 3];
-        if (*(const u32 *)x && *(const s16 *)(x + 0x34) > 0) {
+        if (high_hittable(x)) {
             if (!(m & bit)) {
                 mask[b >> 3] = (u8)(m | bit);
                 n++;
@@ -908,7 +937,7 @@ static u32 high_live(u8 *live, u32 ne)
             continue;
         for (b = 0; b < 8 && ne < LIVE_MAX; b++) {
             x = (const u8 *)(0x020004E4u + (0x49 + i * 8 + b) * 0x84);
-            if (((m >> b) & 1) && *(const u32 *)x && *(const s16 *)(x + 0x34) > 0)
+            if (((m >> b) & 1) && high_hittable(x))
                 live[ne++] = (u8)(0x49 + i * 8 + b);
         }
     }

@@ -23,6 +23,10 @@ landing's record): they are named where they come.
 | The room before Julius (05-07) sealed; the ship lands there | Built | `goal-seal`, `ship-landing` |
 | Aria's own barrier smoke over the seal (the lead, 2026-11-22: "Yes") | Built | `goal-seal` (against the barrier's own smoke); screenshots looked at |
 | 05-07 against the lead's description of the room before Julius | Matches | `tools/spikes/goal-castle/before_julius.py` (section 9) |
+| The books' text in Soma's menu on the station (batch 14: "the book text was fully vanilla") | **Repaired** | `goal-books-station` (3.5) |
+| Her missiles on Graham's last phase (batch 14) | **Repaired** | `samus-graham-core` (5.3) |
+| Chaos's small orbs hittable (batch 14) | **Repaired** | `samus-chaos-orbs` (5.4) |
+| Chaos's statues lock while they live; the yellow drains nothing (batch 14) | **Repaired** | `samus-chaos-statues`, tightened (5.5) |
 | The castle's point of no return | Built (the castle's part) | `goal-seal`; the door scan of section 4.1 |
 | The castle's save rooms through the finale (11-01's) | Works, no change | `goal-finale-statue` |
 | Samus against Julius: damage both ways, his talk and defeat, the Chaotic Realm's entry | Works, no change | `goal-julius` |
@@ -104,6 +108,39 @@ the checkpoint at the next commit and a death drops them. `--one-pool` images on
 0x2C0, with lane D's drops row and the world row (`layout.json` `shared_block.one_pool`, the edit of R2-ram.md;
 `savelayout.py` defines `AOF_SAVE_SHARED_WORLD_OFF/_SIZE`, `_DROPS_OFF/_SIZE`; `test_save` updated). GA sets GRAHAM
 (0x01); GF sets DESTRUCT (0x02), FLOWN (0x04) and MIMIC (0x08). Lane GF builds the same; lane I keeps one copy.
+
+### 3.5 The books on the station (batch 14; the lead, 2026-11-26: "I had one seed where the book text was fully vanilla, but the spoiler log indicated they had been randomized")
+
+**The cause.** The seed's book text reached only Aria's own menus. Aria's menus go through the hook in Aria's string
+lookup (3.2). Soma's menu on the station (`src/soma/amenu.c`, ITEM USE: `str(0x15C + item)`) and the station's
+pickup box (`src/soma/pickups.c`) read Aria's string table directly. So a book read as Soma on the station, or a
+book picked up there, showed Aria's own text: "The first spirit is a demon from hell fires." for Ancient Book 1.
+Whether a seed showed it depended on where the player read the books, not on the image.
+
+VERIFIED, 2026-11-26: `goal-books-station` and its breakage. Screenshots looked at: the seed's "Gladiator (Winged
+Skeleton)" with the fix, Aria's sentence without it.
+
+**Ruled out** (VERIFIED, 2026-11-26: `tools/spikes/goal-castle/books_matrix.py`). Seeds 1-3 were made through the
+release's patcher (`python3 -m tools.rando patch`, the bundle of `make rando-bundle`) for each of the page's four
+presets with both castle palettes: 24 images. In every one:
+- the `castle_goal` table has version 1 and bits 0x07;
+- it holds the SeedSpec's three texts, which the spoiler lists;
+- the goal's hook is in Aria's string lookup.
+
+Other things that could not cause it (read):
+- No seed table overlaps `castle_goal` (`layout.json`), and `write_all` refuses a writer that writes outside its
+  tables.
+- Every SeedSpec has `goal.graham.books`, which the schema requires.
+- The page's pack holds the generator and the bundle together. The Samus unit's text gate answers only ids from
+  0x7F00 up.
+
+**The fix** (`src/soma/texts.c` `goal_book`, through `soma_text_override`, which both readers ask first). Strings
+374-376 come from the `castle_goal` table on the same terms as in `goal.c`:
+- an image with the goal's code (`AOF_GOAL`);
+- a table of version 1 with its books bit set.
+
+`ARIA_MUT_GOAL_NO_TEXT` leaves Aria's text in every menu; `SOMA_MUT_GOAL_BOOKS_ARIA` leaves it only on the station
+(the old behaviour).
 
 ## 4. The sealed room before Julius and the castle's point of no return
 
@@ -205,6 +242,100 @@ and after its keys. Gating it on no keys is wrong, because the scene does not ho
 the update measures 83.985 (VERIFIED, 2026-11-22: the check's session with unrounded figures, the image with and
 without `SM_MUT_ENDING_FALLS`).
 
+### 5.3 Her missiles on Graham's last phase (batch 14; the lead, 2026-11-26: "MIssiles don't seem to do damage to Graham phase 3")
+
+Measured with `tools/spikes/goal-castle/graham_missiles.py` (VERIFIED, 2026-11-26). Samus has the demo's whole kit:
+beams wave and plasma, missile type 13 with MARS's figure 45.
+
+**The parts of his second form:**
+
+| Part | Enemy | HP | Defence | Hit handler | Notes |
+|---|---|---|---|---|---|
+| Two hands | 0x6F | 4000 | 73 | `sub_080D5E6C` | |
+| Core | 0x6F | 2000 | 110 | `sub_080D5E44` | box x 112-127, y 115-130 |
+| Body | 0x6F | 5000 | 80 | none | update `sub_080D5DF4`; covers the core |
+
+With the hands down, the core is what is left: "phase 3".
+
+**Damage is not the cause.** On a hand her missile hit with attack 155 (45 x 31/9) and took 85 HP a hit; her beam
+took 44.
+
+**What happened.** From under the core she fired straight up:
+- **Beam:** 15-16 hits on the core a window. Its three wave parts sweep x 114-149, and plasma carries them through
+  the body onto the core.
+- **Missiles:** each missile struck the body first and ended there. The body has no hit handler, so the hit did
+  nothing (10 hits on "defence 80", the core at 2000).
+
+**What Aria does.** Aria's own attack reaches an enemy only through its handler; one with none takes and shows
+nothing.
+
+**The fix** (`weapons.c` `enemy_box`). An entity with HP but no hit handler no longer stops her shots. No damage
+changes anywhere. A PA immunity is untouched; the only listed ones are contact attacks against bosses.
+
+`samus-graham-core`: 9 missile hits on the core, 2000 to 1487; the body keeps 5000. Under `SM_MUT_SHOT_SHIELD`:
+10 hits on the body, the core at 2000.
+
+### 5.4 Chaos's small orbs (batch 14; the lead, 2026-11-26: "Chaos mini-orbs were really hard to hit when shooting with a fully upgraded beam")
+
+**What they are.** The small orbs are the red statue's spell: three shots, update `sub_080A33B8`, hit handler
+`sub_080A3504`. Each has HP 0 and +0x72 bit 2 clear, so Aria lets the player reach them. Aria makes them in slots
+past 0x48.
+
+**The cause.** Her hit pass takes slots 0x1B-0x48 if they have HP, or a handler and are in reach. Past 0x48 it took
+only entities with HP of their own. That rule came from Legion's corpses (`m7-sixth-report.md`). So no shot of hers
+could ever hit an orb, whatever the beam. Measured with `tools/spikes/goal-castle/chaos_kinds.py`: 0 orb hits in 700
+frames with a plain beam and with every beam.
+
+**The fix** (`weapons.c` `high_hittable`, used by `high_live`). Past 0x48 the pass now uses the low slots' rule.
+
+**Measured after the fix:**
+
+| Beam | Aim | Orb hits in 700 frames |
+|---|---|---|
+| Plain | level | 1 |
+| Every beam | level | 5 |
+| Every beam | diagonal | 16 |
+
+In `samus-chaos-orbs` the orbs lived 1271 slot-frames, against 1603 without the fix: her hits now end them. Under
+`SM_MUT_HIGH_HP_ONLY`: 0 hits.
+
+**Speed.** `samus-speed-mars-demo` after this batch, unrounded: her running-and-firing update 80.895 (at most 84),
+the hit pass 6.405 (at most 6.5).
+
+### 5.5 Chaos's statues: locks while they live, no drain (batch 14; the lead, 2026-11-26: "The Chaos phase 1 statues didn't properly take Samus's abilities like we discussed"; "Remove the missile drain effect of the yellow statue. Just disable missile use while the statue lives")
+
+**Before.** Round 7's lock (`m7-sixth-report.md` 27) took a colour's abilities only while its statue cast. Measured
+with `tools/spikes/goal-castle/chaos_statues.py` over 900 frames: the red statue cast on about 100 frames, so most of
+the fight she had every ability. The yellow spell also took a point of the MP word a frame, and that word is her
+missile count while she plays: her missiles went from 10 to 0.
+
+**Now** (`samus.c` `statue_lock`):
+- **Each lock lasts while its statue lives:** in its slot with HP above 0. The lead's words are for the yellow
+  statue; the red and the blue following the same rule is a **Reading**.
+  - red: the Charge Beam, and any charge she holds;
+  - blue: Space Jump and Screw Attack;
+  - yellow: every missile.
+- **No drain** (`life.c` `life_pull`). While the yellow statue lives, a fall of the MP word is not taken from her.
+  She can't spend missiles then, so the fall is always the spell's. The word is written back to her count each
+  frame. Her HUD's missile counter reads her own count, so it doesn't flicker.
+
+**Measured in `samus-chaos-statues`:**
+- From the end of his scene, all three colours are off on every frame, cast or not; her charge stays 0.
+- Over a yellow cast of 312 frames and 120 frames of R with B, her missiles stay at 10 and no missile flies.
+- When the red statue falls, the Charge Beam comes back at once (her charge reaches 79). The blue's and the yellow's
+  abilities stay off.
+
+**Breakages:**
+
+| Breakage | Effect | Result |
+|---|---|---|
+| `casting` (`SM_MUT_LOCK_WHILE_CASTING`) | the old casting-only rule | fails: abilities on while not casting, charge 79 |
+| `drains` (`SM_MUT_YELLOW_DRAINS`) | the yellow spell takes her missiles | fails: 10 to 0 |
+| `none` | nothing locked | fails |
+
+**Not done.** No message or sound tells her a lock is on, as before. Space Jump and Screw Attack were judged by her
+equipment bits, not by driving jumps: Fusion arms neither without its bit.
+
 ## 6. Checks (`tools/emu_checks/goal_castle.py`; all VERIFIED by running them and each breakage, 2026-11-22)
 
 One image for all (the MARS demo base, hero units, both pickup tables, `--one-pool`, `--goal`, a SeedSpec of the
@@ -213,6 +344,7 @@ module's own: Gladiator 0x2A, Curly 0x14, Quezlcoatl 0x1B, as seed 1 rolled them
 | Check | What | Breakage | Result under it |
 |---|---|---|---|
 | `goal-books-mars-demo` | ITEM USE, Ancient Books 1 and 3: the description's first line differs from Aria's, its second line blank (one line each) where Aria's has two | `notext` (ARIA_MUT_GOAL_NO_TEXT) | FAIL: Aria's text |
+| `goal-books-station-mars-demo` (batch 14) | its own image (`make samus-mode`'s options with the goal): Soma on the station, his ITEM USE page on Ancient Books 1 and 3: the description box differs from the same image's with Aria's text, and book 1's from book 3's | `stationbooks` (SOMA_MUT_GOAL_BOOKS_ARIA) | FAIL: Aria's text on the station |
 | `goal-graham-mars-demo` | S: Samus with the seed's souls: the true ending's scene in 09-04, boss bit 0, world GRAHAM set; V: Aria's own three: 11-23, the flag clear | `vanilla` (ARIA_MUT_GOAL_VANILLA_SOULS) | FAIL: S bad ending, V true |
 | | | `noworld` (ARIA_MUT_GOAL_NO_WORLD) | FAIL: S's flag clear |
 | `goal-seal-mars-demo` | both heroes: above 05-05's hole at x 616, 640, 664 they stand at y 431 (DOWN+A too); in 05-07 four jumps never reach 05-05; at each spot at least 10 effect particles over the hole, of exactly the kinds of Aria's own barrier's smoke in 05-07 in the same session (measured 44-45, two kinds) | `noseal` (ARIA_MUT_GOAL_NO_SEAL) | FAIL: both fall in and rise out |
@@ -220,6 +352,9 @@ module's own: Gladiator 0x2A, Curly 0x14, Quezlcoatl 0x1B, as seed 1 rolled them
 | `goal-julius-mars-demo` | Samus: his talk, his hits, her fire (3+ falls of his HP between his talk and the write), boss bit 2, 05-14, sector 11; Soma (yardstick): talk and hits | `nofire` (the check's own: no B in the fight) | FAIL: 0 falls |
 | `goal-ending-mars-demo` | Soma and Samus after Chaos's core falls: 11-40, 11-23, 00-36, then game mode 6; never 300 frames in a room transition | `falls` (SM_MUT_ENDING_FALLS) | FAIL: she stays in 11-40, 700 frames in a transition |
 | `goal-finale-statue-mars-demo` | both heroes in 11-01: UP opens our dialogue, Save makes a save | `nodialogue` (ARIA_MUT_SWAP_NO_DIALOGUE) | FAIL: the statue's own prompt |
+| `samus-graham-core-mars-demo` (batch 14; `samus_late.py`) | his hands put down; from under his core, missiles fired up: 3+ missile hits on the core, its HP falls; his handler-less body keeps its HP | `shield` (SM_MUT_SHOT_SHIELD) | FAIL: 10 hits on the body, the core at 2000 |
+| `samus-chaos-orbs-mars-demo` (batch 14; `samus_late.py`) | 11-20, her beam diagonally up for 700 frames: 3+ hits on the red spell's small orbs (measured 16) | `hponly` (SM_MUT_HIGH_HP_ONLY) | FAIL: 0 hits |
+| `samus-chaos-statues-mars-demo` (tightened in batch 14; `samus_late.py`) | A: every colour off on every frame its statue lives, charge 0; A and B: her missiles kept through the yellow spell, none fired; C: the red statue beaten, the Charge Beam back alone | `casting`, `drains`, `none` | FAIL each (5.5) |
 | unit `test_castle_goal` (7) | the writer: book text and its split, every name fits, the message's limits, the soul bytes and their refusals, no seed, a scene that is not Aria's refused, the defines | (negative cases inside) | |
 
 `goal-julius` has no breakage of the image's code: nothing was repaired there. `SM_MUT_FLASH_HOLDS` (`samus-graham`'s)
