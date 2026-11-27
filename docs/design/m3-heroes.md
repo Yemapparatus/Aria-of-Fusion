@@ -1006,7 +1006,11 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   (Main Deck 35: slot 1; Sector 3 room 19: slot 7): not measured together. Round 5 (`m8-soma-pickups.md` 28): there
   the **LEVEL UP sign stands aside** while the canister stands (`struct Cn` +0x0D `held`, the pad byte until now;
   `soma_pk_can_slot`; combat.c `lv_aside`): no tiles, row or OAM of the sign's; nothing new claimed. Shadow Knight and
-  the element hit graphics keep the slot as built (the lead).
+  the element hit graphics keep the slot as built (the lead). **Batch 16, lane G** (`m14-foreign-items.md` 13): every
+  canister of the room stands in that one slot (five OAM entries each), and the soul's tiles are there twice: four
+  more OBJ tiles of the same slot (+ 4, + 5, + 36, + 37) for a second kind's colours on four more indices of the same
+  row. No other tile, row, RAM or patch site. The spare BG row of MARS's alternate tank metatiles (P6, `struct Px`
+  +4) is now shared with MARS's items of that row in the room (theirs kept, ours on the free indices): no new row.
 - **A canister broken by his hit; the box's small text; a hit's deferred steps** (lane P, round 5, only with
   `SOMA_PICKUPS`, `m8-soma-pickups.md` 32, 36): IWRAM 0x03006520-0x03006534 (`struct Ht`, the rest of lane P's
   round-2 reserve; 0x03006535-0x0300653F unused). No OBJ tiles or palette rows; the box's small rows are drawn into
