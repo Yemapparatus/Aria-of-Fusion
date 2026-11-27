@@ -445,15 +445,20 @@ class TestOutput(unittest.TestCase):
 
 class TestWeights(unittest.TestCase):
     """The lead (2026-11-26): Samus's weapons, beams above all, earlier; Malphas, Buer and Bombs earlier than
-    Hippogryph, the Giant Bat, Mandragora, Bomber Armor and Power Bombs (fill.py EARLY_WEIGHT). Over seeds 1-6 from
+    Hippogryph, the Giant Bat, Mandragora, Bomber Armor and Power Bombs (fill.py EARLY_WEIGHT). Over seeds 1-12 from
     Samus's start (lane L's spheres, as the spoiler's): her first beam's sphere averages at most 1, and the first group's
-    half a sphere earlier than the second's at least. Measured: 0.17 and 1.06 against 3.83; without the weights 2.83
+    three quarters of a sphere earlier than the second's at least (the history below). Lane D's first measurement: 0.17 and 1.06 against 3.83; without the weights 2.83
     and 3.33 against 4.63 (the mutation weights_off fails both). Lane D2 (2026-11-26): the margin was two spheres, but
     over six seeds it moves with every data version (any change to the generator's or the patcher's sources reshuffles
     every seed): 1.93 at one of lane D2's trees and 0.92 at its last (3.78 against 4.70), while seeds 1-40 give 2.00
     and 1.70 (tools/spikes/arena-candle/spheres_40.py). Every window of six consecutive seeds in 1-40, at both trees,
     has a margin of 0.74 or more with the weights; without them (seeds 1-20, the last tree) every window's is 0.16 or
-    less (seeds 1-6: beam 1.50, 2.67 against 2.10). So half a sphere."""
+    less (seeds 1-6: beam 1.50, 2.67 against 2.10). So half a sphere. Lane I2 (2026-11-26, batch 14's merged tree,
+    data version 8be8e7d7 without a bundle): six seeds are too few. Seeds 1-6 gave a margin of 0.10 with the weights
+    (it failed) and 0.79 with weights_off, beam 0.83 (it passed); seeds 1-12 give 1.08, beam 0.17, and 0.45, beam
+    1.08 without them (both assertions fail). Every twelve-seed window of seeds 1-40 has 1.08 or more, beam 0.50 or
+    less, with the weights (scratch measurement, as spheres_40.py). So seeds 1-12, and (the coordinating session) a
+    margin of three quarters of a sphere, room on both sides of 1.08 and 0.45; the beam's threshold as it was."""
 
     def first(self, seed, names):
         from rando.logic.reach import spheres
@@ -466,14 +471,14 @@ class TestWeights(unittest.TestCase):
 
     def test_earlier(self):
         beams = {"Charge Beam", "Wide Beam", "Plasma Beam", "Wave Beam", "Ice Beam"}
-        seeds = range(1, 7)
+        seeds = range(1, 13)
         beam = sum(self.first(k, beams) for k in seeds) / len(seeds)
         early = [self.first(k, {n}) for k in seeds for n in ("Malphas", "Buer", "Bombs")]
         late = [self.first(k, {n}) for k in seeds for n in ("Hippogryph", "Giant Bat", "Mandragora", "Bomber Armor",
                                                              "Power Bombs")]
         early, late = sum(early) / len(early), sum(late) / len(late)
         self.assertLessEqual(beam, 1, beam)
-        self.assertLess(early + 0.5, late, (early, late))
+        self.assertLess(early + 0.75, late, (early, late))
 
 
 class TestCompass(unittest.TestCase):

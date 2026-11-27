@@ -527,6 +527,8 @@ class CandlesTest(unittest.TestCase):
                  ("aria.loc.item_74", lambda it: it["kind"] == "keycard"),
                  ("aria.loc.item_75", lambda it: it["kind"] == "special"))
         for lid, want in picks:
+            if want(by_id[lid]["item"]):     # the seed put one there already (lane I2: seed 1's swing at item_75)
+                continue
             src = next(loc for loc in spec["locations"] if loc["id"] not in compose.CANDLE_FLAGS and want(loc["item"]))
             by_id[lid]["item"], src["item"] = src["item"], by_id[lid]["item"]
         return spec, by_id
