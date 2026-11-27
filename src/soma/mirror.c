@@ -943,6 +943,15 @@ static void begin(void)
             q[i] = 0;
         for (i = 0; i < 5; i++)
             MB.c[i].age = 0xFF;
+#ifndef SOMA_MUT_MIMIC_OLD          /* soma-sax-mimic's breakage: Fusion's health and its full figures, as before */
+        {   /* lane SX, batch 14 (numbers.h MIMIC_HITS; m14-sox.md 13.1): its health, MIMIC_HITS of his swings on it */
+            u32 h = (u32)M.atk / BOSS_DMG_OUT_K * MIMIC_HITS;
+            if (h > 0xFFFF)
+                h = 0xFFFF;
+            if (h > CS16(0x14))
+                CS16(0x14) = (u16)h;
+        }
+#endif
         MB.maxHp = CS16(0x14);
     }
     snd(SONG_JUMP);                     /* m12 12: it comes in with his jump, and its song */
@@ -1045,6 +1054,16 @@ u32 mirror_knock(void)
 /* life.c soma_take_damage: what a hit of sprite slot `slot` is worth. The mirror's swing and soul: their own figure
  * (hurt_hero); its body's touch (Fusion's own contact path): its ATK, as Aria's enemies hurt by their attack. Any other
  * sprite: Fusion's figure as before. */
+/* Lane SX, batch 14 (numbers.h MIMIC_STR_NUM, MIMIC_STR_DEN; m14-sox.md 13.1): every hit of its own on him, a little
+ * less than his figure. */
+static u32 mimic_fig(u32 f)
+{
+#ifndef SOMA_MUT_MIMIC_OLD
+    f = f * MIMIC_STR_NUM / MIMIC_STR_DEN;
+#endif
+    return f ? f : 1;
+}
+
 u32 mirror_raw(u32 slot, u32 raw)
 {
     if (MH.on != 1 || slot != MH.slot || M.magic != MIR_MAGIC)
@@ -1053,9 +1072,9 @@ u32 mirror_raw(u32 slot, u32 raw)
     return raw;
 #endif
     if (MH.pending)
-        return MH.fig;
+        return mimic_fig(MH.fig);
     M.lastFig = M.atk;
-    return M.atk;
+    return mimic_fig(M.atk);
 }
 
 /* Lane O's interface: a red soul's box while MH.owner is the mirror (combat.c sc_red_hits, sc_stone_hits). The soul's

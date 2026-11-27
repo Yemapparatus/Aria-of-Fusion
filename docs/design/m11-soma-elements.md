@@ -102,10 +102,11 @@ owner (its primary id; a secondary sprite's, the primary it belongs to, SpriteDa
 | Space Pirates: Zebesian wall 0x14, ground 0x73, gold 0xA2, aqua 0xB3, pre-aqua 0xB4, gold door lock 0xC8 | anywhere | Dark, Holy | |
 | Space Pirates (the same) and Kihunters (flying 0x5B, ground 0x5C, hive 0x5D) | anywhere | + Curse | |
 | Arachnus 0x3A | anywhere | Sword | |
-| B.O.X. 0x62, B.O.X. 2 0x55 | anywhere | Thunder | |
+| B.O.X. 0x62 | anywhere | Ice (Sector 3's; Thunder before 2026-11-26, m14-sox.md 13.2) | |
+| B.O.X. 2 0x55 | anywhere | Holy (Sector 6's; Thunder before 2026-11-26) | |
 | Yakuza 0x51 | anywhere | Fire, Holy | Dark |
 | Nettori 0x54 | anywhere | Fire | Ice |
-| Nightmare 0xCE | anywhere | Holy, Thunder | Dark |
+| Nightmare 0xCE | anywhere | Fire (Sector 5's; Holy and Thunder before 2026-11-26) | Dark |
 | Ridley 0xCB | anywhere | Sword | Fire |
 | The SA-X: the boss 0xC0, its monster 0xC1, and its other sprites (0x11, 0x8C, 0x8D, 0xA0, 0xBC, 0xC9, 0xCD) | anywhere | Ice | |
 | The Omega Metroid 0xC3 | anywhere | Ice | |
