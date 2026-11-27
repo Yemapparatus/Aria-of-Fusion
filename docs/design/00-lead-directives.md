@@ -4354,7 +4354,9 @@ web-equal and web-firefox; release c6e1) and the open questions, the lead answer
 
 What this fixes (the answers in the order asked):
 
-- **Batch 14 is in m1** (e8ab143).
+- **Batch 14 is in m1** (e8ab143). Checked on m1 by the coordinating session: `make test-unit` 475 OK (one expected
+  failure); samus-mode a9e6cbd4, demo 6d9fd387, demo-mars 86395053, the same as lane I2's; `make rando SEED=1` gives
+  AOF1-XV2LNtSprtVRSjZLNVSKBQA, image 9d41bddf, lane I2's (VERIFIED, run on m1).
 - **Hammer stands in 05-07, the room before Julius, with his shop as it is at the end of the game** (X2's option H1,
   his own lines). **Reading:** his stock is the endgame pool whatever the story flags say when the player gets there.
 - **Taking the Charged Swing's canister breaks it open**, as a soul canister breaks, with no soul flying out.
