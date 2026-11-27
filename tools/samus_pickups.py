@@ -29,7 +29,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import projconfig  # noqa: E402
 
 SEED = os.path.join("seeds", "samus-pickups.json")
-FLAGS = 256                       # the unit's table covers flag indexes 0-255 (the castle's run 1-157)
+FLAGS = 256                       # the unit's table covers flag indexes 0-255 (the castle's run 1-157; the randomizer's
+#                                   three candles made pickups, 160-162: rom_pickups made)
 
 AREA = {0: "Castle Corridor", 1: "Chapel", 2: "Study", 3: "Dance Hall", 4: "Inner Quarters", 5: "Floating Garden",
         6: "Clock Tower", 7: "Underground Reservoir", 8: "The Arena", 9: "Top Floor", 10: "Forbidden Area",
@@ -112,22 +113,35 @@ class PickupsError(RuntimeError):
     pass
 
 
-def rom_pickups(A=None):
-    """Every room pickup of the castle, from the user's Aria ROM: room, x, y, subtype, flag, item."""
+def rom_pickups(A=None, made=None):
+    """Every room pickup of the castle, from the user's Aria ROM: room, x, y, subtype, flag, item.
+
+    made (R2 batch 14, lane D2, 2026-11-26): {entity record (vanilla address): collected flag} of room entities that
+    are no pickup in the ROM but that the randomizer's patcher makes room pickups (tools/rando/patch/compose.py
+    CANDLE_FLAGS: Fuse's three candles, the lead's money bags). Each is a row too, at its place in its room's list,
+    with that flag, "made": True and no subtype or item (the patcher writes those). PickupsError if one is not a room
+    entity of the ROM, or is a pickup already."""
     if A is None:
         import aria_doors
         A = aria_doors.Aria()
+    made = dict(made or {})
     rows = []
     for (sec, rm), hdr in sorted(A.rooms().items()):
         p, n = A.w(hdr + 0x14), 0
         while p and struct.unpack_from("<h", A.b, p - 0x08000000)[0] != 0x7FFF and n < 300:
             ty, sub = A.b[p - 0x08000000 + 5], A.b[p - 0x08000000 + 6]
+            at = {"room": "%02d-%02d" % (sec, rm), "x": struct.unpack_from("<h", A.b, p - 0x08000000)[0],
+                  "y": struct.unpack_from("<h", A.b, p - 0x08000000 + 2)[0]}
+            if p in made and ty == 4:
+                raise PickupsError("entity 0x%08X (%s) is a room pickup already" % (p, at["room"]))
             if ty == 4:
-                rows.append({"room": "%02d-%02d" % (sec, rm), "x": struct.unpack_from("<h", A.b, p - 0x08000000)[0],
-                             "y": struct.unpack_from("<h", A.b, p - 0x08000000 + 2)[0], "subtype": sub,
-                             "flag": A.h(p + 8), "item": A.h(p + 10)})
+                rows.append(dict(at, subtype=sub, flag=A.h(p + 8), item=A.h(p + 10)))
+            elif p in made:
+                rows.append(dict(at, subtype=None, flag=made.pop(p), item=None, made=True))
             p += 12
             n += 1
+    if made:
+        raise PickupsError("entity 0x%08X is no room entity of the castle" % min(made))
     return rows
 
 
@@ -278,9 +292,15 @@ def palette1_rooms(pairs):
 
 def asm(seed_file, from_, A=None, one_pool=False):
     """The unit's generated data (tools/build_combined.py --samus-pickups): the table by flag index and MARS's
-    addresses. `from_` is the image base's Fusion ROM (a MARS base)."""
-    rows = rom_pickups(A)
-    pairs = resolve(load(seed_file), rows, one_pool)
+    addresses. `from_` is the image base's Fusion ROM (a MARS base). A document may list "made": [{"entity": vanilla
+    address, "flag": n}], room entities the patcher makes room pickups (rom_pickups made; lane D2, 2026-11-26): their
+    rows are matched and written by that flag like the ROM's own."""
+    doc = load(seed_file)
+    made = {int(str(m["entity"]), 0): int(m["flag"]) for m in doc.get("made", ())}
+    rows = rom_pickups(A, made)
+    if len({r["flag"] for r in rows}) != len(rows):
+        raise PickupsError("two pickups share a collected flag")
+    pairs = resolve(doc, rows, one_pool)
     ups = upgrades(one_pool)
     table = [0] * FLAGS
     for r, s in pairs:

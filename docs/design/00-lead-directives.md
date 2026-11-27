@@ -4272,3 +4272,14 @@ What this fixes:
   as in the docking bay. **Reading:** no flight is offered there, since the station is gone by then (it fell onto
   SR388); both heroes are refilled, as recharge rooms and statues do since 2026-11-24.
 - Hammer in 05-07 and the Charged Swing canister's break were asked in the same message and are not yet answered.
+
+## 2026-11-26: batch 13 merged
+
+Asked whether to merge batch 13 (lane I, tested 82f67c1: Soma's height logic; 461 unit tests, 463 of 463 emulator
+checks, 406 guards, web-equal and web-firefox; release 265e), the lead answered:
+
+> Merge now
+
+What this fixes: m1 has batch 13 (aee3dea). Checked on m1 by the coordinating session: `make test-unit` 461 OK (one
+expected failure); samus-mode 7e940a39, demo 8d38176c, demo-mars ec7eabfc, the same as lane I's; `make rando SEED=1`
+gives AOF1-sKyLNtSprtVRMjIzTVWKBQA, image 91bedc0a, lane I's (VERIFIED, run on m1).

@@ -14,9 +14,11 @@ Where each kind of location goes (SeedSpec section 2):
     station spot, Samus's item or a keycard or a Metroid    MARS's location data (mars.py)
     station spot, Soma's thing or a castle item (a book)    the station's table (tools/soma_pickups.py), MARS "NONE"
     castle pickup, Samus's item or a Metroid                the castle's table (tools/samus_pickups.py)
-    castle pickup, anything else                            the castle's table says Aria's own; the room entity keeps
-                                                            Aria's own item: not written yet (report "unsupported")
-    enemy drop                                              lane D's drops table (not this module)
+    castle pickup, anything else                            the castle's table says Aria's own; the room entity holds
+                                                            the thing (castle_writes)
+    one of the castle's three candles (CANDLE_FLAGS)        made a room pickup with a flag of its own (castle_writes),
+                                                            then held as a castle pickup is
+    enemy drop                                             lane D's drops table (not this module)
 """
 import os
 import sys
@@ -49,13 +51,17 @@ UNHELD = frozenset()
 # Demon, the Dance Hall's dead end; where the spoiler log named the filler): Fuse's three candle locations, which the
 # patcher used to leave as Aria's candles (their vanilla money bags), are made room pickups holding the seed's thing,
 # as Fuse writes such a location (fuse-logic.md 7: entity +5 := 4, +8 := a flag from its pool 160..191): each takes
-# the flag CANDLE_FLAGS[id], no vanilla pickup's (castle_writes checks). Only Aria's things go there (patcher.json
-# aria_only): the castle's table keys Samus's things by the ROM's own room pickups. PATCH_MUTATE=candles-kept (the
-# candles check's breakage): the candles are left as they were.
-ARIA_ONLY = frozenset({"aria.loc.item_73", "aria.loc.item_74", "aria.loc.item_75"})
+# the flag CANDLE_FLAGS[id], no vanilla pickup's (castle_writes checks). Lane D2, 2026-11-26 (the lead's one pool: any
+# thing at any check): every thing may stand there, Samus's, a keycard, a Metroid and the charged swing too. The
+# castle's table gets a row for each candle by its flag (castle_doc "made", tools/samus_pickups.py rom_pickups), and
+# for such a thing the entity becomes a room pickup of kind 2 holding the filler (HAND_BACK): Aria's create hands a
+# pickup of a kind below 5 to sub_08044054 (cvaos sub_0800F1FC case 4), whose gate makes the table's Fusion item
+# instead, for either hero with --one-pool (src/samus/pickups.c pk_may), so the filler is never shown.
+# PATCH_MUTATE=candles-kept (the candles check's breakage): the candles are left as they were.
 CANDLE_FLAGS = {"aria.loc.item_73": 160, "aria.loc.item_74": 161, "aria.loc.item_75": 162}
 SPECIAL_NOT_AT = ()
 FILLER = {"hero": "soma", "kind": "item", "name": "Potion"}
+HAND_BACK = 0x200          # the filler's Fuse code (aria.200: kind 2, an item; index 0, the Potion; tests check it)
 
 
 def is_filler(item):
@@ -71,10 +77,6 @@ def unheld(spec):
         why = None
         if loc["id"] in UNHELD and not is_filler(it):
             why = "an unheld location (a candle, not a room pickup) holds a pool item"
-        elif loc["id"] in ARIA_ONLY and (it["hero"] == "samus" or it.get("mars") or it["kind"] in ("special",
-                                                                                                  "metroid",
-                                                                                                  "keycard")):
-            why = "one of Samus's or the world's things, or the charged swing, at a candle made a room pickup"
         elif it["kind"] == "special" and SPECIAL_NOT_AT and loc["id"].startswith(SPECIAL_NOT_AT):
             why = "a special thing at a castle pickup"
         elif ref.get("engine") == "fusion" and ref.get("mars") == "major" and not it.get("mars") and \
@@ -138,7 +140,9 @@ def castle_writes(spec, aria, unsupported):
     """Aria's own things at the castle's room pickups (lane P's "our Aria pickups", m14-randomizer.md 3): for each
     castle pickup where the seed puts one of Soma's things or a castle item (a book), its room entity's subtype and
     item, as Fuse's randomizer writes them. [(vanilla Aria address, bytes)]; the entity must be a room pickup (type
-    4) of the player's ROM. The castle's table says Aria's own there (castle_doc)."""
+    4) of the player's ROM. The castle's table says Aria's own there (castle_doc). The three candles (CANDLE_FLAGS)
+    are made room pickups first, whatever they hold: type 4 and a flag of their own; then Aria's thing as above, or,
+    for a thing the castle's table gives (Samus's, a keycard, a Metroid, the charged swing), the filler (HAND_BACK)."""
     A = _aria(aria)
     out = []
     vanilla_flags = {r["flag"] for r in samus_pickups.rom_pickups(A)}
@@ -146,22 +150,29 @@ def castle_writes(spec, aria, unsupported):
         ref, it = loc["ref"], loc["item"]
         if ref.get("engine") != "aria" or "entity" not in ref:
             continue
-        if it["hero"] == "samus" or it.get("mars") or it["kind"] == "special":
+        ent = int(ref["entity"], 16)
+        table = it["hero"] == "samus" or bool(it.get("mars")) or it["kind"] == "special"
+        candle = loc["id"] in CANDLE_FLAGS
+        if candle:
+            if os.environ.get("PATCH_MUTATE") == "candles-kept":
+                continue                               # the breakage: the candle left as it was (its money bag)
+            flag = CANDLE_FLAGS[loc["id"]]
+            if flag in vanilla_flags or A.b[ent - 0x08000000 + 5] == 4:
+                raise PatchError("candle %s: flag %d is a vanilla pickup's, or its entity is a pickup already"
+                                 % (loc["id"], flag))
+            out.append((ent + 5, bytes([4])))          # a room pickup, with a collected flag of its own
+            out.append((ent + 8, flag.to_bytes(2, "little")))
+            if table:                                  # the castle's table gives it (castle_doc's row for the flag);
+                out.append((ent + 6, bytes([HAND_BACK >> 8])))           # the entity holds the never-shown filler
+                out.append((ent + 10, (HAND_BACK & 0xFF).to_bytes(2, "little")))
+                continue
+        elif table:
             continue                                   # the castle's table (castle_doc): Samus's, a keycard, a Metroid,
             #                                            the charged swing
         if loc["id"] in UNHELD and is_filler(it):
             continue                                   # the candle keeps Aria's own thing (the generator's rule)
         code = _fuse_code(it["id"])                    # None for the charged swing ("aria.charged_swing")
-        ent = int(ref["entity"], 16)
-        if loc["id"] in CANDLE_FLAGS and os.environ.get("PATCH_MUTATE") == "candles-kept":
-            continue                                   # the breakage: the candle left as it was (its money bag)
-        if loc["id"] in CANDLE_FLAGS and A.b[ent - 0x08000000 + 5] != 4 and code is not None:
-            flag = CANDLE_FLAGS[loc["id"]]
-            if flag in vanilla_flags:
-                raise PatchError("candle flag %d is a vanilla pickup's" % flag)
-            out.append((ent + 5, bytes([4])))          # a room pickup, with a collected flag of its own
-            out.append((ent + 8, flag.to_bytes(2, "little")))
-        elif code is None or code >> 8 not in ENTITY_KINDS or A.b[ent - 0x08000000 + 5] != 4:
+        if code is None or code >> 8 not in ENTITY_KINDS or not (candle or A.b[ent - 0x08000000 + 5] == 4):
             unsupported.append({"location": loc["id"], "item": it["name"], "why": "no room pickup of Aria's holds it "
                                 "(%s at an entity of type %d)" % (it["id"], A.b[ent - 0x08000000 + 5])})
             continue
@@ -172,9 +183,12 @@ def castle_writes(spec, aria, unsupported):
 
 def castle_doc(spec, aria, unsupported):
     """The castle's table (tools/samus_pickups.py's document) for a seed: every room pickup of the ROM, Samus's item
-    or the infant Metroid where the seed puts one, Aria's own (None) elsewhere."""
+    or the infant Metroid where the seed puts one, Aria's own (None) elsewhere; and the three candles the patcher makes
+    room pickups (castle_writes), a row each by its flag ("made"; lane D2, 2026-11-26)."""
     A = _aria(aria)
-    rows = samus_pickups.rom_pickups(A)
+    made = {int(loc["ref"]["entity"], 16): CANDLE_FLAGS[loc["id"]] for loc in spec["locations"]
+            if loc["id"] in CANDLE_FLAGS and "entity" in loc["ref"]}
+    rows = samus_pickups.rom_pickups(A, made)
     by_flag = {r["flag"]: r for r in rows}
     gets = {}
     for loc in spec["locations"]:
@@ -182,7 +196,7 @@ def castle_doc(spec, aria, unsupported):
         if ref.get("engine") != "aria" or "entity" not in ref:
             continue
         ent = int(ref["entity"], 16)
-        flag, kind = A.h(ent + 8), A.b[ent - 0x08000000 + 5]
+        flag, kind = (made[ent], 4) if ent in made else (A.h(ent + 8), A.b[ent - 0x08000000 + 5])
         it = loc["item"]
         # Samus's items, the infant Metroids and (lane D, m14-drops.md 4) the keycards "Level 0" to "Level 4" and
         # Soma's charged swing ("gets": "Charged Swing", his whoever takes it)
@@ -193,8 +207,9 @@ def castle_doc(spec, aria, unsupported):
         elif ours:
             unsupported.append({"location": loc["id"], "item": it["name"], "why": "not a room pickup the castle's "
                                 "table holds (entity type %d)" % kind})
-    return {"name": "the SeedSpec's castle pickups", "pickups": [
-        {"room": r["room"], "x": r["x"], "y": r["y"], "gets": gets.get(r["flag"])} for r in rows]}
+    return {"name": "the SeedSpec's castle pickups",
+            "made": [{"entity": "0x%08X" % e, "flag": f} for e, f in sorted(made.items())],
+            "pickups": [{"room": r["room"], "x": r["x"], "y": r["y"], "gets": gets.get(r["flag"])} for r in rows]}
 
 
 def station_doc(spec, unsupported):

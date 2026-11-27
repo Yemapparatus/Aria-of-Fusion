@@ -1,10 +1,6 @@
 {
-  "comment": "Locations the patcher cannot hold, or holds only for some things (round R2, lane P; docs/design/m14-patcher.md 12), so a seed never loses an item. unheld: these take only the filler (none since 2026-11-26). aria_only: these take only Aria's things (Soma's souls and items, the books), not Samus's, a keycard, a Metroid or the charged swing: Fuse's three candle locations, whose room entity is a candle (types 2 and 3; read from the Aria ROM, 2026-11-22), which the patcher makes a room pickup holding the seed's thing, as Fuse writes them (lane D, 2026-11-26: the lead saw their vanilla money bags where the spoiler log named the filler; m14-drops.md 0). special_not_at: location id prefixes where a thing of kind \"special\" (the charged swing) cannot go: none since lane D's castle table row for it (m14-drops.md 4). tools/rando/patch/compose.py holds the same lists (UNHELD, ARIA_ONLY, SPECIAL_NOT_AT; tests/test_patch.py checks they agree).",
+  "comment": "Locations the patcher cannot hold, or holds only for some things (round R2, lane P; docs/design/m14-patcher.md 12), so a seed never loses an item. unheld: these take only the filler (none since 2026-11-26). aria_only: these take only Aria's things (Soma's souls and items, the books): none since 2026-11-26 (lane D2, the lead's one pool: any thing at any check). Fuse's three candle locations, whose room entities are no pickups in the ROM (types 2, 2 and 3), are made room pickups by the patcher, each with a collected flag of its own, and the castle's table holds Samus's things, the keycards, the Metroids and the charged swing there too (m14-drops.md 0). special_not_at: location id prefixes where a thing of kind \"special\" (the charged swing) cannot go: none since lane D's castle table row for it (m14-drops.md 4). tools/rando/patch/compose.py holds the same lists (UNHELD, SPECIAL_NOT_AT; tests/test_patch.py checks they agree, and that aria_only is empty).",
   "unheld": {},
-  "aria_only": {
-    "aria.loc.item_73": "DanceHall - Lower Candle: a candle (entity type 2), made a room pickup by the patcher",
-    "aria.loc.item_74": "EasternReservoir - Arc Demon Candle: a candle (entity type 2), made a room pickup",
-    "aria.loc.item_75": "Arena - Top Candle: a candle (entity type 3), made a room pickup"
-  },
+  "aria_only": {},
   "special_not_at": []
 }
