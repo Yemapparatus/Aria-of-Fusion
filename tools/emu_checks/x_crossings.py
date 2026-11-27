@@ -371,12 +371,22 @@ class Tour:
         want = tok_word(rec["id"])
         w0 = t.read(TOKEN)
         rows, _ = t.frames(maxf, WATCH, stop=(TOKEN, 32, "!=", w0))
+        # A frame can end inside the kernel's byte stores of the token (the id in place, the check byte not yet:
+        # C.handover_row): a few frames more, one at a time, until the complete word, which must come.
+        for _ in range(4):
+            ho, mid = C.handover_row([r["v"][W_TOK] for r in rows], rec["id"])
+            if ho is not None or not mid:
+                break
+            more, _ = t.frames(1, WATCH)
+            rows += more
         while len(rows) < maxf and not any(r["lit"] and not (cold and r["white"]) for r in rows[-2:]) \
                 and any((r["v"][W_TOK] & 0xFFFFFF) == want for r in rows):
             more, _ = t.frames(2, WATCH)
             rows += more
-        ho = next((i for i, r in enumerate(rows) if (r["v"][W_TOK] & 0xFFFFFF) == want), None)
+        ho, mid = C.handover_row([r["v"][W_TOK] for r in rows], rec["id"])
         res = {"handover_frames": None}
+        if mid:
+            res["token_mid_store"] = mid + (["0x%06X" % want] if ho is not None else [])
         if ho is None:
             seen = sorted({"0x%06X" % (r["v"][W_TOK] & 0xFFFFFF) for r in rows})
             return res, ["no hand-over to 0x%04X (tokens seen %s)" % (rec["id"], seen)], rows
