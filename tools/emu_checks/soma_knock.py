@@ -25,6 +25,16 @@ soma-knock           vanilla base. Two tracer sessions, each under a minute.
 Mutation (SOMA_KNOCK_MUTATE=air-flinch, the build define SOMA_MUT_AIR_FLINCH, never in a shipping build): the old
 reaction, the ground flinch everywhere with the speed set to 0 at once: G, F and B fail.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
+
+soma-water-hurt      Lane PB, batch 14 (m15-playtest-station.md 12; the lead, 2026-11-26: "When Soma is hit in water in
+  the station, he falls really slowly and doesn't regain movement until he hits the ground. Match his 'taking damage in
+  the water on the station' to Samus behavior instead"). The soma-knock S session's start (room 21, its sprite); his
+  yellow soul none. Hit F (a standing jump, the sprite in front) twice: dry, then with the room given water 100 px over
+  his feet (the room entry's effect and line poked, as soma-water). After each hit no key until his knockback ends,
+  then RIGHT 10 frames. Dry (Aria's, unchanged): the knockback lasts to the landing and its 28 + 6 frames. Wet (Samus's
+  hurt pose, mf SamusGettingHurtGfx: 12 frames, then the first frame falling): his probe in the water at the hit; the
+  knockback ends 12 to 20 frames after the hit, in the air, falling; RIGHT then moves him at least 2 px while he is
+  still in the air. Mutation wetknock (SOMA_MUT_WET_KNOCK_ARIA: Aria's knockback in water too): the wet hit fails.
 """
 import json
 import os
@@ -305,4 +315,128 @@ def soma_knock(check="soma-knock"):
     return not problems, res
 
 
-CHECKS = {"soma-knock": soma_knock}
+ROOM_ENTRY, EFFECT_Y = 0x030000A4, 0x03000044      # as soma-water: the room's water (its entry +1, +0x12, +0x14)
+WATER = 0x03006390                                  # soma.c struct Water: +2 wet
+
+
+def water_hurt_session(img, out, want):
+    p = Play(img, out, "tmp-w")
+    t = p.t
+    res = {}
+
+    def park():
+        t.write(ENEMY + 4, 16, (t.read(F_X, 16) + 400) & 0xFFFF)
+
+    def st():
+        m = bytes(t.mem(SOMA, 0x40))
+        return {"x": s32(int.from_bytes(m[S_X:S_X + 4], "little")) / PX,
+                "vy": s32(int.from_bytes(m[S_VY:S_VY + 4], "little")) / PX, "grounded": m[S_GROUNDED],
+                "knock": m[S_KNOCK], "hurts": m[S_HURTS], "wet": t.read(WATER + 2, 8)}
+
+    def settle():
+        for _ in range(300):
+            park()
+            t.run(1)
+            if t.read(INVINC, 8) == 0 and t.read(SOMA + S_KNOCK, 8) == 0 and t.read(SOMA + S_GROUNDED, 8):
+                break
+        for _ in range(10):
+            park()
+            t.run(1)
+
+    def hit(tag):
+        settle()
+        t.write(SOMA + 0x30, 16, 300)
+        t.write(F_X, 16, 770)
+        t.write(DIR, 16, KEY_LEFT)
+        for _ in range(4):
+            park()
+            t.run(1)
+        h0 = st()["hurts"]
+        t.keys("A")
+        park()
+        t.run(1)
+        at = None
+        for _ in range(30):
+            t.write(ENEMY + 4, 16, (t.read(F_X, 16) - 32) & 0xFFFF)
+            t.write(ENEMY + 2, 16, t.read(F_Y, 16) + 1)
+            t.run(1)
+            if st()["hurts"] != h0:
+                at = st()
+                break
+        t.keys("none")
+        r = res[tag] = {"hit": at, "end": None}
+        want(at is not None, "%s: the sprite never hit him", tag)
+        if at is None:
+            return r
+        for f in range(1, 400):
+            park()
+            t.run(1)
+            s = st()
+            if not s["knock"]:
+                r["end"] = dict(s, f=f)
+                break
+        if r["end"] is not None:
+            x0 = st()["x"]
+            t.keys("RIGHT")
+            for _ in range(10):
+                park()
+                t.run(1)
+            t.keys("none")
+            r["right"] = {"dx": round(st()["x"] - x0, 3), "grounded": st()["grounded"]}
+        t.shot(os.path.join(out, "W-%s.png" % tag))
+        return r
+
+    try:
+        p.new()
+        p.wait_aria()
+        block = bytes(t.mem(V.ARIA_PLAYER, 0x190))
+        want(p.put_record(block, 300, 20) is not None, "the probe could not write his record")
+        p.exit_to(SAVE_ROOM)
+        want(p.fusion_lit(), "no lit Fusion frame")
+        p.keys(TO_ROOM21)
+        want(t.read(F.F_ROOM, 8) == ROOM21 and t.read(SOMA, 8) == 1, "not Soma in room 21 (room %d)",
+             t.read(F.F_ROOM, 8))
+        dry = hit("dry")
+        want(dry.get("end") is not None and dry["end"]["grounded"] and dry["end"]["f"] > 34,
+             "dry: the knockback did not last to the landing and its 28 + 6 frames (Aria's): %r", dry.get("end"))
+        settle()
+        surface = (t.read(F_Y, 16) - 100 * 4) & 0xFFFF
+        t.write(ROOM_ENTRY + 1, 8, t.read(ROOM_ENTRY + 1, 8) or 1)
+        t.write(ROOM_ENTRY + 0x12, 16, surface)
+        t.write(ROOM_ENTRY + 0x14, 8, 1)
+        t.write(EFFECT_Y, 16, surface)
+        t.run(5)
+        res["surface"] = surface
+        wet = hit("wet")
+        e = wet.get("end")
+        want(wet.get("hit") is not None and wet["hit"]["wet"] == 1, "wet: his probe was not in the water at the hit: %r",
+             wet.get("hit"))
+        want(e is not None and 12 <= e["f"] <= 20 and not e["grounded"] and e["vy"] > 0,
+             "wet: the knockback did not end as Samus's hurt (12 to 20 frames after the hit, in the air, falling): %r", e)
+        want(wet.get("right") is not None and wet["right"]["dx"] >= 2 and not wet["right"]["grounded"],
+             "wet: RIGHT after the knockback did not move him in the air: %r", wet.get("right"))
+    finally:
+        t.close()
+    return res
+
+
+def soma_water_hurt(check="soma-water-hurt"):
+    out = C.out_dir(check)
+    mut = os.environ.get("SOMA_WATER_HURT_MUTATE", "")
+    defines = {"wetknock": {"SOMA_MUT_WET_KNOCK_ARIA": 1}}.get(mut)
+    img, _ = C.build_variant("soma-knock" + ("-mut-" + mut if defines else ""), units="all", front_end=True,
+                             hero_screen=True, hero_units=True, test_hooks="hero-probe", defines=defines)
+    res, problems = {"mutation": mut or None}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    res["W"] = water_hurt_session(img, out, want)
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
+CHECKS = {"soma-knock": soma_knock, "soma-water-hurt": soma_water_hurt}
