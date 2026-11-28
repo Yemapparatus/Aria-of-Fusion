@@ -58,8 +58,8 @@
  * ARIA_MUT_SHIP_HALF_TILES (only slots 8-9 copied: the third slot's parts not the ship's), ARIA_MUT_SHIP_PAUSE (the
  * pause left open while the ship holds the hero), ARIA_MUT_SHIP_NO_TALK_HOLD (Hammer's box's hold not put back:
  * hammer-hold-door), ARIA_MUT_HAMMER_UNHELD (a test of hammer_hold's own: his lines' hold lifted every frame),
- * ARIA_MUT_HAMMER_MUSIC (00-00's sound left after his shop: hammer-music), ARIA_MUT_HAMMER_FIRST_SILENT (a test of
- * hammer_music's own: the first talk of a boot without his music; +4 bits 0x40 and 0x80, only in its build), and
+ * ARIA_MUT_HAMMER_MUSIC (00-00's sound left after his shop: hammer-music), ARIA_MUT_HAMMER_REFUSED (his song not
+ * asked for again when player 1 holds another: hammer-music), and
  * crossing.c's ARIA_MUT_SHIP_NO_REFILL. */
 #include "kernel.h"
 
@@ -484,25 +484,37 @@ static void hammer(void)
  * else in 05-07 makes), 00-00's sound is stopped (sub_08013F38) and the room's music is chosen again by Aria's own rule
  * (sub_08013960, as a room load and his own meeting scene in 02-05 choose it): vanilla's "the room's sound again after
  * him" for this room. His fade-out on player 1 is left as it is. ARIA_MUT_HAMMER_MUSIC (hammer-music's breakage): not.
- * ARIA_MUT_HAMMER_FIRST_SILENT (a breakage of hammer-music's own, the lead's report as heard: the first talk of a boot
- * without his music): player 1 stopped every frame while his first box is up (spare bits 0x40 and 0x80 of +4). */
+ *
+ * And his song must hold player 1 (the coordinating session, 2026-11-27: "his song must still start"). Aria's StartSong
+ * refuses a song when its player is busy with a header of higher priority, and his song's is 50. In 05-07 Samus's
+ * two-track sounds use player 1 at 55-100 on Aria's scale (src/samus/sound.c): VERIFIED, her Screw Attack (Fusion
+ * 0x70, 56) still sounding when UP in a spin jump beside him begins his talk: his talk began, the Garden's music
+ * stopped, and 0x1E never played (the lead's words exactly); and her bomb's blast (Fusion 0xDE, 66) during his talk
+ * took the player from his song for good. So while currentSong is his (his talk and his shop: sub_08013CF0(0x1E) sets
+ * it, his state 3 clears it), player 1 is made to hold it: if it holds another song, or his is stopped, the player is
+ * stopped (PlaySong(0x1031), MUSIC_PLAYER_STOP(1)) and his song asked for again; on the frame his talk begins (this
+ * runs after his update) or the frame a sound took it. Only in 05-07, only for his song. ARIA_MUT_HAMMER_REFUSED
+ * (hammer-music's breakage): not. */
 #define CUR_SONG     (*(volatile u16 *)0x02000090)  /* gEwramData+0x90: currentSong, the room's music */
 #define ROOM_SOUND   (*(volatile u16 *)0x020254CC)  /* gEwramData+0x254CC: a room's own sound in place of music */
 #define SOUND_00_00  0x26u                           /* the song his state 3 starts there (00-00's wind) */
+#define HIS_SONG     0x1Eu                           /* cvaos MUS_30, his, on music player 1 */
+#define PAUSED       0x80000000u                     /* m4a MUSICPLAYER_STATUS_PAUSE: stopped */
 void aria_room_sound_stop(void);                     /* sub_08013F38 (symbols.txt) */
 s32 aria_room_music(volatile void *unk60);           /* sub_08013960 (symbols.txt) */
 void aria_play_song(u32 song);                       /* PlaySong */
+extern const u32 aria_mplay_table[];                 /* gMPlayTable: 8 x 12 B, +0 the player's info in RAM */
+extern const u32 aria_song_table[];                  /* gSongTable: 8 B a song, +0 its header */
 
 static void hammer_music(void)
 {
-#ifdef ARIA_MUT_HAMMER_FIRST_SILENT
-    if (aria_scene_flags & 0x20) {
-        if (!(FLAGS & 0x40)) {
-            aria_play_song(0x1031);                  /* MUSIC_PLAYER_STOP(1) */
-            FLAGS |= 0x80;
+#ifndef ARIA_MUT_HAMMER_REFUSED
+    if (CUR_SONG == HIS_SONG) {
+        volatile const u32 *info = (volatile const u32 *)aria_mplay_table[1 * 3];
+        if (info[0] != aria_song_table[HIS_SONG * 2] || (info[1] & PAUSED)) {
+            aria_play_song(0x1031);
+            aria_play_song(HIS_SONG);
         }
-    } else if (FLAGS & 0x80) {
-        FLAGS |= 0x40;
     }
 #endif
 #ifndef ARIA_MUT_HAMMER_MUSIC

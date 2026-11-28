@@ -484,11 +484,22 @@ status, priority), the room's bookkeeping above and his scene's state every fram
   the wind. None of the suspects named for the lane changes this: the landing's and the flight's music state is
   Aria's own (song 9, chosen by the room load), our spawn of Hammer and the custom text touch no song, and lane S's
   hold and Julius's barrier hold or free the hero only.
-- **"Didn't start the Hammer music": not explained (INFERRED).** In Aria's driver the one way a song does not start
-  is `StartSong`'s refusal: the player busy with a song of higher priority. Aria plays 67 songs on player 1, sound
-  effects among them; of those above his 50, four loop (43, 250, 251, 261: a GOTO back in their tracks, found by a scan of the ROM); his shop's end stops
-  player 1, so a second talk would find it free. No step tried left anything on player 1 before his first talk (in
-  every run it held the silence song 47, stopped). The lead's steps before that first talk would tell.
+- **"Didn't start the Hammer music": not reproduced on the lead's steps as far as known; a real cause found for
+  Samus.** In Aria's driver the one way a song does not start is `StartSong`'s refusal: the player busy with a header
+  of higher priority (his is 50). His shop's end stops player 1, so a second talk finds it free. What plays on player
+  1 in 05-07 (`spikes/hammer-music/p1_survey.py`, VERIFIED, player 1 read every frame):
+  - the landing (the ship coming down, the beam lowering the hero, the question) and its Save: nothing, for either
+    hero (the question's sounds 0xF1 and 0xF3 are player 5's; ship.c plays none). The lead's "talked right after
+    landing" (relayed, and then "not certain") does not reproduce it;
+  - Soma: every red soul equipped and cast, every blue soul held, his swing, jumps, slide: only songs 148 (priority
+    50) and 351 (40). None above his;
+  - Samus: her two-track sounds go to player 1 at 55-100 on Aria's scale (`src/samus/sound.c`). Her Screw Attack
+    (Fusion 0x70, 56, 17 frames a turn while she spins), her bomb's blast (0xDE, 66, 41 frames) and her landing after
+    it (0x75, 56). UP during a spin jump beside him begins his talk in the air with the Screw Attack still sounding:
+    his talk began, the Garden's music stopped, and 0x1E never played (output level 388 in his lines against 2205):
+    the lead's words exactly, as the second talk then works. A bomb set as his talk begins (B, in the ball): its blast
+    takes player 1 from his song during his lines, and it never comes back.
+  Which of these the lead met is not known (INFERRED: Samus's, if it was this; nothing of Soma's can).
 
 ### 10.4 The fix (`src/aria/ship.c` `hammer_music`)
 
@@ -499,18 +510,27 @@ status, priority), the room's bookkeeping above and his scene's state every fram
   player 1 is left as it is. Every talk now begins over the Garden's music and ends on it, as vanilla's in 00-00
   begins over 00-00's sound and ends on it.
 - **On the lead's path, rebuilt with the fix** (VERIFIED, `probe.py`): the c519 release's seed 1 from its own
-  seedspec (`build_combined.py --rando --seedspec`, which gives fd2e93f2 byte for byte at m1 c5a34f8, and e5539b14
-  with the fix), the same endgame save, the flight and two talks, then a Continue and two talks: song 9 back on
+  seedspec (`build_combined.py --rando --seedspec`, which gives fd2e93f2 byte for byte at m1 c5a34f8, e5539b14
+  with this fix and 003481f6 with the next one too), the same endgame save, the flight and two talks, then a Continue and two talks: song 9 back on
   player 0 on the frame his scene is waiting again (playing on the next), 0x26 never on player 0, player 1 stopped
   154 frames later; the two talks alike (levels 2232 and 2230 during his lines, 2952 and 2952 after).
-- **Resources:** no RAM, no patch site, no OBJ tile, palette row or sound (Aria's own routines and songs). Two
-  symbols, each disassembled from the vanilla ROM against cvaos. The check's own breakage `firstsilent` uses the spare
-  bits 0x40 and 0x80 of the ship's +4 flags, only in its test build.
+- **His song holds player 1** (the coordinating session's follow-up: "his song must still start"). While currentSong
+  is his (his talk and his shop: his start sets it, his state 3 clears it), and player 1 holds another song or has
+  his stopped, ship.c stops the player (PlaySong(0x1031), MUSIC_PLAYER_STOP(1)) and asks for 0x1E again. It runs after
+  his update in the same frame, so a refused start is put right on the frame his talk begins, and a sound that takes
+  the player on the frame it does (her sound is cut there). Only in 05-07, only for his song; the players' table and
+  the song table are read from the ROM (`aria_mplay_table`, `aria_song_table`). VERIFIED (`hammer-music-samus` R and
+  X): over her Screw Attack his song starts one frame after his talk begins (level 2205); after her blast and her
+  landing it is back within a frame each time.
+- **Resources:** no RAM, no patch site, no OBJ tile, palette row or sound (Aria's own routines and songs). Four
+  symbols (two routines, each disassembled from the vanilla ROM against cvaos; two ROM tables, cvaos `gMPlayTable` and
+  `gSongTable`, which the hero units name too).
 
 ### 10.5 Check (`tools/emu_checks/hammer_music.py`)
 
-Each talk is judged by vanilla's rule of 10.1: **M** 0x1E starts on player 1 within 2 frames of UP, the room's song
-on player 0 is stopped, his plays until his shop closes, and the output of his lines is not silent; **A** within 2
+Each talk is judged by vanilla's rule of 10.1: **M** 0x1E starts on player 1 within 2 frames of his talk's
+beginning, the room's song on player 0 is stopped, his plays until his shop closes (never missing for more than 2
+frames running), and the output of his lines is not silent; **A** within 2
 frames of his shop's end player 0 plays the room's own music of entry again with the bookkeeping of entry, no other
 song plays there for more than 2 frames, player 1 is stopped within 200 frames; **S** the second talk is the first
 again (the same music before it, its events at the same frames, its levels within 10 %).
@@ -518,16 +538,19 @@ again (the same music before it, its events at the same frames, its levels withi
 | Check | What | Mutation (each run and failing) |
 |---|---|---|
 | `hammer-music-00` | vanilla's Hammer in 00-00 (hammer-hold-00's way in): two talks, M, A, S (its sound 0x26) | none: the yardstick; ship.c acts only in 05-07 |
-| `hammer-music-HERO` | 05-07 on the lead's path: New at the landing, Julius's door open (flag 0x210) and flag 0x3A as in seed 1's endgame save, Save; two talks (M, A, S, the Garden's song 9); a soft reset, Continue from the landing's save, a third talk (M, A) | `wind` (`ARIA_MUT_HAMMER_MUSIC`, the fault as measured): A of all three talks (0x26 on player 0 for 221 frames, currentSong 0), S (the second began over the wind); `firstsilent` (`ARIA_MUT_HAMMER_FIRST_SILENT`, the check's own, the lead's report as heard): M of the first talk and of the one after the Continue (no 0x1E, levels 348-535), S |
+| `hammer-music-HERO` | 05-07 on the lead's path: New at the landing, Julius's door open (flag 0x210) and flag 0x3A as in seed 1's endgame save, Save; two talks (M, A, S, the Garden's song 9); a soft reset, Continue from the landing's save, a third talk (M, A). Samus then, with hero_sound's kit: **R** a spin jump at him from x 100, UP on its 8th and 9th frames (her Screw Attack 0x70, 56, busy on player 1 the frame before his talk began: judged), M, A; **X** beside him DOWN, DOWN, B (his talk and her bomb): her blast 0xDE (66) and landing 0x75 (56) started on player 1 during his lines (judged from sound.c's record), M, A. Soma has no such sound (10.3), so no R or X | `wind` (`ARIA_MUT_HAMMER_MUSIC`, the fault as measured): A of every talk (0x26 on player 0 for 221 frames, currentSong 0), S (the second began over the wind), both heroes; `refused` (`ARIA_MUT_HAMMER_REFUSED`, his song not asked for again, as at d1e0c7e): Samus's R (no 0x1E at all, level 388) and X (199 frames without it after the blast); Soma's check passes with it (no step of his reaches the refusal) |
 
 ### 10.6 Runs (2026-11-27, this branch)
 
-- `hammer-music-00`, `-samus`, `-soma` PASS; `wind` and `firstsilent` each FAIL both heroes as in the table.
-- The 28 nearest checks PASS: `hammer-garden-*`, `hammer-pool`, `hammer-hold-*` (five), `hammer-music-*` (three),
-  `hammer-text-*` (four), the eight `ship-garden-*`, `ship-landing`, `goal-flight`, `goal-seal-mars-demo`,
-  `goal-julius-mars-demo`, `goal-finale-statue-mars-demo`. The full suite was not run.
-- `make test-unit`: 503 OK (one expected failure). `make guards`: 408 ok.
+- First commit (d1e0c7e, the wind only): `hammer-music-*` PASS; `wind` FAILS both heroes; the 28 nearest checks
+  (`hammer-*`, `ship-garden-*`, `ship-landing`, `goal-flight`, `goal-seal`, `-julius`, `-finale-statue-mars-demo`)
+  PASS; `make test-unit` 503 OK; `make guards` 408 ok; `make samus-mode` 823e320a.
+- With his song held on player 1: `hammer-music-00`, `-samus` (with R and X), `-soma` PASS; `wind` FAILS both heroes,
+  `refused` FAILS Samus (R and X) and leaves Soma's passing (10.5). The 23 `hammer-*` and `ship-garden-*` checks PASS.
+  `make test-unit` 503 OK (one expected failure). The full suite was not run.
+- On the lead's path again (`probe.py`, the c519 seed 1 world from its seedspec, now 003481f6): the flight and two
+  talks as in 10.4, his song never asked for again (nothing took player 1).
 - Images: `make demo` f56435a8 and `make demo-mars` 571013e7 unchanged (no ship there); `make samus-mode` cd4eba08 to
-  823e320a; `make rando SEED=1` gives AOF1-jZaLNtSprtVRSkkxS1SKBQA, 3f2ec6d8 (data version dd6a5494e4e50b59: a new
+  735119d7; `make rando SEED=1` gives AOF1-q1aLNtSprtVRMkszNlOKBQA, 01d9c3c0 (data version 6f362aedc401f544: a new
   bundle gives seed 1 a new world).
 - The emulator checks number 519 (516 and these three); the count lines are left to the integration.

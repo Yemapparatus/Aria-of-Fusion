@@ -9,8 +9,9 @@ from a lower clock: hero_sound.aria_starts' rule) and the mixer's output is reco
 
 Each talk T (UP beside him, A through his boxes until his shop, B out of it) is judged by the rule vanilla's Hammer
 keeps in 00-00 (hammer-music-00, measured there):
-  M  within 2 frames of UP player 1 starts song 0x1E and the room's song on player 0 is stopped; player 1 plays it on
-     every frame from then until his shop has closed; the mixer's output in the 90 frames from UP is not silent.
+  M  within 2 frames of his talk's beginning (his scene leaving its waiting state: UP's frame) player 1 starts song
+     0x1E and the room's song on player 0 is stopped; player 1 plays it from then until his shop has closed, never
+     without it for more than 2 frames running; the mixer's output in the 90 frames from UP is not silent.
   A  within 2 frames of his shop's end (his scene back in its waiting state) player 0 plays the room's own song again,
      the one it played on entering (its start counted), with the room's bookkeeping as on entering (currentSong and
      gEwramData+0x254CC); no other song sounds on player 0 for more than 2 frames of the 200 after; player 1's
@@ -26,14 +27,25 @@ hammer-music-HERO   05-07, the lead's path in the ship-garden image: New at the 
                     it), Julius's door open (event flag 0x210) and the true ending's flag 0x3A set as in seed 1's
                     endgame save (so that, as there, his first talk is conversation 0x2C and the second 0x2D), the
                     landing's Save; T1 and T2 (M, A, S; the room's music is the Floating Garden's, song 9); then a soft
-                    reset and Continue from the landing's save, and T3 there (M and A).
+                    reset and Continue from the landing's save, and T3 there (M and A). Samus then (hero_sound's kit:
+                    Screw Attack, bombs, morph ball) talks twice more over her own sounds on player 1, whose priority
+                    is above his song's 50 (her two-track sounds go to player 1 at 55-100, src/samus/sound.c):
+                      R from x 100 a spin jump left at him, UP on its 8th and 9th frames: his talk begins in the air
+                        with her Screw Attack (Fusion 0x70, 56) busy on player 1 (judged: so it was on the frame before
+                        his talk began), for which Aria's StartSong refuses his song; M and A.
+                      X beside him DOWN, DOWN (the ball), B (his talk begins, the bomb set): its blast (Fusion 0xDE,
+                        66) and her landing after it (0x75, 56) are started on player 1 during his lines (judged from
+                        sound.c's record) and take it from his song; M (his song back within 2 frames) and A.
+                    Soma has no such sound in 05-07 (spikes/hammer-music/p1_survey.py: every red soul cast, every
+                    blue soul held, his swing and jumps, the landing and its Save: on player 1 only 148 at 50 and 351
+                    at 40), so his check has no R or X.
 
 Mutations (HAMMER_MUSIC_MUTATE): wind (ARIA_MUT_HAMMER_MUSIC: ship.c leaves his vanilla state 3 as it is, so after
 him 00-00's wind plays in 05-07 instead of the Garden's music: the fault as measured on the lead's image) breaks A
-of every talk, and S (the second talk begins over the wind, the first over the Garden's music); firstsilent
-(ARIA_MUT_HAMMER_FIRST_SILENT, a breakage of this check's own, the lead's report as heard: player 1 stopped while the
-first box of a boot is up) breaks M of T1 and T3, and S. hammer-music-00 is not built with either (ship.c acts only
-in 05-07).
+of every talk, and S (the second talk begins over the wind, the first over the Garden's music); refused
+(ARIA_MUT_HAMMER_REFUSED: his song not asked for again when player 1 holds another, as before) breaks M of R (his
+talk silent: the lead's words) and of X (his song gone after the blast), Samus only. hammer-music-00 is not built
+with either (ship.c acts only in 05-07).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py: the kernel's screen and Continue).
 """
 import os
@@ -52,11 +64,12 @@ CUR_SONG, ROOM_SOUND = 0x02000090, 0x020254CC      # gEwramData+0x90 currentSong
 EVENTS_20_3F = 0x02000340                           # event flags 0x20-0x3F (gEwramData+0x33C, word 1)
 DOOR_FLAGS = 0x0200037E                             # bit 0: event flag 0x210, Julius's door open
 HAMMER_SONG = 0x1E                                  # cvaos MUS_30, "Hammer Company", on music player 1
+HIS_PRIO = 50                                       # its header's priority (Aria's gSongTable, read from the ROM)
 M_SHOP = 9
 TOL = 2
 FADE_MAX = 200
 QUIET = 1000                                        # RMS of the mixer's output below which a window counts as silent
-MUTATIONS = {"wind": "ARIA_MUT_HAMMER_MUSIC", "firstsilent": "ARIA_MUT_HAMMER_FIRST_SILENT"}
+MUTATIONS = {"wind": "ARIA_MUT_HAMMER_MUSIC", "refused": "ARIA_MUT_HAMMER_REFUSED"}
 
 
 def _mutation():
@@ -81,10 +94,21 @@ class Talks:
             out.append((self.tb.aria_id(hdr), bool(st & 0xFFFF) and not st >> 31, clock))
         return out
 
+    def p1_sound(self):
+        """Player 1's sound by name (an Aria song id, or the Fusion id of Samus's copy) and its header's priority."""
+        hdr = self.t.read(self.tb.a_info[1])
+        src = self.t.read(HS.SSND + 0x20 + 4) if HS.SSND + 0x40 <= hdr < HS.SSND + 0xC0 else 0
+        return ("fusion 0x%02X" % self.tb.f_hdr.get(src, -1)) if src else ("aria %s" % self.tb.aria_id(hdr)), \
+            self.t.read(hdr + 2, 8) if hdr else None
+
     def row(self):
         t = self.t
         return {"f": t.frame(), "pl": self.players(), "cur": t.read(CUR_SONG, 16), "room": t.read(ROOM_SOUND, 16),
-                "ham": t.read(0x020004E4 + self.slot * 0x84 + 0xA, 8), "menu": t.read(MENU, 8)}
+                "ham": t.read(0x020004E4 + self.slot * 0x84 + 0xA, 8), "menu": t.read(MENU, 8), "p1x": self.p1_sound(),
+                # src/samus/sound.c's own record: sounds started, the last one's Fusion id, its player, the priority of
+                # its header copy on player 1 (only Samus's; the bytes mean nothing with Soma in play)
+                "her": (t.read(HS.SSND + 0x14), t.read(HS.SSND + 0x1C, 16), t.read(HS.SSND + 0x1E, 8),
+                        t.read(HS.SSND + 0x42, 8))}
 
     def entry(self):
         """The room's music as Aria chose it on entering: player 0's song, currentSong, the room's own sound."""
@@ -112,13 +136,32 @@ class Talks:
             return round((sum(x * x for x in v) / max(1, len(v))) ** 0.5, 1)
         return None
 
-    def talk(self, tag):
-        """UP; A every 40 frames until his shop opens; B until it has closed and his scene waits again; 200 frames."""
+    def keys(self, seq, rows):
+        """One frame for each key of seq, then on (no key) until his talk has begun, at most 30 frames."""
+        for k in seq:
+            self.t.keys(k)
+            self.p.run(1)
+            rows.append(self.row())
+        self.t.keys("none")
+        for _ in range(30):
+            if any(r["ham"] == 2 for r in rows):
+                break
+            self.p.run(1)
+            rows.append(self.row())
+
+    def talk(self, tag, opener=None):
+        """UP (or the keys of opener); A every 40 frames until his shop opens; B until it has closed and his scene
+        waits again; 200 frames."""
         t = self.t
         rows, res = [], {"tag": tag}
         b = self.row()
         res["before"] = {"song": b["pl"][0][0], "busy": b["pl"][0][1], "cur": b["cur"], "room": b["room"]}
-        res["lines_rms"] = self.frames(90, "UP", rows, tag + "-lines")
+        if opener:
+            self.keys(opener, rows)
+            res["opener"] = len(rows)
+            res["lines_rms"] = self.frames(90, "none", rows, tag + "-lines")
+        else:
+            res["lines_rms"] = self.frames(90, "UP", rows, tag + "-lines")
         res["conv"] = t.read(0x020004E4 + self.slot * 0x84 + 0x14)
         for _ in range(30):
             if t.read(MENU, 8) == M_SHOP:
@@ -144,25 +187,37 @@ class Talks:
         return out
 
     def judge(self, res, entry):
-        """M and A for one talk (rows from UP's first frame); returns the facts and the problems."""
+        """M and A for one talk (rows from its first key's frame); returns the facts and the problems."""
         rows, tag, P = res["rows"], res["tag"], []
         st0, st1 = self.starts(rows, 0), self.starts(rows, 1)
+        t0 = next((i for i, r in enumerate(rows) if r["ham"] == 2), None)     # his talk begun (his scene's state 2)
         shop = next((i for i, r in enumerate(rows) if r["menu"] == M_SHOP), None)
         end = None
         if shop is not None:                        # his shop's end: his scene back to its waiting state after it
             end = next((i for i in range(shop, len(rows)) if rows[i]["ham"] == 1 and rows[i - 1]["ham"] != 1), None)
-        h_start = next((i for i, s in st1 if s == HAMMER_SONG), None)
-        f = {"conv": res["conv"], "shop": shop, "end": end, "p1_starts": st1, "p0_starts": st0,
-             "lines_rms": res["lines_rms"], "after_rms": res["after_rms"], "entry": entry, "before": res["before"]}
-        # M
+        h_start = next((i for i, s in st1 if s == HAMMER_SONG and t0 is not None and i >= t0), None)
+        f = {"conv": res["conv"], "shop": shop, "end": end, "p1_starts": st1, "p0_starts": st0, "talk_at": t0,
+             "lines_rms": res["lines_rms"], "after_rms": res["after_rms"], "entry": entry, "before": res["before"],
+             "p1_at_talk": rows[t0 - 1]["p1x"] + (rows[t0 - 1]["pl"][1][1],) if t0 else None,
+             "p1_others": sorted(set(r["p1x"] for r in rows[t0 or 0:end] if r["p1x"][0] != "aria %d" % HAMMER_SONG)),
+             "her_on_p1": sorted(set(("0x%02X" % b["her"][1], b["her"][3]) for a, b in zip(rows[t0 or 0:end],
+                                                                                    rows[(t0 or 0) + 1:end])
+                                     if b["her"][0] != a["her"][0] and b["her"][2] == 1))}
+        # M (from his talk's beginning: the UP's frame for a plain talk)
         stopped0 = h_start is not None and not rows[min(h_start + TOL, len(rows) - 1)]["pl"][0][1]
-        held = h_start is not None and end is not None and all(
-            r["pl"][1][0] == HAMMER_SONG and r["pl"][1][1] for r in rows[h_start:end])
-        f["M"] = {"his_start": h_start, "room_stopped": stopped0, "his_throughout": held}
-        if h_start is None or h_start > TOL or not stopped0 or not held or (res["lines_rms"] or 0) < QUIET:
-            P.append("%s M: his talk did not start his music (song 0x1E on player 1 within %d frames of UP, the "
-                     "room's stopped, his playing until his shop closed, the mixer not silent): %r" % (tag, TOL, f["M"])
-                     + " lines_rms %r" % res["lines_rms"])
+        gap = run = 0                               # the longest run of frames without his song on player 1
+        for r in rows[h_start or 0:end or 0]:
+            run = 0 if (r["pl"][1][0] == HAMMER_SONG and r["pl"][1][1]) else run + 1
+            gap = max(gap, run)
+        held = h_start is not None and end is not None and gap <= TOL
+        f["M"] = {"his_start": None if h_start is None else h_start - t0, "room_stopped": stopped0,
+                  "his_throughout": held, "longest_gap": gap}
+        if (h_start is None or h_start - t0 > TOL or not stopped0 or not held
+                or (res["lines_rms"] or 0) < QUIET):
+            P.append("%s M: his talk did not start his music, or lost it (song 0x1E on player 1 within %d frames of "
+                     "his talk's beginning, the room's stopped, his playing until his shop closed but for %d frames "
+                     "at a time, the mixer not silent): %r lines_rms %r p1 when his talk began %r"
+                     % (tag, TOL, TOL, f["M"], res["lines_rms"], f["p1_at_talk"]))
         # A
         if end is None:
             P.append("%s A: his shop never closed back to his waiting state" % tag)
@@ -317,9 +372,48 @@ def garden(hero):
             R.P.extend(P)
             _record(R, "T3", f)
             t.shot(os.path.join(R.out, "T3-after.png"))
+            if hero == "samus":
+                _samus_sounds(R, K, entry)
     finally:
         t.close()
     return R.finish()
+
+
+def _to_x(R, x):
+    t, p = R.t, R.p
+    for _ in range(300):
+        now = G.sx(t.read(G.PX, 16))
+        if abs(now - x) <= 2:
+            break
+        p.keys("LEFT" if now > x else "RIGHT")
+        p.run(1)
+    p.keys("none")
+    p.run(20)
+
+
+def _samus_sounds(R, K, entry):
+    """Her own sounds on player 1 above his priority (hero_sound's kit given: Screw Attack, bombs, morph ball).
+    R: from x 100, a spin jump left at him (LEFT+A), UP on its 8th and 9th frames: his talk begins in the air while her
+    Screw Attack (Fusion 0x70, 56 on Aria's scale) holds player 1, which refuses his song. X: beside him, DOWN, DOWN
+    (the ball), B (his talk begins and the bomb is set): its blast (Fusion 0xDE, 66) takes player 1 during his lines."""
+    t = R.t
+    for i, v in enumerate(HS.KIT):
+        t.write(HS.SB + (HS.F_EQUIP - 0x03000000) + i, 8, v)
+    _to_x(R, HG.HAMMER_X + 36)
+    f, P = K.judge(K.talk("R", ["LEFT+A"] * 8 + ["UP+LEFT+A"] * 2 + ["LEFT+A"] * 10), entry)
+    held = f["p1_at_talk"]
+    if not (held and held[0].startswith("fusion") and (held[1] or 0) > HIS_PRIO and held[2]):
+        P.append("R: when his talk began player 1 was not busy with a sound of hers above his priority %d: %r"
+                 % (HIS_PRIO, held))
+    R.P.extend(P)
+    _record(R, "R", f)
+    HG.to_him(R, HG.HAMMER_X)
+    f, P = K.judge(K.talk("X", ["DOWN"] * 4 + ["none"] * 4 + ["DOWN"] * 4 + ["none"] * 30 + ["B"] * 4), entry)
+    if not any(pr > HIS_PRIO for _, pr in f["her_on_p1"]):
+        P.append("X: no sound of hers above his priority was started on player 1 during his talk: %r"
+                 % (f["her_on_p1"],))
+    R.P.extend(P)
+    _record(R, "X", f)
 
 
 CHECKS = {"hammer-music-00": room_00, "hammer-music-samus": lambda: garden("samus"),

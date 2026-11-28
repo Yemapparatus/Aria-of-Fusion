@@ -131,6 +131,8 @@ aria_dg                     0x0203F2F0  data    # Lane D: u8[16], the castle's c
 aria_ship_state             0x0203F2A8  data    # Lane X2, 2026-11-26: u8[16], the castle's ship (ship.c). Granted by the coordinating session (R2-ram.md); CP's compass follows at 0x0203F2B8
 aria_room_record_spawn      0x0800F1FC  thumb   # sub_0800F1FC(record): one room entity record (12 B: x, y, spawn index, type, object, flags, var, var) made into an entity, as a room load does; its spawn index marked in the room's bitmask (gEwramData+0x3D4), so a second call does nothing (lane X2: Hammer in 05-07)
 aria_room_music             0x08013960  thumb   # sub_08013960(&gEwramData->unk_60): the room's music by Aria's rule (area table, special rooms), started unless already currentSong (gEwramData+0x90); called by the room load and at the end of Hammer's meeting scene in 02-05 (cvaos code_08013960.c; lane H, batch 17)
+aria_mplay_table            0x0827CCD8  data    # gMPlayTable: the 8 music players, 12 B each (+0 info in RAM, +4 tracks, +8 u8 track count); read in the ROM (lane H, batch 17)
+aria_song_table             0x0827CD38  data    # gSongTable: 8 B a song (+0 header, +4 u16 player); read in the ROM (lane H, batch 17)
 aria_room_sound_stop        0x08013F38  thumb   # sub_08013F38: stops the room sound gEwramData+0x254CC (PlaySong(id | 0x8000)) and clears it (cvaos code_08013960.c; disassembled: its literal is 0x254CC)
 aria_gewram_ptr             0x084F0B14  data    # the ROM word holding gEwramData's address (0x02000000), as the code's literals load it
 aria_shop_pool_resume       0x080673D0  thumb   # sub_08067310 (the shop's setup) at its pool tests (ldrh r1, [r0]: r0 = gEwramData+0x37E, r2 = the pool byte, r3 0x37E, r4 = aria_gewram_ptr)
