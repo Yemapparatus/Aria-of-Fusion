@@ -56,8 +56,9 @@
  * ARIA_MUT_SHIP_NO_LOWER (the hero shown while the ship comes down and the beam lowers him), ARIA_MUT_SHIP_NO_TOUCH
  * (the beam takes nobody), ARIA_MUT_SHIP_NO_FLASH (the body's colours 11-15 static, as before lane S),
  * ARIA_MUT_SHIP_HALF_TILES (only slots 8-9 copied: the third slot's parts not the ship's), ARIA_MUT_SHIP_PAUSE (the
- * pause left open while the ship holds the hero), ARIA_MUT_HAMMER_UNHELD (a test of hammer_hold's own: his lines' hold
- * lifted every frame), and crossing.c's ARIA_MUT_SHIP_NO_REFILL. */
+ * pause left open while the ship holds the hero), ARIA_MUT_SHIP_NO_TALK_HOLD (Hammer's box's hold not put back:
+ * hammer-hold-door), ARIA_MUT_HAMMER_UNHELD (a test of hammer_hold's own: his lines' hold lifted every frame), and
+ * crossing.c's ARIA_MUT_SHIP_NO_REFILL. */
 #include "kernel.h"
 
 #if AOF_SHIP_DEPART && AOF_SAVE_LAYER && AOF_HERO_UNITS
@@ -624,7 +625,23 @@ void aria_ship_frame(void)
             hold();                         /* until the question opens (swap.c, L_WAIT frames) */
         return;
     }
-    release();                              /* the question answered: this code's hold, if any, ends */
+#ifndef ARIA_MUT_SHIP_NO_TALK_HOLD
+    /* Hammer's box (the lead, 2026-11-27, twice: "Soma needs to be locked and uncontrollable during this dialogue
+     * interaction"). His talk holds the hero as every talking scene does: it sets gEwramData+0x42C bit 0 once, at its
+     * start, and Object20Update holds while that bit stays set (SetPlayerInput, the pause shut). But once Graham's flag
+     * opens Julius's door (event flag 0x210, gEwramData+0x37E bit 0: a seed's 05-07 after Graham), Aria's barrier there
+     * (object 0x06, Object06Update's state 2) clears bits 0 and 8 on every frame after its own 48 (VERIFIED, the
+     * tracer's store watch on the lead's image: vanilla 0x0804EFBC every frame), so his hold lasted one frame: the hero
+     * walked and attacked under his box and START paused. So while his box is up (bit 5, which his box's opening sets
+     * with bit 0 and its close clears with it, sub_08067934 and sub_08067898) the hold is put back here every frame, as
+     * Object20Update would make it. ARIA_MUT_SHIP_NO_TALK_HOLD (hammer_hold's breakage): not. */
+    if (IN_PLAY == 1 && (aria_scene_flags & 0x20)) {
+        hold();
+        draw(-1);
+        return;
+    }
+#endif
+    release();                              /* the question answered (or his box closed): this code's hold ends */
     if (IN_PLAY != 1 || (aria_scene_flags & 1) || !inside()) {
         if (!inside())
             FLAGS &= (u8)~F_INSIDE;

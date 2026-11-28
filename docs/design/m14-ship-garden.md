@@ -403,3 +403,32 @@ Swap: Swap is RIGHT, A) and wait up to 400 frames for it (the beam lowers the he
 
 Pictures for the lead: `build/ship-full/look-soma/` and `look-samus/` (`tools/spikes/ship-full/ship_look.py`: coming
 down, lowering, standing, the beam taking him, its question, lowered again).
+
+### 9.6 The lead's second report: Julius's door's barrier lifted Hammer's hold (2026-11-27)
+
+The lead, on batch 16's own build (seed 1's endgame save, `00-lead-directives.md` 1f5558e): "Soma can still move and do
+inputs during Hammer's custom dialogue. This still totally messes up on screen graphics if you pause and unpause during
+this."
+
+- **Reproduced on the lead's path** (`tools/spikes/ship-full/lead_path.py`: seed 1's release image 6e805b9a, the
+  landing's save made by lane I3's `finale.py flight`, Continue in 05-07, Soma): during his boxes LEFT walked him from
+  x 78 to 53, RIGHT and B moved and attacked, and START opened the pause (VERIFIED).
+- **The cause.** In a seed's 05-07 after Graham, Julius's door is open (event flag 0x210, gEwramData+0x37E bit 0), and
+  Aria's barrier at that door (object 0x06, `Object06Update`, vanilla's) sits in its state 2: once its own 48 frames
+  have passed it clears gEwramData+0x42C bits 0 and 8 on every frame, waiting for a flag the goal never sets. VERIFIED
+  by the tracer's store watch on 0x0200042C during his talk: vanilla 0x0804EFBC (`Object06Update`, called from
+  0x0804ED52) wrote it on every frame, right after his talk had set bit 0 (0x08065F04) and his box 0x21 (0x08067958).
+  His talk sets bit 0 only once, and `Object20Update` holds only while it stays set, so his hold lasted one frame and
+  the pause was open (bit 1 of +0xA074 set again by `Object20Update`). The checks' images had the door shut (the
+  barrier in its state 0), so they never saw it.
+- **The fix** (`ship.c`): while his box is up in play (gEwramData+0x42C bit 5, set with bit 0 when his box opens and
+  cleared with it when it closes; nothing else in 05-07 sets it), the hold is put back every frame as `Object20Update`
+  would keep it: bit 0, SetPlayerInput(1, 0), and the pause shut (+0xA074 bit 1); it ends when his box closes. The
+  barrier is left as it is (vanilla's, and lane GA's door). On the lead's path, rebuilt with the fix (`make rando
+  SEED=1`), the hero no longer moved under any input and START took him to his shop as vanilla's START does (VERIFIED,
+  the same save).
+- **Check** `hammer-hold-door-HERO` (`hammer_hold.py`): the ship-garden image with the door's flag set before the
+  landing's Save; his talk right after it (inputs on both boxes, START on the second, START again in his shop), again
+  after his shop (START on his first box), and after a soft reset and Continue from that save. PASS for both heroes.
+  Breakage `notalkhold` (`ARIA_MUT_SHIP_NO_TALK_HOLD`): FAILS for both heroes on all three talks, the lead's symptoms
+  exactly (Soma walked 46 px, Samus walked and jumped, the pause opened).
