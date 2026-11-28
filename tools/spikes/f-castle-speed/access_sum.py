@@ -79,9 +79,10 @@ def main(tags):
     bad = 0
     for lo, hi in DROPPED:
         hit = [a for a in range(lo, hi) if (r.get(a, 0) | w.get(a, 0)) & 0x1F]
-        bad += len(hit)
-        print("dropped 0x%04X-0x%04X: %d bytes touched%s" % (lo, hi, len(hit), " " + " ".join("0x%04X" % a for a in
-                                                                                              hit[:8]) if hit else ""))
+        dma = [a for a in range(lo, hi) if (r.get(a, 0) | w.get(a, 0)) & 0x20]
+        bad += len(hit) + len(dma)
+        print("dropped 0x%04X-0x%04X: %d bytes touched%s; %d by DMA" % (
+            lo, hi, len(hit), " " + " ".join("0x%04X" % a for a in hit[:8]) if hit else "", len(dma)))
     print("touched in the dropped pieces:", bad)
 
 

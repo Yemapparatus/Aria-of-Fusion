@@ -562,3 +562,30 @@ two games' own work or measured before as bound by the data it reads (m15-playte
 3. **Her shots drawn straight into Aria's OAM** instead of Fusion's ProjectileDraw into gOamData, converted and placed
    after (about 4 to 5 lines while she fires, INFERRED from the profile): a rework of her drawing, a study of its own.
 4. **Accept** the remaining lag in the heaviest rooms and fights.
+
+### 11.8 Does the narrowed swap change her movement? (2026-11-27, the integration lane's finding)
+
+The integration lane saw `castle-messages` session B (lane C) fail on the merged branch: her 20-frame walk LEFT in
+00-05 went -34 px before the item box and -20 after (wanted within 2 px), against -30 and -31 with `SM_MUT_SWAP_FULL`.
+
+- **No byte.** The access map over that check's sessions (`AOF_ACCESS_MAP`) shows nothing inside her update touching
+  the pieces, by code or DMA, but SamusInit's writes on the first update. `tools/spikes/f-castle-speed/cm_walks.py`
+  traced each walk a frame at a time: narrowed and full windows give the same x, pose and speed pass for pass until
+  the full-window run loses one pass to lag; the narrowed one, a pass further, runs off 00-05's ledge at x 180 (Fusion
+  pose 4, in the air, then 17, hurt), and every place after differs from there.
+- **The check's walk hung on the timing, not on the windows.** m1's own Samus code (full windows, the old walk of
+  `kinds_scan`) with a delay loop added to her update: 50 iterations gives -34 / +15 / -20, failing as the narrowed
+  image does; 150 gives -30 / +18 / -31, passing. VERIFIED.
+- **`castle-messages` repaired** (`tools/emu_checks/castle_messages.py` `take`): for Samus a step RIGHT before the
+  walk measured, so that it turns round as the walk after the box does and stays away from the ledge. On the
+  narrowed image, with full windows, and on m1's code with the 50 and 150 delays: walks -34 / 34 / -34 (Soma),
+  18 / -21 / 18 / -21 (Samus), all PASS. Its mutations `name-box` and `no-stop` still fail.
+- **New check `samus-swap-same-mars-demo`** (`tools/emu_checks/samus_lag.py`): her trace over a scripted sequence in
+  00-00, one step a pass of Aria's main loop (standing, a walk into a run, a running jump and landing, a stop, the same
+  leftwards, Aria's hold byte set with RIGHT pressed, the world stopped with RIGHT pressed, a walk and a jump), on the
+  narrowed image and the `SM_MUT_SWAP_FULL` image: her Fusion x, y, speeds and pose and slot 0's room x and y after
+  each of 474 passes, identical. Mutation `SAMUS_SWAP_SAME_MUTATE=samusdata` (`SM_MUT_SWAP_DROP_SAMUSDATA`: gSamusData
+  left to the first update): differs from the first pass, fails. (gSamusPhysics dropped the same way changed nothing:
+  her update writes it whole before reading it.)
+- `samus-lag-mars-demo` on the merged branch with this: 50 lag frames of 900 (49 before the merge; 82 on m1), the swap
+  17.6, the physics segment at most 11: the gain is all there.

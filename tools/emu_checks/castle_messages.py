@@ -190,6 +190,14 @@ def walk(t, keys, frames=20):
 
 def take(t, delta, ours, flag, up, want_lines, tag, out, r, want, hold_test=True, onto=None, samus=False):
     if hold_test:
+        # R2 lane F (2026-11-27): for Samus a step RIGHT first, so that the walk measured here turns round as the one
+        # after the box does (it follows the RIGHT below). Measured from the take's place it did not: she ran 20 frames
+        # LEFT without turning, to 00-05's ledge at x 180, and whether she ran off it hung on one frame of lag (on m1's
+        # own Samus code a delay loop of 50 iterations in her update took her over: a fall, a hurt, -34 against -20
+        # after the box; of 150 not: -30 against -31); docs/design/m5-samus-speed.md 11.8. (Soma's step RIGHT from
+        # there would take 00-05's Missiles.)
+        if samus:
+            walk(t, "RIGHT")
         r["walk_before"] = walk(t, "LEFT")
         walk(t, "RIGHT")
     want(take_onto_him(t, delta, ours, flag), "%s: the flag-%d item was not taken", tag, flag)
