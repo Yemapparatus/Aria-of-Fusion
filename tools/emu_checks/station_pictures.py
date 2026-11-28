@@ -179,7 +179,16 @@ def lead_spec():
             there = there or next((x for x in locs if pred(x) and x["ref"].get("engine") == engine
                                    and "enemy" not in x["ref"] and x["label"] not in LEAD), None)
         if there is None:
-            raise RuntimeError("seed 1 holds no %r at a fixed spot to move to %s" % (iid or kind, label))
+            # the integration of batch 16 (lane I3): seed 1 changed with lanes R and V (the link table's rule, the
+            # vampire Metroid), and now holds Disc Armor at an enemy's drop alone; as the docstring says, the item is
+            # then written there, a second copy of the one the seed holds anywhere
+            src = next((x for x in locs if pred(x)), None)
+            if src is None:
+                raise RuntimeError("seed 1 holds no %r to move to %s" % (iid or kind, label))
+            here["item"] = dict(src["item"])
+            native = "samus" if here["ref"].get("engine") == "fusion" else "soma"
+            here["foreign"] = here["item"]["hero"] not in (native, "world")
+            continue
         if there is not here:
             here["item"], there["item"] = there["item"], here["item"]
             here["foreign"], there["foreign"] = there["foreign"], here["foreign"]
