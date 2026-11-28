@@ -29,7 +29,9 @@ standing and 21 firing beams (12.6 and 24 before); at most 12 lookups of Aria's 
 before the cache); every swap took the short path and left the pattern exact (0 halfwords differ); her count entries
 the same as Aria's routines make (positions, tiles, palette row, priority).
 Judged also (m5 48): running RIGHT with B every 4 frames in 00-00 (no enemy, so the costs are the same from run to
-run), Aria at full speed, her update at most 84 scanlines and the hit pass at most 6.5 (86.3 and 8.7 before).
+run), Aria at full speed and the hit pass at most 6.5 (8.7 before); her update's mean at most 78 scanlines and its
+maximum at most 87 (m5 12, 2026-11-27: 74.8 and 84 measured, 82.1 and 91 with R2 lane F's swap undone; until then the
+mean alone was judged, at most 84, and the maximum only written down).
 Judged also: every frame of the speed phases ran the IWRAM copies (all but one after a disturbance is undone:
 the frame the copy lands on need not draw her); the range was copied in once after the crossing
 and never found disturbed in play; the three disturbances above give the cartridge copies (tail, stray word) or one new
@@ -38,7 +40,8 @@ Mutations: SAMUS_SPEED_MUTATE=old (test switches CTL+0xBB bits 5, 6 and 7 and CT
 the build define SM_MUT_NO_CELL_CACHE): every cut back as before: the speed and the costs fail. SAMUS_SPEED_MUTATE=rom
 (CTL+0x6C bit 0 only: the cartridge copies of the drawing loops): the beam's speed and the hook's cost fail.
 SAMUS_SPEED_MUTATE=pattern (SM_MUT_PATTERN_NO_OAM, m5 48: the IWRAM refill of the swap leaves her drawn OAM entries
-in Aria's shadow OAM): the pattern judgment fails.
+in Aria's shadow OAM): the pattern judgment fails. SAMUS_SPEED_MUTATE=swap (SM_MUT_SWAP_FULL, m5 11: the swap's
+windows exchanged whole every frame, R2 lane F's narrowing undone): her update's mean and maximum fail.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -57,6 +60,8 @@ SPD = 0x0203F3E0                  # speed.c: +1 the ProjectileUpdate lap, +8 and
 SB = 0x02035800
 EQ = SB + 0x1310
 A_FRAME = 0x02000000
+SND_STARTED = 0x0203F314          # sound.c: her sounds started (Aria's MPlayStart), u32
+SEGS = ("swap_in", "physics", "collision", "graphics", "swap_out", "camera", "hit", "proj", "draw")   # samus.c seg
 
 
 def session(img, out, P, mut, iw):
@@ -122,7 +127,8 @@ def session(img, out, P, mut, iw):
             if t.read(0x02000064, 8) == 1 and t.read(0x0203F400 + 0x1C0 + 4, 8) == 1:
                 break
         p.run(120)
-        f0, a0, ups, hits = t.frame(), t.read(A_FRAME, 32), [], []
+        f0, a0, ups, hits, rows = t.frame(), t.read(A_FRAME, 32), [], [], []
+        snd0 = t.read(SND_STARTED, 32)
         for _ in range(50):
             for k, n in (("RIGHT+B", 2), ("RIGHT", 2)):
                 t.keys(k)
@@ -130,10 +136,18 @@ def session(img, out, P, mut, iw):
                     t.run(1)
                     ups.append(t.read(CTL + 0x08, 16))
                     hits.append(t.read(CTL + 0x66, 8))
+                    # (m5 12) what each pass held, for the pass that makes the maximum: her update's nine segments
+                    # (samus.c seg), the sounds started after the swap (sound.c), her projectiles alive
+                    sg, pj, snd = t.mem(CTL + 0x60, 9), t.mem(SB + 0x960, 0x200), t.read(SND_STARTED, 32)
+                    rows.append({"seg": dict(zip(SEGS, sg)), "sounds": snd - snd0,
+                                 "shots": sum(pj[i * 0x20] & 1 for i in range(16))})
+                    snd0 = snd
         t.keys("none")
+        top = max(range(len(ups)), key=lambda i: ups[i])
         res["run firing"] = {"pct": round(100.0 * (t.read(A_FRAME, 32) - a0) / max(1, t.frame() - f0), 1),
                              "update_mean": round(sum(ups) / len(ups), 1), "update_max": max(ups),
-                             "hit_mean": round(sum(hits) / len(hits), 1)}
+                             "hit_mean": round(sum(hits) / len(hits), 1),
+                             "max_pass": dict(rows[top], index=top, cost=ups[top])}
         aria_room_request(t, 0, 3, 60, 159)              # back to 00-03 for the rest (her run ends at 00-00's door)
         p.run(30)
         for _ in range(300):
@@ -227,6 +241,8 @@ def samus_speed(check="samus-speed-mars-demo", base="mars-demo"):
         opts["defines"] = {"SM_MUT_NO_CELL_CACHE": 1}
     elif mut == "pattern":
         opts["defines"] = {"SM_MUT_PATTERN_NO_OAM": 1}
+    elif mut == "swap":
+        opts["defines"] = {"SM_MUT_SWAP_FULL": 1}
     img, info = C.build_variant("speed-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -248,10 +264,24 @@ def samus_speed(check="samus-speed-mars-demo", base="mars-demo"):
     want((be.get("pct") or 0) >= 84, "beam every 15: Aria at %r %% of the frames (at least 84 wanted)", be.get("pct"))
     want((mi.get("pct") or 0) >= 85, "missiles: Aria at %r %% of the frames (at least 85 wanted)", mi.get("pct"))
     rf = s.get("run firing") or {}
-    want(rf.get("pct") == 100.0 and (rf.get("update_mean") or 999) <= 84 and (rf.get("hit_mean") or 99) <= 6.5,
-         "running and firing every 4 frames in 00-00: Aria at %r %%, her update %r scanlines, the hit pass %r (all of "
-         "the frames, at most 84 and 6.5 wanted; 86.3 and 8.7 before m5 48)", rf.get("pct"), rf.get("update_mean"),
-         rf.get("hit_mean"))
+    want(rf.get("pct") == 100.0 and (rf.get("hit_mean") or 99) <= 6.5,
+         "running and firing every 4 frames in 00-00: Aria at %r %%, the hit pass %r scanlines (all of the frames and "
+         "at most 6.5 wanted; 8.7 before m5 48)", rf.get("pct"), rf.get("hit_mean"))
+    # Her update's cost in that phase, its mean and its maximum (m5-samus-speed.md 12, 2026-11-27). From 2026-11-15
+    # (m5 48) to 2026-11-27 only the mean was judged, at most 84 (measured 78.5 then, 86.3 before); the maximum was
+    # written down beside it and never judged (93 while the mean stood at 84.0, 88 at batch 15's 79.1, 84 at batch
+    # 16's 74.8), and was read against the mean's budget. Both are grounded again on batch 16's figures and set, as
+    # this check's other budgets are, between her cost with the newest cut and without it: R2 lane F's narrowed swap
+    # (SM_MUT_SWAP_FULL, mutation `swap`: mean 82.1, maximum 91; batch 15's image 79.1 and 88). The phase is the same
+    # from run to run (no enemy; the figures repeat to the decimal). The maximum is the pass on which a new shot of her
+    # beam starts (every 12th: three projectiles made, Fusion's beam sound asked once for each of them, so three or four
+    # of Aria's MPlayStart after the swap, 6 to 7 scanlines); "max_pass" in the result shows that pass.
+    want((rf.get("update_mean") or 999) <= 78, "running and firing in 00-00: her update's mean %r scanlines (at most "
+         "78 wanted; 74.8 measured 2026-11-27, 82.1 with lane F's swap undone)", rf.get("update_mean"))
+    mp = rf.get("max_pass") or {}
+    want((rf.get("update_max") or 999) <= 87, "running and firing in 00-00: her update's maximum %r scanlines (at most "
+         "87 wanted; 84 measured 2026-11-27, 91 with lane F's swap undone), on pass %r: segments %r, %r sounds started, "
+         "%r projectiles alive", rf.get("update_max"), mp.get("index"), mp.get("seg"), mp.get("sounds"), mp.get("shots"))
     for name, ph in (("stand", st), ("beam", be), ("missiles", mi)):
         want(ph.get("frames") and ph.get("frames_iwram") == ph["frames"], "%s: %r of %r frames ran her drawing loops "
              "from IWRAM (all wanted)", name, ph.get("frames_iwram"), ph.get("frames"))
