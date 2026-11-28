@@ -156,7 +156,7 @@ def flight(t, p, R, sav, out, variant="save"):
     res["continue"] = FN.cont(t, p, P, sav, "fusion")
     p.run(60)
     t.write(FN.GS.STORY_FLAGS, 16, t.read(FN.GS.STORY_FLAGS, 16) | FN.GS.SAX_DEFEATED)
-    FN.B.omega(t, want, res, out)
+    FN.B.omega(t, want, res, out, weapon=t.read(FN.B.REC + 0x10 + 0x0C, 8))   # the save's own weapon (finale.py)
     for n in range(1500):
         t.run(1)
         _, aid, ok = FN.C.read_token(t)

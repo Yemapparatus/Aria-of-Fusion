@@ -1714,7 +1714,10 @@ image the same bytes as the release's: 6700d492, 2f971461).
     flags 15 live; Save at the landing (the save count 1 to 2, world 31 committed; landing `.sav` 57b1fa3e). Its one
     "problem", "his record does not wear the weapon given", is `soma_boss.omega`'s expectation of its own check's
     weapon against the full save's Death's Sickle: the same line in each of lane I3's three runs (read in its
-    `result-flight.json` files).
+    `result-flight.json` files). **Settled 2026-11-28 (the bug desk): the script's, not the game's.** `omega()` uses
+    `weapon` only for that expectation and defaults to the checks' Broadsword (18); `finale.py` and
+    `spikes/hammer-music/probe.py` now pass the record's own weapon at the Continue. VERIFIED, run on seed 1's image
+    (2f971461) and this save made again (dea423f8, the same bytes): his record 39 (Death's Sickle), `problems` empty.
   - `finale.py castle`: Continue into 05-07 (33 frames); LEFT into 05-06 after 132 frames; Julius's talk, his HP
     written to 1, he fell at frame 1244 (boss flags 0005); 05-14, 11-32, then 11-20, 11-22, 11-40, 11-23 as in 20.6;
     game mode 6, the staff roll ("STAFF / PRODUCER IGA", `castle-end.png`, looked at). No problem.
@@ -1748,3 +1751,39 @@ image the same bytes as the release's: 6700d492, 2f971461).
   `hammer-music-samus`, R and X, on the ship-garden image).
 
 Count lines (`CLAUDE.md`, `tools/README.md`, `README.md`) at 503 and 519.
+
+## 22. Bug desk batch 1 (2026-11-28): the station muffled after the castle; the finale script's weapon line
+
+The bug desk's first batch, on its own branch (`claude/eager-goldstine-109392`, from m1 d1400ef: batch 17 merged).
+No merge, no other lane.
+
+| # | What | Commit |
+|---|---|---|
+| 1 | A beta tester's report, relayed by the lead with a video: "extremely muffled audio when returning to the BSL from the castle. Persists until a hard reset". Cause: the two sound FIFOs' 4-sample latches, which a FIFO reset does not empty; Aria routes FIFO A only, so after the castle Fusion's two mono FIFOs ran 1-3 samples apart (a comb filter) until a power-on. Fix: the hand-over's step 3a (`src/kernel/handover.s` `FIFO_DRAIN`) runs both latches empty on every way out of an engine. Check `fifo-latch` (mutation `nodrain`, `KERNEL_MUT_NO_FIFO_DRAIN`; test-only `AOF_TEST_FIFO_SKEW`); spikes `spikes/bug-muffled/`; `m1-crossing-prototype.md` 11 | 73232b1 |
+| 2 | The loose end of 21.3: `finale.py flight`'s "his record does not wear the weapon given" was the script's expectation (the checks' Broadsword) against the endgame save's Death's Sickle; `finale.py` and `spikes/hammer-music/probe.py` pass the save's own weapon | da23edc |
+| 3 | The drain moves Fusion's start-up race (its mixer runs from the FIFO B DMA interrupt): a crossing lands one mixing step behind vanilla. `handover-roundtrip` and `save-handover` tolerate exactly the words that moved (`handover.py` `FUSION_SOUND_PHASE`, `sound_code_residue`); `m1-crossing-prototype.md` 11.4 | f507eb0 |
+
+### 22.1 Checked (VERIFIED, run at f507eb0)
+
+- The first `make test JOBS=10` (at da23edc): 503 unit tests OK (one expected failure); 518 of 520 emulator checks,
+  `handover-roundtrip` and `save-handover` failing (row 3; both pass on the hand-over without the drain, run).
+- `make test JOBS=10` at f507eb0 (about 30 min): **503 unit tests OK** (one expected failure); **520 of 520 emulator
+  checks PASS** in one run, judged against `--list` (520 names, each named once by a PASS line, no FAIL, no SKIP).
+  520 = 519 + `fifo-latch`. `samus-lag-mars-demo` 50 lag frames of 900. About 2 GB of images deleted after it.
+- `make guards` 408 of 408 (no patch site added).
+- `make web-equal` PASS (data version bb327535edc24a88; seeds 1-3 5d09faf0, 0705c412 from its code, 8b77a8d3).
+  `make web-firefox` PASS on the release (10 link steps under the Pages-like server with the service worker; Firefox
+  160 headless, seed 1 in 13.6 s, 5d09faf0, the command line's).
+- **Seed 1** (`make rando SEED=1`): code **`AOF1-ngeLNtSprtVRSkoyNlKKBQA`**, image
+  **5d09faf0947d0fcdc23bcbb6f3e2bbaaa29c6c0e** (the release's self-test and the worker's too), `seedspec.json`
+  74d128aa537c82385493f8ffc3c2d35f86f51b26, `spoiler.txt` ed1e57db30ebf132e3eef0d3e756f1ebf4d6a9ed, unsupported 0.
+  Every seed code changes with the data version (the kernel is in the bundle): 765c's codes do not build on bb32.
+- **The release** (`make web-release` at f507eb0, a clean tree; Pyodide 0.27.8's pinned files copied from lane I4's
+  cache, each checked by SHA-256, nothing downloaded): **`build/web/release/bb32`** (23 files, 24.3 MB), no ROM window
+  in our files (1872 blobs), Pyodide's windows reported; zip **`build/playtest/aria-of-fusion-web-bb32.zip`**,
+  15,766,271 bytes, SHA-1 9a62c19766af4ba27aec3d2daf5dc7ce1180fb4f.
+- The images at f507eb0: `make samus-mode` **01858431fd1ce4fd1044ead55098d2ae47f6c731**, `make demo`
+  **3144cfa8b0a30bfbce0270db9b94e04a5952e909**, `make demo-mars` **86755b804c409da4af56d2c059904eac5382026f** (all three
+  change: the kernel's hand-over is in every image).
+- Not run: real hardware; emulators other than mGBA 0.10.5. The tester's seed code, way back and emulator had not
+  arrived; the fix does not depend on them.

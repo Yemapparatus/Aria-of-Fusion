@@ -19,7 +19,8 @@ save-baseline   The no-hook image with the save layer, blank (0xFF) save chip, a
 save-handover   The test hooks of handover-roundtrip, five hand-overs (Aria, Fusion, Aria, Fusion, Aria) WITH the
                 save layer: every target reaches its frame-counter checkpoint, and arrivals that find the same chip
                 state are byte-identical (Fusion #4 = #2; Aria #5 = #3; Fusion's sound-mixing phase tolerated as in
-                handover-roundtrip). Aria #1 is the first Aria start-up on the chip and formats Aria's rows; its
+                handover-roundtrip, and stack words that differ only by which address of Fusion's IWRAM sound code
+                they hold). Aria #1 is the first Aria start-up on the chip and formats Aria's rows; its
                 difference from #3 is recorded. The same chain runs on the --no-save-layer image, and each target's
                 start-up length (hand-over to first main-loop pass) is recorded for both.
 Emulator only (mGBA 0.10.5, HLE BIOS, through the runner).
@@ -152,7 +153,11 @@ def save_handover():
     cp = lambda n: os.path.join(out, "save", n)  # noqa: E731
     # Arrivals that find the same chip state must be identical: Fusion #4 = #2, Aria #5 = #3. Aria #1 is the first
     # Aria start-up on this chip (it formats Aria's rows, A4); #1 against #3 is recorded, not asserted.
-    res["diff_fusion_4_vs_2"] = C.diff_checkpoint(cp("c2"), cp("c4"), "cp", 0, ignore=H.FUSION_SOUND_PHASE)
+    # Stack words that differ only by the address in Fusion's IWRAM sound code they hold (since the FIFOs' latches are
+    # emptied at a hand-over, 2026-11-28: H.sound_code_residue) are counted with the sound phase.
+    res["sound_code_residue_4_vs_2"] = ["0x%08X" % a for a, _ in H.sound_code_residue(cp("c2"), cp("c4"))]
+    res["diff_fusion_4_vs_2"] = C.diff_checkpoint(cp("c2"), cp("c4"), "cp", 0,
+                                                  ignore=H.FUSION_SOUND_PHASE + H.sound_code_residue(cp("c2"), cp("c4")))
     res["diff_aria_5_vs_3"] = C.diff_checkpoint(cp("c3"), cp("c5"), "cp", 0)
     res["diff_aria_3_vs_1_recorded"] = C.diff_checkpoint(cp("c1"), cp("c3"), "cp", 0)
     w = res["with_save_layer"]
