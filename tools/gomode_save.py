@@ -3,7 +3,7 @@
 provide me a save file that's set to Go-mode so I can test the final sequence?").
 
     python3 tools/gomode_save.py [IMAGE] [--seed SEED] [--out SAV] [--level N] [--equip best|new|W,A,X] [--seed-only]
-                                 [--souls R,B,Y] [--demo] [--no-check]
+                                 [--souls R,B,Y] [--demo] [--rando SEEDSPEC] [--no-check]
     python3 tools/gomode_save.py --probe [IMAGE]      # the Main Deck rooms next to the Operations Deck: their save pads
 
 IMAGE defaults to build/samus-mode/aria-of-fusion-samus-mode.gba (make samus-mode), or with --demo to
@@ -18,6 +18,12 @@ and the trip of step 2 is the heroes check's (session M, demo_world.py): the wal
 back into 00-04 and out of its left door, the crossing onto Sector 1's elevator room 1/41; the ability souls are put
 back as the start had them after the walk (the route switches them off). Go mode is the seed's own (the MARS demo
 seed's required Metroid count is 0: m12-sax-soma.md 15.1). The seed (SEED) still gives its things and the charged swing.
+--rando SEEDSPEC (lane I3, batch 16, 2026-11-27; docs/design/m14-integration.md 20.6): IMAGE is a randomizer seed's
+image (`make rando SEED=n`, the same bytes as the page's) and SEEDSPEC that seed's seedspec.json. The playtest image has no
+goal (no Graham requirement, no seal, and Aria's barrier keeps Julius's door while Graham stands), so the finale the
+seeds have is played on a seed's image: make_rando gives the same full save, then Graham's defeat (Aria's boss flag
+bit 0 and event 58, the kernel's world flag GRAHAM), crosses by one of the seed's links onto the station, holds the
+seed's required Infant Metroids (the scattered ones and the vampire one), and saves in room 44. Session C is the same.
 --souls R,B,Y: his red, blue and yellow souls equipped, as Aria's equipped bytes (player block +0x0D-0x0F: red and
 yellow the list index + 1, blue its own index, 0 none; e.g. 46,3,7 Valkyrie, Black Panther, Succubus), each owned
 first; without it they stay New's. Session C then also confirms them in his record and his live state (combat.c Cmb +5,
@@ -92,6 +98,7 @@ from emu_checks import demo_world as W  # noqa: E402
 from emu_checks import heroes_play as H  # noqa: E402
 from emu_checks import samus_mode as SM  # noqa: E402
 from emu_checks import soma_boss as B  # noqa: E402
+from emu_checks.crossing_progress import aria_room_request  # noqa: E402
 
 ROOT = projconfig.ROOT
 IMAGE = os.path.join("build", "samus-mode", "aria-of-fusion-samus-mode.gba")
@@ -120,6 +127,7 @@ SOMA_ON, SOMA_HP, SOMA_MP = 0x03006000, 0x03006030, 0x03006032
 SH_MAXHP, SH_MAXMP = 0x03006128, 0x0300612A
 MH_ON = 0x03006C41                      # mirror.c struct Mh +1: the mirror runs the SA-X sprite
 SAVE_PAD, SAX_BOSS = 0x1F, 0xC0         # mf PSPRITE_SAVE_PAD, PSPRITE_SA_X_BOSS
+INFANTS = 0x0300003B + 3                # MARS PermanentUpgrades +3: the infant Metroids held (goal_station.py)
 OPS_DECK = 13                           # Main Deck room 13, the Operations Deck (m12 2)
 # The Main Deck rooms whose doors lead into the Operations Deck (tools/fusion_doors.py on the MARS base): room 82 by
 # door 194 (to room 13's top-left door 193), 35 by 79, 32 by 20, 81 by 99, 60 by 139. None holds a save pad (--probe).
@@ -487,78 +495,178 @@ def make(img, seed_path, sav, level=30, equip="best", full=True, souls=None, dem
         if 0 in rec["special"]:
             t.write(DG_ST8, 8, t.read(DG_ST8, 8) | 1)  # the charged swing: in the castle's copy, carried by the trip
         r["given"] = len(things)
-        r["full"] = full
-        if full:
-            give_full(t)                            # 2a
-            if os.environ.get("GOMODE_SAVE_MUTATE") == "noextras":
-                # the check's breakage (m8-soma-pickups.md 50): the full save without the Hard Mode and Boss Rush
-                # things and the Chaos Ring, as if 2a had left them out
-                for (k, i), _ in SP.extra_things():
-                    t.write(ARIA_PLAYER + EXTRA_AT[k] + i, 8, 0)
-                r["mutation"] = "noextras"
-        # his level: Aria's experience and level-up figures (2b)
-        f0 = (t.read(ARIA_PLAYER + PB_LEVEL, 8), t.read(ARIA_PLAYER + PB_MAXHP, 16), t.read(ARIA_PLAYER + PB_MAXMP, 16)) \
-            + tuple(t.read(ARIA_PLAYER + PB_STATS + 2 * k, 16) for k in range(4))
-        lv, hp, mp, st, co, it, lk = level_figures(arom, level, f0)
-        t.write(ARIA_PLAYER + PB_LEVEL, 8, lv)
-        t.write(ARIA_PLAYER + PB_EXP, 32, max(t.read(ARIA_PLAYER + PB_EXP, 32), exp_for(lv)))
-        t.write(ARIA_PLAYER + PB_MAXHP, 16, hp)
-        t.write(ARIA_PLAYER + PB_MAXMP, 16, mp)
-        t.write(ARIA_PLAYER + PB_HP, 16, hp)
-        t.write(ARIA_PLAYER + PB_MP, 16, mp)
-        for k, v in enumerate((st, co, it, lk)):
-            t.write(ARIA_PLAYER + PB_STATS + 2 * k, 16, v)
-        r["level"] = {"from": list(f0), "level": lv, "exp": t.read(ARIA_PLAYER + PB_EXP, 32),
-                      "max_hp": hp, "max_mp": mp, "stats": [st, co, it, lk]}
-        # his gear (2b)
-        if equip == "best":
-            eq = best_gear(t, arom)
-        elif equip == "new":
-            eq = (t.read(ARIA_PLAYER + PB_WEAPON, 8), t.read(ARIA_PLAYER + PB_ARMOUR, 8),
-                  t.read(ARIA_PLAYER + PB_ACCESSORY, 8))
-        else:
-            eq = tuple(int(x, 0) for x in equip.split(","))
-        for off, e in zip((PB_WEAPON, PB_ARMOUR, PB_ACCESSORY), eq):
-            if e is not None:
-                t.write(ARIA_PLAYER + off, 8, e)
-        nm = SP.names(arom)
-        r["equip"] = {"rule": equip, "indexes": list(eq),
-                      "names": [nm["weapon"].get(eq[0]), nm["armor"].get(eq[1]) if eq[1] is not None else None,
-                                nm["armor"].get(eq[2]) if eq[2] is not None and eq[2] != 0xFF else None],
-                      "scores": [gear_score(arom[A_WEAPONS - 0x08000000 + 28 * eq[0]:][:28], True)]
-                      + [gear_score(arom[A_ARMOUR - 0x08000000 + 20 * e:][:20], False)
-                         if e is not None and e != 0xFF else None for e in eq[1:]]}
-        r["expect_bal"] = bal_expected(arom, (st, co, it, lk), eq)
-        if souls:
-            sv = [int(x, 0) for x in souls.split(",")]
-            equip_souls(t, sv)
-            r["souls"] = {"bytes": sv, "names": soul_names(nm, sv)}
+        soma_figures(t, r, arom, level, equip, full, souls)
         r["release"] = to_station_demo(t, p, P) if demo else to_station(t, p, P)
         if r["release"]["room"] != (DEMO_STATION if demo else [0, 0]) or not t.read(SOMA_ON, 8):
             raise SystemExit("gomode_save: not at the station as Soma: %r %r" % (r["release"], P))
-        r["charged_swing_at_station"] = t.read(REC + R_CHG, 8) & 1
-        r["record"] = owned(t, REC + 0x10)
-        r["full_missing"] = full_ok(bytes(t.mem(REC + 0x10, 0x190))) if full else None
-        t.write(MISC + 8, 32, t.read(MISC + 8, 32) | ((1 << MAJORS) - 1))
-        t.write(MISC + 0xC, 16, t.read(MISC + 0xC, 16) | STORY_CONSOLES)
-        for i in minors:
-            a = TANKS + (i >> 3)
-            t.write(a, 8, t.read(a, 8) | (1 << (i & 7)))
-        t.write(EQUIP + 0xD, 8, t.read(EQUIP + 0xD, 8) | SECURITY_ALL)
-        r["world"] = {"majors": "0x%08X" % t.read(MISC + 8, 32), "story": "0x%04X" % t.read(MISC + 0xC, 16),
-                      "minors": len(minors), "security": t.read(EQUIP + 0xD, 8)}
-        r["room"] = B.warp(t, 0, SAVE_DOOR)
-        if r["room"] != [0, SAVE_ROOM]:
-            raise SystemExit("gomode_save: the warp did not reach Main Deck room %d: %r" % (SAVE_ROOM, r["room"]))
-        t.write(SOMA_HP, 16, t.read(SH_MAXHP, 16))
-        t.write(SOMA_MP, 16, t.read(SH_MAXMP, 16))
-        chip0 = t.sram()
-        ok = onto_pad(t, p, r)
-        chip = t.sram()
-        r["saved"] = ok and chip != chip0
-        r["hp_mp"] = [t.read(SOMA_HP, 16), t.read(SOMA_MP, 16)]
-        r["charged_swing"] = t.read(REC + R_CHG, 8) & 1
-        r["problems_play"] = P + p.violations
+        station_and_save(t, p, P, r, minors, full)
+        chip = r.pop("_chip")
+    finally:
+        t.close()
+    if not r.get("saved"):
+        raise SystemExit("gomode_save: the station's save did not change the chip: %r" % r)
+    with open(sav, "wb") as f:
+        f.write(chip)
+    r["sav"] = sav
+    r["sav_sha1"] = hashlib.sha1(chip).hexdigest()
+    return r
+
+
+def soma_figures(t, r, arom, level, equip, full, souls):
+    """2a and 2b in Aria's player block: the full save, his level, his gear, his souls (r gets their records)."""
+    r["full"] = full
+    if full:
+        give_full(t)                            # 2a
+        if os.environ.get("GOMODE_SAVE_MUTATE") == "noextras":
+            # the check's breakage (m8-soma-pickups.md 50): the full save without the Hard Mode and Boss Rush
+            # things and the Chaos Ring, as if 2a had left them out
+            for (k, i), _ in SP.extra_things():
+                t.write(ARIA_PLAYER + EXTRA_AT[k] + i, 8, 0)
+            r["mutation"] = "noextras"
+    # his level: Aria's experience and level-up figures (2b)
+    f0 = (t.read(ARIA_PLAYER + PB_LEVEL, 8), t.read(ARIA_PLAYER + PB_MAXHP, 16), t.read(ARIA_PLAYER + PB_MAXMP, 16)) \
+        + tuple(t.read(ARIA_PLAYER + PB_STATS + 2 * k, 16) for k in range(4))
+    lv, hp, mp, st, co, it, lk = level_figures(arom, level, f0)
+    t.write(ARIA_PLAYER + PB_LEVEL, 8, lv)
+    t.write(ARIA_PLAYER + PB_EXP, 32, max(t.read(ARIA_PLAYER + PB_EXP, 32), exp_for(lv)))
+    t.write(ARIA_PLAYER + PB_MAXHP, 16, hp)
+    t.write(ARIA_PLAYER + PB_MAXMP, 16, mp)
+    t.write(ARIA_PLAYER + PB_HP, 16, hp)
+    t.write(ARIA_PLAYER + PB_MP, 16, mp)
+    for k, v in enumerate((st, co, it, lk)):
+        t.write(ARIA_PLAYER + PB_STATS + 2 * k, 16, v)
+    r["level"] = {"from": list(f0), "level": lv, "exp": t.read(ARIA_PLAYER + PB_EXP, 32),
+                  "max_hp": hp, "max_mp": mp, "stats": [st, co, it, lk]}
+    # his gear (2b)
+    if equip == "best":
+        eq = best_gear(t, arom)
+    elif equip == "new":
+        eq = (t.read(ARIA_PLAYER + PB_WEAPON, 8), t.read(ARIA_PLAYER + PB_ARMOUR, 8),
+              t.read(ARIA_PLAYER + PB_ACCESSORY, 8))
+    else:
+        eq = tuple(int(x, 0) for x in equip.split(","))
+    for off, e in zip((PB_WEAPON, PB_ARMOUR, PB_ACCESSORY), eq):
+        if e is not None:
+            t.write(ARIA_PLAYER + off, 8, e)
+    nm = SP.names(arom)
+    r["equip"] = {"rule": equip, "indexes": list(eq),
+                  "names": [nm["weapon"].get(eq[0]), nm["armor"].get(eq[1]) if eq[1] is not None else None,
+                            nm["armor"].get(eq[2]) if eq[2] is not None and eq[2] != 0xFF else None],
+                  "scores": [gear_score(arom[A_WEAPONS - 0x08000000 + 28 * eq[0]:][:28], True)]
+                  + [gear_score(arom[A_ARMOUR - 0x08000000 + 20 * e:][:20], False)
+                     if e is not None and e != 0xFF else None for e in eq[1:]]}
+    r["expect_bal"] = bal_expected(arom, (st, co, it, lk), eq)
+    if souls:
+        sv = [int(x, 0) for x in souls.split(",")]
+        equip_souls(t, sv)
+        r["souls"] = {"bytes": sv, "names": soul_names(nm, sv)}
+
+
+def station_and_save(t, p, P, r, minors, full, infants=None):
+    """Steps 3 and 4 on the station: his record read, MARS's locations and security levels as taken (and, for a seed
+    image, the infant Metroids held), room 44 by its door, the pad's save; r["_chip"] the chip after it."""
+    r["charged_swing_at_station"] = t.read(REC + R_CHG, 8) & 1
+    r["record"] = owned(t, REC + 0x10)
+    r["full_missing"] = full_ok(bytes(t.mem(REC + 0x10, 0x190))) if full else None
+    t.write(MISC + 8, 32, t.read(MISC + 8, 32) | ((1 << MAJORS) - 1))
+    t.write(MISC + 0xC, 16, t.read(MISC + 0xC, 16) | STORY_CONSOLES)
+    for i in minors:
+        a = TANKS + (i >> 3)
+        t.write(a, 8, t.read(a, 8) | (1 << (i & 7)))
+    t.write(EQUIP + 0xD, 8, t.read(EQUIP + 0xD, 8) | SECURITY_ALL)
+    if infants is not None:
+        t.write(INFANTS, 8, infants)
+    r["world"] = {"majors": "0x%08X" % t.read(MISC + 8, 32), "story": "0x%04X" % t.read(MISC + 0xC, 16),
+                  "minors": len(minors), "security": t.read(EQUIP + 0xD, 8), "infants": t.read(INFANTS, 8)}
+    r["room"] = B.warp(t, 0, SAVE_DOOR)
+    if r["room"] != [0, SAVE_ROOM]:
+        raise SystemExit("gomode_save: the warp did not reach Main Deck room %d: %r" % (SAVE_ROOM, r["room"]))
+    t.write(SOMA_HP, 16, t.read(SH_MAXHP, 16))
+    t.write(SOMA_MP, 16, t.read(SH_MAXMP, 16))
+    chip0 = t.sram()
+    ok = onto_pad(t, p, r)
+    r["_chip"] = chip = t.sram()
+    r["saved"] = ok and chip != chip0
+    r["hp_mp"] = [t.read(SOMA_HP, 16), t.read(SOMA_MP, 16)]
+    r["charged_swing"] = t.read(REC + R_CHG, 8) & 1
+    r["problems_play"] = P + p.violations
+
+
+def rando_crossing(t, p, P, spec):
+    """--rando: out of the castle by one of the seed's crossings to the station. The first link whose exit is a castle
+    transition room's own door and whose arrival is on the Main Deck (else anywhere on the station); Soma is put in
+    that room by Aria's room request near the door's edge, walks out of it, and the crossing runs as the seed made it
+    (the hand-over, then Fusion in play, an elevator's ride-in waited out)."""
+    links = [(ln["exit"], ln["arrival"]) for ln in spec["links"]["links"]
+             if ln["exit"].startswith("aria/bound-") and ln["arrival"].startswith("fusion/")]
+    links.sort(key=lambda x: not x[1].startswith("fusion/md-"))
+    if not links:
+        raise SystemExit("gomode_save: the seed has no castle door leading onto the station")
+    ex, arr = links[0]
+    _, sector, room, side = ex.split("/")[1].split("-")
+    left = side == "left"
+    aria_room_request(t, int(sector), int(room), 40 if left else 216, 120)
+    for _ in range(120):
+        t.run(1)
+        if t.read(C.A_GS, 8) == 4 and t.read(0x02000064, 8) == 1 and list(W.a_room(t)) == [int(sector), int(room)]:
+            break
+    t.run(20)
+    p.keys("LEFT" if left else "RIGHT")
+    rows, r = p.until(lambda r: r["token"] is not None, 400)
+    if r is None:
+        p.keys("none")
+        raise SystemExit("gomode_save: walking out of %s made no hand-over (room %r)" % (ex, list(W.a_room(t))))
+    more, _ = p.until(lambda r: r["lit"] and r["engine"] == "fusion" and r["f_mode"] == 1, 400)
+    p.keys("none")
+    for _ in range(900):                                    # an elevator's ride-in: until he stands in play
+        t.run(1)
+        if t.read(B.F_SUB, 16) == 2 and t.read(B.F_POSE, 8) not in (23, 61):
+            break
+    t.run(30)
+    return {"exit": ex, "arrival": arr, "room": room_of(t), "soma": t.read(SOMA_ON, 8)}
+
+
+def make_rando(img, spec_path, sav, level=30, equip="best", souls=None):
+    """--rando SEEDSPEC: the endgame save on a randomizer seed's image (make rando, or the page's), whose go mode is the
+    seed's: Graham beaten with the seed's three souls (the kernel's world flag GRAHAM) and every Metroid, the scattered
+    ones and the vampire one (m14-vampire-metroid.md). Session M: FILE 1, NEW, SOMA (the seed's castle start, 00-00);
+    2a and 2b as for the playtest image, and the charged swing; Graham's defeat as Aria keeps it (boss flag bit 0, event
+    58: the true ending's path, goal-julius's two writes) and the world flag GRAHAM in the live block (goal-gomode's
+    set_world; the station's crossing then makes go mode's count the seed's); out by one of the seed's crossings onto
+    the station (rando_crossing); then 3 and 4 with MARS's infant Metroids held at the seed's required count."""
+    from emu_checks import goal_castle as GC
+    from emu_checks import goal_station as GS
+    spec = json.load(open(spec_path))
+    need = spec["goal"]["metroids"]["required"]
+    P, r = [], {"image": img, "image_sha1": hashlib.sha1(open(img, "rb").read()).hexdigest(), "seedspec": spec_path,
+                "seed_code": spec["seed_code"], "metroids": spec["goal"]["metroids"]}
+    arom = SP.aria_rom()
+    os.makedirs(os.path.dirname(sav), exist_ok=True)
+    t = T.Tracer(img, os.path.join(ROOT, OUT, "tmp-make"), timeout=170)
+    p = AP.Play(t, P)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        H.new_game(p, 1, P, "New as SOMA")
+        for _ in range(400):
+            t.run(1)
+            if t.read(C.A_GS, 8) == 4 and t.read(0x02000064, 8) == 1:
+                break
+        t.run(30)
+        r["castle_start"] = list(W.a_room(t))
+        soma_figures(t, r, arom, level, equip, True, souls)
+        t.write(DG_ST8, 8, t.read(DG_ST8, 8) | 1)          # the charged swing (what ends the mimic's monster)
+        t.write(GC.BOSS, 16, t.read(GC.BOSS, 16) | 1)       # Graham beaten, on the true ending's path
+        t.write(GC.EVENTS + 4, 32, t.read(GC.EVENTS + 4, 32) | (1 << (58 - 32)))
+        GS.set_world(t, GS.WORLD_GRAHAM)
+        r["graham"] = {"boss": "%04X" % t.read(GC.BOSS, 16), "world": GS.world(t)}
+        r["release"] = rando_crossing(t, p, P, spec)
+        if not r["release"]["soma"]:
+            raise SystemExit("gomode_save: not at the station as Soma: %r %r" % (r["release"], P))
+        r["required_at_entry"] = t.read(GS.REQUIRED, 8)
+        station_and_save(t, p, P, r, list(range(MINOR_LOCATIONS)), True, infants=need)
+        r["world_after_save"] = GS.world(t)
+        chip = r.pop("_chip")
     finally:
         t.close()
     if not r.get("saved"):
@@ -696,8 +804,12 @@ def main(argv):
     ap.add_argument("--seed-only", action="store_true", help="what the seed places alone, not the full save (2a)")
     ap.add_argument("--souls", default=None, help="R,B,Y: his red, blue and yellow souls equipped (Aria's bytes)")
     ap.add_argument("--demo", action="store_true", help="the MARS demo image (make demo-mars): the demo world's trip")
+    ap.add_argument("--rando", default=None, metavar="SEEDSPEC",
+                    help="IMAGE is that seed's randomizer image (make rando): Graham beaten, every Metroid, go mode")
     ap.add_argument("--probe", action="store_true")
     a = ap.parse_args(argv)
+    if a.rando and not a.image:
+        raise SystemExit("gomode_save: --rando needs the seed's IMAGE")
     img = os.path.abspath(a.image or os.path.join(ROOT, DEMO_IMAGE if a.demo else IMAGE))
     if os.environ.get("GOMODE_SAVE_MUTATE") == "listcap":
         from emu_checks import soma_quarantine_bay as Q
@@ -707,7 +819,10 @@ def main(argv):
         return 0
     sha = hashlib.sha1(open(img, "rb").read()).hexdigest()
     sav = os.path.abspath(a.out or os.path.join(ROOT, OUT, sha[:12] + ".sav"))
-    r = make(img, a.seed, sav, a.level, a.equip, not a.seed_only, a.souls, a.demo)
+    if a.rando:
+        r = make_rando(img, os.path.abspath(a.rando), sav, a.level, a.equip, a.souls)
+    else:
+        r = make(img, a.seed, sav, a.level, a.equip, not a.seed_only, a.souls, a.demo)
     if not a.no_check:
         r["check"] = check(img, sav, r)
     with open(os.path.join(ROOT, OUT, "result.json"), "w") as f:

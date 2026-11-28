@@ -1406,9 +1406,9 @@ everything again (20.3).
   K's head alone fails `samus-native-fusion` and `soma-native`, lanes M and G alone pass both, batch 15's tree passes
   the first; K's head with every other file of K's put back still fails; the merged tree with batch 15's `blocks.c`
   passes all 16. The cause, K's own account: the cleanup at every ordinary room load filled every area's list to its
-  full length (about 4 KB of EWRAM). K's first fix (row 10) left `soma-panel-mars-demo` a frame late (Samus 275, Soma 276 frames of the
-  ride; VERIFIED twice, and on K's head alone); after the second (row 11) all 16 pass, with `blocks-stay`,
-  `swap-blocks`, `swap-ride` and `heal-both` (VERIFIED, at 9b09d4b).
+  full length (about 4 KB of EWRAM). K's first fix (row 10) left `soma-panel-mars-demo` a frame late (Samus 275,
+  Soma 276 frames of the ride; VERIFIED twice, and on K's head alone); after the second (row 11) all 16 pass, with
+  `blocks-stay`, `swap-blocks`, `swap-ride` and `heal-both` (VERIFIED, at 9b09d4b).
 - **`castle-messages` B, lanes F and C**: Samus walked -20 px after the box against -34 before; it passed at C's merge
   and failed from F's. VERIFIED in a copy of F's merge: with F's breakage `SM_MUT_SWAP_FULL` (full windows) -30 and
   -31, PASS; with `SM_MUT_KINDS_EVERY_SLOT` the same failure. Lane F found no byte: the traces of the two swaps are the
@@ -1486,8 +1486,58 @@ batch 15's three images again (19.3), so such copies build as the worktree does.
   on; he walks 44, 81, 13, the SA-X boss waits (pose 0x42) and the mirror takes it 93 frames after the ledge.
   `sox-steal`, `sox-omega` and `mimic-freeze` PASS on this tree (20.3). Zipped with a `README.txt` (how to load the
   pair, the way from the save to the landing, the batch's changes on the way):
-  **`build/playtest/aria-of-fusion-sox-mode-cad000f9.zip`**, 9,390,389 bytes, SHA-1
-  0614b9e5f831db8a796f7de76f8351cb6e727e7d.
-- Not run: the walk from room 13 to the Omega and the flight from this save (as in 11.1, the checks set the events).
+  `build/playtest/aria-of-fusion-sox-mode-cad000f9.zip`, 9,390,389 bytes, SHA-1
+  0614b9e5f831db8a796f7de76f8351cb6e727e7d. **Replaced by 20.6's** (and deleted): this pair cannot reach Julius.
 
 Count lines (`CLAUDE.md`, `tools/README.md`, `README.md`) at 503 and 514.
+
+### 20.6 The endgame save made on a seed's image (the coordinating session's question, 2026-11-27)
+
+The lead asked to test "the sequence from the SO-X fight through to the end". The samus-mode image is built without
+the goal (`--samus-mode`, no `--goal`, no seed tables), so it was driven first.
+
+**The playtest pair stops at Julius's door** (VERIFIED, run: `tools/spikes/i3-endgame/finale.py` on 20.5's pair).
+Stage `flight`: Continue into room 44, MARS's SaxDefeated written and the Omega driven as `goal-flight` drives it
+(`soma_boss.omega`), the flight (the token 0x8025), the landing in 05-07, Save (the save count 1 to 2). Stage
+`castle`, Continue from that save: Aria's boss flags 0000 and event 58 clear (Graham never beaten in that save); LEFT
+from the landing with a jump wherever he stood still, 600 frames: he reached x 33 at the barrier's smoke by the door
+(Aria's object 0x06, which stands until Graham falls: `m14-goal-castle.md` 4.2) and was pushed back, never into 05-06
+(screenshot `build/i3-endgame/mode/castle-stopped.png`, looked at). So on that pair the finale needs a trip back
+through the castle (no seal in that image) to beat Graham on Aria's own true path first: not the seeds' sequence, in
+which Graham comes before go mode and 05-07 is sealed (INFERRED from `m14-goal-castle.md` 4 and the image's options).
+
+**The save on seed 1's image** (`tools/gomode_save.py --rando`, the new mode, VERIFIED, run). The image is `make rando
+SEED=1`'s on the release's bundle (6e805b9a, the page's for that code). One session from a blank chip: New as Soma
+(00-00); the same full save, level and gear as the playtest pair's, his souls 46, 3, 7, the charged swing; Graham's
+defeat as Aria keeps it (boss flag bit 0, event 58: `goal-julius`'s two writes) and the world flag GRAHAM in the live
+block (`goal-gomode`'s `set_world`); out by the seed's link `aria/bound-00-29-right` to `fusion/md-s5-elev-s5` (its
+ride into Sector 5 room 25), where go mode's count became the seed's 6 at the entry; MARS's locations and security
+levels as taken and 6 Infant Metroids held (the 5 scattered and the vampire one: the seed's `required`); room 44 and
+its pad's save. The world flags committed: GRAHAM. `.sav` SHA-1 d078cb16ae0d078b0ee38bb4fff4718379989820. Session C on
+it: Continue into room 44 (22 frames from the press to the first lit frame), Soma, the record full (no item missing,
+the nine extras in his menu), souls 46, 3, 7 in the record and live, Malphas's double jump, 6 Metroids; he walks 44,
+81, 13, the SA-X boss waits (go mode: Graham's flag and the 6) and the mirror takes it 93 frames after the ledge. The
+playtest pair's own save, made again with the refactored tool, is the same bytes (8132ca3c), Session C OK.
+
+**Driven on that pair to the staff roll** (VERIFIED, run, `finale.py`, two sessions joined by the game's own save at
+the landing; shortened as the checks shorten them):
+- `flight`: as above; landed in 05-07 with boss flags 0001 and event 58 set (they came through the station save and
+  the flight), world flags 15 live; Save at the landing commits 31.
+- `castle`: Continue into 05-07; LEFT into 05-06 after 132 frames (no barrier); Julius's talk; his HP written to 1,
+  then Soma walked to him swinging and he fell (frame 1244); A through his defeat (boss flags 0005); LEFT into 05-14,
+  its portal into 11-32. Not walked: the Chaotic Realm's rooms (Aria's room request to Chaos's 11-20, as
+  `goal-ending`); his first phase's death and his second phase's core put in their lethal states (as `goal-ending`);
+  11-22, 11-40, 11-23, then game mode 6, the staff roll ("STAFF / PRODUCER IGA", `castle-end.png`, looked at). After
+  11-23 the room bytes read 05-07, where `goal-ending`'s cold-boot session read 00-36: INFERRED, the room the
+  ending's scene returns to is the last save's.
+- Not run from this save: the Mimic, the steal, the destruct sequence and the walk to the Omega (the checks
+  `sox-steal`, `sox-omega`, `mimic-freeze` and the `goal-*` checks run them in their own images); Julius's and Chaos's
+  fights in full.
+
+**The zip:** `build/playtest/aria-of-fusion-sox-seed1-6e805b9a.zip` (`aria-of-fusion-sox-seed1.gba`, `.sav` and a
+`README.txt` naming the image and the steps to the staff roll), 9,403,656 bytes, SHA-1
+c48e36e8f1aa5f23db17c8e9af3185b2e3c63d39. Rebuild: `make rando SEED=1`, the image copied to a name without spaces, then
+`python3 tools/gomode_save.py IMAGE --rando build/rando/1/seedspec.json --souls 46,3,7 --out SAV`. The release is not
+rebuilt: nothing the page runs changed (`tools/gomode_save.py` and the spike are neither in the generator nor the
+bundle, and `web_pack.py` packs `tools/rando/` and the modules its patch path imports, not these; read), so its source
+archive stays 09205a3's.
