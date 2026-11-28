@@ -432,3 +432,102 @@ this."
   after his shop (START on his first box), and after a soft reset and Continue from that save. PASS for both heroes.
   Breakage `notalkhold` (`ARIA_MUT_SHIP_NO_TALK_HOLD`): FAILS for both heroes on all three talks, the lead's symptoms
   exactly (Soma walked 46 px, Samus walked and jumped, the pause opened).
+
+## 10. Hammer's music in 05-07 (lane H of batch 17, 2026-11-27)
+
+The lead (`00-lead-directives.md`, "batch 17"): "The Garden Hammer works now, but my first time talking to him killed
+the garden music and didn't start the Hammer music, the second time talking to him did work though." The
+directive: the first talk behaves as the second and as vanilla's Hammer in 00-00; his music starts, and the room's
+music comes back as vanilla's does after him.
+
+### 10.1 Vanilla (VERIFIED: read in `ref/cvaos` code_08060B98.s and code_08013960.c; measured by `hammer-music-00`)
+
+- **His code** (`sub_08065DB8`, scene 26). The talk's start (state 1) calls `sub_08013E18(0x26)` (song 0x26 stopped
+  and taken off the room's sound list at gEwramData+0x254C4) and `sub_08013CF0(0x1E)` (the room's music,
+  currentSong at gEwramData+0x90, stopped; currentSong := 0x1E; PlaySong(0x1E)). His shop's end (state 3) calls
+  PlaySong(0x1041) (music player 1's volume down to 0, 25 a frame, then stopped), sets gEwramData+0x254CC := 0x26
+  and currentSong := 0, then PlaySong(0x26). Song 0x26 is 00-00's own sound, written into his code.
+- **The songs** (Aria's `gSongTable` read from the ROM): 0x1E "Hammer Company", 5 tracks, priority 50, music player
+  1; 0x26 the outdoor wind, 3 tracks, priority 100, player 0; 9, the Floating Garden's, 5 tracks, priority 50, player 0.
+- **In 00-00** (our image's 00-00, Aria's code there unpatched): player 0 plays 0x26 (gEwramData+0x254CC 0x26,
+  currentSong 0). UP: player 0 stopped and 0x1E started on player 1 one frame later; it plays through his lines and
+  his shop. His shop's end: 0x26 plays again from its start one frame after his scene is back in its waiting state,
+  and player 1 has stopped 154 frames later. The second talk is the same (conversations 0x29, then 0x2D).
+
+### 10.2 The lead's path (VERIFIED, `tools/spikes/hammer-music/probe.py`)
+
+Release c519's seed 1 (image fd2e93f2) and its endgame save (c75910a3). The probe reads music players 0 and 1 (song,
+status, priority), the room's bookkeeping above and his scene's state every frame, and records the mixer's output
+(the tracer's audio) in windows: 60 frames before UP, 90 from UP (his lines), 200 after his shop.
+
+- **The flight** (lane I3's `finale.py` steps: Continue in room 44, the Omega, the flight, the landing, Save), then two
+  talks. Before the first, player 0 plays the Garden's song 9 (currentSong 9). The first talk (conversation 0x2C:
+  the save has the true ending's flag 0x3A, so the first talk is 0x2C and sets 0x32) stops it and starts 0x1E on
+  player 1 one frame after UP; it plays through his lines (output level 2232) and his shop. After his shop: song
+  0x26, 00-00's wind, on player 0, currentSong 0, gEwramData+0x254CC 0x26; player 1 stopped 154 frames later. The
+  second talk (0x2D) stops the wind and starts 0x1E the same way (level 2224). After it: the wind again. The levels:
+  before the first talk 2666 (the Garden's music), before the second 843 (the wind alone), after each 1610.
+- **Continue** from the landing's save (lane I3's, 43d77662): the same.
+- **Variants**, each with the same first talk (0x1E started, the level of his lines 2224-2850): Swap at the landing
+  (Samus); the beam taken, Cancel; the pause opened and closed first; START (at once, or after 60 frames), B, R, L+R,
+  SELECT, or LEFT, RIGHT, B, DOWN+B, START during his first box; his talk begun with B, UP+B or DOWN+B (B is one of
+  its keys); R beside him first; B or R held on the way to him (Samus too); the other title theme before the Continue
+  (the save's directory counter set to 34 by `reseq.py`; 33 rolls Aria's).
+- **Not reproduced: a first talk without his music.** On no run did 0x1E fail to start or play more quietly on the
+  first talk than on the second.
+
+### 10.3 The cause
+
+- **VERIFIED: the first talk and the later ones differ in what plays before them.** Before the first, the Garden's
+  music. After every talk, 00-00's wind (his state 3's song 0x26), for as long as the hero stays in 05-07. So the
+  first talk ends the Garden's music for good ("killed the garden music"), and every later talk begins and ends over
+  the wind. None of the suspects named for the lane changes this: the landing's and the flight's music state is
+  Aria's own (song 9, chosen by the room load), our spawn of Hammer and the custom text touch no song, and lane S's
+  hold and Julius's barrier hold or free the hero only.
+- **"Didn't start the Hammer music": not explained (INFERRED).** In Aria's driver the one way a song does not start
+  is `StartSong`'s refusal: the player busy with a song of higher priority. Aria plays 67 songs on player 1, sound
+  effects among them; of those above his 50, four loop (43, 250, 251, 261: a GOTO back in their tracks, found by a scan of the ROM); his shop's end stops
+  player 1, so a second talk would find it free. No step tried left anything on player 1 before his first talk (in
+  every run it held the silence song 47, stopped). The lead's steps before that first talk would tell.
+
+### 10.4 The fix (`src/aria/ship.c` `hammer_music`)
+
+- In 05-07, while our Hammer stands, once his state 3 has started 00-00's sound (gEwramData+0x254CC 0x26 with
+  currentSong 0, which nothing else makes in 05-07), it is stopped (`sub_08013F38`, symbol `aria_room_sound_stop`)
+  and the room's music is chosen again by Aria's own rule (`sub_08013960` with &gEwramData->unk_60, symbol
+  `aria_room_music`: what the room load calls, and what his own meeting scene in 02-05 calls at its end). His fade on
+  player 1 is left as it is. Every talk now begins over the Garden's music and ends on it, as vanilla's in 00-00
+  begins over 00-00's sound and ends on it.
+- **On the lead's path, rebuilt with the fix** (VERIFIED, `probe.py`): the c519 release's seed 1 from its own
+  seedspec (`build_combined.py --rando --seedspec`, which gives fd2e93f2 byte for byte at m1 c5a34f8, and e5539b14
+  with the fix), the same endgame save, the flight and two talks, then a Continue and two talks: song 9 back on
+  player 0 on the frame his scene is waiting again (playing on the next), 0x26 never on player 0, player 1 stopped
+  154 frames later; the two talks alike (levels 2232 and 2230 during his lines, 2952 and 2952 after).
+- **Resources:** no RAM, no patch site, no OBJ tile, palette row or sound (Aria's own routines and songs). Two
+  symbols, each disassembled from the vanilla ROM against cvaos. The check's own breakage `firstsilent` uses the spare
+  bits 0x40 and 0x80 of the ship's +4 flags, only in its test build.
+
+### 10.5 Check (`tools/emu_checks/hammer_music.py`)
+
+Each talk is judged by vanilla's rule of 10.1: **M** 0x1E starts on player 1 within 2 frames of UP, the room's song
+on player 0 is stopped, his plays until his shop closes, and the output of his lines is not silent; **A** within 2
+frames of his shop's end player 0 plays the room's own music of entry again with the bookkeeping of entry, no other
+song plays there for more than 2 frames, player 1 is stopped within 200 frames; **S** the second talk is the first
+again (the same music before it, its events at the same frames, its levels within 10 %).
+
+| Check | What | Mutation (each run and failing) |
+|---|---|---|
+| `hammer-music-00` | vanilla's Hammer in 00-00 (hammer-hold-00's way in): two talks, M, A, S (its sound 0x26) | none: the yardstick; ship.c acts only in 05-07 |
+| `hammer-music-HERO` | 05-07 on the lead's path: New at the landing, Julius's door open (flag 0x210) and flag 0x3A as in seed 1's endgame save, Save; two talks (M, A, S, the Garden's song 9); a soft reset, Continue from the landing's save, a third talk (M, A) | `wind` (`ARIA_MUT_HAMMER_MUSIC`, the fault as measured): A of all three talks (0x26 on player 0 for 221 frames, currentSong 0), S (the second began over the wind); `firstsilent` (`ARIA_MUT_HAMMER_FIRST_SILENT`, the check's own, the lead's report as heard): M of the first talk and of the one after the Continue (no 0x1E, levels 348-535), S |
+
+### 10.6 Runs (2026-11-27, this branch)
+
+- `hammer-music-00`, `-samus`, `-soma` PASS; `wind` and `firstsilent` each FAIL both heroes as in the table.
+- The 28 nearest checks PASS: `hammer-garden-*`, `hammer-pool`, `hammer-hold-*` (five), `hammer-music-*` (three),
+  `hammer-text-*` (four), the eight `ship-garden-*`, `ship-landing`, `goal-flight`, `goal-seal-mars-demo`,
+  `goal-julius-mars-demo`, `goal-finale-statue-mars-demo`. The full suite was not run.
+- `make test-unit`: 503 OK (one expected failure). `make guards`: 408 ok.
+- Images: `make demo` f56435a8 and `make demo-mars` 571013e7 unchanged (no ship there); `make samus-mode` cd4eba08 to
+  823e320a; `make rando SEED=1` gives AOF1-jZaLNtSprtVRSkkxS1SKBQA, 3f2ec6d8 (data version dd6a5494e4e50b59: a new
+  bundle gives seed 1 a new world).
+- The emulator checks number 519 (516 and these three); the count lines are left to the integration.
