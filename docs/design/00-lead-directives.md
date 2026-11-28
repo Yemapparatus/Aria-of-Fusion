@@ -4723,3 +4723,20 @@ What this fixes:
 - **Short quotes of game text in the documents and tests stay.** The no-ROM-bytes rule still holds for everything else.
 - **Reading:** only m1 (`m1/crossing-prototype`) is published, as the public `main`; the lanes' branches stay local.
   The push is made only on the lead's go, once the repository exists.
+
+## 2026-11-28: bug desk batch 1 merged
+
+Asked whether to merge bug desk batch 1 (branch `claude/eager-goldstine-109392`, tested f507eb0, record 9fc7ca4: a
+beta tester's "extremely muffled audio when returning to the BSL from the castle", until a hard reset; the cause was
+the two sound FIFOs' sample latches left out of step by the castle, which routes FIFO A only, so Fusion's mono mix
+through both FIFOs played as a comb filter; the hand-over now runs both latches empty, step 3a in
+`src/kernel/handover.s`; new check `fifo-latch` with its mutation run; finale.py's "weapon given" settled as the
+script's expectation; 503 unit tests, 520 of 520 emulator checks, 408 guards, web-equal and web-firefox; release bb32),
+the lead answered:
+
+> Merge now
+
+What this fixes: m1 has bug desk batch 1 (faa1b6c). Checked on m1 by the bug desk: `make test-unit` 503 OK (one
+expected failure); samus-mode 01858431, demo 3144cfa8, demo-mars 86755b80, the same as the branch's; `make rando
+SEED=1` gives AOF1-ngeLNtSprtVRSkoyNlKKBQA, image 5d09faf0, release bb32's (VERIFIED, run on m1). Seed codes from
+release 765c do not build on bb32 (the data version changed with the hand-over code).
