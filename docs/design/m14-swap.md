@@ -712,9 +712,18 @@ SHA-1 a92e4f97897e6d0b97bc04aafdda4d628fb790c8 at m1 43eaa87).
 - **Its cost** (corrected the same day, lane I's measure): the first version filled every area's list to its full
   length at every ordinary room load (about 4 KB of byte loads), which pushed a room load past a VBlank: 16 checks a
   frame late (Fusion's frame counter first ticking at 20 instead of 19 from a cold boot, rides a frame longer, soul MP
-  ticks late). Now a room load with no marker walks each list only to its end, as batch 14's cleanup did, and the
-  fill touches only the vacated entries. VERIFIED (`samus-native-fusion`, `soma-native`, `soma-reds5`,
-  `hero-sound-native` PASS again).
+  ticks late). The second walked each list only to its end and filled only the vacated entries (15 of the 16 passed),
+  but Soma's ride on the MARS demo still ended a frame late (`soma-panel-mars-demo`: Samus 275, Soma 276 frames in the
+  riding pose). Now an ordinary room load does no list work at all unless a swap has just loaded a copy with markers:
+  markers reach the lists only through a swap (its keeping just before the hand-over, its re-entry loading them back;
+  every other copy Fusion loads was stored after a cleanup), so the swap's re-entry (`crossing.c` `fusion_resume_swap`)
+  sets a byte, `fusion_nr_pending` (Fusion unit EWRAM 0x020334FC, zero at every start-up; taken on the coordinating
+  session's word, 2026-11-27), and the first ordinary room load after it tidies the lists and clears it
+  (`blocks.c` `fusion_swap_blocks_room_load`, called from `hooks.s` in place of the cleanup); stores still tidy every
+  time. Measured with `ride_cost.py` on soma-panel's MARS-demo image: Samus 275, Soma 275 frames, as with batch 14's
+  walk at every room load (FUSION_MUT_NR_OLD_CLEANUP, also 275 and 275). VERIFIED (`soma-panel-mars-demo`,
+  `soma-panel`, `samus-native-fusion-mars-demo`, `soma-native-mars`, `swap-blocks`, `blocks-stay` PASS; its breakage
+  still FAILS on B3; earlier the same day `samus-native-fusion`, `soma-native`, `soma-reds5`, `hero-sound-native`).
 - **Check** `blocks-stay` (`tools/emu_checks/blocks_stay.py`): B1 the block shot with a missile, the Mini-Fridge, back:
   air; B2 the same with a swap in the Mini-Fridge and one back in the tower; B3 the lead's case: a swap with 5/45's
   crumble row broken (a marker and six entries), a door (the list empty again), 5/0's missile block and the tower's
