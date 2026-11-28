@@ -81,6 +81,26 @@ static u32 breakable(u32 clip)
         || (clip >= 0x70 && clip <= 0x77);
 }
 
+extern volatile u8 fusion_nr_pending;            /* symbols.txt 0x020334FC: InitializeGame zero-fills it */
+void fusion_swap_blocks_cleanup(void);
+
+/* An ordinary room load (hooks.s fusion_hook_roomreset_loading). Markers reach the lists only through a swap: its
+ * keeping writes them just before the hand-over, and its re-entry (crossing.c fusion_resume_swap) loads them back
+ * and sets fusion_nr_pending; every other copy Fusion loads was stored after a cleanup (an exit's live copy, a save,
+ * the checkpoint a death, a Continue or a warp restores). So the first ordinary room load after a swap tidies the
+ * lists and every other one does nothing at all: cheaper than batch 14's walk, which ran at every room load. (Lane I,
+ * 2026-11-27: the walk to every list's full length made Soma's elevator ride end a frame late on the MARS demo.) With
+ * FUSION_MUT_NR_OLD_CLEANUP, batch 14's walk at every room load, as before. */
+void fusion_swap_blocks_room_load(void)
+{
+#ifndef FUSION_MUT_NR_OLD_CLEANUP
+    if (!fusion_nr_pending)
+        return;
+    fusion_nr_pending = 0;
+#endif
+    fusion_swap_blocks_cleanup();
+}
+
 /* Take every marker and its entries out of every area's list (the list compacted, its end mark moved). */
 void fusion_swap_blocks_cleanup(void)
 {

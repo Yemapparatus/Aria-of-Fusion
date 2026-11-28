@@ -104,6 +104,7 @@ fusion_xing_loading_fix       0x020334F7  data   # u8: 1 = SpriteLoadAllData set
 fusion_xing_place             0x020334F8  data   base=mars  # u8 (MARS base): 1 = fresh arrival, 2 = resumed arrival: the next exit-position step places Samus at the door (one-shot)
 fusion_goal_required          0x020334F9  data   # u8 (R2, lane GF, gomode.c; granted in R2-ram.md): the count MARS's go mode compares with (patches fusion-mars-req-metroids-event, -sax): the seed's required Metroids, 0xFF while Graham is still to be defeated
 fusion_goal_shown             0x020334FA  data   # u8 (R2, lane GF, gomode.c): the seed's required Metroids, read by MARS's displays of the count (patches fusion-mars-req-metroids-message, -messages, -status)
+fusion_nr_pending             0x020334FC  data   # u8 (R2 batch 16, lane K, blocks.c; on the coordinating session's word, 2026-11-27): 1 = a swap's re-entry loaded a copy that may hold kept-block markers, so the next ordinary room load tidies the never-reform lists; 0 = it does nothing
 #
 # ---- Elevator ends (src/fusion/elevator.c, elevator_hooks.s; docs/design/m2-boundaries-elevators.md) ----
 fusion_roomreset_elev_doors   0x08064F0C  thumb  # RoomReset tail: gDisableDoorsAndTanks = 0x80 (riding Samus), then the epilogue; bytes equal in both bases
