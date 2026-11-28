@@ -4617,3 +4617,27 @@ What this fixes: the vampire Metroid is drawn pale (white shell, pale grey-white
 red eyes, in exact colours, from an OBJ palette row of its own in 09-00 (row 13, granted in R2-ram.md) while it stands
 there untaken. Lane V's real walk (4378ecf) stands: beaten Graham, the jump to 09-04's left door, Aria's "Vampire
 Metroid" box and the count, for both heroes.
+
+## 2026-11-27: playtest notes on batch 16 (the endgame save): the groan, Soma held in the SO-X scene, Hammer
+
+Playing the endgame save on seed 1's release a6df image (lane I3's, from the SO-X fight to the ending), the lead
+wrote:
+
+> * Soma's groan during the soul-steal is better, but can you make it so the full groan plays at the end of the soul
+>   steal? It kinda stutters currently
+> * Can you make it so Soma can change the direction he's facing from crouched right to crouched left - during the
+>   SO-X cutscene when he's immobilized. in the Samus equivalent, she can look up and down, so this would be similar.
+> * Soma can still move and do inputs during Hammer's custom dialogue. This still totally messes up on screen graphics
+>   if you pause and unpause during this. Soma needs to be locked and uncontrollable during this dialogue interaction
+
+What this fixes (batch 16 is not merged; these go onto its integration branch first):
+
+- **The steal's groan plays once, whole, at the end of the steal (lane M).** Today each of the 13 souls' arrivals
+  restarts Soma's hurt voice about 8 frames apart, which stutters. **Reading:** the arrivals play no voice; the full
+  groan plays once when the last soul has gone.
+- **Held in the SO-X scene, Soma can turn (lane M):** while he is immobilized in the scene, LEFT and RIGHT turn him
+  between crouched facing right and crouched facing left, as Samus can look up and down in hers. Nothing else moves
+  him.
+- **Hammer's lines lock Soma (lane S).** Lane S could not reproduce this on its images; the lead sees it on the
+  endgame save's path (the flight, the landing in 05-07, then Hammer as Soma). Soma must not move or act, and START
+  must not pause, from the first box of Hammer's lines to the last. **Reading:** the same for Samus.
