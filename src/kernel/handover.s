@@ -7,8 +7,9 @@
 @ Sequence (each step's reason is in docs/design/m1-crossing-prototype.md, section "The hand-over"):
 @   1. CPSR: System mode, IRQ and FIQ masked. IME = 0, IE = 0, every pending IF bit acknowledged, DISPSTAT = 0.
 @   2. DMA off: the sound FIFO channels (DMA1, DMA2) first, then DMA0 (HBlank effects) and DMA3.
-@   3. Sound off: both FIFOs reset, DMA sound and PSG routing cleared, master enable off (SOUNDCNT_X = 0, which on
-@      hardware also resets the PSG registers). SOUNDBIAS is left alone (both engines expect the BIOS value).
+@   3. Sound off: both FIFOs' sample latches run empty (3a, 2026-11-28), both FIFOs reset, DMA sound and PSG
+@      routing cleared, master enable off (SOUNDCNT_X = 0, which on hardware also resets the PSG registers).
+@      SOUNDBIAS is left alone (both engines expect the BIOS value).
 @   4. Timers 0-3 stopped, reload values and counts set to 0 (timer 0/1 clock the sound FIFOs).
 @   5. Display black WITHOUT forced blank: backdrop colour = black, DISPCNT = 0 (no layers). Forced blank shows WHITE
 @      on hardware, so it is avoided. All other display registers zeroed (blending, windows, mosaic, scroll),
@@ -57,6 +58,58 @@
     blo     1b
 .endm
 
+@ FIFO_DRAIN: step 3a (bug desk, 2026-11-28; m1-crossing-prototype.md 11). A FIFO plays each word through a 4-byte
+@ latch; a FIFO reset empties the queue but not the latch, and only timer ticks with the FIFO routed and the master on
+@ move it (mGBA src/gba/audio.c, timer.c). Aria routes FIFO A only, Fusion both with the same mono signal, so after
+@ the castle the station's two FIFOs started up to 3 samples apart and their sum was a comb filter (the beta's
+@ "muffled" station, until a power-on). Here both queues are emptied, both FIFOs routed and timer 0 ticks 8 times:
+@ each latch runs out and stays empty, as at power-on. Timer 1 counts the ticks (count-up); the wait is bounded,
+@ whatever the timers do. Needs r0 = 0, r1 = 0x04000080, r12 = REG_BASE; uses r2, r3, r5; leaves SOUNDCNT_X = 0x80,
+@ SOUNDCNT_H routed, timers 0 and 1 stopped.
+.macro FIFO_DRAIN
+    mov     r2, #0x80
+    strh    r2, [r1, #0x04]             @ SOUNDCNT_X = 0x80 (master on: the FIFOs are clocked only then)
+    ldr     r2, =0xBB00
+    strh    r2, [r1, #0x02]             @ SOUNDCNT_H: reset FIFO A and B (queues empty), both routed, both on timer 0
+    FIFO_TICKS 0xFFC0, 8                @ 8 overflows, one every 64 cycles
+.endm
+
+@ FIFO_TICKS reload, n: timer 0 from `reload` until timer 1 (count-up) has counted n of its overflows, at most 0x400
+@ polls; then both stopped. Needs r0 = 0, r12 = REG_BASE; uses r2, r3, r5.
+.macro FIFO_TICKS reload, n
+    add     r3, r12, #0x100
+    strh    r0, [r3, #0x02]             @ TM0CNT_H = 0
+    strh    r0, [r3, #0x06]             @ TM1CNT_H = 0
+    strh    r0, [r3, #0x04]             @ TM1CNT_L = 0 (reload)
+    mov     r2, #0x84
+    strh    r2, [r3, #0x06]             @ TM1CNT_H: on, count-up (timer 0's overflows, from 0)
+    ldr     r2, =\reload
+    strh    r2, [r3, #0x00]             @ TM0CNT_L = reload
+    mov     r2, #0x80
+    strh    r2, [r3, #0x02]             @ TM0CNT_H: on
+    mov     r5, #0x400                  @ at most 0x400 polls
+7:
+    ldrh    r2, [r3, #0x04]             @ timer 0's overflows so far
+    cmp     r2, #\n
+    bhs     8f
+    subs    r5, r5, #1
+    bne     7b
+8:
+    strh    r0, [r3, #0x02]             @ TM0CNT_H = 0
+    strh    r0, [r3, #0x06]             @ TM1CNT_H = 0 (step 4 zeroes both timers' reload and count)
+.endm
+
+@ FIFO_SKEW (test only, AOF_TEST_FIFO_SKEW; tools/emu_checks/fifo_latch.py): both latches emptied, then one word into
+@ FIFO A alone, routed alone, for one overflow of 256 cycles: FIFO A's latch keeps 1-3 samples and FIFO B's none, the
+@ state the castle left behind. Same registers as FIFO_DRAIN.
+.macro FIFO_SKEW
+    FIFO_DRAIN
+    ldr     r2, =0x8B00
+    strh    r2, [r1, #0x02]             @ SOUNDCNT_H: reset both, FIFO A routed alone
+    str     r0, [r12, #0xA0]            @ FIFO_A: one word (silence)
+    FIFO_TICKS 0xFF00, 1
+.endm
+
 @ QUIESCE: steps 1 (after the mode switch) to 6 of the sequence above. No stack, no RAM except what it resets.
 @ Uses r0-r3, r5-r10 and r12 (r12 = REG_BASE afterwards); keeps r4 and r11.
 .macro QUIESCE
@@ -75,6 +128,13 @@
     strh    r0, [r12, #0xDE]            @    DMA3CNT_H
 
     add     r1, r12, #0x80              @ 3. sound
+    strh    r0, [r1, #0x00]             @ SOUNDCNT_L = 0: no tone channel out while the FIFOs are clocked below
+.ifdef AOF_TEST_FIFO_SKEW
+    FIFO_SKEW                           @ test only: FIFO A's latch left 1-3 samples ahead of FIFO B's
+.endif
+.ifndef KERNEL_MUT_NO_FIFO_DRAIN
+    FIFO_DRAIN                          @ 3a. both FIFOs' sample latches run empty
+.endif
     ldr     r2, =0x8800
     strh    r2, [r1, #0x02]             @ SOUNDCNT_H: reset FIFO A and FIFO B
     strh    r0, [r1, #0x02]             @ SOUNDCNT_H = 0
@@ -125,11 +185,13 @@
     strb    r0, [r9, #0x0A]             @    0x03007FFA: BIOS soft-reset flag (0 = restart from ROM)
 .endm
 
-@ Test-only build defines (never set in a release image; tools/emu_checks/handover.py uses them):
+@ Test-only build defines (never set in a release image; tools/emu_checks/handover.py and fifo_latch.py use them):
 @   AOF_TEST_HANDOVER_STOP  after step 9, record VCOUNT and spin instead of entering the target, so the emulator can
 @                           inspect the quiesced machine. VCOUNT at entry, after the reset work (step 8) and after
 @                           the sync (step 9) are stored as halfwords at AOF_TEST_HANDOVER_STOP (an EWRAM address),
 @                           +2 and +4. Uses r10 and r11, which the normal path leaves alone.
+@   AOF_TEST_FIFO_SKEW      before step 3a, leave FIFO A's sample latch 1-3 samples ahead of FIFO B's (FIFO_SKEW).
+@   KERNEL_MUT_NO_FIFO_DRAIN  the breakage: step 3a left out.
 
 kernel_handover:
     msr     cpsr_c, #0xDF               @ 1. System mode, I and F set

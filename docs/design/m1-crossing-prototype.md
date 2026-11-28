@@ -702,7 +702,8 @@ is about 40-50 frames, under the 60-frame budget. Any save loading the shared-sa
    0x03004524-0x0300452B. Repeated crossings are identical to each other (VERIFIED), and RAM, SRAM, the entry scanline
    and every readable register are equal (VERIFIED), so the difference is carried by state software cannot read.
    INFERRED: the sound FIFO's internal latch and its DMA request timing. Inaudible (INFERRED). `handover-roundtrip`
-   tolerates exactly these words when comparing with vanilla.
+   tolerates exactly these words when comparing with vanilla. (2026-11-28: one state of that kind is now known, the
+   FIFOs' sample latches; the hand-over runs both empty since then, section 11.)
 3. **The token stays pending without a hook.** A normal boot through a crossing (local 0) or an arrival into an engine
    without an entry hook leaves the token in place. The kernel's cold boot then starts that engine again after a BIOS
    soft reset, if the BIOS kept the bytes (the real BIOS clears them, ASSUMED). Entry hooks must call
@@ -920,3 +921,78 @@ IME), but its necessity is unproven.
   impossible), and the mixer-phase explanation all remain ASSUMED or INFERRED.
 - The sound-phase tolerance in `handover-roundtrip` ignores 722 IWRAM words when comparing with vanilla Fusion
   (Fusion's PCM buffers). Repeatability between crossings is still compared byte for byte.
+
+## 11. The FIFOs' sample latches: the station muffled after the castle (bug desk, 2026-11-28)
+
+**The report** (a beta tester, relayed by the lead with a 24-second video): "extremely muffled audio when returning to
+the BSL from the castle. Persists until a hard reset". The video shows Samus in the docking bay after the return, the
+ship's Save / Swap / To castle prompt included. The tester's seed code, way back and emulator were asked for and had
+not arrived when this was written; nothing below depends on them.
+
+### 11.1 Measured (VERIFIED, run; scripts in `tools/spikes/bug-muffled/`)
+
+Every run: New as Samus under her ship, then "To castle", the castle's start, Mina's "Return to the station?", Yes,
+and the ship's release again: the same room and the same arrival twice (A after New, B after the return). Images:
+seed 1 of release 765c (`make rando SEED=1`, 2f971461) and the Samus mode's composition (`make samus-mode`'s options).
+
+- **The output is low-passed after the return.** `probe.py` (the emulator's output, 240 frames still and 240 frames
+  with B pressed): the same passage of the docking bay's music, 2.9-4.0 s into the second window, is in B quieter than
+  in A by 4.3 dB at 900-1800 Hz, 9.0 dB at 1800-3600 Hz, 8.2 dB at 3600-7000 Hz and 6.9 dB at 7-14 kHz, and by only
+  0.7-1.1 dB below 900 Hz (band levels by ffmpeg). The sound registers (SOUNDCNT_L/H/X, SOUNDBIAS 0x4200, TM0, DMA1
+  and DMA2) and Fusion's `gMusicInfo` header (mixer rate 10512 Hz, 6 channels, volume 15, reverb 0, no volume-down
+  flag) read the same in A and B.
+- **Not the mixer and not the tone channels.** `frames.py` (every frame of 480): Fusion's mixed samples (its PCM
+  ring, `gMusicInfo.soundRawData` 0x030025F4) have the same RMS and first-difference RMS in A and B in every 120-frame
+  window; the PSG note records (`gPsgSounds`) and SOUND1CNT_H are the same, one frame later in B.
+- **The two FIFOs are out of step.** `split.py` sends FIFO A to the left output only and FIFO B to the right only
+  (SOUNDCNT_H rewritten every frame, both still routed) and finds the lag that lines the two up. Fusion mixes in mono
+  (`DoSoundAction` DISABLE_STEREO: the same signal into both FIFOs, both to both sides). A: lag 0, correlation 1.0.
+  B: lag 16 output samples at 65536 Hz (correlation 0.948) in one run, 6 (0.996) in another whose first window was
+  120 frames long: one to three FIFO samples (one is about 6.2 output samples). Heard together, two copies a few
+  samples apart are a comb filter whose first notch lies near 2 kHz for the first run: the measured dulling.
+- **Why** (VERIFIED by reading mGBA's source, `src/gba/audio.c` and `timer.c`, 0.11; the runner is 0.10.5): a FIFO
+  plays each 32-bit word through an internal latch of 4 samples (`internalRemaining`). A FIFO reset (SOUNDCNT_H bits
+  11 and 15) empties the queue but not the latch; only a timer overflow moves the latch, and only for a FIFO routed
+  to an output while the master enable is on; a power-on (emulator reset) zeroes it. **Aria routes FIFO A only**
+  (SOUNDCNT_H 0x030E in the castle, read), so in the castle FIFO A's latch keeps turning and FIFO B's stands where
+  Fusion left it. Back on the station both FIFOs restart from their latches' leftovers, some samples apart, and stay
+  so: every later hand-over resets the queues and stops the timers, which moves neither latch. Hence "until a hard
+  reset". Which offset a trip leaves depends on where in its word FIFO A stood at the exit, so some trips come back
+  clean (the check's first trip did).
+- The video alone does not show it against our recording: the docking bay's hum in its quiet seconds has the same
+  band profile as mGBA's A within 1.5 dB (it is mostly below 900 Hz). The tester heard it in play.
+
+INFERRED: any entry into Fusion after Aria's or the kernel screen's sound has run (a crossing, a swap's re-entry, a
+Continue, a death, a warp to start) could start with the FIFOs apart, since Aria's driver also plays the screen's
+Aria theme on FIFO A alone. Aria itself is never affected: it uses FIFO A only.
+
+### 11.2 The fix: step 3a of the hand-over (`src/kernel/handover.s` `FIFO_DRAIN`)
+
+In `QUIESCE`, after the DMAs stop and before the sound is switched off: SOUNDCNT_L = 0, the master on, both FIFOs
+reset and routed to both outputs on timer 0, and timer 0 run from 0xFFC0 until timer 1 (count-up) has counted 8
+overflows (about 512 cycles; at most 0x400 polls, so a timer that never counts cannot hang the hand-over). With their
+queues empty each latch plays out its leftovers and then stays empty, as at power-on. The rest of step 3 and step 4
+then clear the routing, the master enable and both timers as before. `QUIESCE` is the one path out of every engine
+(`kernel_handover`, `kernel_front_entry` for the screen, a reset, a death and a warp), so every entry starts with both
+latches empty. No game byte, RAM, patch site or seed table is used: kernel code only.
+
+- With the fix (VERIFIED, run): `probe.py` gives B the same output as A (the B-pressed window's RMS 821.3 and
+  first-difference ratio 0.3024 in both; the still window 0.2085 and 0.2086), and `split.py` lag 0 with correlation 1.0
+  after the return, with 120- and 240-frame first windows.
+- The added time (about 600 cycles, under half a scanline) is inside the hand-over's black, before its scanline sync.
+- ASSUMED: real hardware's FIFO has the same latch (mGBA's model follows hardware tests, not checked here); on hardware
+  without one the drain is a no-op of 512 cycles. Other emulators were not tried.
+
+### 11.3 The check: `fifo-latch` (`tools/emu_checks/fifo_latch.py`)
+
+Two tracer sessions on the Samus mode's composition. (S) the same image built with the test-only `AOF_TEST_FIFO_SKEW`
+(`FIFO_SKEW`: every hand-over first leaves FIFO A's latch 1-3 samples ahead of FIFO B's, the castle's state): New as
+Samus, the FIFOs' lag measured as in `split.py` for 120 frames. (A, B, C) the plain image: after New, after Mina's way
+back, and after a second trip and Arikado's. Each must be lag 0 with correlation at least 0.99 and sound on both sides.
+
+| Run | S | A | B | C |
+|---|---|---|---|---|
+| The fix (VERIFIED) | 0, 1.0 | 0, 1.0 | 0, 1.0 | 0, 1.0 |
+| `FIFO_LATCH_MUTATE=nodrain` (`KERNEL_MUT_NO_FIFO_DRAIN`, step 3a left out; VERIFIED FAIL) | -13, 0.689 (0.364 at 0) | 0, 1.0 | 0, 1.0 | 0, 0.69 |
+
+S fails for certain without step 3a; C fails as this build's timing has it, B came back in step by chance.
