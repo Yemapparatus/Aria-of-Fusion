@@ -35,6 +35,7 @@ typedef unsigned u32;
  * SOX_MUT_REST_MOVED the low resting place whatever he owns (sox-reach, sox-rest B)
  * SOX_MUT_REST_NEVER_LOW  Fusion's own resting place whatever he owns (sox-rest A)
  * SOX_MUT_STEAL_SONG_OLD  the steal's souls end with the soul-gained song 0xBC, as before batch 16 (sox-steal)
+ * SOX_MUT_STEAL_VOICE_EACH  each of the steal's souls starts his groan at the core, as first built (sox-steal)
  * SOX_MUT_NO_DOLL    the return gives no Lightning Doll (sox-omega)
  * SOX_MUT_DOLL_ALWAYS  the return gives Lightning Doll even when he owns it (sox-omega-souls)
  * (mirror.c: SOX_MUT_OMEGA_OLD, Fusion's SA-X and its X for Soma too, as before; src/aria/doppel.c:
@@ -57,9 +58,11 @@ typedef unsigned u32;
 #define PARTICLE_SPARK 8
 #define SONG_ARRIVE   0xBC                  /* sub_08044BB4's song when a soul reaches its target (read) */
 /* Lane M, batch 16 (the lead, 2026-11-27: "When the Mimic Core X steals Soma's souls, we hear the "good" sound effect
- * of Soma gaining a soul. Replace that with like a grunt or some negative sound"; m14-sox.md 15.2): in the steal, each
- * soul that reaches the core plays his hurt voice in place of 0xBC: Aria's 411, the voice Aria plays one frame after
- * an enemy's hit on him (measured in vanilla Aria, m4-sound.md 4; sound.c SONG_VOICE_HURT). The return keeps 0xBC. */
+ * of Soma gaining a soul. Replace that with like a grunt or some negative sound"; m14-sox.md 15.2): in place of 0xBC,
+ * his hurt voice: Aria's 411, the voice Aria plays one frame after an enemy's hit on him (measured in vanilla Aria,
+ * m4-sound.md 4; sound.c SONG_VOICE_HURT). Then (the lead: "can you make it so the full groan plays at the end of the
+ * soul steal? It kinda stutters currently"; m14-sox.md 15.8): the steal's arrivals play nothing, and the groan plays
+ * once, whole, when the steal ends (sox_core_x). The return keeps 0xBC at each arrival. */
 #define SONG_STEAL    411
 #define SX_MAGIC      0x584F5321u           /* "!SOX" */
 
@@ -432,12 +435,15 @@ static u32 engine_step(void)
                 SX.b[j].on = 1, SX.b[j].age = 0;
                 SX.bursts++;
             }
-#ifndef SOX_MUT_STEAL_SONG_OLD
+#if defined(SOX_MUT_STEAL_SONG_OLD)
+            mirror_song(SONG_ARRIVE);
+#elif defined(SOX_MUT_STEAL_VOICE_EACH)
             mirror_song(SX.mode == 1 ? SONG_STEAL : SONG_ARRIVE);
 #else
-            mirror_song(SONG_ARRIVE);
+            if (SX.mode != 1)
+                mirror_song(SONG_ARRIVE);   /* (the steal's arrivals are silent: its groan comes once, at its end) */
 #endif
-            SX.songs++;
+            SX.songs++;                     /* (arrivals counted, a song or not) */
         }
     }
     for (i = 0; i < SX_SOULS; i++)
@@ -582,6 +588,9 @@ void sox_core_x(void)
         if (SX.held < 255 && MX_SLOW)
             SX.held++;
         if (!engine_step()) {
+#if !defined(SOX_MUT_STEAL_SONG_OLD) && !defined(SOX_MUT_STEAL_VOICE_EACH)
+            mirror_song(SONG_STEAL);        /* batch 16: his groan, once and whole, as the steal ends */
+#endif
             MH_ACT = 0;
             MH_ON = 0;
             MX_SLOW = 0;                    /* the stun ends */
