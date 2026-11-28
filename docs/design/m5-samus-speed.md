@@ -7,6 +7,8 @@ the first pass (the measurement), section 7 the second (four cuts and the check)
 eight more cuts), section 9 her drawing loops in IWRAM, section 10 the fourth (the lead's running and firing case).
 Section 11 (2026-11-27, R2 lane F): lag frames counted room by room and in Graham's fight against Soma and vanilla
 Aria, the swap's windows narrowed to what her update touches, the check `samus-lag-mars-demo`, and the options left.
+Section 12 (2026-11-27, R2 batch 17 lane SP): what the `samus-speed` budget of 84 judges (the mean, not the maximum),
+the pass that makes the maximum, and both grounded again on batch 16's measurement (at most 78 and 87).
 
 All runs: mGBA 0.10.5 with its HLE BIOS through `tools/sram_trace.py`, the images `make demo-mars` builds (vanilla
 `make demo` before the change only), New as Samus, the real ride and crossing into 00-04, then 00-03 and 00-06 by
@@ -589,3 +591,94 @@ The integration lane saw `castle-messages` session B (lane C) fail on the merged
   her update writes it whole before reading it.)
 - `samus-lag-mars-demo` on the merged branch with this: 50 lag frames of 900 (49 before the merge; 82 on m1), the swap
   17.6, the physics segment at most 11: the gain is all there.
+
+## 12. R2 batch 17, lane SP (2026-11-27): the speed check's budget, its mean and its maximum
+
+The lead (batch 17, `00-lead-directives.md`): `samus-speed-mars-demo` "passes with no margin. Find why the maximum
+reached the budget and make the check sound ... not raised to make it pass." The figure in question: batch 16's
+"her update mean 74.8 and max 84 lines (budget 84)" (`m14-integration.md` 20.3). The images are the check's own
+(`make demo-mars` with its starts, as the check builds them). VERIFIED unless marked.
+
+### 12.1 What the budget judges, and where 84 came from
+
+- **The mean, not the maximum.** The judgment of the running-and-firing phase (00-00, RIGHT with B every 4 frames,
+  200 frames; section 10.4) compared the **mean** of her update's cost (CTL+0x08: scanlines from the top of
+  `sm_update` to its end) with 84, from b1735b1 (2026-11-15) to this section. The **maximum** (`update_max`) was
+  written into the result beside it in the same commit and never judged (read: the check at c5a34f8 and
+  `git log -S update_max`). 84 was set on that day's mean of 78.5 against 86.3 before section 10's cuts.
+- **The record** (the lanes' and integrations' `result.json` of this check, read in their worktrees): mean / maximum
+  84.0 / 93 (2026-11-20 to 22, batches 2 to 14: the "no margin" of `m14-integration.md` 6.4 was the mean's), 80.9 / 90
+  (2026-11-24, after lane PA's cuts), 79.1 / 88 (batch 15), 74.8 / 84 (batch 16). The maximum has always stood 8 to 9
+  above the mean; batch 16's 84 was the maximum read against the mean's budget. The judged figure had 9.2 scanlines of
+  margin.
+
+### 12.2 Stable from run to run
+
+Four runs of the check on this tree (c5a34f8): 74.8 / 84 each, beams 98.3 %, missiles 98.4 %. Three runs on m1 at
+7be2e9d (batch 15, its own image): 79.1 / 88 each (94.2 %, 90.9 %). 00-00 has no enemy and the emulator repeats
+itself: the figures repeat to the decimal.
+
+### 12.3 The pass that makes the maximum
+
+Spike `tools/spikes/sp-margin/runfire.py`: the check's own session (same keys, same frames) with every pass of the phase
+written down (its segments, the shots alive, the sounds asked); `pdiff.py` puts two one-frame profiles side by side.
+
+- Her update runs from about scanline 211 (after Aria's VBlank work) to about 66 of the next frame; on none of the
+  200 passes does a VBlank fall inside it, so the figures are her own (not Aria's interrupt held back, as in Graham's
+  room, 11.2).
+- The cost follows what is alive: 3 projectiles 64.1 (8 passes), 6 70.8 (27), 9 75.9 (165). Every 12th pass a new
+  shot of her beam starts (the count back from 6 to 9), and those passes are the 82 to 84.
+- **On a firing pass** Fusion asks her beam sound (0xCD) once for each of the shot's three projectiles, so three of
+  Aria's MPlayStart run in `sm_snd_frame` after the swap (segment 4); on pass 168, the maximum, a footstep of her run
+  (0x65) as well: four starts. A probe build (laps around `swap(0)` and `sm_snd_frame`, not committed): `swap(0)` 9 to 10
+  on every pass, `sm_snd_frame` 6 to 7 on the firing passes, 0 to 1 on the others. Pass 168 against 169 in the
+  profiler: `sm_snd_frame`'s own code 3.4 scanlines more, the kernel's `__udivsi3` 0.8 (`aria_prio`'s divisions), Aria's
+  TrackStop 0.4, `ours_playing` 0.3, `request` 0.4 (inside the swap), Fusion's ProjectileInit and ProjectileCount 1.1
+  (the new projectiles).
+- Pass 168 in segments: swap in 7, physics 7, collision 10, graphics 4, projectiles 25 (23 on the passes around it),
+  her draw 2, swap out with the sounds 16 (10), camera 8, hit pass 4: 84. **INFERRED:** the maximum is the scenario's
+  peak by construction (the most projectiles alive and a new shot with its sounds), her own work and Fusion's own sound
+  requests; nothing else lands on it.
+
+### 12.4 Batch 16 did not raise the maximum
+
+Batch 15's image and batch 16's pass by pass (the same projectiles alive on all 200 passes): every pass is 3 to 10
+scanlines cheaper, 4.3 on average: the swap in 2.0 and the swap out 2.0 (lane F's narrowed windows), physics 0.3 on
+average and 6 on the passes of `kinds_scan`'s walk (lane F's skip; 15 and 16 on batch 15's passes 21 and 37). Every
+other segment is the same within one scanline: lane C's two-line box hooks, lane S's ship code and the rest of batch
+16 cost nothing measurable here. The maximum is the same pass in both, 88 -> 84.
+
+### 12.5 What changed: both figures judged, grounded on batch 16's measurement
+
+The budget of 84 held nothing of the three cuts made since it was set (lane PA's, batch 15's, lane F's): her update
+could give back 9 scanlines in this phase and pass, and the figure read, the maximum, had no budget at all. Both are
+now judged (`tools/emu_checks/samus_speed.py`), each set as the check's other budgets are: between her cost with the
+newest cut and without it.
+
+| | batch 16 (c5a34f8) | lane F's swap undone (`SM_MUT_SWAP_FULL`) | both of lane F's cuts undone | batch 15 (7be2e9d) | budget |
+|---|---|---|---|---|---|
+| mean | 74.8 | 82.1 | 82.5 | 79.1 | **at most 78** |
+| maximum | 84 | 91 | 91 | 88 | **at most 87** |
+
+(`SM_MUT_KINDS_EVERY_SLOT` alone: 75.1 / 84; 00-00 has few objects to walk.) The margins are 3.2 and 3 scanlines: room
+for small additions to her update; a lane that needs more asks the lead. The result also names the pass that makes the
+maximum (`max_pass`: its index, nine segments, sounds started, projectiles alive): extra reads only, the figures are
+unchanged. No change to her code, no RAM, no patch site, no image changed.
+
+Mutations (each its own run): **`swap`** (new, `SM_MUT_SWAP_FULL`): mean 82.1, maximum 91, those two judgments fail,
+nothing else (it passed the old budget: 82.1 is under 84). `old`: 18 judgments fail (mean 125.1, maximum 134). `rom`:
+6 fail, its own (no frame from IWRAM, the hook's cost; the mean 77.2 and maximum 86 are within the new budgets).
+`pattern`: fails (5,295 halfwords differ).
+
+### 12.6 Checks run, and what is left
+
+- `samus-speed-mars-demo` PASS on this tree; `samus-lag-mars-demo` PASS (50 lag frames of 900, image 571013e7);
+  `samus-swap-same-mars-demo` PASS. `make test-unit`: 503 tests OK (one expected failure). Not run: the other samus-*
+  checks (her code is not changed), the full suite. Image SHA-1s unchanged (no `src/` change), built: `make demo`
+  f56435a8, `make demo-mars` 571013e7, `make samus-mode` cd4eba08, as on m1.
+- Not built (the lead, 2026-11-27: "nothing more is built for her speed now"): the three requests of her beam sound on
+  a firing pass started once (MPlayStart three times on the same header before any sound frame should leave the player
+  as one start does, INFERRED from m4a's MPlayStart, not checked against Aria's copy or by ear): about 3 scanlines off
+  every 12th pass; `aria_prio`'s division as a table of 128 bytes: 0.8. Both would lower the maximum, not the lag in
+  Graham's fight by much.
+- For whoever reports the check: "her update mean X (at most 78), max Y (at most 87)".
