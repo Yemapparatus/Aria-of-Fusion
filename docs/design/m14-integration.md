@@ -1564,4 +1564,65 @@ request to the statue, UP (our dialogue), Save. Then Session V (`check_vampire`)
 
 The zip: `build/playtest/aria-of-fusion-vampire-seed1-6e805b9a.zip` (the `.gba`, both `.sav` files named
 `...-A-before-graham.sav` and `...-B-after-graham.sav`, and a `README.txt`: copy the one wanted to the `.gba`'s name;
-the route), 9,403,607 bytes, SHA-1 ab72f64e988c6b3a2956967f9cd9453cd2321478.
+the route), 9,403,607 bytes, SHA-1 ab72f64e988c6b3a2956967f9cd9453cd2321478. Superseded by 20.8's (deleted).
+
+### 20.8 Lanes M and S on the lead's further notes (directive 1f5558e), and everything again
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 13 | Lane M (`worktree-agent-ac99aa42cfc89edd3` c0cd183, over 3e4309e): the steal's groan once, whole, at its end (`sox-steal` step voice, mutation `voiceeach`); Soma turns left and right while the Omega holds him (`sox-omega` step turn, mutation `noturn`); `src/soma/sox.c`, `soma.c`; `m14-sox.md` | ad71d07 | none |
+| 14 | Lane S (`worktree-agent-ab784b62e42103c20` c318b1d, over 3e4309e): Hammer's hold kept every frame while his box is up; in a seed's 05-07 after Graham the barrier at Julius's open door had cleared gEwramData+0x42C bit 0 every frame (`src/aria/ship.c`); checks `hammer-hold-door-samus`, `-soma` (mutation `notalkhold`); spike `spikes/ship-full/lead_path.py`; `m14-ship-garden.md` | 114ed4e | none |
+
+Checked (VERIFIED, run at 114ed4e):
+- `make test JOBS=10` (29 min in all): **503 unit tests OK** (one expected failure); **516 of 516 emulator checks
+  PASS** in one run, judged against `--list` (516 names, each named once by a PASS line, no SKIP; 516 = 514 +
+  `hammer-hold-door-samus`, `hammer-hold-door-soma`). `samus-lag-mars-demo` 50 of 900; `samus-speed-mars-demo` her
+  update mean 74.8, max 84 (budget 84), the hit pass 4.6; `soma-cost-mars-demo` 9.07, 10.22. About 22 GB of images
+  deleted after the run. `make guards` 408 of 408.
+- `make web-equal` PASS (data version c519fdbf5638f8fb; seeds 1-3 fd2e93f2, f1a3d7f5 from its code, a3dd9976). `make
+  web-firefox` PASS on the release (10 link steps; Firefox 160, seed 1 in 13.3 s, fd2e93f2, the command line's).
+- Seeds 1-40 on the release's bundle: all generated, each beatable and reaching every location from both starts,
+  `location_items` reading every location, each goal 6 with the vampire Metroid's line.
+- **Seed 1** (`make rando SEED=1`): code **`AOF1-qM6LNtSprtVRSjY1tFSKBQA`**, image
+  **fd2e93f2e93ee2ecfc5864c93d5e4f9f26885ea1** (the worker's under Node and Firefox too), `seedspec.json`
+  9916a6dcc43b80fcfb025a2f206384c27aa33704, `spoiler.txt` 131cf46a346c154c5839622187f0897f63febcd3, unsupported 0.
+  Its Graham souls: Werejaguar, Giant Bat, Zombie Officer (equipped bytes 35, 2, 3).
+- **The release** (`make web-release` at 114ed4e, a clean tree): **`build/web/release/c519`** (23 files, 24.3 MB), no
+  ROM window in our files (1861 blobs); zip **`build/playtest/aria-of-fusion-web-c519.zip`**, 15,712,771 bytes, SHA-1
+  bc5379a11032975d511b2ad3df860c940945655e.
+
+The images (VERIFIED, built; ad71d07 from a `git archive` copy, 114ed4e in the worktree):
+
+| Built at | `make samus-mode` | `make demo` | `make demo-mars` |
+|---|---|---|---|
+| ad71d07 (M's fix) | c51c4567 | f56435a8 | 571013e7 |
+| **114ed4e (S's fix)** | **cd4eba08d46c271512c46b7717a4e3be3e138cb9** | **f56435a83e30fc63cbf295c9c8f8397193508c30** | **571013e72858851bf1848bd32e8066b2e4b1e277** |
+
+M's `src/soma` changes all three; S's `ship.c` only `samus-mode` (its ship and Hammer are `AOF_SHIP_DEPART`'s).
+
+The playtest zips, all remade on the new images (VERIFIED, run):
+- **Samus mode**: **`build/playtest/aria-of-fusion-samus-mode-b16-cd4eba08.zip`**
+  (`aria-of-fusion-samus-mode-b16.gba`), 9,388,438 bytes, SHA-1 a2eb35d153cf23f3b98a2e1cfdc72754860f2c2d.
+- **The endgame pair** (`--rando`, 20.6) on seed 1's new image: `.sav` SHA-1
+  c75910a331953cc93d6ad12001cca3d1d61b6bbe (out by the seed's link `aria/bound-00-34-left` to `fusion/md-s4-elev-md`;
+  go mode's count 6 at the entry; GRAHAM committed). Session C: Continue into room 44 (22 frames), souls 46, 3, 7 and
+  Malphas, 6 Metroids, 44, 81, 13, the SA-X boss waiting, the mirror 93 frames after the ledge. `finale.py`: the flight
+  to the landing's Save (boss flags 0001, event 58, world 31 committed); then Julius (fell at frame 1244, boss flags
+  0005), 05-14, 11-32, Chaos, game mode 6, the staff roll. **Hammer** (S's `lead_path.py` on the landing's save, the
+  lead's keys): beside him, UP; for the 99 frames of his talk, with LEFT, RIGHT, B and DOWN+B pressed, Soma stayed at
+  (78, 134), gEwramData+0xA074 bit 1 stayed clear (the pause shut) and the hold bit 0 was set but on two frames
+  between his boxes; START then opened his shop (in-game state 9), never the pause (6). Zip
+  **`build/playtest/aria-of-fusion-sox-seed1-fd2e93f2.zip`** (its README with the new code and SHA-1, Hammer's hold,
+  M's two changes), 9,405,552 bytes, SHA-1 47221b53570b91d8bd49f8e77ab59eeec389c9db.
+- **The vampire saves** (`--vampire`, 20.7) on the same image, Graham's souls now 35, 2, 3: A `.sav` SHA-1
+  995ddfe8edca39864e111366c55efc1786468978 (Continue into 09-22, boss flags 0000, 5 Metroids; his fight with the
+  seed's souls equipped, shortened; event 58 and GRAHAM set by the game; 09-00, the box 0x7F3E, 5 to 6), B `.sav`
+  SHA-1 f12425e99687078e9b8761320cd76ea18b6a19b6 (Continue into 09-22, boss flags 0001; 09-00, the box, 5 to 6). Zip
+  **`build/playtest/aria-of-fusion-vampire-seed1-fd2e93f2.zip`**, 9,405,426 bytes, SHA-1
+  f5b50c725507c0be2bef893de738a5cbf53bf935.
+- Deleted as superseded: `aria-of-fusion-web-a6df.zip`, `aria-of-fusion-samus-mode-b16.zip`,
+  `aria-of-fusion-sox-seed1-6e805b9a.zip`, `aria-of-fusion-vampire-seed1-6e805b9a.zip`.
+- `finale.py`'s ending now counts game mode 6 as the staff roll (its first runs, 20.6, asked for 00-36 too and printed
+  `staff_roll: false` with mode 6 reached).
+
+Count lines (`CLAUDE.md`, `tools/README.md`, `README.md`) at 503 and 516.

@@ -222,7 +222,9 @@ def castle(img, sav, out):
                 break
         t.keys("none")
         t.shot(os.path.join(out, "castle-end.png"))
-        res["ending"] = {"modes": modes, "frames": i, "staff_roll": modes[-1] != 4 and [0, 36] in res["rooms"]}
+        # game mode 6 is the staff roll (m14-goal-castle.md 5.2); goal-ending's cold-boot session passes 00-36 before
+        # it, a session Continued from a save the room of that save (05-07 here)
+        res["ending"] = {"modes": modes, "frames": i, "staff_roll": modes[-1] == 6}
     finally:
         t.close()
         res["problems"] = problems + P + p.violations
