@@ -1714,7 +1714,10 @@ image the same bytes as the release's: 6700d492, 2f971461).
     flags 15 live; Save at the landing (the save count 1 to 2, world 31 committed; landing `.sav` 57b1fa3e). Its one
     "problem", "his record does not wear the weapon given", is `soma_boss.omega`'s expectation of its own check's
     weapon against the full save's Death's Sickle: the same line in each of lane I3's three runs (read in its
-    `result-flight.json` files).
+    `result-flight.json` files). **Settled 2026-11-28 (the bug desk): the script's, not the game's.** `omega()` uses
+    `weapon` only for that expectation and defaults to the checks' Broadsword (18); `finale.py` and
+    `spikes/hammer-music/probe.py` now pass the record's own weapon at the Continue. VERIFIED, run on seed 1's image
+    (2f971461) and this save made again (dea423f8, the same bytes): his record 39 (Death's Sickle), `problems` empty.
   - `finale.py castle`: Continue into 05-07 (33 frames); LEFT into 05-06 after 132 frames; Julius's talk, his HP
     written to 1, he fell at frame 1244 (boss flags 0005); 05-14, 11-32, then 11-20, 11-22, 11-40, 11-23 as in 20.6;
     game mode 6, the staff roll ("STAFF / PRODUCER IGA", `castle-end.png`, looked at). No problem.

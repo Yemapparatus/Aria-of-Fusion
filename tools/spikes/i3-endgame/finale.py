@@ -76,9 +76,11 @@ def flight(img, sav, out_sav, out):
         res["continue"] = cont(t, p, P, sav, "fusion")
         p.run(60)
         res["start"] = {"room": [t.read(B.AREA, 8), t.read(B.ROOM, 8)], "soma": t.read(SS.SOMA_SWITCH, 8),
-                        "world": GS.world(t)}
+                        "world": GS.world(t), "weapon": t.read(B.REC + 0x10 + 0x0C, 8)}
         t.write(GS.STORY_FLAGS, 16, t.read(GS.STORY_FLAGS, 16) | GS.SAX_DEFEATED)   # the mimic beaten (goal-flight)
-        B.omega(t, want, res, out)
+        # The save's own weapon (the full save's Death's Sickle), not the checks' Broadsword that omega() expects by
+        # default: this drive gives him none (the bug desk, 2026-11-28: the "weapon given" line was this script's).
+        B.omega(t, want, res, out, weapon=res["start"]["weapon"])
         station, tok = 0, None
         for n in range(1500):
             t.run(1)
