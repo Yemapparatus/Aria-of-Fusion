@@ -953,3 +953,34 @@ VERIFIED on this build: `make test-unit` 492 tests OK (one expected failure); th
 Images: `make samus-mode` 6001e6b9c118e7afe50aba3faf97df666cfba05d, `make demo`
 6dcc8107c47c9d29403c6e2c6687a4ca9744c1a4, `make demo-mars` 4d11cfb0b1ad9fc244543f6d17e7946d1588a68b (they replace
 15.5's). `make rando` and the full suite were not run here.
+
+### 15.8 Two notes on batch 16's endgame save: the whole groan; turning while held
+
+The lead, on the endgame save: "Soma's groan during the soul-steal is better, but can you make it so the full groan
+plays at the end of the soul steal? It kinda stutters currently"; "Can you make it so Soma can change the direction
+he's facing from crouched right to crouched left - during the SO-X cutscene when he's immobilized. in the Samus
+equivalent, she can look up and down, so this would be similar."
+
+- **The groan once, whole** (`sox.c`): the steal's 13 arrivals play nothing (they restarted 411 about 8 frames apart:
+  the stutter); when the steal ends (the engine done, just before the core's flee) `sox_core_x` plays 411 once on the
+  same path. The return at the Omega keeps 0xBC at each arrival. `sox-steal` step `voice` (VERIFIED): no start while
+  the souls arrive; one start, 411, on the frame the steal ends (13 arrived); group 5 plays its copy for 14 frames
+  until it stops by itself, with no other start. Mutation `voiceeach` (SOX_MUT_STEAL_VOICE_EACH, the 15.2 build)
+  fails it: 13 starts of 411 during the arrivals.
+- **Turning while held** (`soma.c` `omega_frame`, lane B's hold): while the Omega's hold keeps him (Fusion's pose lock
+  0x80: from the swipe until the SO-X's return clears it, and in the fight's later holds), LEFT or RIGHT alone sets his
+  facing (gSamusData.direction) that way. Nothing else of the hold changes: the same pose 0x3F, no speed, no step; his
+  crouch is drawn mirrored by `soma_gfx.c` from the facing. The SO-X's scene does not read his facing (its souls fly to
+  his place). `sox-omega` step `turn` (VERIFIED): 20 and 70 frames after the SO-X comes, LEFT then RIGHT held 4 frames:
+  direction 0x10 to 0x20 and back, x 1122 and y 703 unchanged, pose 0x3F, the lock 0x80 kept, his two body entries
+  mirrored (both, then neither); every other step of `sox-omega` passes as before. Mutation `noturn`
+  (SOMA_MUT_OMEGA_NO_TURN) fails it.
+- **Resources:** none new. Shared file `soma.c`: `omega_frame` takes the held keys too (one marked block).
+- **Run on this build** (VERIFIED): see 15.9.
+
+### 15.9 Checks run and images (15.8's build)
+
+On the integration branch's 3e4309e plus this change, VERIFIED: `make test-unit` 503 tests OK (one expected failure);
+the 26 sax, sox and mimic checks PASS, JOBS=4; mutations `voiceeach` and `noturn` fail their steps alone. Images:
+`make samus-mode` c51c4567f5fe3aee6a43a9b47d6647b2495c710f, `make demo` f56435a83e30fc63cbf295c9c8f8397193508c30,
+`make demo-mars` 571013e72858851bf1848bd32e8066b2e4b1e277. `make rando` and the full suite were not run here.
