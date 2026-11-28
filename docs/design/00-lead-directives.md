@@ -4693,3 +4693,33 @@ the lead answered:
 What this fixes: m1 has batch 17 (49ca742). Checked on m1 by the coordinating session: `make test-unit` 503 OK (one
 expected failure); samus-mode dc14c88a, demo 8eb325df, demo-mars 31cf4217, the same as lane I4's; `make rando SEED=1`
 gives AOF1-MOWLNtSprtVRMjczTVaKBQA, image 2f971461, lane I4's (VERIFIED, run on m1).
+
+## 2026-11-28: a public source repository
+
+> Help me create a public Git repo to host the source code for this project
+
+Asked where, how the history goes public, whether the third-party files are covered and what to do with the short
+quotes of Aria's item text in the documents (found by the coordinating session: every one of m1's 1,329 commits is
+authored and committed as "Jason-Opus-stuff" with a personal e-mail address; a scan of every file version in m1's
+history against both ROMs, by the patcher's rules, found two old versions of `m8-soma-pickups.md` quoting the Sherman
+Ring's text, and no absolute path or e-mail address in any file), the lead answered:
+
+> GitHub, new organisation
+>
+> Full history, address replaced
+>
+> Yes, all covered
+>
+> Keep the short quotes
+
+What this fixes:
+
+- **The repository is on GitHub, under a new organisation** the lead creates; the lead creates the empty public
+  repository there.
+- **The full history is published with the author and committer address replaced** by a no-reply address. The
+  rewrite is made on a copy; this checkout and its history stay as they are. Commit hashes differ in the public copy.
+- **`third_party/` is published as it is,** with the credits in `THIRD-PARTY.md`: the lead confirms that fusecv's
+  relink list and Aria logic, and JonataGuitar's palette, are covered for a public source repository.
+- **Short quotes of game text in the documents and tests stay.** The no-ROM-bytes rule still holds for everything else.
+- **Reading:** only m1 (`m1/crossing-prototype`) is published, as the public `main`; the lanes' branches stay local.
+  The push is made only on the lead's go, once the repository exists.
