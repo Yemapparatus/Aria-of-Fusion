@@ -1626,3 +1626,125 @@ The playtest zips, all remade on the new images (VERIFIED, run):
   `staff_roll: false` with mode 6 reached).
 
 Count lines (`CLAUDE.md`, `tools/README.md`, `README.md`) at 503 and 516.
+
+## 21. Batch 17 (2026-11-27): the groan both ways, Hammer's music, the speed check's margin; lane I4
+
+Lane I4 (`worktree-agent-a17c78aa3e55f42e1`, from m1 c5a34f8: batch 16 merged at 3c46725 and the directive of batch
+17) merged the batch's three lanes (directive "2026-11-27: batch 17"), each from c5a34f8, with `git merge --no-ff`,
+and ran everything once. No merge conflicted, no check failed, nothing was fixed here.
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | Lane M (`worktree-agent-ac99aa42cfc89edd3` fc76b27): the steal's stutter back, each of its 13 arrivals playing Soma's hurt voice (Aria's 411) again, and the whole voice once more as the steal ends (`src/soma/sox.c`); `sox-steal` step `voice`, mutations `noarrival` (`SOX_MUT_STEAL_NO_ARRIVAL_VOICE`) and `noend` (`SOX_MUT_STEAL_NO_END_GROAN`), `voiceeach` gone; `m14-sox.md` 16 | a4ba3a4 | none |
+| 2 | Lane SP (`worktree-agent-ac8b90e925f37dc47` 68e6a9e): `samus-speed-mars-demo` judged its update's mean only (at most 84) and wrote the maximum unjudged; both now judged and grounded again on batch 16's measurement, the mean at most 78 and the maximum at most 87, the pass that makes the maximum named in the result (`max_pass`); mutation `swap` (`SM_MUT_SWAP_FULL`); check-side only, spikes `spikes/sp-margin/`; `m5-samus-speed.md` 12 | 953c8f6 | none |
+| 3 | Lane H (`worktree-agent-a9a311e0502c17ab7` e0dde17 over d1e0c7e): Hammer's music in 05-07 (`src/aria/ship.c` `hammer_music`): once his shop's end has started 00-00's wind, it is stopped and the room's music chosen again by Aria's own rule; while his song is the current one, player 1 is made to hold it (Samus's Screw Attack and bomb refused or took it); four symbols in `src/aria/symbols.txt`; checks `hammer-music-00`, `-samus`, `-soma`, mutations `wind` (`ARIA_MUT_HAMMER_MUSIC`), `refused` (`ARIA_MUT_HAMMER_REFUSED`); spikes `spikes/hammer-music/`; `m14-ship-garden.md` 10 | ebfa4e3 | none (`tools/README.md` merged by git: SP's and H's rows differ) |
+
+**Where the lanes meet** (VERIFIED, read in the three diffs, unless marked):
+- No new RAM, no new patch site (`make guards` 408, as batch 16), no OBJ tile or palette row. H's four symbols are
+  two Aria routines (`aria_room_music` 0x08013960, `aria_room_sound_stop` 0x08013F38) and two ROM tables
+  (`aria_mplay_table`, `aria_song_table`); M changes only `sox.c`'s two song calls; SP changes no game code.
+- M and H both start sounds, in different engines: M's voice on the station (the steal, through the Soma unit's
+  `mirror_song`), H's music players 0 and 1 in Aria's 05-07 only. They never run in the same frame (INFERRED: one
+  engine runs at a time).
+- SP's budgets were set on batch 16's demo-mars image (571013e7); M changes that image (31cf4217). On it the check
+  measures the same figures, 74.8 and 84 (VERIFIED, the suite below): M's code is not in her update.
+- Count: 519 emulator checks = 516 + H's three (VERIFIED, `--list`).
+
+### 21.1 Checked (VERIFIED, run at ebfa4e3)
+
+- `make test-unit` after the merges: 503 tests OK (one expected failure). `make guards` 408 of 408.
+- `make test JOBS=10` (22:00 to 22:30, 30 min in all): **503 unit tests OK** (one expected failure); then **519 of
+  519 emulator checks PASS** in one run, judged against `--list` (519 names, each named once by a PASS line; no FAIL,
+  no SKIP). About 21 GB of images (`build/test/images-j*`) deleted after the run.
+- `samus-speed-mars-demo`: her update **mean 74.8 (at most 78), max 84 (at most 87)**; the maximum is pass 168 (9
+  projectiles alive, 4 sounds started; swap in 7, physics 7, collision 10, graphics 4, projectiles 25, draw 2, swap
+  out 16, camera 8, hit 4), as SP measured it; the hit pass 4.6; Aria at 100 % of the frames.
+  `samus-lag-mars-demo`: **50 lag frames of 900** in Graham's fight (at most 70; image 31cf4217, the `make demo-mars`
+  below). `soma-cost-mars-demo` 9.07, 10.22.
+- `sox-steal` step `voice`: 13 starts of 411 while the souls arrive, one more as the steal ends, playing 14 frames and
+  stopping by itself, no other start. `hammer-music-00`: his song 0x1E on player 1 one frame after UP, 00-00's wind
+  (0x26) again one frame after his shop, both talks; `-samus` and `-soma`: 0x1E on player 1 one frame after his talk
+  begins (Samus's first talk two), and the Garden's song 9 on player 0 one frame after his shop closes, on every talk
+  (T1, T2, and T3 after the Continue); Samus's R (over her Screw Attack: his song one frame after his talk began in
+  the air) and X (his song back on the frames her blast and her landing took the player) pass.
+- `make web-equal` PASS (data version 765cd4ea7d9c0ed2; seeds 1-3 2f971461, 1b272a87 from its code, 4bad2345).
+  `make web-firefox` PASS on the release (the link walk under the Pages-like server with the service worker active:
+  10 steps, all followed; Firefox 160 headless, seed 1 in 12.8 s, 2f971461, the command line's).
+- Seeds 1-40 with the default settings and the release's bundle (SHA-256 6700d492...): all 40 generated, each
+  beatable and reaching every location from both starts (the spoiler's "All locations are reachable from Samus's
+  start and from Soma's start"), `location_items` reading all 450 locations of each, each goal counting 6 with the
+  vampire Metroid's line (`aria.loc.item_66`). A scratch script; the same 40 lines on a `git archive` copy's bundle.
+- **Seed 1** (`make rando SEED=1` on the release's bundle): code **`AOF1-MOWLNtSprtVRMjczTVaKBQA`**, image
+  **2f971461bdb816913bf208d536968f80747a764b** (the worker's under Node and Firefox too, and the release's self-test),
+  `seedspec.json` db2f6c1ccf5895d96f3c80df0453d28514b0a4e4, `spoiler.txt` abd3539a35ee5a9ff034d5645559ba1ed958233d,
+  unsupported 0. Its Graham souls: Mudman, Big Golem, Iron Golem (equipped bytes 21, 12, 4; the books at Sector 5's
+  Crow's Nest and Mini-Fridge and the Castle Corridor above Warp Vajaya). `make rando` rebuilt the bundle (the count
+  line of `tools/README.md` had been edited after the release): the same bytes, 6700d492.
+- **The release** (`make web-release` at ebfa4e3, a clean tree): **`build/web/release/765c`** (23 files, 24.3 MB),
+  no ROM window in our files (1868 blobs), Pyodide's windows reported; zip
+  **`build/playtest/aria-of-fusion-web-765c.zip`**, 15,746,317 bytes, SHA-1 c8dad474479e9d31b7e9e64b705f006ce01b8902.
+
+### 21.2 The images, and which merge changed each (VERIFIED, built)
+
+| Built at | `make samus-mode` | `make demo` | `make demo-mars` |
+|---|---|---|---|
+| c5a34f8 (m1; batch 16's, the directive's check on m1) | cd4eba08 | f56435a8 | 571013e7 |
+| a4ba3a4 (M) | 51023ae0 | 8eb325df | 31cf4217 |
+| 953c8f6 (SP) | 51023ae0 | 8eb325df | 31cf4217 |
+| **ebfa4e3 (H)** | **dc14c88acd19d66e7b4e5bd6da8d8dc97aa8bcfa** | **8eb325df58a44f8d2f5b3736aa5f713673e0246f** | **31cf42178ca716148b5b51c020e6abf578cf80ee** |
+
+a4ba3a4 and 953c8f6 were built from `git archive` copies in a scratch folder (a4ba3a4's three are lane M's own,
+`m14-sox.md` 16); ebfa4e3 in the worktree; c5a34f8's row is read from the directive "batch 16 merged" and SP's 12.6.
+**M** changes all three (`src/soma` is in every image with the hero units); **SP** none (check-side only); **H** only
+`samus-mode` (Hammer and the ship in 05-07 are `AOF_SHIP_DEPART`'s; H's own c5a34f8-based image was 735119d7).
+
+### 21.3 The playtest zips (VERIFIED, made on seed 1's new image and run)
+
+The saves were made again from blank chips, not reused, in a `git archive` copy of ebfa4e3 (its bundle and seed 1
+image the same bytes as the release's: 6700d492, 2f971461).
+- **Samus mode**: **`build/playtest/aria-of-fusion-samus-mode-b17-dc14c88a.zip`**
+  (`aria-of-fusion-samus-mode-b17.gba`), 9,376,267 bytes, SHA-1 e77107e40e8db8b030acb2b64c6633b3c9b5578b.
+- **The endgame pair** (`tools/gomode_save.py IMAGE --rando SEEDSPEC --souls 46,3,7`, 20.6): `.sav` SHA-1
+  dea423f82ab1bb1b3b74d5343bce3e45b05f1b09 (out by the seed's link `aria/bound-09-24-right` to
+  `fusion/md-s4-elev-md`, go mode's count 6 at the entry; GRAHAM committed). Session C: Continue into room 44 (22
+  frames from the press to the first lit frame), Soma, the record full (no item missing, the nine extras), souls 46, 3,
+  7 in the record and live, Malphas's double jump, 6 Metroids; he walks 44, 81, 13, the SA-X boss waits (pose 0x42)
+  and the mirror takes it 93 frames after the ledge.
+  - `finale.py flight`: the Omega, the flight (token 0x8025), landed in 05-07 with boss flags 0001, event 58, world
+    flags 15 live; Save at the landing (the save count 1 to 2, world 31 committed; landing `.sav` 57b1fa3e). Its one
+    "problem", "his record does not wear the weapon given", is `soma_boss.omega`'s expectation of its own check's
+    weapon against the full save's Death's Sickle: the same line in each of lane I3's three runs (read in its
+    `result-flight.json` files).
+  - `finale.py castle`: Continue into 05-07 (33 frames); LEFT into 05-06 after 132 frames; Julius's talk, his HP
+    written to 1, he fell at frame 1244 (boss flags 0005); 05-14, 11-32, then 11-20, 11-22, 11-40, 11-23 as in 20.6;
+    game mode 6, the staff roll ("STAFF / PRODUCER IGA", `castle-end.png`, looked at). No problem.
+  - **Hammer's hold** (`spikes/ship-full/lead_path.py` on the landing's save): for the 101 frames of his talk, with
+    LEFT, RIGHT, B, DOWN+B and START pressed, Soma stayed at (78, 134), gEwramData+0xA074 bit 1 stayed clear, the hold
+    bit 0 set but on frames 12-13 (between his boxes) and 100 (START's frame); START opened his shop (state 9), never
+    the pause.
+  - **Hammer's music** (`spikes/hammer-music/probe.py flight`, the lead's path: Continue from this save, the Omega,
+    the flight, the landing's Save, then two talks): before each talk player 0 plays the Floating Garden's song 9
+    (currentSong 9); UP at frames 5609 and 6167, **his song 0x1E on player 1 the next frame each time**; player 0
+    silent through his lines and shop; his shop closed (his scene waiting again) at 5883 and 6441, and **song 9 again
+    on player 0 the next frame**, nothing else there in the 200 frames after, currentSong 9 and no room sound; player
+    1 stopped 154 frames after. Levels (RMS of the mixer's output): his lines 2232 and 2230, after him 2953 and 2952
+    (the Garden's music). `probe.py garden` (Continue from the landing's save, two talks) the same: +1, +1, 154.
+    (`flight-after1.png` looked at: Soma beside Hammer under the ship in 05-07.)
+  - Zip **`build/playtest/aria-of-fusion-sox-seed1-2f971461.zip`** (`aria-of-fusion-sox-seed1.gba`, `.sav` and a
+    `README.txt` with the new code and SHA-1 and what is new: the grunts, Hammer's music), 9,389,241 bytes, SHA-1
+    1716a522149832833ec479d818a95b77979d0c9d.
+- **The vampire saves** (`--vampire before|after`, 20.7), Graham's souls 21, 12, 4 (Mudman, Big Golem, Iron Golem):
+  - A (`.sav` SHA-1 dcddcb2cfcab20618671805a14db4de7fd495bff): Continue into 09-22 (30 frames), boss flags 0000, the
+    souls equipped, 5 Metroids; his fight with them equipped, shortened (form 2 at frame 547, done 748); boss flag
+    bit 0, event 58 and GRAHAM set by the game; into 09-00, the item taken 129 frames after, Aria's box 0x7F3E, 5 to 6.
+  - B (`.sav` SHA-1 cf153e8a3189f526ac56cd6dcb0495c63cd76749): Continue into 09-22 (30 frames), boss flags 0001,
+    event 58, GRAHAM committed; into 09-00, taken after 129 frames, the box 0x7F3E, 5 to 6.
+  - Zip **`build/playtest/aria-of-fusion-vampire-seed1-2f971461.zip`** (the `.gba`, both `.sav` files and a
+    `README.txt` with the new code, SHA-1 and Graham's souls), 9,389,036 bytes, SHA-1
+    9c81112568fed429234e5f3647a5d9c48a175a50.
+- Not driven from these saves: the Mimic, the steal and the destruct sequence in play (the endgame save's Session C
+  stops at the mirror; `finale.py flight` writes MARS's SaxDefeated, so the steal's grunts were judged by `sox-steal`,
+  not on this path); Julius's and Chaos's fights in full; Samus at Hammer on this image (judged by
+  `hammer-music-samus`, R and X, on the ship-garden image).
+
+Count lines (`CLAUDE.md`, `tools/README.md`, `README.md`) at 503 and 519.

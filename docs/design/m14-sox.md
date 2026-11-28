@@ -984,3 +984,19 @@ On the integration branch's 3e4309e plus this change, VERIFIED: `make test-unit`
 the 26 sax, sox and mimic checks PASS, JOBS=4; mutations `voiceeach` and `noturn` fail their steps alone. Images:
 `make samus-mode` c51c4567f5fe3aee6a43a9b47d6647b2495c710f, `make demo` f56435a83e30fc63cbf295c9c8f8397193508c30,
 `make demo-mars` 571013e72858851bf1848bd32e8066b2e4b1e277. `make rando` and the full suite were not run here.
+
+## 16. Batch 17: the stuttering grunt back, the whole one kept (lane M; m1 at c5a34f8)
+
+The lead: "I liked the stuttering grunt during the soul steal, just leave the full grunt at the end".
+
+- **Built** (`sox.c`): each of the steal's 13 arrivals plays 411 again (15.2's stutter), and when the steal ends
+  `sox_core_x` plays 411 once more (15.8). The 13th arrival's voice has ended by then (the bursts run about 16
+  frames after the last arrival), so the last one plays whole. The return keeps 0xBC.
+- **Check `sox-steal` step `voice`** (VERIFIED): 13 starts while the souls arrive, every one 411; one more on the
+  frame the steal ends; it plays 14 frames and stops by itself, with no other start. Mutations `noarrival`
+  (SOX_MUT_STEAL_NO_ARRIVAL_VOICE, c0cd183's silent arrivals: 0 arrival starts) and `noend`
+  (SOX_MUT_STEAL_NO_END_GROAN, 7042e3f's: no start at the end) each fail it; `voiceeach` is gone (it was `noend`).
+- **Run on this build** (VERIFIED): `make test-unit` 503 tests OK (one expected failure); the sox and mimic checks
+  (`goal-mimic`, `mimic-freeze`, `soma-sax-mimic`, the 8 `sox-*`) 11 of 11 PASS, JOBS=4. Images: `make samus-mode`
+  51023ae09d5bb580d5fbd50b769a0be044b041e3, `make demo` 8eb325df58a44f8d2f5b3736aa5f713673e0246f, `make demo-mars`
+  31cf42178ca716148b5b51c020e6abf578cf80ee.
