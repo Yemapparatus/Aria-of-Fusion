@@ -106,9 +106,15 @@ void fusion_swap_blocks_cleanup(void)
             w++;
             r++;
         }
-        for (e = w * NR_ENTRY; e < max * NR_ENTRY; e++)   /* Fusion's invariant: nothing but 0xFF after the count */
-            if (l[e] != 0xFF)
-                l[e] = 0xFF;
+        /* Fusion's invariant: nothing but 0xFF after the count. Only the entries the walk vacated ([w, r): a marker's
+         * run moved down over) can hold anything else: past r the list ended in 0xFF already (the keeping writes its
+         * end after its run). So an ordinary room load with no marker costs only the walk to the list's end, as
+         * batch 14's did (filling every list to its full length made a room load miss a VBlank: lane I's measure,
+         * 2026-11-27, 16 checks a frame late). */
+        if (r > max)
+            r = max;
+        for (e = w * NR_ENTRY; e < r * NR_ENTRY; e++)
+            l[e] = 0xFF;
         if (NR_COUNT[a] != w)
             NR_COUNT[a] = (u8)w;
     }
