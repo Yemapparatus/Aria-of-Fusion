@@ -4679,3 +4679,17 @@ What this fixes (batch 17, from m1 51f1e9f):
 - **The speed check's margin (lane SP):** `samus-speed-mars-demo` passes with no margin. Find why the maximum reached
   the budget and make the check sound: either her cost goes down, or the budget is shown to be the wrong yardstick and
   is grounded again on a measurement; not raised to make it pass.
+
+## 2026-11-27: batch 17 merged
+
+Asked whether to merge batch 17 (lane I4, tested ebfa4e3, record f0f19d8: the steal's grunt at each arrival and the
+full grunt at its end; Hammer's music in 05-07, the Garden's music back after his shop and his song started over
+Samus's louder sounds; `samus-speed-mars-demo` judging mean (at most 78) and max (at most 87); 503 unit tests, 519 of
+519 emulator checks, 408 guards, web-equal and web-firefox; release 765c, the endgame and vampire saves on seed 1),
+the lead answered:
+
+> Merge now
+
+What this fixes: m1 has batch 17 (49ca742). Checked on m1 by the coordinating session: `make test-unit` 503 OK (one
+expected failure); samus-mode dc14c88a, demo 8eb325df, demo-mars 31cf4217, the same as lane I4's; `make rando SEED=1`
+gives AOF1-MOWLNtSprtVRMjczTVaKBQA, image 2f971461, lane I4's (VERIFIED, run on m1).
