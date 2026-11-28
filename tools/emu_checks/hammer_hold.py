@@ -17,7 +17,18 @@ hammer-hold-HERO    05-07 (the ship-garden image, New at the landing, Save), UP 
                       the world is not stopped, the question stays, the hero held; after the beam has let him go,
                       START opens the pause (it was not left shut), and B closes it.
 
-Mutations (HAMMER_HOLD_MUTATE): unheld (ARIA_MUT_HAMMER_UNHELD, a breakage of this check's own: whatever holds the hero
+hammer-hold-door-HERO
+                    the lead's path (2026-11-27, batch 16's build, seed 1's endgame): Julius's door open (event flag
+                    0x210, gEwramData+0x37E bit 0, as a seed's 05-07 after Graham), so that Aria's barrier there
+                    (object 0x06, Object06Update's state 2) clears the scenes' hold, gEwramData+0x42C bits 0 and 8, on
+                    every frame. The ship-garden image, New at the landing, the flag set, Save; then his talk: on each
+                    of his boxes, typing and waiting, LEFT, RIGHT, B, DOWN+B: the hero never moves and the world is not
+                    stopped; START on his second box (his shop, as vanilla's), START again: never the pause; out of the
+                    shop, talking again, START on his first box; then a soft reset and Continue from the landing's
+                    save, the inputs and START on his first box again.
+
+Mutations (HAMMER_HOLD_MUTATE): notalkhold (ARIA_MUT_SHIP_NO_TALK_HOLD: ship.c does not put his box's hold back)
+breaks door; unheld (ARIA_MUT_HAMMER_UNHELD, a breakage of this check's own: whatever holds the hero
 while no question of ours is up is let go every frame, so his lines hold nobody) breaks H; pause (ARIA_MUT_SHIP_PAUSE:
 the ship's and the landing's holds leave the pause open) breaks Q.
 """
@@ -34,7 +45,8 @@ MENU, HOLD = 0x02000064, 0x0200042C
 A074 = 0x0200A074                     # gEwramData+0xA074: bit 0 the world stopped (START toggles it while bit 1 allows
                                       # the pause: cvaos main.c), bit 1 the pause and the map may open
 M_PAUSE, M_SHOP = 6, 9
-MUTATIONS = {"unheld": "ARIA_MUT_HAMMER_UNHELD", "pause": "ARIA_MUT_SHIP_PAUSE"}
+MUTATIONS = {"unheld": "ARIA_MUT_HAMMER_UNHELD", "pause": "ARIA_MUT_SHIP_PAUSE",
+             "notalkhold": "ARIA_MUT_SHIP_NO_TALK_HOLD"}
 
 
 def _mutation():
@@ -197,5 +209,102 @@ def _leave_pause(R):
     R.p.run(20)
 
 
+# ------------------------------------------------------------------------------------------- the lead's path (door)
+
+DOOR_FLAGS = 0x0200037E               # gEwramData+0x37E: bit 0, event flag 0x210, Julius's door open (Object06's test)
+
+
+def _door_talk(R, tag, pages=2):
+    """UP beside him; on each of his first `pages` boxes, while it types and once it waits for A: LEFT 20, RIGHT 20, B
+    and DOWN+B; A to the next; on the last of them START (his shop, as vanilla's), and START again in it. Per frame
+    while his box is up in play: the hero's place, the world's stop, the menu byte; also the hold's bit and the pause's
+    bit as read between frames (diagnostics only: in a pass that runs late, Aria's barrier has cleared them and ship.c
+    not yet put them back when the frame is read)."""
+    t, p = R.t, R.p
+    s = {"xy": set(), "unheld": 0, "pause_open": 0, "menus": set(), "frozen_in_play": 0}
+
+    def run(keys, n):
+        for _ in range(n):
+            t.keys(keys)
+            p.run(1)
+            m = t.read(MENU, 8)
+            s["menus"].add(m)
+            if m == 1 and t.read(0x0200042C, 32) & 0x20:          # his box up, in play
+                s["xy"].add((G.sx(t.read(G.PX, 16)), G.sx(t.read(G.PY, 16))))
+                s["unheld"] += not t.read(HOLD, 32) & 1
+                s["pause_open"] += bool(t.read(A074, 8) & 2)
+                s["frozen_in_play"] += t.read(A074, 8) & 1
+        t.keys("none")
+
+    from . import hammer_text as HT
+    p.press("UP", 2, 0)
+    for k in range(pages):
+        run("LEFT", 20)
+        run("RIGHT", 20)
+        run("B", 2)
+        run("none", 4)
+        run("DOWN+B", 4)
+        run("none", 4)
+        HT.wait_page(t, 300)
+        run("LEFT", 12)
+        run("B", 2)
+        run("none", 4)
+        t.shot(os.path.join(R.out, "%s-box%d.png" % (tag, k + 1)))
+        if k + 1 < pages:
+            run("A", 2)
+            run("none", 6)
+    run("START", 2)
+    run("none", 60)
+    t.shot(os.path.join(R.out, "%s-start.png" % tag))
+    run("START", 2)
+    run("none", 40)
+    s["shop_after_start"] = t.read(MENU, 8) == M_SHOP
+    _leave_shop(R)
+    s["after"] = _snap(t)
+    s["xy"] = sorted(s["xy"])
+    s["menus"] = sorted(s["menus"])
+    R.want(len(s["xy"]) == 1 and not s["frozen_in_play"] and M_PAUSE not in s["menus"] and s["shop_after_start"]
+           and s["after"]["menu"] == 1,
+           "%s: with Julius's door open, his boxes did not hold the hero or keep the pause shut: %r", tag, s)
+    return s
+
+
+def door(hero):
+    """The lead's path (2026-11-27, batch 16's build): Julius's door open (a seed's 05-07 after Graham: flag 0x210),
+    whose barrier then clears the scenes' hold every frame; his talk right after the landing's Save, again after his
+    shop, and after a Continue from that Save."""
+    if G._base_skip():
+        return G._base_skip()
+    mut = _mutation()
+    R = G.Run("hammer-hold-door-" + hero, hero,
+              extra=("ARIA_MUT_SHIP_NO_TALK_HOLD",) if mut == "notalkhold" else ())
+    R.mut = None
+    t = R.start()
+    p = R.p
+    try:
+        R.landing()
+        t.write(DOOR_FLAGS, 16, t.read(DOOR_FLAGS, 16) | 1)       # into the landing's save with it
+        R.answer("save")
+        p.run(90)                                                 # the barrier's 48 frames, then its clears
+        HG.to_him(R, HG.HAMMER_X)
+        R.res["D1"] = _door_talk(R, "D1")
+        p.run(20)
+        HG.to_him(R, HG.HAMMER_X)
+        R.res["D2"] = _door_talk(R, "D2", pages=1)                # talking again after his shop: START on his first
+        R.res["C_reset"] = AP.soft_reset(p, "aria", "C the soft reset", R.P)
+        AP.screen_files(p)
+        AP.choose(p, "A")
+        R.res["C_continue"] = AP.launch(p, "aria", "C Continue", R.P)
+        p.run(90)
+        R.res["C_door"] = t.read(DOOR_FLAGS, 16) & 1
+        HG.to_him(R, HG.HAMMER_X)
+        R.res["D3"] = _door_talk(R, "D3", pages=1)                # after a Continue from the landing's save
+        R.want(R.res["C_door"] == 1, "C: the landing's save did not keep Julius's door open: %r", R.res["C_door"])
+    finally:
+        t.close()
+    return R.finish()
+
+
 CHECKS = {"hammer-hold-00": room_00, "hammer-hold-samus": lambda: garden("samus"),
-          "hammer-hold-soma": lambda: garden("soma")}
+          "hammer-hold-soma": lambda: garden("soma"), "hammer-hold-door-samus": lambda: door("samus"),
+          "hammer-hold-door-soma": lambda: door("soma")}
