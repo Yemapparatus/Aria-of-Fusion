@@ -2679,7 +2679,16 @@ static const u16 narrow[][3] = {
     {0x0000, 0x0058, 0}, {0x0058, 0x0140, N_PAT}, {0x0140, 0x0680, N_PAT | N_SPR},
     {0x0680, 0x07F8, N_PAT | N_FULL}, {0x07F8, 0x08D8, N_PAT}, {0x08D8, 0x0954, N_PAT | N_FULL},
     {0x0954, 0x0BE8, N_PAT}, {0x0BE8, 0x0C00, N_PAT | N_FULL},
+#ifdef SM_MUT_SWAP_DROP_SAMUSDATA
+    /* the samus-swap-same check's breakage: a piece her update needs from one update to the next (gSamusData,
+     * 0x03001244-0x0300126F: her pose, place and speeds) left to the first update only, as a wrong narrowing would
+     * leave it. (gSamusPhysics, tried first, is written whole before it is read in every update: dropping it changed
+     * nothing, measured.) */
+    {0x0DE8, 0x11E8, N_PAT | N_OAM}, {0x11E8, 0x1244, N_PAT}, {0x1244, 0x1270, N_PAT | N_FULL},
+    {0x1270, 0x1458, N_PAT}, {0x1458, 0x1500, N_FULL}, {0x4810, 0x4814, N_WAIT},
+#else
     {0x0DE8, 0x11E8, N_PAT | N_OAM}, {0x11E8, 0x1458, N_PAT}, {0x1458, 0x1500, N_FULL}, {0x4810, 0x4814, N_WAIT},
+#endif
     {0x4D00, 0x4D1C, N_FULL}, {0x4D1C, 0x4D90, 0}, {0x4D90, 0x4DDC, N_FULL}, {0x4DDC, 0x4DE8, 0},
     {0x4DE8, 0x4E00, N_FULL}, {0x5300, 0x5400, N_FULL},
 };

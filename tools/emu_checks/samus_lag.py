@@ -269,4 +269,123 @@ def samus_lag(check="samus-lag-mars-demo", base=BASE):
     return not P, res
 
 
-CHECKS = {"samus-lag-mars-demo": samus_lag}
+# ---------------------------------------------------------------------------------------------------- samus-swap-same
+# samus-swap-same-mars-demo (2026-11-27, R2 lane F; the coordinating session: "a check that Samus's position and
+# velocity trace over a scripted input sequence in the castle ... is identical frame for frame with narrowed windows and
+# with SM_MUT_SWAP_FULL"; docs/design/m5-samus-speed.md 11.8). Two images, the demo-mars image (her swap's windows
+# narrowed, m5 11.4) and the same with SM_MUT_SWAP_FULL (every window exchanged every update, as before), one session
+# each: New as SAMUS, the ride and the elevator into 00-04, Aria's room request into 00-00 at x 200, 60 frames. Then
+# SWAP_SCRIPT, one step a pass of Aria's main loop (the keys are set when the frame counter 0x02000000 has risen, so a
+# pass that takes longer in one image gets the same keys as in the other): standing, a walk into a run, a running
+# jump and its landing, a stop, the same to the left, a held stretch (Aria's hold byte 0x0200001B set: Aria gives the
+# player no keys) with RIGHT pressed, the world stopped (gEwramData+0xA074 bit 0, Aria's pause's, as lane C's item box
+# sets it) with RIGHT pressed, then a walk and a jump. After every pass: her Fusion x, y, x and y speeds and pose (her
+# swap buffer) and slot 0's room x and y. Judged: both traces have every pass and are identical, pass for pass.
+# Mutation SAMUS_SWAP_SAME_MUTATE=samusdata (SM_MUT_SWAP_DROP_SAMUSDATA in the narrowed image: gSamusData,
+# 0x03001244-0x0300126F, exchanged on the first update only, as a narrowing that cut a needed piece would): fails.
+# (gSamusPhysics dropped the same way changes nothing: her update writes it whole before reading it.)
+SWAP_SCRIPT = (("none", 30, ""), ("RIGHT", 60, ""), ("RIGHT+A", 20, ""), ("RIGHT", 40, ""), ("none", 20, ""),
+               ("LEFT", 60, ""), ("LEFT+A", 20, ""), ("none", 40, ""), ("RIGHT", 40, "hold"), ("none", 10, ""),
+               ("RIGHT", 40, "stop"), ("none", 10, ""), ("RIGHT", 30, ""), ("RIGHT+A", 14, ""), ("none", 40, ""))
+A_HOLD, A074 = 0x0200001B, 0x0200A074
+SD = 0x02035800 + 0x1244                      # her gSamusData in the swap buffer (+1 pose, +0x16 x, +0x18 y, +0x1A/+0x1C speeds)
+CAMS = (0x0200A09A, 0x0200A09E)
+
+
+def swap_trace(img, out, tag, P):
+    t = T.Tracer(img, os.path.join(out, "tmp-" + tag), timeout=90)
+    p = AP.Play(t, P)
+    steps = [(k, why) for k, n, why in SWAP_SCRIPT for _ in range(n)]
+    trace, frames = [], 0
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, 0, P, tag + ": New as SAMUS")
+        W.ride_in(p, P, tag + ": ride")
+        W.step_off_and_board(p, 0, P, tag + ": board")
+        W.elevator_to_castle(p, P, tag + ": elevator")
+        p.run(100)
+        L = layout.load()
+        sect = t.read(L.to_combined("aria", A_SECTOR_TABLE_LIT))
+        t.write(A_ROOM_REQ[0], 32, t.read(t.read(sect) + 0))
+        t.write(A_ROOM_REQ[1], 32, 0)
+        t.write(A_ROOM_REQ[2], 32, 200 | (150 << 16))
+        t.write(A_MENU + 1, 8, 0)
+        t.write(A_MENU, 8, 8)
+        p.run(30)
+        for _ in range(300):
+            p.run(2)
+            if t.read(A_MENU, 8) == 1 and t.read(VISV + 4, 8) == 1:
+                break
+        p.run(60)
+        stop0 = t.read(A074, 8)
+        watch = [(A_FRAME, 32), (SD + 0x16, 16), (SD + 0x18, 16), (SD + 0x1A, 16), (SD + 0x1C, 16), (SD + 1, 8),
+                 (P0 + 0x42, 16), (P0 + 0x46, 16), (CAMS[0], 16), (CAMS[1], 16)]
+        a_prev, i = t.read(A_FRAME, 32), 0
+
+        def set_step(i):
+            k, why = steps[i]
+            t.keys(k)
+            t.write(A_HOLD, 8, 1 if why == "hold" else 0)
+            t.write(A074, 8, (stop0 | 1) if why == "stop" else stop0)
+        set_step(0)
+        while i < len(steps) and frames < 3 * len(steps):
+            r = t.frames(1, watch)[0][0]["v"]
+            frames += 1
+            if r[0] != a_prev:
+                a_prev = r[0]
+                x, y = ((r[6] ^ 0x8000) - 0x8000) + r[8], ((r[7] ^ 0x8000) - 0x8000) + r[9]
+                trace.append([r[1], r[2], r[3], r[4], r[5], x, y])
+                i += 1
+                if i < len(steps):
+                    set_step(i)
+                elif steps[i - 1][1]:
+                    set_step(i - 1)
+        t.keys("none")
+        t.write(A_HOLD, 8, 0)
+        t.write(A074, 8, stop0)
+        t.shot(os.path.join(out, tag + ".png"))
+    finally:
+        t.close()
+    return {"passes": len(trace), "frames": frames, "trace": trace}
+
+
+def samus_swap_same(check="samus-swap-same-mars-demo", base=BASE):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_SWAP_SAME_MUTATE", "")
+    if mut and mut != "samusdata":
+        return False, {"problems": ["unknown SAMUS_SWAP_SAME_MUTATE %r" % mut]}
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
+    P, res, runs = [], {"mutation": mut or None, "base": base}, {}
+    for tag, defs in (("narrow", {"SM_MUT_SWAP_DROP_SAMUSDATA": 1} if mut else {}), ("full", {"SM_MUT_SWAP_FULL": 1})):
+        o = dict(opts)
+        if defs:
+            o["defines"] = defs
+        img, _ = C.build_variant("swap-same-" + tag + C.base_suffix(base) + ("-mut-" + mut if mut else ""),
+                                 units="all", front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **o)
+        runs[tag] = swap_trace(img, out, tag, P)
+        res[tag] = {k: v for k, v in runs[tag].items() if k != "trace"}
+    a, b = runs["narrow"]["trace"], runs["full"]["trace"]
+    n = sum(k for _, k, _ in SWAP_SCRIPT)
+    diff = [i for i, (x, y) in enumerate(zip(a, b)) if x != y]
+    res["first_difference"] = ({"pass": diff[0], "narrow": a[diff[0]], "full": b[diff[0]]} if diff else None)
+    res["differing_passes"] = len(diff)
+    res["moved"] = [a[0][5:], a[-1][5:]] if a else None
+    if len(a) != n or len(b) != n:
+        P.append("not every pass traced: %d and %d of %d" % (len(a), len(b), n))
+    if diff:
+        P.append("her trace differs with narrowed windows from pass %d (x, y, x speed, y speed, pose, room x, room y: "
+                 "%r narrowed, %r full); %d passes differ" % (diff[0], a[diff[0]], b[diff[0]], len(diff)))
+    if a and len({tuple(r[5:]) for r in a}) < 50:
+        P.append("she hardly moved (%d places): the script did not run as meant" % len({tuple(r[5:]) for r in a}))
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"samus-lag-mars-demo": samus_lag, "samus-swap-same-mars-demo": samus_swap_same}
