@@ -996,3 +996,28 @@ back, and after a second trip and Arikado's. Each must be lag 0 with correlation
 | `FIFO_LATCH_MUTATE=nodrain` (`KERNEL_MUT_NO_FIFO_DRAIN`, step 3a left out; VERIFIED FAIL) | -13, 0.689 (0.364 at 0) | 0, 1.0 | 0, 1.0 | 0, 0.69 |
 
 S fails for certain without step 3a; C fails as this build's timing has it, B came back in step by chance.
+
+### 11.4 What the drain moved: Fusion's start-up race (VERIFIED, run)
+
+The first full suite with step 3a (`make test JOBS=10` at da23edc) passed 503 unit tests and 518 of 520 emulator
+checks; `handover-roundtrip` and `save-handover` failed, and both pass on the hand-over without step 3a (run). The
+cause is the start-up race of finding 2 (section 6): Fusion mixes from its FIFO B DMA interrupt (DMA2CNT_H 0xF640,
+IE's DMA2 bit), so the FIFOs' latches at its start move those interrupts against its first main-loop pass. With both
+latches empty a crossing into Fusion now lands **one mixing step behind** vanilla's power-on at the same frame counter:
+- `handover-roundtrip`, Fusion after crossing 4 against vanilla: the step counter (`gMusicInfo`+0x10) 0x1F against
+  0x20; 32 words of `musicRawData` from 0x03001F74, exactly the start of the second of its two 0x580-byte work halves
+  (176 samples a step); and +0x18 of each playing sound channel (`gMusicInfo.soundChannels`, 0x34 apart from
+  0x030031F4), its playback position, a step's advance short (0x08AFB480 against 0x08ADD140). Everything else equal:
+  all of EWRAM, the rest of IWRAM, VRAM, palette, OAM. Crossings 2 and 4 equal each other.
+- `save-handover`, Fusion crossing 4 against 2 (byte-identical before): their sound state is equal (the counter, both
+  buffers), and two stale stack words differ, 0x03007DA8 and 0x03007F70, each holding an address in Fusion's IWRAM
+  sound code (0x03003CC4 and 0x03003CC6 against 0x03003CB0 and 0x03003CC4): the mixing interrupt met that code on
+  another instruction.
+
+This is the class those checks already tolerate as "the sound-mixing phase", so the tolerance was widened to exactly
+these words (`tools/emu_checks/handover.py`): `FUSION_SOUND_PHASE` gains `musicRawData`'s two work halves
+(0x030019F4-0x030024F4) and the 11 channels' +0x18; `save-handover`'s #4 = #2 also ignores stack words that differ only
+by which address of the sound code (0x03003654-0x03003E10) they hold (`sound_code_residue`, listed in the result).
+Both checks then pass, with `handover-f2a`, `handover-a2f`, `handover-quiesce` and `fifo-latch`. INFERRED from the
+audio measures of 11.2: one mixing step (a frame) of offset in when the music starts is not audible; the output after
+a crossing equals the output after New.

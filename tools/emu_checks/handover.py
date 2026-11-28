@@ -410,7 +410,36 @@ def handover_a2f():
 # and the mixing buffers at the end of musicRawData and in soundRawData. Their contents at a given frame depend on the
 # exact cycle at which the engine started relative to the frame (its first VBlank interrupt races its first main-loop
 # pass), not on anything left by the other engine: the samples are the same, shifted by one mixing step.
-FUSION_SOUND_PHASE = [(0x030019E0, 0x030019E4), (0x030025F4, 0x03003178)]
+# Since 2026-11-28 (the bug desk; m1-crossing-prototype.md 11) the hand-over empties both sound FIFOs' latches, which
+# moves the FIFO B DMA interrupts that drive Fusion's mixer: a crossing then lands one mixing step behind vanilla
+# (the counter 0x1F against 0x20) and the step's sums in musicRawData differ too. Its first 0xB00 bytes are the mixer's
+# two work halves of 0x580 (176 samples a step); the difference measured starts exactly at the second half
+# (0x03001F74). Both halves are tolerated, the 0x100 bytes after them are not; and of each of the 11 sound channels
+# (gMusicInfo.soundChannels, 0x34 bytes each from 0x030031F4) only +0x18, its playback position, which a step behind
+# holds one step's advance less (measured: 0x08AFB480 against vanilla's 0x08ADD140 on channel 0).
+FUSION_SOUND_PHASE = ([(0x030019E0, 0x030019E4), (0x030019F4, 0x030024F4), (0x030025F4, 0x03003178)]
+                      + [(0x030031F4 + 0x34 * i + 0x18, 0x030031F4 + 0x34 * i + 0x1C) for i in range(11)])
+# Fusion's sound code as copied to IWRAM (mf linker.ld: gSoundCodeAPointer 0x03003654 to gTrack0Variables
+# 0x03003E10). Its mixing runs from the FIFO B DMA interrupt, so where an interrupt meets it decides which of its
+# addresses are left on the stack below the live frames.
+FUSION_SOUND_CODE = (0x03003654, 0x03003E10)
+
+
+def sound_code_residue(dir_a, dir_b, name="cp"):
+    """Stack words (C.STACK_RESIDUE) that differ between two checkpoints only by which address in Fusion's IWRAM
+    sound code each holds: the residue of the mixing interrupt landing on another instruction. As ignore ranges."""
+    with open(os.path.join(dir_a, "%s-iwram.bin" % name), "rb") as f:
+        A = f.read()
+    with open(os.path.join(dir_b, "%s-iwram.bin" % name), "rb") as f:
+        B = f.read()
+    lo, hi = FUSION_SOUND_CODE
+    out = []
+    for a in range(C.STACK_RESIDUE[0], C.STACK_RESIDUE[1], 4):
+        x = struct.unpack_from("<I", A, a - 0x03000000)[0]
+        y = struct.unpack_from("<I", B, a - 0x03000000)[0]
+        if x != y and lo <= x < hi and lo <= y < hi:
+            out.append((a, a + 4))
+    return out
 # Two Aria IWRAM words that likewise differ between an Aria started by power-on and one started by a crossing, at the
 # same value of its frame counter (as its timer-0 count does), and are identical across repeated crossings. Not
 # identified: no literal in Aria's code points at them (it reaches them through a base pointer).
