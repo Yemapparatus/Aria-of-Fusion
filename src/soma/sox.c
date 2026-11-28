@@ -35,7 +35,8 @@ typedef unsigned u32;
  * SOX_MUT_REST_MOVED the low resting place whatever he owns (sox-reach, sox-rest B)
  * SOX_MUT_REST_NEVER_LOW  Fusion's own resting place whatever he owns (sox-rest A)
  * SOX_MUT_STEAL_SONG_OLD  the steal's souls end with the soul-gained song 0xBC, as before batch 16 (sox-steal)
- * SOX_MUT_STEAL_VOICE_EACH  each of the steal's souls starts his groan at the core, as first built (sox-steal)
+ * SOX_MUT_STEAL_NO_ARRIVAL_VOICE  the steal's arrivals play nothing, as c0cd183 (sox-steal)
+ * SOX_MUT_STEAL_NO_END_GROAN  no groan at the steal's end, as first built (sox-steal)
  * SOX_MUT_NO_DOLL    the return gives no Lightning Doll (sox-omega)
  * SOX_MUT_DOLL_ALWAYS  the return gives Lightning Doll even when he owns it (sox-omega-souls)
  * (mirror.c: SOX_MUT_OMEGA_OLD, Fusion's SA-X and its X for Soma too, as before; src/aria/doppel.c:
@@ -61,8 +62,9 @@ typedef unsigned u32;
  * of Soma gaining a soul. Replace that with like a grunt or some negative sound"; m14-sox.md 15.2): in place of 0xBC,
  * his hurt voice: Aria's 411, the voice Aria plays one frame after an enemy's hit on him (measured in vanilla Aria,
  * m4-sound.md 4; sound.c SONG_VOICE_HURT). Then (the lead: "can you make it so the full groan plays at the end of the
- * soul steal? It kinda stutters currently"; m14-sox.md 15.8): the steal's arrivals play nothing, and the groan plays
- * once, whole, when the steal ends (sox_core_x). The return keeps 0xBC at each arrival. */
+ * soul steal? It kinda stutters currently"; m14-sox.md 15.8), and batch 17 ("I liked the stuttering grunt during the
+ * soul steal, just leave the full grunt at the end"; m14-sox.md 16): each of the steal's arrivals plays 411, and when
+ * the steal ends (sox_core_x) it plays once more, whole. The return keeps 0xBC at each arrival. */
 #define SONG_STEAL    411
 #define SX_MAGIC      0x584F5321u           /* "!SOX" */
 
@@ -437,11 +439,11 @@ static u32 engine_step(void)
             }
 #if defined(SOX_MUT_STEAL_SONG_OLD)
             mirror_song(SONG_ARRIVE);
-#elif defined(SOX_MUT_STEAL_VOICE_EACH)
-            mirror_song(SX.mode == 1 ? SONG_STEAL : SONG_ARRIVE);
-#else
+#elif defined(SOX_MUT_STEAL_NO_ARRIVAL_VOICE)
             if (SX.mode != 1)
-                mirror_song(SONG_ARRIVE);   /* (the steal's arrivals are silent: its groan comes once, at its end) */
+                mirror_song(SONG_ARRIVE);
+#else
+            mirror_song(SX.mode == 1 ? SONG_STEAL : SONG_ARRIVE);  /* the steal's stuttering grunt (batch 17) */
 #endif
             SX.songs++;                     /* (arrivals counted, a song or not) */
         }
@@ -588,8 +590,8 @@ void sox_core_x(void)
         if (SX.held < 255 && MX_SLOW)
             SX.held++;
         if (!engine_step()) {
-#if !defined(SOX_MUT_STEAL_SONG_OLD) && !defined(SOX_MUT_STEAL_VOICE_EACH)
-            mirror_song(SONG_STEAL);        /* batch 16: his groan, once and whole, as the steal ends */
+#if !defined(SOX_MUT_STEAL_SONG_OLD) && !defined(SOX_MUT_STEAL_NO_END_GROAN)
+            mirror_song(SONG_STEAL);        /* batch 16: his groan, once more and whole, as the steal ends */
 #endif
             MH_ACT = 0;
             MH_ON = 0;
