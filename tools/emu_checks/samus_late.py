@@ -132,13 +132,20 @@ Mutation: SAMUS_ORBS_MUTATE=hponly (SM_MUT_HIGH_HP_ONLY): past 0x48 the pass tak
 samus-chaos2-orbs-mars-demo   Chaos's small homing orbs in his second phase (lane GA, batch 14; the lead, 2026-11-26:
   "I was talking about the small blue homing orbs on Chaos phase 2"; weapons.c sw_hit_pass, the shot's box). The
   orbs (update cvaos sub_080A537C, HP 600, a hit handler) have a 6 x 6 box. New as SAMUS (the demo's whole kit),
-  11-20, his scene, his first phase's own death sequence into 11-22 (as samus-chaos-arrival), 120 frames; then 1200
-  frames of L held and B every 8 (her beam diagonally up), her energy kept up and his core's and pods' HP (cvaos
-  sub_080A6ED4, sub_080A4E80) kept at 3000, so that her hits on them do not pace his fight. Judged: the orbs were in
-  reach (+0x72 bit 2 clear) on 300 slot-frames or more, and at least three of her hits (the hit pass's count, the
-  last hit's slot) were on an orb (measured 7).
+  11-20, his scene, his first phase's own death sequence into 11-22 (as samus-chaos-arrival), 120 frames; her energy
+  and missiles kept up and his core's and pods' HP (cvaos sub_080A6ED4, sub_080A4E80) kept at 3000, so that her hits
+  on them do not pace his fight. Then three tries (up to six, a try without an orb in reach within 900 frames or
+  without her missile not counted): an orb out and in reach (+0x72 bit 2 clear); she faces right and fires one
+  missile level (R held, B); the orb is held, a frame at a time, 24 px ahead of the missile's box with its top row
+  two rows above the bottom row of the missile's box (from the missile's own box, +0x16-+0x1C, and the orb's hitbox
+  entry), so that the two boxes share two rows while the missile's centre stays above the orb's box. Judged: every
+  try's missile hits that orb (the hit pass's count and last slot; measured 3 of 3).
+  (Until 2026-11-27, R2 lane F: 1200 frames of her beam diagonally up at the homing orbs, at least 3 hits wanted. That
+  hung on the frame: m1's own code with a delay loop of 50 or 800 iterations added to her update scored 0, of 150 or
+  400 iterations 7 or 9; and stretches from several places let the point test hit 6 to 12 times. The held orb asks
+  the same question of her hit pass, box against box, whatever the timing; docs/design/m5-samus-speed.md 11.6.)
 Mutation: SAMUS_CHAOS2_MUTATE=point (SM_MUT_SHOT_POINT): a shot reaches only what its centre point lies in, as
-  before; no hit on an orb (measured 0); fails.
+  before; no try's missile hits its orb (measured 0 of 3); fails.
 Mutations (SAMUS_STATUES_MUTATE): =none (SM_MUT_NO_STATUE_LOCK): nothing is locked; fails A, B and C. =casting
   (SM_MUT_LOCK_WHILE_CASTING): locked only while a statue casts, as before 2026-11-26; fails A and C. =drains
   (SM_MUT_YELLOW_DRAINS): the yellow spell takes her missiles, as before (10 to 0, measured); fails the count.
@@ -1093,9 +1100,87 @@ def samus_chaos2_orbs(check="samus-chaos2-orbs-mars-demo", base="mars-demo"):
     L = layout.load()
     orb = L.to_combined("aria", 0x080A537C) | 1                       # cvaos sub_080A537C, the small homing orbs
     keep = {L.to_combined("aria", a) | 1 for a in (0x080A6ED4, 0x080A4E80)}   # his second phase's core and pods
-    res, P = {"mutation": mut or None, "base": base, "orb_frames": 0, "orb_frames_reach": 0, "hits": 0,
-              "orb_hits": 0}, []
+    res, P = {"mutation": mut or None, "base": base, "trials": []}, []
     t, p = castle(img, out, "S", P)
+
+    def slots():
+        d = t.mem(P0, 0xD0 * SLOT)
+        return [(e, int.from_bytes(d[e * SLOT:e * SLOT + 4], "little"), d[e * SLOT + 0x72],
+                 int.from_bytes(d[e * SLOT + 0x34:e * SLOT + 0x36], "little", signed=True)) for e in range(0x1B, 0xD0)]
+
+    def tend(sl):
+        """Her energy up (a death would restore her to the station), his core's and pods' HP at 3000."""
+        t.write(0x0201327A, 16, 99)
+        t.write(0x0201327C, 16, 99)                    # her missiles (Aria's MP word, life.c)
+        for e, u, g, h in sl:
+            if u in keep and h > 0:
+                t.write(P0 + e * SLOT + 0x34, 16, 3000)
+
+    def trial():
+        for i in range(900):                           # an orb out of the core and in reach (+0x72 bit 2 clear)
+            sl = slots()
+            if i % 8 == 0:
+                tend(sl)
+            cand = [e for e, u, g, h in sl if e >= 0x49 and u == orb and not g & 4 and h > 0]
+            if cand:
+                break
+            p.run(1)
+        else:
+            return {"orb": None}
+        e = cand[0]
+        a = P0 + e * SLOT
+        hb = t.mem(HITBOX_TABLE + 8 * t.read(a + 0x73, 8) + 4, 4)
+        b0, b1, w, h = (hb[0] ^ 0x80) - 0x80, (hb[1] ^ 0x80) - 0x80, hb[2], hb[3]
+        flip = t.read(a + 0x58, 8)
+        t.keys("RIGHT")                                # face right, missiles armed (R), one missile fired level
+        p.run(1)
+        t.keys("R")
+        p.run(6)
+        t.keys("R+B")
+        p.run(2)
+        t.keys("R")
+        k = None
+        for _ in range(20):
+            d = t.mem(SB_PROJ, 0x200)
+            ks = [i for i in range(16) if d[i * 0x20] & 1 and 10 <= d[i * 0x20 + 0x0F] <= 14]
+            if ks:
+                k = ks[0]
+                break
+            p.run(1)
+        if k is None:
+            t.keys("none")
+            return {"orb": e, "missile": None}
+        q = d[k * 0x20:(k + 1) * 0x20]
+
+        def s16(o):
+            v = q[o] | q[o + 1] << 8
+            return v - 0x10000 if v & 0x8000 else v
+        px, py = (q[0x0A] | q[0x0B] << 8) // 4 - 64, (q[0x08] | q[0x09] << 8) // 4
+        top, bottom, left, right = s16(0x16) // 4, s16(0x18) // 4, s16(0x1A) // 4, s16(0x1C) // 4
+        # the orb's box: its top row 2 px above the missile box's bottom row, so the two boxes share two rows
+        # whatever the missile's own height, and the missile's centre stays above the orb's box; 24 px ahead of it
+        y0, x0 = py + bottom - 1, px + right + 24
+        r = {"orb": e, "missile": k, "box": [left, top, right, bottom], "orb_box": [b0, b1, w, h],
+             "centre_clear": y0 > py, "hit": False}
+        ex = (x0 + w - 1 + b0) if flip & 0x40 else (x0 - b0)
+        ey = (y0 + h - 1 + b1) if flip & 0x80 else (y0 - b1)
+        for f in range(40):                            # the orb held there, a frame at a time, until the missile ends
+            cx, cy = t.read(CAM_X, 16), t.read(CAM_Y, 16)
+            t.write(a + 0x40, 32, ((ex - cx) << 16) & 0xFFFFFFFF)
+            t.write(a + 0x44, 32, ((ey - cy) << 16) & 0xFFFFFFFF)
+            t.write(0x0201327A, 16, 99)
+            n = t.read(WPN + 0x1C, 32)
+            p.run(1)
+            if t.read(WPN + 0x1C, 32) != n and t.read(0x0203B000 + 0x47, 8) == e:
+                r["hit"] = True
+                break
+            if not t.read(SB_PROJ + k * 0x20, 8) & 1:
+                break
+        r["frames"] = f + 1
+        t.keys("none")
+        p.run(20)
+        return r
+
     try:
         aria_room_request(t, 11, 20, 120, 120)
         p.run(40)
@@ -1113,36 +1198,27 @@ def samus_chaos2_orbs(check="samus-chaos2-orbs-mars-demo", base="mars-demo"):
                 break
         res["room"] = list(W.a_room(t))
         p.run(120)
-        for f in range(1200):
-            if f % 40 == 0:
-                t.write(0x0201327A, 16, 99)
-            for e in range(0x1B, 0x80):
-                a = P0 + e * SLOT
-                if t.read(a, 32) in keep and hp(t, a) > 0:
-                    t.write(a + 0x34, 16, 3000)
-            t.keys("L+B" if f % 8 < 2 else "L")
-            n = t.read(WPN + 0x1C, 32)
-            p.run(1)
-            d = t.read(WPN + 0x1C, 32) - n
-            if d:
-                res["hits"] += d
-                if t.read(P0 + t.read(0x0203B000 + 0x47, 8) * SLOT, 32) == orb:
-                    res["orb_hits"] += d
-            for e in range(0x49, 0xD0):
-                a = P0 + e * SLOT
-                if t.read(a, 32) == orb:
-                    res["orb_frames"] += 1
-                    res["orb_frames_reach"] += not t.read(a + 0x72, 8) & 4
-            if f == 400:
-                t.shot(os.path.join(out, "f400.png"))
-        t.keys("none")
+        for _ in range(2 * ORB_TRIALS):               # a try without an orb in reach or a missile is not counted
+            res["trials"].append(trial())
+            if len(res["trials"]) == 1:
+                t.shot(os.path.join(out, "trial1.png"))
+            if sum(1 for r in res["trials"] if r.get("missile") is not None and r.get("centre_clear")) >= ORB_TRIALS:
+                break
     finally:
         t.close()
-    if res["room"] != [11, 22] or res["orb_frames_reach"] < 300:
-        P.append("his second phase's small orbs were not in reach long enough to judge: %r" % res)
-    elif res["orb_hits"] < 3:
-        P.append("her beam hit his second phase's small orbs %d times: %r" % (res["orb_hits"], res))
+    tr = res["trials"]
+    res["hits"] = sum(1 for r in tr if r.get("hit"))
+    res["tried"] = sum(1 for r in tr if r.get("missile") is not None and r.get("centre_clear"))
+    if res["room"] != [11, 22] or res["tried"] < ORB_TRIALS:
+        P.append("his second phase's small orbs or her missiles were not there to try: %r" % res)
+    elif res["hits"] < ORB_TRIALS:
+        P.append("her missile's box met an orb's box in %d of %d tries (all wanted): %r" % (res["hits"], ORB_TRIALS,
+                                                                                         res))
     return finish(check, out, res, P)
+
+
+HITBOX_TABLE = 0x03001A58                             # cvaos: Aria's hitbox table, 8 B an entry, +4 the hurt box
+ORB_TRIALS = 3
 
 
 def arrival_session(img, out, tag, hero, P):

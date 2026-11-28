@@ -803,6 +803,24 @@ static void swap_heal(unsigned hero) { (void)hero; }
 void aria_heal_other(void) {}
 #endif
 
+/* R2 batch 16, lane K (the lead, 2026-11-27: "Any heal, like a save or Orb in the castle ... should heal both characters
+ * back to full"; docs/design/m14-swap.md 11.1). The boss orb's touch (Create_BossOrb's entity, its main update
+ * sub_080D6B0C at 0x080D6DE4; swap_hooks.s aria_orb_heal_hook, patch "orb-heal-both"): Aria's own full restore as the
+ * orb makes it (sub_080213BC: HP and MP to their maxima; with Samus the hero, her energy and missiles through Aria's
+ * words), then Samus in play to full as a statue fills her (VISITOR_STATUE: energy, missiles, power bombs, the
+ * low-health flag), then the other hero's record (aria_heal_other). ARIA_MUT_ORB_NO_HEAL (heal-both's breakage): the
+ * orb's own restore only, as before. */
+extern void aria_full_restore(void);
+void aria_orb_heal(void)
+{
+    aria_full_restore();
+#ifndef ARIA_MUT_ORB_NO_HEAL
+    if (aria_visitor_hook[0] == VISITOR_MAGIC)
+        aria_visitor(VISITOR_STATUE);
+    aria_heal_other();
+#endif
+}
+
 /* The outgoing hero faces left? Soma: slot 0's +0x58 bit 6. Samus: her own gSamusData.direction (KEY_LEFT 0x20), in
  * the Samus unit's swap buffer while Aria runs (Fusion IWRAM 0x03001256 at 0x02035800 + 0x1256; m3-heroes.md 6). */
 static unsigned swap_facing_left(unsigned out)

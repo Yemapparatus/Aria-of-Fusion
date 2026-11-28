@@ -397,26 +397,50 @@ extern volatile u8 aria_game_mode;
 enum { L_NONE = 0, L_PENDING = 1, L_UP = 2, L_FADE = 3 };
 #define L_WAIT 30
 #define L_QUIET 10
-#define L_SWAP 0
-#define L_STAY 1
-#define LQ_COL 8
-#define LQ_COLS 14
-static const u8 LOPT_COL[2] = { 8, 16 };
-static const char LQUESTION[] = "\x01\x00" "Swap characters?" "\x0A";
-static const char *const LOPTS[2] = { "\x01\x00" "Swap" "\x0A", "\x01\x00" "Stay" "\x0A" };
+/* Lane S of batch 16 (the lead, 2026-11-27: "have the tractor beam underneath function for the save/swap function just
+ * as it did in the docking bay", "Make sure there's an option to save progress"; m14-ship-garden.md 9): the question is
+ * the docking bay's (src/fusion/swap.c PROMPTS, the ship's without its flight): "Save, or swap characters?" over Save,
+ * Swap and, when the beam asks it (ship.c aria_ship_asking: the hero taken up from under the ship), Cancel; "Save the
+ * game?" when no swap is offered (swap_offered, the station's SWAP_OFFERED). The landing's own question (its arrival,
+ * the first time and after a swap) has no Cancel: it is the checkpoint the lead asked for (2026-11-21), Save as Stay
+ * was. The cursor starts on Save. Drawn as the statue's question (Q_COL, Q_COLS; OPT_COL's places by the count). */
+#if AOF_SHIP_DEPART
+extern u32 aria_ship_asking(void);              /* ship.c */
+#else
+static u32 aria_ship_asking(void) { return 0; }
+#endif
+enum { LA_SAVE = 0, LA_SWAP = 1, LA_CANCEL = 2 };
+static const char LQ_SAVE[] = "\x01\x00" "Save the game?" "\x0A";
+static const u8 LCOL[3][3] = { { 12 }, { 8, 16 }, { 4, 12, 20 } };   /* the answers' places by their count */
+#define EWRAM_A074_PAUSE (*(volatile u8 *)0x0200A074)   /* gEwramData+0xA074 bit 1: the pause (and the map) may open */
+
+/* The answers offered now, in order (LA_*); returns their count. */
+static unsigned landing_answers(u8 a[3])
+{
+    unsigned n = 0;
+
+    a[n++] = LA_SAVE;
+    if (swap_offered())
+        a[n++] = LA_SWAP;
+    if (aria_ship_asking())
+        a[n++] = LA_CANCEL;
+    return n;
+}
 
 static void landing_highlight(void)
 {
-    unsigned i;
+    u8 a[3];
+    unsigned i, n = landing_answers(a);
 
-    for (i = 0; i < 2; i++)
-        cells(O_ROW, 4, LOPT_COL[i], O_COLS, LCURSOR == i ? PAL_ON : PAL_OFF);
+    for (i = 0; i < n; i++)
+        cells(O_ROW, 4, LCOL[n - 1][i], O_COLS, LCURSOR == i ? PAL_ON : PAL_OFF);
 }
 
 static void landing_open(void)
 {
     u32 keep[0x30 / 4];
-    unsigned i;
+    u8 a[3];
+    unsigned i, n = landing_answers(a);
 
     for (i = 0; i < 0x30 / 4; i++)
         keep[i] = aria_text_state[i];
@@ -424,12 +448,12 @@ static void landing_open(void)
     aria_text_base((void *)GLYPHS);
     aria_text_window(0, 0, 0x29, 5);
     aria_text_fg(FG);
-    box(LQ_COL, LQ_COLS, 1, LQUESTION, BG_BOX);
-    for (i = 0; i < 2; i++)
-        box(LOPT_COL[i], O_COLS, 3, LOPTS[i], BG_OPTION);
+    box(Q_COL, Q_COLS, 1, a[n > 1 ? 1 : 0] == LA_SWAP ? QUESTION : LQ_SAVE, BG_BOX);
+    for (i = 0; i < n; i++)
+        box(LCOL[n - 1][i], O_COLS, 3, OPTS[a[i]], BG_OPTION);
     for (i = 0; i < 0x30 / 4; i++)
         aria_text_state[i] = keep[i];
-    cells(Q_ROW, 1, LQ_COL, LQ_COLS, PAL_ON);
+    cells(Q_ROW, 1, Q_COL, Q_COLS, PAL_ON);
     landing_highlight();
 }
 
@@ -437,10 +461,20 @@ static void landing_close(void)
 {
     unsigned i;
 
-    uncells(Q_ROW, LQ_COL, LQ_COLS);
+    uncells(Q_ROW, Q_COL, Q_COLS);
+    for (i = 0; i < 3; i++)
+        uncells(O_ROW, OPT_COL[i], O_COLS);
     for (i = 0; i < 2; i++)
-        uncells(O_ROW, LOPT_COL[i], O_COLS);
+        uncells(O_ROW, LCOL[1][i], O_COLS);
     glyphs_clear();
+}
+
+/* The hold's end, when the landing's own question is answered (the beam's is lifted by ship.c once it has lowered the
+ * hero): the scene's bit, and the pause open again (Object20Update's sub_0800C5A8(1)). */
+static void landing_release(void)
+{
+    aria_scene_flags &= ~1u;
+    EWRAM_A074_PAUSE |= 2;
 }
 
 void aria_landing_frame(void)
@@ -461,15 +495,19 @@ void aria_landing_frame(void)
         if (aria_game_mode != 4 || IN_PLAY != 1 || ++FADE < L_WAIT)
             return;
         LANDING = L_UP;
-        LCURSOR = L_STAY;
+        LCURSOR = LA_SAVE;
         FADE = 0;
         landing_open();
     }
     aria_scene_flags |= 1;                       /* held while it is up and while it darkens */
     /* R2 lane GA (docs/design/m14-goal-castle.md): the landing is now 05-07, which holds no story scene (special
      * object 0x20), and only a scene turns the bit above into a hold (Object20Update's SetPlayerInput): measured, the
-     * hero walked 28 px under the question there. So the landing holds him itself, as a scene does, every frame. */
+     * hero walked 28 px under the question there. So the landing holds him itself, as a scene does, every frame.
+     * Lane S: and shuts the pause meanwhile, as Object20Update does while a scene holds (sub_0800C5A8(0)). */
     aria_set_player_input(1, 0);
+#ifndef ARIA_MUT_SHIP_PAUSE
+    EWRAM_A074_PAUSE &= (u8)~2u;
+#endif
     if (LANDING == L_FADE) {
         if (FADE > 16)
             aria_landing_swap();
@@ -482,31 +520,44 @@ void aria_landing_frame(void)
         return;
     }
     pressed = aria_input_new;
-    if (pressed & (KEY_LEFT | KEY_RIGHT)) {
-        u32 c = pressed & KEY_LEFT ? L_SWAP : L_STAY;
-        if (c != LCURSOR) {
-            LCURSOR = (u8)c;
-            aria_play_song(SONG_MOVE);
-            landing_highlight();
+    {
+        u8 a[3];
+        unsigned n = landing_answers(a), answer;
+
+        if (LCURSOR >= n)
+            LCURSOR = 0;
+        if (pressed & (KEY_LEFT | KEY_RIGHT)) {     /* no wrap, as Fusion's */
+            u32 c = pressed & KEY_LEFT ? (LCURSOR ? LCURSOR - 1u : 0u) : (LCURSOR + 1u < n ? LCURSOR + 1u : LCURSOR);
+            if (c != LCURSOR) {
+                LCURSOR = (u8)c;
+                aria_play_song(SONG_MOVE);
+                landing_highlight();
+            }
+            return;
         }
-        return;
-    }
-    if (!(pressed & KEY_A))
-        return;
-    landing_close();
-    if (LCURSOR == L_SWAP) {
-        aria_play_song(SONG_SWAP);
-        SWAPS++;
-        LANDING = L_FADE;
-        FADE = 1;
-        return;
-    }
-    aria_play_song(SONG_SWAP);
-    aria_scene_flags &= ~1u;
-    LANDING = L_NONE;                           /* answered: the HUD hook no longer calls here (doppel.s) */
+        if (pressed & KEY_A)
+            answer = a[LCURSOR];
+        else if ((pressed & KEY_B) && a[n - 1] == LA_CANCEL)
+            answer = LA_CANCEL;                 /* B is Cancel where Cancel is an answer (Fusion's rule) */
+        else
+            return;
+        landing_close();
+        if (answer == LA_SWAP) {
+            aria_play_song(SONG_SWAP);
+            SWAPS++;
+            LANDING = L_FADE;
+            FADE = 1;
+            return;
+        }
+        aria_play_song(answer == LA_SAVE ? SONG_SWAP : SONG_MOVE);
+        if (!aria_ship_asking())
+            landing_release();                  /* the beam's: held until ship.c has lowered the hero */
+        LANDING = L_NONE;                       /* answered: the HUD hook no longer calls here (doppel.s) */
 #ifndef ARIA_MUT_LANDING_NO_COMMIT
-    aria_landing_commit();
+        if (answer == LA_SAVE)
+            aria_landing_commit();
 #endif
+    }
 }
 #endif
 

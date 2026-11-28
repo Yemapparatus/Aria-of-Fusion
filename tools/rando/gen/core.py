@@ -15,6 +15,14 @@ from . import seedspec, spoiler
 from . import settings as S
 
 
+# Lane R, batch 16 (the lead, 2026-11-27: "All areas should be reachable in every seed"): a link table is kept only when
+# its world, holding every item, is beatable from every start and reaches from every start each location the world
+# without crossings reaches with the same settings (every location with the default settings). Lane X's area graph
+# (world_links.strongly_connected) counts each area as one place, but some are not joined inside both ways: the
+# Forbidden Area entered at 10-01 leads nowhere until its button (Fuse's aria.event.forb_button) is pressed from its
+# 10-00 side, and the Main Deck's Restricted Zone is its own part of the deck; a table may then close a ring of areas
+# whose only way in is through such an area the wrong way (the lead's seed 344b: the Chapel, the Dance Hall, the
+# Cemetery and the Forbidden Area). About 4 % of default tables did (20 of 500, 2026-11-27), so one more roll suffices.
 CROSSING_ATTEMPTS = 8
 
 
@@ -59,8 +67,9 @@ def world_for(s, goal_souls, data, links):
     (each one way, its exit's vanilla way cut: lane L's _link; lane X2's tables link both ends of every boundary, so
     no way is left one-way)."""
     ls = dict(s["logic"])
+    vm = I.vampire_id(data.json("pool")) if S.vampire(s) else None      # lane V: the vampire Metroid counts
     ls.update({"goal": "combined", "swap": s["swap"], "metroids": s["metroids"], "drops": True,
-               "graham_souls": [goal_souls[c].id for c in ("red", "blue", "yellow")]})
+               "vampire_metroid": vm, "graham_souls": [goal_souls[c].id for c in ("red", "blue", "yellow")]})
     W = load_world(settings=ls, links=links or None, docs=data.logic_docs())
     if F.MUTATION == "neighbour_doors_open" and links:      # a unit test's mutation: R1's one-way neighbours
         V = load_world(settings=ls, links=None, docs=data.logic_docs())
@@ -69,6 +78,48 @@ def world_for(s, goal_souls, data, links):
         W.edges.extend(dict(e) for e in cut)
         W._index()
     return W
+
+
+def unreached(W, cat, s, every):
+    """({start: sorted ids of the locations, enemy drops included, the sweep does not reach}, {start: beatable}),
+    holding every item (`every`: item ids) from New, with the seed's swap rule (lane L's sweep, Filler.run)."""
+    cut, beat = {}, {}
+    for h in s["starts"]:
+        r = F.Filler(W, cat, s).run(h, {}, every)
+        cut[h] = sorted(set(W.locations) - r.locations_reached)
+        beat[h] = r.beatable
+    return cut, beat
+
+
+def link_table(s, seed, data, goal_souls, cat, pool):
+    """The seed's link table (lane R, batch 16; CROSSING_ATTEMPTS above): the first of crossings_for's tables whose
+    world, holding every item (the pool's and the drops' own), is beatable from every start and reaches from every
+    start each location that the world without crossings reaches with these settings (with the default settings,
+    every location: VERIFIED 2026-11-27). A fixed table (mode "links", or a crossing seed) is tried once. Returns
+    (links, xfacts, W, base): base {start: [locations no table is asked to reach: the world without crossings does
+    not reach them either]}. Raises FillError when no table passes. Mutation beatable_only: the rule before batch 16
+    (beatable with every item; nothing asked of the locations)."""
+    V = world_for(s, goal_souls, data, None)
+    every = [it.id for it in pool] + [it.id for it in F.drop_items(V)]
+    base, _ = unreached(V, cat, s, every)
+    tried, why = [], ""
+    for attempt in range(CROSSING_ATTEMPTS):
+        links, xfacts = crossings_for(s, seed, data, attempt)
+        if links in tried:
+            break
+        tried.append(links)
+        W = world_for(s, goal_souls, data, links)
+        cut, beat = unreached(W, cat, s, every)
+        lost = {h: [l for l in cut[h] if l not in set(base[h])] for h in cut}
+        if F.MUTATION == "beatable_only":
+            lost = {h: [] for h in cut}
+        if all(beat.values()) and not any(lost.values()):
+            return links, xfacts, W, base
+        why = "; ".join("%s's start: %s, %d locations cut off%s" % (
+            h, "beatable" if beat[h] else "not beatable", len(lost[h]), " (%s ...)" % ", ".join(lost[h][:4])
+            if lost[h] else "") for h in cut)
+    raise F.FillError("seed %d: none of %d link tables is beatable and reaches every location from every start "
+                      "holding every item; the last: %s" % (seed, len(tried), why))
 
 
 def generate(settings, seed, data):
@@ -80,11 +131,7 @@ def generate(settings, seed, data):
     cat = I.Catalogue(data.json("pool"))
     pool, facts = I.build_pool(cat, s, _stream(seed, s, data, "chaos ring").random())
     goal_souls = F.roll_goal_souls(cat, _stream(seed, s, data, "graham"), s)
-    for attempt in range(CROSSING_ATTEMPTS):     # a link table whose world cannot be won even with everything: next
-        links, xfacts = crossings_for(s, seed, data, attempt)
-        W = world_for(s, goal_souls, data, links)
-        if all(F.Filler(W, cat, s).run(h, {}, [it.id for it in pool]).beatable for h in s["starts"]):
-            break
+    links, xfacts, W, base = link_table(s, seed, data, goal_souls, cat, pool)
     W_fill = world_for(s, goal_souls, data, None) if F.MUTATION == "crossings_ignored" else W
     # lane D, 2026-11-23 (the lead: "Items that are given only as drops should still exist in the item pool like any
     # other"; "Shuffle Aria's drops in"): each item slot's own item joins the pool, placed like any other item
@@ -116,19 +163,24 @@ def generate(settings, seed, data):
         filler = checker
     report = filler.verify(placement, s["starts"])
     for sh, r in report.items():
+        lost = [l for l in r["unreached"] if l not in set(base.get(sh, ()))]    # lane R: the seed's own items too
+        if F.MUTATION == "beatable_only":
+            lost = []
         if not r["beatable"] or not r["beatable_without_drops"] or r["missing"] or r["finale_progression"] or \
-                r["drop_progression"]:
+                r["drop_progression"] or lost:
             raise F.FillError("seed %d fails its sweep from %s's start: beatable %s, without drops %s, %d needed items "
-                              "not collected, %d after the point of no return, %d at an enemy's drop" % (
+                              "not collected, %d after the point of no return, %d at an enemy's drop, %d locations "
+                              "not reached" % (
                                   seed, sh, r["beatable"], r["beatable_without_drops"], len(r["missing"]),
-                                  len(r["finale_progression"]), len(r["drop_progression"])))
+                                  len(r["finale_progression"]), len(r["drop_progression"]), len(lost)))
     counted = {i: n for i, n in sorted(need.items()) if i in prog and sum(x.id == i for x in pool) > 1}
     facts.update({"left_out": getattr(filler, "left_out", []), "hint_at": filler.hint_at, "counted": counted,
                   "links": links, "crossings": xfacts})
     spec = seedspec.build(W, cat, placement, s, seed, code, data.version, facts, goal_souls)
     seedspec.validate(spec)
-    return Result(spec, spoiler.text(spec, W, placement, report, prog, filler.start, counted),
-                  code, report, W, prog, list(filler.prog_locs), counted)
+    text = spoiler.text(spec, W, placement, report, prog, filler.start, counted,
+                        ends=CE.world(data.json("crossing_ends")))   # lane R, batch 16: the crossings in words
+    return Result(spec, text, code, report, W, prog, list(filler.prog_locs), counted)
 
 
 def generate_json(settings_json, seed, texts):

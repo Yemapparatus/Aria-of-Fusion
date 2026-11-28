@@ -195,8 +195,8 @@ fusion_hook_roomreset_loading:
     bx      r0
 1:
 .if AOF_HERO_UNITS && AOF_SAVE_LAYER
-    ldr     r3, =fusion_swap_blocks_cleanup @ R2 batch 14, lane SW (blocks.c): an ordinary room load: a swap's kept
-    bl      9f                          @ blocks are Fusion's own again
+    ldr     r3, =fusion_swap_blocks_room_load   @ R2 batch 14, lane SW (blocks.c): an ordinary room load: a swap's
+    bl      9f                          @ kept blocks are Fusion's own again (batch 16, lane K: only after a swap)
     movs    r2, #0                      @ the door tail's camera x/y value, as on the vanilla path
 .endif
     ldr     r0, =fusion_roomreset_door_tail

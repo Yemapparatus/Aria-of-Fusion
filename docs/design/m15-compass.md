@@ -230,3 +230,81 @@ row taken, no save-chip byte, no IWRAM.
 2. **No label** (recommended: no icon, as Fuse's): "Match Fuse". As built.
 
 No question is open.
+
+## 9. Batch 16 (2026-11-27, lane C): the compass in the Stormy Towers, and in every castle room
+
+The lead (`00-lead-directives.md`, 2026-11-27, playtest notes on release 344b): "I lost my soul compass in Stormy
+Towers".
+
+### 9.1 Reproduced, and why
+
+On the lead's seed (`AOF1-zKqLNrEwtDQwNjI3NzO0NDE1NNapVkpOLC7JSY0vSMxJLSlJVbJSKq7MLcjIz6tUqtVRMjYxSVKKBQA`, built
+from m1 43eaa87 with `make rando-bundle` and the patcher, image SHA-1 a92e4f97), New as Soma, then every castle room
+by Aria's room request (`tools/spikes/c16-compass/sweep.py`), and the Stormy Towers and the other rooms below as Samus
+(the swap at 00-14's statue): in **23 rooms the compass and the Doppelganger mark are not drawn, for either hero**,
+though the HUD stands as in play: 04-00 and 04-10 (the Stormy Towers), 05-14, 06-04, 06-05, 06-10, 06-12, 06-13,
+06-14, 06-21, 06-22, 06-25 (the Clock Tower's gears), 07-37, 11-00, 11-07, 11-20, 11-32 to 11-35, 11-38 to 11-40.
+VERIFIED (run; pictures: in 04-02 the number beside her HP, in 04-10 none).
+
+In each of them BG2 is a mode-1 affine layer of 8-bit tiles on char base 0 (BG2CNT 0x7EC2, 0x5EC1, 0x5EC2, 0x7EC3 or
+0x5E81; set up and shown, or set up only in 05-14 and 11-32) whose map names its tiles up to 255, so its graphics fill
+VRAM 0x06000000-0x06003FFF (`tiles.py`) and BG0 tiles 0x38-0x3A, the mark's and the compass's, are the sky's there.
+Lane PA's fix of batch 14 (the broken sky in 04-00, `m15-playtest-castle.md` 12) made both draw nothing while such a
+layer is set up: the sky was kept whole and the compass lost. VERIFIED (the sweep's registers; the code). Nothing
+held or worn changes it: the castle's count reads only the table and Aria's flags (`aria_compass_left`), and the place
+test only the display registers and the HUD's flag. INFERRED from the code.
+
+The sweep also showed what does hide the compass rightly: a scene (the HUD hidden: gEwramData+0x42C bit 5, BG0 on
+char base 1), a door's transition, Chaos's room 11-40 (its scene hides the HUD).
+
+### 9.2 Where the three tiles go instead
+
+An affine layer's tiles (64 bytes, at most 256) end at 0x06003FFF. BG0's own half above it (its tiles 0x200-0x3FF of
+char base 0: the HUD's 0x208-0x24C, Aria's text boxes from 0x280, the scenes' portraits up to 0x3DF) was sampled for
+pixels and for BG0's map naming a tile (`free.py`): as Soma 1,229 samples (every room, the opening scene's text, the
+statue's question), as Samus 12,119 (sectors 0-5 whole, 6-9 in part, her HUD and the swap): **tiles 0x3E0-0x3EF never
+held a pixel nor were named**. Scenes reach 0x3F0-0x3F3 (03-06's), the pause menu's SWAP label and the SOULSET mark
+are 0x3F0-0x3F5 and 0x3F8-0x3FB while the menu shows (`R2-ram.md`). VERIFIED (run, on the lead's image).
+
+### 9.3 Built (`src/aria/compass.c` `aria_hud_tiles`, used by the compass and `doppel.c`'s mark)
+
+Where the mark and the compass are drawn: nowhere (outside play, BG0 not the HUD's, the HP display hidden, or a text
+layer set up on char base 0, which can name any BG0 tile); **BG0 tiles 0x3E0-0x3E2** (VRAM 0x06007C00-0x06007C5F)
+when an affine layer (mode 1's BG2, mode 2's BG2 and BG3) is set up on char base 0; tiles 0x38-0x3A otherwise, as
+before. The cells stay (4, 3), (6, 3), (7, 3); a cell naming either place's tile is emptied when nothing is drawn. The
+compass's last drawing keeps the place too (EWRAM 0x0203F2BA, +2 of its granted 8 bytes, unused before). PA's
+breakage `ARIA_MUT_DG_MARK_SHOWN_ONLY` keeps its meaning (the test of before batch 14, the first place).
+Breakages: `ARIA_MUT_CP_SKY_NONE` (nothing there, as before) and `ARIA_MUT_CP_SKY_LOW` (the first place there too).
+
+### 9.4 The check `compass-rooms` (`tools/emu_checks/compass_rooms.py`, about a minute)
+
+The compass check's image. New as Soma and New as Samus (Sector 1's west tube into the castle) each visit the 23 rooms
+above; four more sessions of New as Soma visit all 343 castle rooms. In each room, once the HUD stands as in play
+(Aria's own conditions for its HP display), the cells must show the number wanted (`compass.py`'s count from the
+vanilla ROM's room lists and Aria's flags, read against the ROM's small font), the mark (Soma) the tile before them
+with his set's letter, and in the 23 rooms BG2 must be the affine layer on char base 0 and no store of our code may
+reach VRAM 0x06000700-0x0600075F from the room's request on (the tracer's watch). A scene left running by the check's
+own request leaves Aria's scene hold and hidden HP display set; the check clears them once the hero is controllable
+in the next room, as the scene's end does (a player cannot leave a room during its scene).
+
+VERIFIED (run): PASS: 22 of the 23 rooms judged for each hero (11-40's scene hides the HUD), 333 of 343 in the sweep,
+every judged room right. `COMPASS_ROOMS_MUTATE=sky-none` FAILS (66 problems: the number not shown in the 22 rooms,
+for both heroes and in the sweep), `=sky-low` FAILS (66: 24 stores of ours into the sky's tiles in each room).
+`compass`, `soma-stormy-sky`, `doppel-castle`, `doppel-castle-mars-demo`, `doppel-castle-r5`, `soma-menu-r5` PASS.
+Pictures `build/test/compass-rooms/soma-04-10.png`, `samus-04-10.png` and the sweep's own of the lead's seed
+(`build/c16-compass/fix-samus-sky-04-10.png`) looked at: the number beside the HP in the stormy sky.
+
+### 9.5 Resources
+
+Granted by the coordinating session (`R2-ram.md`, 2026-11-27): castle VRAM, BG0 tiles 0x3E0-0x3E2 of char base 0
+(0x06007C00-0x06007C5F), only in rooms where an affine layer uses char base 0, while the HUD stands as in play (the
+mark's and the compass's there), measured free above; and EWRAM 0x0203F2BA (+2 of the compass's own 8 bytes). Rows in
+`m3-heroes.md` 6. No other new resource (the cells are the mark's and the compass's own).
+
+### 9.6 Not done, not run
+
+- The lead's seed played through: the rooms were reached by Aria's room request, not walked; scenes were gone through
+  with A and START.
+- Samus's free-tile samples cover sectors 0-5 whole and 6-9 in part (the session's minute ran out); the check's Samus
+  session covers the 23 rooms.
+- The full suite.

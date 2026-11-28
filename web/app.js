@@ -476,8 +476,15 @@ function makeControl(f) {
       commit(n);
     };
     ctl.inputs.push(inp);
-    ctl.write = (v) => { inp.value = v === null || v === undefined ? "" : String(v); };
-    help.textContent = (f.help ? f.help + " " : "") + "From " + f.min + " to " + f.max + ".";
+    const base = (f.help ? f.help + " " : "") + "From " + f.min + " to " + f.max + ".";
+    // `total` (the Metroids: the vampire one behind Graham on top of the scattered ones): the sum beside the range
+    const total = (v) => !f.total || typeof v !== "number" ? "" :
+      " " + f.total.text.replace("{n}", String(v === 0 ? f.total.add_at_zero : v + f.total.add));
+    ctl.write = (v) => {
+      inp.value = v === null || v === undefined ? "" : String(v);
+      help.textContent = base + total(v);
+    };
+    help.textContent = base;
     wrap.append(el("label", { for: id, text: f.label }), inp, help);
   } else if (f.kind === "bool") {
     const cb = el("input", { id, type: "checkbox" });

@@ -7,7 +7,7 @@ note of the same playtest is judged by x-elevators-* (x_crossings.py).
 seed-station-pictures  "There are wrong pickup graphics on the station. Morph ball looked like a missile tank, speed
         booster looked like a pb tank. Use the sprites from MARS for those pickups", "There was also a pb tank that
         looked like a missile tank". Every station location of the seed against the item its spoiler names there (the
-        spoiler's "Every location" lines, each matched to the SeedSpec's location by its label):
+        spoiler's "Every location" lines, each matched to the SeedSpec's location by the id it ends with):
           image  a minor spot (a tank spot) holding one of MARS's items: MARS's minor table (MARS address 0x087FF004's
                  array) holds that item and MARS's own picture of it (its sprite byte; MARS draws a minor spot by it,
                  tank-majors.s LoadTankGfx); a major spot: MARS's major table holds the item (MARS draws a major by its
@@ -23,8 +23,9 @@ seed-station-pictures  "There are wrong pickup graphics on the station. Morph ba
                  RoomTanks sprite the one the table sets (1), and its tiles none of MARS's frames of any item.
 seed-castle-boxes  "There was a pb tank pickup in corridor with no text label". In the Castle Corridor (the probe's
         hand-over to bound-00-04-left), for each hero (Soma; Samus made the hero by the probe), every kind of Samus item
-        the castle can hold (MARS's upgrades 1-26, the infant Metroid, the Charged Swing) dropped beside the hero as a
-        drop of ours (pickups.c sm_pk_drop, through the probe's CALL) and taken: Aria's box asks for a text id of ours,
+        the castle can hold (MARS's upgrades 1-26, the infant Metroid, the Charged Swing, and since lane V the vampire
+        Metroid) dropped beside the hero as a drop of ours (pickups.c sm_pk_drop, through the probe's CALL) and taken:
+        Aria's box asks for a text id of ours,
         the name the text gate gives for it has no "Samus: " (the lead, 2026-11-22), and Aria's box draws all of it:
         the box's text row (BG0 map row 0x13, screen base 0x0600E000) holds ceil(w / 8) text tiles, w the name's width
         by Aria's own glyph table (the user's ROM, 0x080E2EC0 +1, the table cvaos sub_08040C60 reads), and its last
@@ -37,8 +38,16 @@ Mutations:
                                          differs from its item.
   AOF_TEST_MUTATE=check:soma-pic         the seed's image built with SOMA_MUT_PK_PIC_HERS (MARS's tank for Samus at
                                          his spots, as before R2): seed-station-pictures fails at his spots.
-  PLAYTEST_MUTATE=prefix (SM_PK_MUT_PREFIX)  "Samus: " back before her names in Soma's take's box: seed-castle-boxes
-                                         fails at the Power Bomb Tank.
+  PLAYTEST_MUTATE=prefix (SM_PK_MUT_PREFIX and SM_PK_MUT_FMSG_NAME)  "Samus: " back before her names in Soma's
+                                         take's one-line box, which batch 16's two-line box replaced for her abilities
+                                         and tanks (so the old box is built back too): seed-castle-boxes fails at the
+                                         Power Bomb Tank (and at every kind the two-line box should show).
+  PLAYTEST_MUTATE=fmsg-name (SM_PK_MUT_FMSG_NAME)  batch 16: Aria's one-line name box again for her abilities and
+                                         tanks: seed-castle-boxes fails at each of them.
+  Batch 16 (m14-foreign-items.md 14): her abilities and tanks show the castle's two-line box of vanilla Fusion's
+  message for either hero (src/aria/fmsg.c): for those kinds the box must come up for that kind with two lines and
+  close with A (castle-messages compares the text with the vanilla ROM's); the infant Metroid, the security levels
+  and the Charged Swing keep Aria's one-line box, judged as above.
 seed-canister-slots (batch 14, m15-playtest-seed.md 7-9): the Charged Swing's canister in Catacombs stands whole, the
         Charge Core Arena's canister keeps out of the Charge Beam Core-X's slots and colours, and a canister with no
         slot shows the whole canister halved; its own docstring has the steps and its three mutations
@@ -70,6 +79,7 @@ import projconfig  # noqa: E402
 import soma_pickups as SOMA_PK  # noqa: E402
 from rando.gen import core as gen_core  # noqa: E402
 from rando.gen import data as gen_data  # noqa: E402
+from rando.gen import spoiler as gen_spoiler  # noqa: E402
 
 SEED = 1
 BASE = "mars-demo"                       # what must be present: MARS's base patch, its patcher, its packages
@@ -99,9 +109,13 @@ BOX_ID, BOX_DRAW = 0x02000420, 0x02000423        # gEwramData unk_420 (the box's
 BOX_TEXT_ROW = 0x0600E000 + 0x13 * 0x40          # BG0 screen base 28, the box's middle row (cvaos sub_0800E0E8)
 BG0_TILES = 0x06000000
 TEXT_FIRST = 0x7F00
-KINDS = list(range(1, 27)) + [28, 29]            # MARS's upgrades 1-26, the infant Metroid (28), the Charged Swing (29)
+KINDS = list(range(1, 27)) + [28, 29, 30]        # MARS's upgrades 1-26, the infant Metroid (28), the Charged Swing (29),
+#                                                 the vampire Metroid (30; lane V, 2026-11-27)
 CORRIDOR = "bound-00-04-left"                    # a Castle Corridor arrival (the castle's 00-04)
 ONCE = 400                                       # drop-once bits used by the check (no seed slot reaches them)
+FMSG = 0x0203F200                                # src/kernel/include/fmsg.h: the castle's two-line box (batch 16)
+FMSG_KIND = lambda up: up in (2, 3, 4, 6, 7, 8, 10, 11, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26)  # noqa
+#                                                  (fmsg.h fmsg_entry: her abilities and tanks)
 
 
 def _unavailable():
@@ -114,16 +128,12 @@ def seed_spec():
 
 
 def spoiler_items(spec, spoiler):
-    """{location id: the item name the spoiler's "Every location" line gives}, matched in order by label."""
-    lines = spoiler.splitlines()
-    at = lines.index("Every location") + 1
-    out = {}
-    for loc, line in zip(spec["locations"], lines[at:]):
-        label = loc["label"] or loc["id"]
-        if not line.startswith("  " + label):
-            raise RuntimeError("the spoiler's line %r is not %s's" % (line, loc["id"]))
-        rest = line[2 + len(label):].strip()
-        out[loc["id"]] = rest[:rest.index(" (")]
+    """{location id: the item name the spoiler's "Every location" line gives}, each line matched to its location by
+    the id it ends with (lane R, batch 16: the log names places in plain words; gen/spoiler.py location_items)."""
+    out = gen_spoiler.location_items(spoiler)
+    missing = [loc["id"] for loc in spec["locations"] if loc["id"] not in out]
+    if missing:
+        raise RuntimeError("the spoiler's \"Every location\" has no line for %s" % ", ".join(missing[:5]))
     return out
 
 
@@ -351,6 +361,25 @@ def take_box(s, fn, k, up, img, info, rom):
     if not r["made"]:
         return r
     r["taken"] = s.onto_him(new[0], 60)
+    if FMSG_KIND(up):
+        # batch 16 (m14-foreign-items.md 14): her abilities and tanks show the castle's two-line box of vanilla
+        # Fusion's message (src/aria/fmsg.c), for either hero; castle_messages.py compares its text with the vanilla
+        # ROM's. Here: it comes up for this kind with two lines of ink, and A closes it.
+        for _ in range(30):
+            if t.read(FMSG, 8) == 2:
+                break
+            t.run(1)
+        t.run(4)
+        b = bytes(t.mem(FMSG, 0x70))
+        r["fmsg"] = {"phase": b[0], "up": b[3], "cols": b[8],
+                     "lines": [b[o:o + 48].split(b"\x0a")[0][2:].decode("latin-1") for o in (0x10, 0x40)]}
+        t.run(30)
+        t.keys("A")
+        t.run(2)
+        t.keys("none")
+        t.run(6)
+        r["fmsg"]["closed"] = t.read(FMSG, 8) == 0
+        return r
     for _ in range(30):
         if not t.read(BOX_DRAW, 8) and t.read(BOX_ID, 16) >= TEXT_FIRST:
             break
@@ -397,6 +426,14 @@ def castle_boxes_session(img, img_bytes, info, out, hero, P, rom):
             if not r["made"] or not r.get("taken"):
                 P.append("%s: the drop was not made or not taken: %r" % (what, r))
                 continue
+            if FMSG_KIND(up):
+                f = r.get("fmsg", {})
+                if f.get("phase") != 2 or f.get("up") != up or not all(f.get("lines", ["", ""])) \
+                        or not f.get("closed"):
+                    P.append("%s: no two-line box of its message, or A did not close it: %r" % (what, f))
+                if up == 26:
+                    t.shot(os.path.join(out, "%s-power-bomb-tank.png" % hero))
+                continue
             if "text" not in r:
                 P.append("%s: Aria's box asks for no text id of ours: %r" % (what, r))
                 continue
@@ -419,12 +456,15 @@ def seed_castle_boxes(check="seed-castle-boxes"):
     out = C.out_dir(check)
     P = []
     spec, _ = seed_spec()
-    mut = os.environ.get("PLAYTEST_MUTATE") == "prefix"
-    img, info = seed_image(check, spec, defines={"SM_PK_MUT_PREFIX": 1} if mut else None)
+    mut = os.environ.get("PLAYTEST_MUTATE") or None
+    defs = {"prefix": {"SM_PK_MUT_PREFIX": 1, "SM_PK_MUT_FMSG_NAME": 1}, "fmsg-name": {"SM_PK_MUT_FMSG_NAME": 1}}
+    if mut and mut not in defs:
+        raise ValueError("PLAYTEST_MUTATE must be one of %s" % ", ".join(defs))
+    img, info = seed_image(check, spec, defines=defs[mut] if mut else None)
     with open(img, "rb") as f:
         img_bytes = f.read()
     rom = SOMA_PK.aria_rom()
-    res = {"seed": SEED, "seed_code": spec["seed_code"], "mutation": "prefix" if mut else None}
+    res = {"seed": SEED, "seed_code": spec["seed_code"], "mutation": mut}
     for hero in ("soma", "samus"):
         res[hero] = castle_boxes_session(img, img_bytes, info, out, hero, P, rom)
     res["problems"] = P

@@ -22,7 +22,20 @@
  * fusion_quicksave) and before the next live copy is written, so outside the swap's own room visit the blocks are
  * Fusion's again (they reform as they would after leaving the room).
  * Breakage (tools/emu_checks/swap_menu.py, swap-blocks): FUSION_MUT_SWAP_BLOCKS_BACK (nothing kept: the blocks come
- * back, as before). */
+ * back, as before).
+ *
+ * R2 batch 16, lane K (the lead, 2026-11-27: "Missile block guarding min--fridge re-formed when I went to exit. Ensure
+ * blocks that are supposed to stay broken do so"; docs/design/m14-swap.md 11). Fusion keeps one invariant on these
+ * lists that the cleanup above broke: a list holds exactly its count of entries and every byte after them is 0xFF
+ * (mf block.c BlockStoreSingleNeverReformBlock appends at the first entry whose room is 0xFF and writes no new end;
+ * SramWrite_WorldData saves count x 3 bytes, rounded up to 4; SramRead_WorldData fills the lists with 0xFF and reads
+ * them back). The cleanup moved the entries after a marker down and ended the list with one 0xFF, leaving the swap's
+ * old entries behind it; Fusion's next never-reform block took that end, the old entries became part of the list
+ * again past its count, and the next block after them lay past the count: the next store (a swap, a crossing, a save)
+ * dropped it, and the block came back (measured in 5/45, Flooded Tower's missile block beside the Mini-Fridge: tools/
+ * spikes/batch16-k/nr_probe.py drift). Now the cleanup fills everything after the kept entries with 0xFF and sets the
+ * count to them, and a swap's keeping sets the count to the list's own length, so the count and the list agree at
+ * every store. Breakage (tools/emu_checks/blocks_stay.py): FUSION_MUT_NR_OLD_CLEANUP (the cleanup of batch 14). */
 #include "kernel.h"
 #include "crossings.h"
 
@@ -68,11 +81,65 @@ static u32 breakable(u32 clip)
         || (clip >= 0x70 && clip <= 0x77);
 }
 
+extern volatile u8 fusion_nr_pending;            /* symbols.txt 0x020334FC: InitializeGame zero-fills it */
+void fusion_swap_blocks_cleanup(void);
+
+/* An ordinary room load (hooks.s fusion_hook_roomreset_loading). Markers reach the lists only through a swap: its
+ * keeping writes them just before the hand-over, and its re-entry (crossing.c fusion_resume_swap) loads them back
+ * and sets fusion_nr_pending; every other copy Fusion loads was stored after a cleanup (an exit's live copy, a save,
+ * the checkpoint a death, a Continue or a warp restores). So the first ordinary room load after a swap tidies the
+ * lists and every other one does nothing at all: cheaper than batch 14's walk, which ran at every room load. (Lane I,
+ * 2026-11-27: the walk to every list's full length made Soma's elevator ride end a frame late on the MARS demo.) With
+ * FUSION_MUT_NR_OLD_CLEANUP, batch 14's walk at every room load, as before. */
+void fusion_swap_blocks_room_load(void)
+{
+#ifndef FUSION_MUT_NR_OLD_CLEANUP
+    if (!fusion_nr_pending)
+        return;
+    fusion_nr_pending = 0;
+#endif
+    fusion_swap_blocks_cleanup();
+}
+
 /* Take every marker and its entries out of every area's list (the list compacted, its end mark moved). */
 void fusion_swap_blocks_cleanup(void)
 {
     u32 a, max, r, w;
 
+#ifndef FUSION_MUT_NR_OLD_CLEANUP
+    for (a = 0; a < AREA_COUNT; a++) {
+        u8 *l = list_of(a, &max);
+        u32 n = NR_COUNT[a], e;
+
+        if (n > max)
+            n = max;
+        for (r = w = 0; r < n && l[r * NR_ENTRY] != 0xFF; ) {
+            if (l[r * NR_ENTRY] == MARK_ROOM && l[r * NR_ENTRY + 2] == MARK_TAG) {
+                r += 1u + l[r * NR_ENTRY + 1];
+                continue;
+            }
+            if (w != r) {
+                l[w * NR_ENTRY] = l[r * NR_ENTRY];
+                l[w * NR_ENTRY + 1] = l[r * NR_ENTRY + 1];
+                l[w * NR_ENTRY + 2] = l[r * NR_ENTRY + 2];
+            }
+            w++;
+            r++;
+        }
+        /* Fusion's invariant: nothing but 0xFF after the count. Only the entries the walk vacated ([w, r): a marker's
+         * run moved down over) can hold anything else: past r the list ended in 0xFF already (the keeping writes its
+         * end after its run). So an ordinary room load with no marker costs only the walk to the list's end, as
+         * batch 14's did (filling every list to its full length made a room load miss a VBlank: lane I's measure,
+         * 2026-11-27, 16 checks a frame late). */
+        if (r > max)
+            r = max;
+        for (e = w * NR_ENTRY; e < r * NR_ENTRY; e++)
+            l[e] = 0xFF;
+        if (NR_COUNT[a] != w)
+            NR_COUNT[a] = (u8)w;
+    }
+    return;
+#endif
     for (a = 0; a < AREA_COUNT; a++) {
         u8 *l = list_of(a, &max);
         for (r = w = 0; r < max && l[r * NR_ENTRY] != 0xFF; ) {
@@ -143,7 +210,11 @@ void fusion_swap_keep_blocks(void)
     l[mark * NR_ENTRY + 2] = MARK_TAG;
     if (used < max)
         l[used * NR_ENTRY] = 0xFF;
+#ifndef FUSION_MUT_NR_OLD_CLEANUP
+    NR_COUNT[area] = (u8)used;                         /* lane K: the count is the list's length, the marker's run in it */
+#else
     NR_COUNT[area] = (u8)(NR_COUNT[area] + 1 + n);     /* SramWrite_WorldData saves count * 3 bytes of the list */
+#endif
 }
 
 #endif

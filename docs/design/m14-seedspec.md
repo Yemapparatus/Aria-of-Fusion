@@ -105,7 +105,8 @@ force out, restoratives first; empty with the defaults, VERIFIED), and 20 locati
 
 `goal`: `graham` (`souls`: one red, one blue, one yellow, each `{"soul", "location", "drop", "holder"}`; `books`:
 Ancient Books 1-3 for red, blue, yellow, each with its `text`), `metroids` (`count`, `required`: equal, "find every
-Metroid"), `point_of_no_return` (`"destruct"`), `end` (`"chaos"`).
+Metroid"; since lane V, 2026-11-27, they count the vampire Metroid too, and `vampire` names its location:
+`m14-vampire-metroid.md`), `point_of_no_return` (`"destruct"`), `end` (`"chaos"`).
 
 - **Graham's three souls are rolled per seed** among that colour's souls of the pool (not a start soul) and handed to
   lane L's world (`graham_souls`), whose Graham event asks for them equipped and the books.
@@ -163,6 +164,9 @@ Settings `crossings` are lane X's options, version 1 (`tools/world_links.py` `re
 `spoiler.txt`: the seed, its code and settings; the goal (the books' text and where each soul is); the link table;
 for each start lane L's spheres (what each round of collection opens), needed items only;
 anything left out; then every location with its item, foreign items and the finale's locations marked.
+Since batch 16 (lane R, `m14-randomizer.md` 11) in plain names: areas by the games' own names, locations as "area -
+place", the crossings by area, each door by its area, room and side (`gen/names.py`); every location line ends with
+its id in brackets (`spoiler.location_items` reads them back), and the last section is the link table by end id.
 
 ## 7. On lane L's world
 
@@ -199,7 +203,7 @@ Grave Keeper (a setting).
 | Key | Default | Values |
 |---|---|---|
 | `crossings` | `{"version": 1, "preset": "default", "pairing": "cross-first"}` | lane X's options (section 5), or a fixed link table |
-| `metroids` | 5 (the lead, 2026-11-21) | 0-20; go mode needs every one |
+| `metroids` | 5 (the lead, 2026-11-21) | 0-20 scattered; go mode needs every one and the vampire Metroid behind Graham (lane V, 2026-11-27: 5 chosen, 6 in all; `m14-vampire-metroid.md`) |
 | `swap` | `"save_rooms"` | `save_rooms` (byte 1) or `never` (byte 0) |
 | `starts` | `["samus", "soma"]` | the heroes the character select offers |
 | `start_items` | Soma: Grave Keeper | each hero's items from New |
@@ -506,12 +510,15 @@ The JSON Schema (draft 2020-12) of SeedSpec version 1, as `tools/rando/gen/seeds
       "count": {
        "type": "integer",
        "minimum": 0,
-       "maximum": 20
+       "maximum": 21
       },
       "required": {
        "type": "integer",
        "minimum": 0,
-       "maximum": 20
+       "maximum": 21
+      },
+      "vampire": {
+       "type": "string"
       }
      }
     },

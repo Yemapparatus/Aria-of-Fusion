@@ -1333,3 +1333,296 @@ The samus-mode image zipped for playtest: **`build/playtest/aria-of-fusion-samus
 SHA-1 88e83b07102b88fc9e44cd1005b26bcf525d4adf.
 
 Count lines (`CLAUDE.md`, `tools/README.md`) at 492 and 499.
+
+## 20. Batch 16 (2026-11-27): the lead's notes on release 344b, lane I3
+
+Lane I3 (`worktree-agent-a5130775e7ec3283b`, from m1 57114cb: 43eaa87, the lanes' base, and the lead's directives
+of 2026-11-27 since, documents only) merged the batch's eight lanes (rows 1-8), ran the suite (18 emulator checks
+failed, 20.2), made one check-side fix of its own (row 9), merged lane K's two fixes and lane F's (rows 10-12) and ran
+everything again (20.3).
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 1 | Lane R (`worktree-agent-a347cd6ecbc858287` a218e0b): every location reachable in every seed (`gen/core.py` `link_table`: a link table that cuts off any location, enemy drops included, from either start holding every item is rolled again; the seed's own items are judged the same way); the spoiler in plain names (`gen/names.py`, `gen/spoiler.py`: the games' area names, crossings by area, room and side, each location line ending with its id, read back by `location_items`; `playtest_seed.py` reads it so); five tests (`TestReach`, `TestSpoilerNames`); `m14-randomizer.md` 11 | ccb252c | none |
+| 2 | Lane K (`worktree-agent-ac4c5b27da4e04576` 3eaaec2 over 7f320e2): every heal heals both heroes (a Core-X: `src/soma/life.c` `core_x_full`; a boss's orb: patch `orb-heal-both` 0x080D6DE4, `swap_hooks.s`, `crossing.c`); no swap during an elevator ride (`menu_swap.c`, `swapmenu.c`, the logic's `W.ride`, one test in `test_rando_logic.py`); a never-reform block stays broken (`src/fusion/blocks.c`); checks `heal-both`, `swap-ride`, `blocks-stay`; `m14-swap.md` 11 | 158f963 | none |
+| 3 | Lane M (`worktree-agent-ac99aa42cfc89edd3` 6d9cd59 over 7042e3f): the steal's souls in Soma's hurt voice (Aria's 411), Lightning Doll from the SO-X's Core-X (`sox.c`), the Mimic's 200-frame freeze lockout (`mirror.c` `mirror_freeze_ok`, `struct Mh` +0xF; `soma.c`, `combat.c`); check `mimic-freeze`, `sox.py`'s steps; `m14-sox.md` 15 | 1faa2bf | none |
+| 4 | Lane G (`worktree-agent-a2dc860a53c5510bc` 9f20b68): the station's pictures (`src/soma/pickups.c`): every canister of a room whole in its one slot, a boss's run-time loads counted only while it lives (Arachnus's arena), the spare BG row shared with MARS's own items of it (Zazabi Speedway's keycard, Crumble City's Metroid); checks `station-pictures-lead`, `station-pictures-sweep`; `m14-foreign-items.md` 15 (13 on the lane's branch) | 7f7036f | none |
+| 5 | Lane C (`worktree-agent-a7fe3fc6f13720ad2` 643fcb7 over f5047d7, f416b79, 0d28dc7, bbfb528): the compass and the mark over an affine sky (`compass.c` `aria_hud_tiles`; the Stormy Towers); Soma's take of a Samus item on the station shows MARS's own message; the castle's two-line box of a Samus item's vanilla Fusion message for either hero, the world stopped while it waits for A (`src/aria/fmsg.c`, `src/kernel/include/fmsg.h`, `src/samus/pickups.c`, `doppel.s`); `compass` and `rando-candles` press A at it; checks `castle-messages`, `compass-rooms`, `foreign-messages`; `m14-foreign-items.md` 13-14, `m15-compass.md` 9 | 2d7a9be | `m14-foreign-items.md` (20.1) |
+| 6 | Lane F (`worktree-agent-a1a1c3efde64e7e14` 9cdf99f over 8ca9cb5): Samus's lag in the castle (her swap's windows narrowed to what her update touches, the kinds scan skipping empty slots; the tracer's access map and timed watch, `tools/sram_trace.c`); check `samus-lag-mars-demo`; `samus-chaos2-orbs-mars-demo` made timing-proof; `m5-samus-speed.md` 11 | 34e866e | none |
+| 7 | Lane S (`worktree-agent-ab784b62e42103c20` b009980): the full-size ship in 05-07 with its tractor beam (Save, Swap and Cancel as in the docking bay; the landing's own question Save and Swap), its flashing underside; Hammer's lines and the ship's questions hold the hero and keep the pause shut (`ship.c`, `swap.c`); checks `hammer-hold-00`, `-samus`, `-soma`, `ship_garden.py` rewritten; `m14-ship-garden.md` 9 | ac7d967 | `m3-heroes.md` 6 (20.1) |
+| 8 | Lane V (`worktree-agent-aa980a0146eb27f4b` 2f45bbb over 4378ecf, 3ef188e): the vampire Metroid behind Graham (`aria.loc.item_66`, placed before the fill, never in the pool; go mode needs the chosen number plus it, 0 chosen: it alone), pale with red eyes in an OBJ palette row of its own in 09-00 (`src/samus/pickups.c` `vamp_row`, `tools/samus_pickups.py`); the patcher's tables, the page's total; check `vampire-metroid`; five tests (`TestVampire`, `VampireTableTest`, `test_metroids_in_all`); `m14-vampire-metroid.md` | 73d375b | `tools/rando/gen/spoiler.py`, `tools/tests/test_rando.py` (20.1) |
+| 9 | The integration: `station-pictures-lead` writes the lead's Disc Armor as a second copy (20.2) | 702d238 | - |
+| 10 | Lane K's first fix (ec3ca41): the cleanup walks each list only to its end | bd53cfc | none |
+| 11 | Lane K's second fix (89fa106): an ordinary room load does no list work unless a swap's re-entry loaded a copy that may hold markers (`fusion_nr_pending`, Fusion EWRAM 0x020334FC, the Fusion unit's slice; `src/fusion/symbols.txt`, `crossing.c`, `hooks.s`) | 9b09d4b | none |
+| 12 | Lane F's fix (d16e266, over 702d238): `castle-messages` B's walk turns round first; check `samus-swap-same-mars-demo` (her trace identical with narrowed and full windows, 474 passes; mutation `samusdata`, `SM_MUT_SWAP_DROP_SAMUSDATA`) | 09205a3 | none |
+
+**Where the lanes meet** (VERIFIED, read in the diffs and `m3-heroes.md` 6, unless marked):
+- One new patch site, lane K's `orb-heal-both` (0x080D6DE4; `make guards` 408 = 407 + 1). New RAM, each byte claimed
+  once: K's `fusion_nr_pending` (Fusion EWRAM 0x020334FC, after lane SW's L+R count at 0x020334FB); M's `struct Mh`
+  +0xF (IWRAM 0x03006C4F) and `struct Sox` +0x2B (a pad); C's Aria EWRAM 0x0203F200-0x0203F26F (`fmsg.h`) and +2 of
+  the compass's 8 bytes (0x0203F2BA); F's Samus control block +0xF4 bit 1; S's `aria_ship_state` +6, +A and +4 bit
+  0x20.
+- Graphics: S's ship takes OBJ slot 10 (tiles 0x300-0x30F) and shadow OAM entries 98-127 in 05-07, besides X2's
+  slots 8-9 and rows 12-13 there; V's vampire Metroid takes OBJ palette row 13 in 09-00 only, while it stands untaken
+  and Aria's slot 5 is free. Different rooms, so the two rows 13 never meet (INFERRED). C's box uses the statue's
+  glyph area and BG0 map rows 5-8 only while it is up; its compass, BG0 tiles 0x3E0-0x3E2 in the affine-sky rooms. G's
+  canisters take four more tiles of their own slot on the station.
+- **The pause and the world stop (C and S)**: C's box clears gEwramData+0xA074 bit 1 and sets bit 0 while it is up,
+  putting both back as they were at its close; S's holds clear bit 1 and set it again only from the code that cleared
+  it (`ship.c` `release` with its own hold flag; `swap.c` `landing_release`). The box opens only with
+  `aria_swap_state` +0 and +5 both 0 and no scene bit (`fmsg.c`), and S's beam question sets +5 and its lift holds
+  with scene bit 0, so the box waits for them; while the box holds (scene bit 0), the standing ship's beam takes nobody
+  (`ship.c`). So the two never hold at once (INFERRED from the code); `castle-messages`, `hammer-hold-*` and
+  `ship-garden-*` pass together (VERIFIED, 20.3).
+- The vampire Metroid (V, kind 30) keeps Aria's own item box: `fmsg_entry(30)` is 0 (C's table covers kinds 2-26),
+  as the lead's "Keycards, the Metroids and the Charged Swing keep their own boxes".
+- At the SO-X's Core-X K and M meet: K fills both heroes from `soma.c` `omega_frame`'s (1000, 1000, 0) refill, M's
+  return gives his souls and Lightning Doll; `sox-omega` records the first and judges the second; it passes.
+
+### 20.1 The conflicts
+
+- **C into `m14-foreign-items.md`**: lanes G and C each wrote a section 13. C's keep 13 and 14 (its code cites them);
+  G's became 15, after them, and its five references follow (three comments in `src/soma/pickups.c`, the docstring of
+  `station_pictures.py`, `m3-heroes.md` 6, `docs/README.md`): comments and prose only. G's 15.6, the question the
+  lead has since answered, is marked answered ("Keep it whole").
+- **S into `m3-heroes.md` 6**: three neighbouring RAM rows; the compass row is C's (its +2), `aria_swap_state`'s and
+  `aria_ship_state`'s are S's (neither side had changed the other's rows: compared with 43eaa87's).
+- **V into `spoiler.py` and `test_rando.py`**: the settings line keeps R's crossings ("45 crossings, each both ways")
+  and takes V's "5 Metroids scattered, 6 needed"; the books are R's lines; V's vampire Metroid line goes under R's
+  Graham lines, its place in R's names ("The vampire Metroid: Top Floor - Boss Black Panther (behind Graham), one of
+  the 6"). Both mutation lists are kept; V's spoiler assertions follow R's names and layout and read the location back
+  through `location_items`. R's `TestReach` sweep holds the placements made before the fill (`cat.fixed`), as the
+  generator's own sweep does (`Filler.run`): without them no table was beatable "with every item", the vampire
+  Metroid being in no pool. Mutations still failing, VERIFIED: `beatable_only` (`TestReach`), `fuse_names`
+  (`TestSpoilerNames`), `vampire_in_pool`, `vampire_uncounted`, `vampire_not_alone` (`TestVampire`).
+
+### 20.2 The first full run (73d375b) and its failures
+
+`make test-emu JOBS=10` (25 min): **495 of 513 PASS, 18 FAIL**, none skipped (VERIFIED).
+- **16 a frame late, lane K's `blocks.c`**: `hero-sound-native` (and `-mars`), `samus-native-fusion` (`-mars`,
+  `-mars-demo`), `soma-native` (`-mars`), `soma-panel` (`-mars-demo`), `soma-reds5`, `soma-reds5b`, `soma-reds6`,
+  `soma-reds-missile-a`, `soma-souls-blue`, `-bp`, `-pe`. With the hero units Fusion's frame counter first ticked at
+  frame 20 against 19 from the cold boot, and a ride took a frame more. VERIFIED, run in `git archive` copies: lane
+  K's head alone fails `samus-native-fusion` and `soma-native`, lanes M and G alone pass both, batch 15's tree passes
+  the first; K's head with every other file of K's put back still fails; the merged tree with batch 15's `blocks.c`
+  passes all 16. The cause, K's own account: the cleanup at every ordinary room load filled every area's list to its
+  full length (about 4 KB of EWRAM). K's first fix (row 10) left `soma-panel-mars-demo` a frame late (Samus 275,
+  Soma 276 frames of the ride; VERIFIED twice, and on K's head alone); after the second (row 11) all 16 pass, with
+  `blocks-stay`, `swap-blocks`, `swap-ride` and `heal-both` (VERIFIED, at 9b09d4b).
+- **`castle-messages` B, lanes F and C**: Samus walked -20 px after the box against -34 before; it passed at C's merge
+  and failed from F's. VERIFIED in a copy of F's merge: with F's breakage `SM_MUT_SWAP_FULL` (full windows) -30 and
+  -31, PASS; with `SM_MUT_KINDS_EVERY_SLOT` the same failure. Lane F found no byte: the traces of the two swaps are the
+  same pass for pass until one image loses a pass to lag, and a pass further she runs off 00-05's ledge (m1 with a
+  50-iteration delay fails the same way); the check's walk now turns round first (row 12). Its mutations `name-box`
+  and `no-stop` still FAIL (VERIFIED, at 09205a3).
+- **`station-pictures-lead`, stale**: since R and V seed 1 holds Disc Armor (aria.429) only at Curly's item drop 2,
+  and `lead_spec` found no fixed spot to move it from. As its docstring says, the item is now written there, a second
+  copy (row 9). PASS; its mutations `row`, `one` and `static` each FAIL on their own judgements (VERIFIED).
+- No other check needed an A press at C's box: none failed for it.
+
+### 20.3 Checked (VERIFIED, run at 09205a3)
+
+- `make test JOBS=10` (30 min in all): **503 unit tests OK (one expected failure, 2.6)**, 503 = 492 + R's 5 + K's 1
+  + V's 5; then **514 of 514 emulator checks PASS** in one run, judged against `--list` (514 names, each named once
+  by a PASS line, no SKIP). 514 = 499 + `blocks-stay`, `heal-both`, `swap-ride` (K), `mimic-freeze` (M),
+  `station-pictures-lead`, `station-pictures-sweep` (G), `castle-messages`, `compass-rooms`, `foreign-messages` (C),
+  `samus-lag-mars-demo`, `samus-swap-same-mars-demo` (F), `hammer-hold-00`, `hammer-hold-samus`, `hammer-hold-soma`
+  (S), `vampire-metroid` (V); none removed. `samus-lag-mars-demo` 50 lag frames of 900 in Graham's fight (at most
+  70); `samus-speed-mars-demo` running and firing: her update mean 74.8 and max 84 lines (budget 84), the hit pass
+  4.6; `soma-cost-mars-demo` 9.08, 10.22. About 22 GB of images deleted after the run.
+- `make guards` 408 of 408.
+- `make web-equal` PASS (data version a6dff00cd3ee31ea; seeds 1-3 6e805b9a, 5571e2af from its code, 439b4e8a).
+  `make web-firefox` PASS on the release (the link walk under the Pages-like server with the service worker active:
+  10 steps, all followed; Firefox 160 headless, seed 1 in 13.1 s, 6e805b9a, the command line's).
+- Seeds 1-40 with the default settings and the release's bundle: all 40 generated, each beatable and reaching every
+  location from both starts (the generator's own report: "All locations are reachable from Samus's start and from
+  Soma's start" in every spoiler); `location_items` reads every location of each, and each goal counts 6 with the
+  vampire Metroid's line.
+- **Seed 1** (`make rando SEED=1` on the release's bundle): code **`AOF1-eQOLNtSprtVRSjRLSVOKBQA`**, image
+  **6e805b9ad2b75aec060cda6458bb8eb1d5479deb** (the worker's under Node and Firefox too), `seedspec.json`
+  073f59678d22e7db8b65c6f80875ee6ebb186c48, `spoiler.txt` 68375a649d11564cb413f6595ccad20d23c62240 (the
+  generator's, run with the bundle, the same), unsupported 0.
+- **The release** (`make web-release` at 09205a3, a clean tree): a new data version, folder
+  **`build/web/release/a6df`** (23 files, 24.2 MB); no ROM window in our files (1858 blobs), Pyodide's windows
+  reported; zip copied to **`build/playtest/aria-of-fusion-web-a6df.zip`**, 15,685,970 bytes (15.7 MB), SHA-1
+  f774ea8f656823908fd81667d015fb644c98c389.
+
+### 20.4 The images, and which merge changed each (VERIFIED, built)
+
+| Built at | `make samus-mode` | `make demo` | `make demo-mars` |
+|---|---|---|---|
+| 57114cb (m1; batch 15's) | f803642b | 7c6f724a | 0ab643ee |
+| ccb252c (R) | f803642b | 7c6f724a | 0ab643ee |
+| 158f963 (K) | a9e95d69 | 06aa2bc4 | da7227d6 |
+| 1faa2bf (M) | 77455329 | bb4a272a | c6a10e9f |
+| 7f7036f (G) | 2800eb07 | bb4a272a | c6a10e9f |
+| 2d7a9be (C) | 58e4b51e | bf17ce40 | 6d224c84 |
+| 34e866e (F) | 35e028d5 | e569cbe9 | a881c263 |
+| ac7d967 (S) | dfe35afc | 79340695 | d31c912a |
+| 73d375b (V) | dfe35afc | 79340695 | d31c912a |
+| bd53cfc (K's first fix) | 9d46b747 | 9a1bb258 | 3a0ac576 |
+| 9b09d4b (K's second fix) | cad000f9 | 4e155e52 | ace65735 |
+| **09205a3 (F's fix)** | **cad000f95bf42a157c0b219dd4e596611fbfbbb6** | **4e155e52205565d49688f20cc7f217eda2852e73** | **ace657355dccaf7d9de664ccb2f101a7a007d34c** |
+
+Every row but the last was built from a `git archive` copy of its commit in a scratch folder; 57114cb's copy gave
+batch 15's three images again (19.3), so such copies build as the worktree does. The last row in the worktree.
+- **R** changes none of the three: only `tools/rando`, its tests and documents.
+- **K**, **M**, **C**, **F**, **S** and K's fixes change all three: their code is in every image with the hero units
+  (INFERRED from where it is compiled).
+- **G** changes only `samus-mode`: `src/soma/pickups.c` is compiled under `SOMA_PICKUPS` (`--soma-pickups`).
+- **V** changes none of the three: `vamp_row` and kind 30 are the one-pool images' (`--one-pool`, the randomizer's).
+- **F's fix** changes none: its `samus.c` lines are its new check's breakage (`SM_MUT_SWAP_DROP_SAMUSDATA`).
+- `ace65735` is the image `samus-lag-mars-demo` measured (its `image_sha1`).
+
+### 20.5 The playtest zips (VERIFIED, made at 09205a3)
+
+- The samus-mode image: **`build/playtest/aria-of-fusion-samus-mode-b16.zip`** (`aria-of-fusion-samus-mode-b16.gba`),
+  9,388,413 bytes, SHA-1 bc914dd3b1ee96286145cc3bf58c1f03a354b3e2.
+- **The endgame save, asked by the lead**: `make sox-playtest-mode` (`m14-sox.md` 11.1): the samus-mode image
+  (cad000f9) and `tools/gomode_save.py --souls 46,3,7`'s save, SHA-1 8132ca3c98bbcf76181b6fa53fbb59441110e215 (the
+  same bytes as 11.1's of 2026-11-22). The tool's Session C on this pair: Continue brings Soma into Main Deck room 44
+  (21 frames from the press to the first lit frame, no title or file frame), his record full (every soul, weapon,
+  armour and item; level 30; the gear 39, 20, 36), his souls 46, 3, 7 in the record and live, Malphas's double jump
+  on; he walks 44, 81, 13, the SA-X boss waits (pose 0x42) and the mirror takes it 93 frames after the ledge.
+  `sox-steal`, `sox-omega` and `mimic-freeze` PASS on this tree (20.3). Zipped with a `README.txt` (how to load the
+  pair, the way from the save to the landing, the batch's changes on the way):
+  `build/playtest/aria-of-fusion-sox-mode-cad000f9.zip`, 9,390,389 bytes, SHA-1
+  0614b9e5f831db8a796f7de76f8351cb6e727e7d. **Replaced by 20.6's** (and deleted): this pair cannot reach Julius.
+
+Count lines (`CLAUDE.md`, `tools/README.md`, `README.md`) at 503 and 514.
+
+### 20.6 The endgame save made on a seed's image (the coordinating session's question, 2026-11-27)
+
+The lead asked to test "the sequence from the SO-X fight through to the end". The samus-mode image is built without
+the goal (`--samus-mode`, no `--goal`, no seed tables), so it was driven first.
+
+**The playtest pair stops at Julius's door** (VERIFIED, run: `tools/spikes/i3-endgame/finale.py` on 20.5's pair).
+Stage `flight`: Continue into room 44, MARS's SaxDefeated written and the Omega driven as `goal-flight` drives it
+(`soma_boss.omega`), the flight (the token 0x8025), the landing in 05-07, Save (the save count 1 to 2). Stage
+`castle`, Continue from that save: Aria's boss flags 0000 and event 58 clear (Graham never beaten in that save); LEFT
+from the landing with a jump wherever he stood still, 600 frames: he reached x 33 at the barrier's smoke by the door
+(Aria's object 0x06, which stands until Graham falls: `m14-goal-castle.md` 4.2) and was pushed back, never into 05-06
+(screenshot `build/i3-endgame/mode/castle-stopped.png`, looked at). So on that pair the finale needs a trip back
+through the castle (no seal in that image) to beat Graham on Aria's own true path first: not the seeds' sequence, in
+which Graham comes before go mode and 05-07 is sealed (INFERRED from `m14-goal-castle.md` 4 and the image's options).
+
+**The save on seed 1's image** (`tools/gomode_save.py --rando`, the new mode, VERIFIED, run). The image is `make rando
+SEED=1`'s on the release's bundle (6e805b9a, the page's for that code). One session from a blank chip: New as Soma
+(00-00); the same full save, level and gear as the playtest pair's, his souls 46, 3, 7, the charged swing; Graham's
+defeat as Aria keeps it (boss flag bit 0, event 58: `goal-julius`'s two writes) and the world flag GRAHAM in the live
+block (`goal-gomode`'s `set_world`); out by the seed's link `aria/bound-00-29-right` to `fusion/md-s5-elev-s5` (its
+ride into Sector 5 room 25), where go mode's count became the seed's 6 at the entry; MARS's locations and security
+levels as taken and 6 Infant Metroids held (the 5 scattered and the vampire one: the seed's `required`); room 44 and
+its pad's save. The world flags committed: GRAHAM. `.sav` SHA-1 d078cb16ae0d078b0ee38bb4fff4718379989820. Session C on
+it: Continue into room 44 (22 frames from the press to the first lit frame), Soma, the record full (no item missing,
+the nine extras in his menu), souls 46, 3, 7 in the record and live, Malphas's double jump, 6 Metroids; he walks 44,
+81, 13, the SA-X boss waits (go mode: Graham's flag and the 6) and the mirror takes it 93 frames after the ledge. The
+playtest pair's own save, made again with the refactored tool, is the same bytes (8132ca3c), Session C OK.
+
+**Driven on that pair to the staff roll** (VERIFIED, run, `finale.py`, two sessions joined by the game's own save at
+the landing; shortened as the checks shorten them):
+- `flight`: as above; landed in 05-07 with boss flags 0001 and event 58 set (they came through the station save and
+  the flight), world flags 15 live; Save at the landing commits 31.
+- `castle`: Continue into 05-07; LEFT into 05-06 after 132 frames (no barrier); Julius's talk; his HP written to 1,
+  then Soma walked to him swinging and he fell (frame 1244); A through his defeat (boss flags 0005); LEFT into 05-14,
+  its portal into 11-32. Not walked: the Chaotic Realm's rooms (Aria's room request to Chaos's 11-20, as
+  `goal-ending`); his first phase's death and his second phase's core put in their lethal states (as `goal-ending`);
+  11-22, 11-40, 11-23, then game mode 6, the staff roll ("STAFF / PRODUCER IGA", `castle-end.png`, looked at). After
+  11-23 the room bytes read 05-07, where `goal-ending`'s cold-boot session read 00-36: INFERRED, the room the
+  ending's scene returns to is the last save's.
+- Not run from this save: the Mimic, the steal, the destruct sequence and the walk to the Omega (the checks
+  `sox-steal`, `sox-omega`, `mimic-freeze` and the `goal-*` checks run them in their own images); Julius's and Chaos's
+  fights in full.
+
+**The zip:** `build/playtest/aria-of-fusion-sox-seed1-6e805b9a.zip` (`aria-of-fusion-sox-seed1.gba`, `.sav` and a
+`README.txt` naming the image and the steps to the staff roll), 9,403,656 bytes, SHA-1
+c48e36e8f1aa5f23db17c8e9af3185b2e3c63d39. Rebuild: `make rando SEED=1`, the image copied to a name without spaces, then
+`python3 tools/gomode_save.py IMAGE --rando build/rando/1/seedspec.json --souls 46,3,7 --out SAV`. The release is not
+rebuilt: nothing the page runs changed (`tools/gomode_save.py` and the spike are neither in the generator nor the
+bundle, and `web_pack.py` packs `tools/rando/` and the modules its patch path imports, not these; read), so its source
+archive stays 09205a3's.
+
+### 20.7 Two saves for the vampire Metroid (the lead: "a save that allows me to check and pickup the vampire metroid")
+
+Made on the same image (seed 1, release a6df, 6e805b9a) by `tools/gomode_save.py IMAGE --rando SEEDSPEC --vampire
+before|after` (VERIFIED, run). The Top Floor's only save statue is in 09-22 (x 120; `tools/spikes/i3-endgame/
+statues.py`, every room of sector 9 loaded). One session each from a blank chip: New as Soma, the endgame save's full
+save, level and gear, the charged swing, Graham's three souls for the seed equipped (`castle_goal.soul_byte`: 41, 13,
+14, Giant Skeleton, Shadow Knight and Headhunter, as its books ask), the live foreign record's Infant Metroid count 5
+(the scattered ones, as castle takes leave it); for **after** also Graham's defeat as `--rando` sets it; Aria's room
+request to the statue, UP (our dialogue), Save. Then Session V (`check_vampire`) on each:
+- **A, before Graham** (`.sav` SHA-1 4edd5b531c3785cc7bc6e954692efc8def8bfcb6): Continue into 09-22, boss flags 0000,
+  souls 41, 13, 14, 5 Metroids. Aria's room request into 09-04 (the walk 09-22, 09-12, 09-11, 09-01 is read from the
+  door records, not walked); his scene; his first form fights with the seed's souls equipped; shortened (its HP 1, Soma
+  walked to it and swung; his second form's parts in their lethal states, as `vampire-metroid` does); his true
+  ending's scene to event 58; boss flag bit 0 and the world flag GRAHAM set by the game (goal.c's comparison).
+- **B, after Graham** (`.sav` SHA-1 78e56fcf63a7a660f531ba240ae0d427a455dedc): Continue into 09-22, boss flags 0001,
+  event 58, world flag GRAHAM committed, souls and 5 Metroids as A.
+- Then both: from 09-04 LEFT with a jump every 40 frames through its left door (above the top of its stairs) into
+  09-00; the item of ours with flag 10 walked to and taken (129 frames); Aria's box with text id 0x7F3E ("Vampire
+  Metroid", `build/gomode-save/vampire-after-box.png` looked at); the foreign record's count 5 to 6.
+
+The zip: `build/playtest/aria-of-fusion-vampire-seed1-6e805b9a.zip` (the `.gba`, both `.sav` files named
+`...-A-before-graham.sav` and `...-B-after-graham.sav`, and a `README.txt`: copy the one wanted to the `.gba`'s name;
+the route), 9,403,607 bytes, SHA-1 ab72f64e988c6b3a2956967f9cd9453cd2321478. Superseded by 20.8's (deleted).
+
+### 20.8 Lanes M and S on the lead's further notes (directive 1f5558e), and everything again
+
+| # | What, at | Merge | Conflicts |
+|---|---|---|---|
+| 13 | Lane M (`worktree-agent-ac99aa42cfc89edd3` c0cd183, over 3e4309e): the steal's groan once, whole, at its end (`sox-steal` step voice, mutation `voiceeach`); Soma turns left and right while the Omega holds him (`sox-omega` step turn, mutation `noturn`); `src/soma/sox.c`, `soma.c`; `m14-sox.md` | ad71d07 | none |
+| 14 | Lane S (`worktree-agent-ab784b62e42103c20` c318b1d, over 3e4309e): Hammer's hold kept every frame while his box is up; in a seed's 05-07 after Graham the barrier at Julius's open door had cleared gEwramData+0x42C bit 0 every frame (`src/aria/ship.c`); checks `hammer-hold-door-samus`, `-soma` (mutation `notalkhold`); spike `spikes/ship-full/lead_path.py`; `m14-ship-garden.md` | 114ed4e | none |
+
+Checked (VERIFIED, run at 114ed4e):
+- `make test JOBS=10` (29 min in all): **503 unit tests OK** (one expected failure); **516 of 516 emulator checks
+  PASS** in one run, judged against `--list` (516 names, each named once by a PASS line, no SKIP; 516 = 514 +
+  `hammer-hold-door-samus`, `hammer-hold-door-soma`). `samus-lag-mars-demo` 50 of 900; `samus-speed-mars-demo` her
+  update mean 74.8, max 84 (budget 84), the hit pass 4.6; `soma-cost-mars-demo` 9.07, 10.22. About 22 GB of images
+  deleted after the run. `make guards` 408 of 408.
+- `make web-equal` PASS (data version c519fdbf5638f8fb; seeds 1-3 fd2e93f2, f1a3d7f5 from its code, a3dd9976). `make
+  web-firefox` PASS on the release (10 link steps; Firefox 160, seed 1 in 13.3 s, fd2e93f2, the command line's).
+- Seeds 1-40 on the release's bundle: all generated, each beatable and reaching every location from both starts,
+  `location_items` reading every location, each goal 6 with the vampire Metroid's line.
+- **Seed 1** (`make rando SEED=1`): code **`AOF1-qM6LNtSprtVRSjY1tFSKBQA`**, image
+  **fd2e93f2e93ee2ecfc5864c93d5e4f9f26885ea1** (the worker's under Node and Firefox too), `seedspec.json`
+  9916a6dcc43b80fcfb025a2f206384c27aa33704, `spoiler.txt` 131cf46a346c154c5839622187f0897f63febcd3, unsupported 0.
+  Its Graham souls: Werejaguar, Giant Bat, Zombie Officer (equipped bytes 35, 2, 3).
+- **The release** (`make web-release` at 114ed4e, a clean tree): **`build/web/release/c519`** (23 files, 24.3 MB), no
+  ROM window in our files (1861 blobs); zip **`build/playtest/aria-of-fusion-web-c519.zip`**, 15,712,771 bytes, SHA-1
+  bc5379a11032975d511b2ad3df860c940945655e.
+
+The images (VERIFIED, built; ad71d07 from a `git archive` copy, 114ed4e in the worktree):
+
+| Built at | `make samus-mode` | `make demo` | `make demo-mars` |
+|---|---|---|---|
+| ad71d07 (M's fix) | c51c4567 | f56435a8 | 571013e7 |
+| **114ed4e (S's fix)** | **cd4eba08d46c271512c46b7717a4e3be3e138cb9** | **f56435a83e30fc63cbf295c9c8f8397193508c30** | **571013e72858851bf1848bd32e8066b2e4b1e277** |
+
+M's `src/soma` changes all three; S's `ship.c` only `samus-mode` (its ship and Hammer are `AOF_SHIP_DEPART`'s).
+
+The playtest zips, all remade on the new images (VERIFIED, run):
+- **Samus mode**: **`build/playtest/aria-of-fusion-samus-mode-b16-cd4eba08.zip`**
+  (`aria-of-fusion-samus-mode-b16.gba`), 9,388,438 bytes, SHA-1 a2eb35d153cf23f3b98a2e1cfdc72754860f2c2d.
+- **The endgame pair** (`--rando`, 20.6) on seed 1's new image: `.sav` SHA-1
+  c75910a331953cc93d6ad12001cca3d1d61b6bbe (out by the seed's link `aria/bound-00-34-left` to `fusion/md-s4-elev-md`;
+  go mode's count 6 at the entry; GRAHAM committed). Session C: Continue into room 44 (22 frames), souls 46, 3, 7 and
+  Malphas, 6 Metroids, 44, 81, 13, the SA-X boss waiting, the mirror 93 frames after the ledge. `finale.py`: the flight
+  to the landing's Save (boss flags 0001, event 58, world 31 committed); then Julius (fell at frame 1244, boss flags
+  0005), 05-14, 11-32, Chaos, game mode 6, the staff roll. **Hammer** (S's `lead_path.py` on the landing's save, the
+  lead's keys): beside him, UP; for the 99 frames of his talk, with LEFT, RIGHT, B and DOWN+B pressed, Soma stayed at
+  (78, 134), gEwramData+0xA074 bit 1 stayed clear (the pause shut) and the hold bit 0 was set but on two frames
+  between his boxes; START then opened his shop (in-game state 9), never the pause (6). Zip
+  **`build/playtest/aria-of-fusion-sox-seed1-fd2e93f2.zip`** (its README with the new code and SHA-1, Hammer's hold,
+  M's two changes), 9,405,552 bytes, SHA-1 47221b53570b91d8bd49f8e77ab59eeec389c9db.
+- **The vampire saves** (`--vampire`, 20.7) on the same image, Graham's souls now 35, 2, 3: A `.sav` SHA-1
+  995ddfe8edca39864e111366c55efc1786468978 (Continue into 09-22, boss flags 0000, 5 Metroids; his fight with the
+  seed's souls equipped, shortened; event 58 and GRAHAM set by the game; 09-00, the box 0x7F3E, 5 to 6), B `.sav`
+  SHA-1 f12425e99687078e9b8761320cd76ea18b6a19b6 (Continue into 09-22, boss flags 0001; 09-00, the box, 5 to 6). Zip
+  **`build/playtest/aria-of-fusion-vampire-seed1-fd2e93f2.zip`**, 9,405,426 bytes, SHA-1
+  f5b50c725507c0be2bef893de738a5cbf53bf935.
+- Deleted as superseded: `aria-of-fusion-web-a6df.zip`, `aria-of-fusion-samus-mode-b16.zip`,
+  `aria-of-fusion-sox-seed1-6e805b9a.zip`, `aria-of-fusion-vampire-seed1-6e805b9a.zip`.
+- `finale.py`'s ending now counts game mode 6 as the staff roll (its first runs, 20.6, asked for 00-36 too and printed
+  `staff_roll: false` with mode 6 reached).
+
+Count lines (`CLAUDE.md`, `tools/README.md`, `README.md`) at 503 and 516.

@@ -900,5 +900,10 @@
   "kind": "item",
   "name": "Potion",
   "index": 0
+ },
+ "vampire_metroid": {
+  "comment": "Lane V, 2026-11-27 (the lead: \"Always replace the vanilla Black Panther canister behind Graham with an 'Evil vampire baby metroid'\"): one more Infant Metroid, the world's, always at this location (Fuse's TopFloor - Boss Black Panther: room 09-00's soul canister, west of Graham's arena 09-04), outside the fill and outside the pool; go mode needs it with the scattered ones (tools/rando/gen/settings.py vampire). Black Panther stays in the pool.",
+  "name": "Vampire Metroid",
+  "location": "aria.loc.item_66"
  }
 }

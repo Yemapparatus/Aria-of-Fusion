@@ -824,6 +824,11 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         if ((el & EL_STONE) && !(sp[0x34] & (1 << 6)))
             fz = weak & WEAK_FREEZE;        /* Lane R: what her Ice Missile freezes */
 #endif
+        {   /* Lane M, batch 16 (mirror.c mirror_freeze_ok, m14-sox.md 15.6): the mirror's freeze lockout, hurt unfrozen */
+            extern u32 mirror_freeze_ok(u32 slot);
+            if (fz && *(volatile u8 *)0x03006C41 && !mirror_freeze_ok((u32)i))     /* (mirror.c Mh +1) */
+                fz = 0;
+        }
         /* m8 58 (boss.c): an armoured sprite nearer hides one the swing would hurt or stop (asked only then: the MARS
          * demo base has almost no time to spare in his heaviest swings) */
         /* Lane R, round 5 (boss.c): any sprite the swing cannot act on hides it too, the way taken from him (what the
@@ -2491,7 +2496,7 @@ static void omega_throw_landed(s32 x)
 #endif
 }
 
-static u32 omega_frame(volatile struct SamusData *d, u32 nw)
+static u32 omega_frame(volatile struct SamusData *d, u32 nw, u32 in)
 {
     if (OM.lowered && !OM.healed && soma_f_event_counter >= 0x6B) {     /* EVENT_ICE_BEAM_ABILITY_RECOVERED */
         extern void soma_refill_samus(u32 energy, u32 missiles, u32 powerBombs);
@@ -2546,6 +2551,18 @@ static u32 omega_frame(volatile struct SamusData *d, u32 nw)
     S.vx = 0;
     S.vy = 0;
     S.move = 1;                     /* kneeling: his crouch */
+#ifndef SOMA_MUT_OMEGA_NO_TURN      /* sox-omega's breakage (step turn): his facing held, as before */
+    {   /* Lane M, batch 16 (the lead, on batch 16's endgame save: "Can you make it so Soma can change the direction he's
+         * facing from crouched right to crouched left - during the SO-X cutscene when he's immobilized"; m14-sox.md
+         * 15.8): LEFT or RIGHT alone turns his crouch that way, as Samus held there can aim up and down. Nothing else
+         * of the hold changes: no speed, no step, the same pose. */
+        u32 h = in & (KEY_RIGHT | KEY_LEFT);
+        if ((h == KEY_RIGHT || h == KEY_LEFT) && (d->direction & (KEY_RIGHT | KEY_LEFT)) != h)
+            d->direction = (u16)h;
+    }
+#else
+    (void)in;
+#endif
     MV.trail = 0;
     d->pose = SPOSE_HIT_BY_OMEGA;
     d->xVelocity = 0;
@@ -2942,7 +2959,7 @@ u32 soma_update(void)
     }
 #ifndef SOMA_MUT_OMEGA_SWIPE        /* soma-boss-omega's breakage: no hold, as before round 5 */
     if ((sa_gPoseLock & 0x80) || OM.held || (OM.lowered && !OM.healed)) {
-        u32 om = omega_frame(d, nw);    /* round 5, lane B: the Omega Metroid's swipe (above, at struct Om) */
+        u32 om = omega_frame(d, nw, in);    /* round 5, lane B: the Omega Metroid's swipe (above, at struct Om) */
         if (om == 1) {
             extern void soma_chg_drop(void);
             soma_chg_drop();        /* lane C (charge.c): the Omega's hold is Fusion's pose lock, which clears hers */

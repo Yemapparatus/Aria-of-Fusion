@@ -21,6 +21,7 @@ import io
 from . import PatchError
 
 MAJORS, MINORS = 23, 103            # MARS's schema takes exactly these many (mars_patcher/mf/data/schema.json)
+MARS_METROIDS_MAX = 20              # its required_metroid_count: 0-20 (the same schema)
 SEED_HASH_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 # MARS's minor-spot pictures that are named as its items (schema valid_item_sprites, mars_patcher ItemSprite; the
 # same names as ItemType's but for NONE and ICE_TRAP, which have no picture of their own)
@@ -82,7 +83,12 @@ def patch_data(spec):
             abilities.append(m)
         elif m:
             raise PatchError("a starting %s is not one MARS can give from New" % m)
-    data = {"seed_hash": seed_hash(spec), "required_metroid_count": int(spec["goal"]["metroids"]["required"]),
+    # MARS's schema takes 0-20; with the vampire Metroid (lane V, 2026-11-27) a seed may need 21. MARS's own byte is
+    # read by no code of an image made from a seed: its five reads (common.s, messages.s, item-select.s,
+    # room-states.s, bosses.s) are pointed at fusion_goal_required and fusion_goal_shown (m14-goal-station.md 2), which
+    # take the seed table's count
+    data = {"seed_hash": seed_hash(spec),
+            "required_metroid_count": min(int(spec["goal"]["metroids"]["required"]), MARS_METROIDS_MAX),
             "locations": {"major_locations": majors, "minor_locations": minors},
             "starting_items": {"security_levels": sorted(set(levels)), "abilities": abilities}}
     return data

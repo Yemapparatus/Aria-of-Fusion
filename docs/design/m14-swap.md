@@ -18,7 +18,9 @@ This page:
 5. lists the checks and the breakages (section 6), the resources taken (section 7) and the lead's questions (section 8);
 6. batch 2 (section 9): the lead's answers, the station swap, the statue kept, the facing;
 7. batch 3, lane S2 (section 10): Fusion's prompt with three answers, the ship's prompt, the ship after the Omega and
-   its save at the landing.
+   its save at the landing;
+8. R2 batch 16, lane K (section 11): every full heal heals both heroes, no swap during an elevator ride, a block that
+   never reforms in vanilla stays broken.
 
 Everything ran in mGBA 0.10.5 with its HLE BIOS, through `tools/sram_trace.py`. Nothing ran on hardware. Addresses
 are vanilla. Claims are tagged **VERIFIED** (measured or read here, with the method named), **INFERRED** or
@@ -553,8 +555,9 @@ Files: `src/fusion/swap.c`, `swap_hooks.s`, `crossing.c`, `hooks.s`, `patches.js
   small change if wanted). It hands over to `layout.json` `ship.landing_arrival`, `aria/ship-landing` (0x8025), whose
   record has `"commit": 1` (`crossings/README.md`). Its place is the departure's (`castle-start-00-00`'s values); R2 moves
   it to the room before Julius by changing that record alone.
-- **The landing.** Once the hero is in play (30 frames), "Swap characters?" opens over "Swap" and "Stay", drawn as the
-  statue's dialogue (BG0 text in the statue's glyph area), the cursor on Stay, the hero held (`gEwramData+0x42C` bit 0:
+- **The landing.** (Since lane S of batch 16, 2026-11-27, the question is the docking bay's, "Save, or swap
+  characters?" over Save and Swap, the cursor on Save: `m14-ship-garden.md` 9.2.) Once the hero is in play (30 frames),
+  "Swap characters?" opens over "Swap" and "Stay", drawn as the statue's dialogue (BG0 text in the statue's glyph area), the cursor on Stay, the hero held (`gEwramData+0x42C` bit 0:
   measured, RIGHT held 20 frames moved him 0 px); A answers after 10 frames; B does nothing (it is the save).
   - **Stay**: the save, with the hero standing there, healed (the ship is a recharge room: Reading), through
     `aria_native_save` (the kernel's commit, as a statue's). Its spot is the arrival record's (sector, room, camera,
@@ -615,3 +618,150 @@ checks PASS (lane S's 378 and `ship-prompt`, `ship-landing`), none failing. `som
 
 Open for the lead (not built): a Soma who has never been in the castle has no record (9.2's known gap); whether each
 hero's starting items go into that hero's first record at New. The wording "To castle" (10.2).
+
+## 11. R2 batch 16, lane K (2026-11-27): heals for both heroes, no swap on an elevator ride, never-reform blocks kept
+
+The lead's three bullets of 2026-11-27 marked lane K (`00-lead-directives.md`, "playtest notes on release 344b"): "Any
+heal, like a save or Orb in the castle or a recharge room or Core-X in the station should heal both characters back to
+full"; "I swapped characters mid elevator ride and got stuck, so forbid that"; "Missile block guarding min--fridge
+re-formed when I went to exit. Ensure blocks that are supposed to stay broken do so". Spikes in
+`tools/spikes/batch16-k/`, their outputs under `build/batch16-k/`. Images: the MARS demo with the swap rule
+"anywhere" (as the swap checks'), and the lead's seed (`make rando-bundle`, `python3 -m tools.rando patch --code ...`;
+SHA-1 a92e4f97897e6d0b97bc04aafdda4d628fb790c8 at m1 43eaa87).
+
+### 11.1 Every full heal heals both heroes
+
+- **The halves of 2026-11-24 work, both ways, in both worlds.** Measured by the new check `heal-both`: Soma at
+  00-14's statue fills Samus's record (energy 30 to 99; a Samus fresh in the castle has no missiles or power bombs:
+  her first record there is 99/99, 0/0, 0/0); Samus at the statue fills Soma's (HP 50 to 320, MP 3 to 80); Samus on
+  1/11's pad fills Soma's record (50/3 to 320/80); Soma on it fills Samus's figures (30/99, 2/20, 0/5 to full).
+  VERIFIED. Every recharge pad of the station is the energy-and-ammunition kind (PSPRITE 0x2A, 11 rooms, the vanilla
+  ROM and the lead's seed alike: `pad_census.py`), whose step calls the energy, missile and power-bomb refills in turn
+  (mf `recharge_pad.c`), so both of the other hero's figures are reached (VERIFIED: read, and the runs above). No
+  defect was found in these halves; the lead's note is read as their widening to the orb and the Core-X. A Soma who
+  has never been in the castle still has no record to fill (9.2's gap, unchanged: he comes fresh, so full).
+- **A Core-X (built).** `src/soma/life.c` `core_x_full`, from the existing refill hook (`soma_refill_samus`, the
+  longjump at SpriteUtilRefillSamus 0x080123C4, which runs for either hero): after the absorption's own refill, the
+  hero in play to full (Samus's energy, missiles and power bombs, the low-health flag off; Soma's HP and MP to his
+  record's maxima) and the other hero (`heal_other`: Soma's record, or Samus's gEquipment while he plays). A Core-X is
+  told by its refill's figures: every Core-X absorption calls the routine with 400, 50, 10 (mf `core_x.c`,
+  `beam_core_x.c`; the SA-X's Ice Beam Core-X is a beam Core-X) and no X parasite does (500/100/10, 0/2/0, 10/0/0);
+  no MARS source names the routine (VERIFIED: grep of `ref/mf` and `ref/mars-fusion-asm`). The SO-X's X at the Omega
+  is `soma.c` `omega_frame`'s call with 1000, 1000, 0, the only caller with those (grep): counted as a Core-X (the
+  directive's **Reading**: "the Mimic's and SO-X's Core-X count as Core-X"); not run here (INFERRED). Measured with
+  the breakage `core-x-half` (vanilla's gift): Samus 1 to 401 energy, missiles and power bombs untouched without
+  their weapon bits; Soma HP 100 to 448, MP 1 to 202. Now everything to its maximum (999, 200, 50 for her raised
+  maxima; 2000, 500 for his). VERIFIED (`heal-both` HB3, HB4). No new site or RAM.
+- **The boss orb (built after the grant of 2026-11-27).** Create_BossOrb (cvaos sub_080D6EF8; the directive's
+  0x080D6F18 lies inside it) makes an entity whose main update, sub_080D6B0C, calls sub_080213BC at vanilla
+  0x080D6DE4 when the hero touches it: Aria's own full restore of HP and MP (VERIFIED: read in cvaos; measured with
+  `orb_probe.py` in 00-10 after Creaking Skull: Soma 30/3 to 332/85, his maxima, at the touch; with Samus 30 to 99
+  energy through Aria's HP word, her power bombs untouched). The routine also runs at New and at a load
+  (sub_08012744's setup) and at the statue (Object1CUpdate), so the orb's call, not the routine, is hooked: patch
+  `orb-heal-both` (a long jump of 8 bytes through r3 at 0x080D6DE4, `"define": "AOF_HERO_UNITS"`; `swap_hooks.s`
+  `aria_orb_heal_hook`, `crossing.c` `aria_orb_heal`) makes that restore, then fills Samus in play as a statue fills
+  her (VISITOR_STATUE: her power bombs too) and the other hero's record (`aria_heal_other`), re-does the two moves it
+  displaced and resumes at 0x080D6DEC. VERIFIED (`heal-both` HB5, HB6).
+- **The SO-X's X at the Omega**, run once (`sox-omega`, which now records both heroes after it): Soma 320/80 of
+  320/80, Samus's figures 99/99 with no missiles or power bombs, so both full; he was not low before it, so the run
+  does not tell the fill from vanilla's (VERIFIED as far as that).
+
+### 11.2 No swap during an elevator ride
+
+- **Reproduced** (`elev_probe.py`, before the fix): Fusion's pause opens during a ride (`ProcessPauseButtonPress`
+  refuses the pads' poses, not SPOSE_USING_ELEVATOR) and the swap was offered and made. Samus's L Swap riding down
+  into 1/41: Soma fell through the shaft (pose 4) and out of its top's crossing into the castle. L and R held while
+  Soma rode up: Samus stood in the shaft's middle (y 703; the platform is at 1023), off the elevator, which carries no
+  one any more: stuck (`build/batch16-k/elev/soma-up-lr/end.png`). VERIFIED.
+- **The refusal** (`src/fusion/menu_swap.c` `refusal`, `src/soma/swapmenu.c` `soma_swap_refusal`, a new value R_RIDE
+  each): while gSamusData.pose (0x03001245) is SPOSE_USING_ELEVATOR (0x17), which Fusion's code holds from the press
+  on the platform to the stop on the other (an arrival's ride-in too), for either hero (his body is Samus's code's
+  while it rides). The feedback is the station's other refusals', as 05-14's wall refusal is the castle's: his SWAP
+  dark with "Cannot swap characters now.", A does nothing; her L gives MARS's own dialogue (no Swap); L and R held do
+  nothing. The warp to start is not refused (its own rule, `m15-swap-anywhere.md` 14.2). No new site or RAM.
+- **The logic** (`tools/rando/logic/world.py` `_swap_windows`: `ride`, in `no_swap`): a ride is one Elevator edge and
+  its platforms take a swap; the nodes passed only mid-ride, those of an area whose every node is an Elevator edge's
+  end, do not: the Main Elevator Shaft's two nodes (rooms 34 and 43). Unit test `test_no_swap_during_an_elevator_ride`
+  (Soma, kept from riding into the shaft himself, never reaches it by a swap; its breakage
+  `AOF_RANDO_MUTATE=ride_swap` fails it: he does). VERIFIED. The change moves the data version, so a seed code made
+  with 344b gives another seed (as any logic change does).
+
+### 11.3 A block that never reforms in vanilla stays broken
+
+- **The block.** The Mini-Fridge (5/14, Randovania's name) is entered from the Flooded Tower (5/45) through a
+  morph-ball tunnel (doors 68 and 69); its mouth, tile (3, 27) of 5/45, is ClipdataTile 0x54,
+  CLIPDATA_MISSILE_BLOCK_NEVER_REFORM, in the vanilla ROM and in the lead's seed image (`nr_census.py`). VERIFIED.
+  Vanilla: broken, it is appended to the area's never-reform list (mf `block.c` BlockStoreSingleNeverReformBlock),
+  which every room load clears to air and the save keeps: it stays broken (read; measured in our image with no swap
+  and with a swap in the Mini-Fridge on a clean list: `blocks-stay` B1, B2).
+- **Why ours differed.** Not the swap's keeping itself but its cleanup (`src/fusion/blocks.c`, batch 14): taking a
+  swap's marker and entries out, it moved the later entries down and wrote one 0xFF end, leaving the swap's old
+  entries behind it. Fusion appends a block at the first entry whose room is 0xFF and writes no new end, and saves only
+  the count's entries (SramWrite_WorldData: count x 3 bytes rounded up to 4; SramRead_WorldData fills the lists with
+  0xFF and reads that back: read in mf's disassembly). So after a swap in a room with broken blocks and a door, the
+  next never-reform block took the old end and the old entries joined the list past its count; the block after them
+  lay past the count, and the next store (a swap, a crossing, a station save) dropped it. Reproduced (`nr_probe.py
+  drift`): 5/45's crumble row broken, a swap there, a door, 5/0's missile block stored, then the Mini-Fridge's: count
+  2 with eight entries; a swap in the Mini-Fridge; back in 5/45 the block is 0x0054 again. That store also loaded a
+  partial entry {45, 8, 0xFF} (the rounding to 4 bytes): an entry with y 0xFF makes its room's load write air far past
+  the clipdata (INFERRED from BlockRemoveNeverReformBlocks: index = y x width + x).
+- **The fix**, for every never-reform block (one list holds them all): the cleanup fills the entries a marker's run
+  vacated with 0xFF (past them the list already ended in 0xFF: the keeping writes its end after its run), so nothing
+  but 0xFF follows the kept entries, and sets the count to them; the keeping sets the count to the list's own length;
+  the count and the list agree at every store. A save made before the fix keeps whatever it lost (INFERRED).
+- **Its cost** (corrected the same day, lane I's measure): the first version filled every area's list to its full
+  length at every ordinary room load (about 4 KB of byte loads), which pushed a room load past a VBlank: 16 checks a
+  frame late (Fusion's frame counter first ticking at 20 instead of 19 from a cold boot, rides a frame longer, soul MP
+  ticks late). The second walked each list only to its end and filled only the vacated entries (15 of the 16 passed),
+  but Soma's ride on the MARS demo still ended a frame late (`soma-panel-mars-demo`: Samus 275, Soma 276 frames in the
+  riding pose). Now an ordinary room load does no list work at all unless a swap has just loaded a copy with markers:
+  markers reach the lists only through a swap (its keeping just before the hand-over, its re-entry loading them back;
+  every other copy Fusion loads was stored after a cleanup), so the swap's re-entry (`crossing.c` `fusion_resume_swap`)
+  sets a byte, `fusion_nr_pending` (Fusion unit EWRAM 0x020334FC, zero at every start-up; taken on the coordinating
+  session's word, 2026-11-27), and the first ordinary room load after it tidies the lists and clears it
+  (`blocks.c` `fusion_swap_blocks_room_load`, called from `hooks.s` in place of the cleanup); stores still tidy every
+  time. Measured with `ride_cost.py` on soma-panel's MARS-demo image: Samus 275, Soma 275 frames, as with batch 14's
+  walk at every room load (FUSION_MUT_NR_OLD_CLEANUP, also 275 and 275). VERIFIED (`soma-panel-mars-demo`,
+  `soma-panel`, `samus-native-fusion-mars-demo`, `soma-native-mars`, `swap-blocks`, `blocks-stay` PASS; its breakage
+  still FAILS on B3; earlier the same day `samus-native-fusion`, `soma-native`, `soma-reds5`, `hero-sound-native`).
+- **Check** `blocks-stay` (`tools/emu_checks/blocks_stay.py`): B1 the block shot with a missile, the Mini-Fridge, back:
+  air; B2 the same with a swap in the Mini-Fridge and one back in the tower; B3 the lead's case: a swap with 5/45's
+  crumble row broken (a marker and six entries), a door (the list empty again), 5/0's missile block and the tower's
+  shot, a swap in the Mini-Fridge, back: both still air, the list exactly {0.16.14, 45.3.27} with 0xFF after it.
+
+### 11.4 Checks and breakages (each breakage run on its check, each FAIL; VERIFIED 2026-11-27)
+
+| Check | Breakage | Fails |
+|---|---|---|
+| `blocks-stay` | `AOF_BLOCKS_STAY_MUTATE=old-cleanup` (FUSION_MUT_NR_OLD_CLEANUP: batch 14's cleanup) | B3: the Mini-Fridge's block back (0x0054) |
+| `swap-ride` | `AOF_SWAP_RIDE_MUTATE=ride-fusion` (FUSION_MUT_RIDE_SWAP) | R1 down, R2 up: her dialogue offers Swap mid-ride |
+| `swap-ride` | `AOF_SWAP_RIDE_MUTATE=ride-soma` (SOMA_MUT_RIDE_SWAP) | R1-R4: L+R and his SWAP swap mid-ride; the incoming hero falls (y 378, pose 4) or stands in the shaft (y 703) and the next ride never starts |
+| `heal-both` | `AOF_HEAL_BOTH_MUTATE=core-x-half` (SOMA_MUT_CORE_X_HALF) | HB3 (his HP 448 of 2000, her missiles 0 of 200), HB4 (her energy 401 of 999, his record 50/3) |
+| `heal-both` | `no-heal-other` (ARIA_MUT_NO_HEAL_OTHER) | HB1, both ways |
+| `heal-both` | `soma-no-heal-other` (SOMA_MUT_NO_HEAL_OTHER) | HB2 both ways, HB3 and HB4's other hero |
+| `heal-both` | `orb-no-heal` (ARIA_MUT_ORB_NO_HEAL: the orb's own restore only) | HB5 (Samus's record stays 30/99, power bombs 0/5), HB6 (her power bombs 0/5, Soma's record 50/3) |
+
+`heal-both` HB5, HB6 (the orb, after the grant): Creaking Skull in 00-10 left 1 HP and struck until it dies, its orb
+waited for, the hero put on it until its touch. HB5 Soma: his 50/3 to 332/85 (Aria's own), Samus's record 30/99 and
+0/5 power bombs to full. HB6 Samus: her 30/99 and 0/5 power bombs to full, Soma's record 50/3 to 320/80. PASS.
+
+`swap-ride`: each hero rides down (New's ride-in to 1/41) and up (through the shaft's top: a crossing into the castle
+in the demo's links) and asks mid-ride, by turns from the menu and by L and R; on the platform after the ride the
+swap is offered again; every ride ends where it should, with the same hero.
+
+**Runs** (VERIFIED, 2026-11-27, `--jobs 4`): the three new checks and the checks nearest the changes PASS, 27 in all:
+`blocks-stay`, `swap-ride`, `heal-both`, `swap-blocks`, `swap-lr`, `swap-heal`, the five `swap-menu-*`, `warp-start`,
+`swap-station-mars`, `swap-first-station-mars`, `ship-prompt`, `ship-landing`, `ship-garden-refill-samus`, `-soma`,
+`soma-life-mars-demo`, `soma-pickups-major`, `soma-core-reach`, `soma-boss-charge` (Core-X absorptions by Soma),
+`x-elevators-samus-mars-demo`, `-soma-mars-demo`, `soma-elevator-mars-demo`, `fusion-elevator-mars` (rides and
+elevator arrivals), `soma-cost-mars-demo`. `make test-unit`: 493 tests OK (1 expected failure). The full suite was not
+run (lane I's). After the orb (the same day): `heal-both` PASS (HB1-HB6), `sox-omega` PASS, `make guards` all ok
+(`orb-heal-both` among them), `make test-unit` 493 OK (1 expected failure). Images with the orb and the cost fix of
+11.3: `make demo` a7686bcfb2bb7617af14461a2a7681d61541c13e, `make demo-mars` b5db4442ea7fd267fdcc966ee8d63d8eb1ef8cff
+(`blocks-stay`, `swap-ride`, `heal-both` PASS on them; `blocks-stay`'s breakage still FAILS).
+
+### 11.5 Resources
+
+One patch site, granted by the coordinating session on 2026-11-27 (R2-ram.md): Aria 0x080D6DE4, `orb-heal-both`
+(row in `m3-heroes.md` 6). Nothing else: no RAM, OBJ tile, palette row or chip row. The SO-X's X at the Omega is told
+by its figures (1000, 1000, 0) in `soma.c` `omega_frame`, which lane M left as it was (its changes are in `sox.c`).

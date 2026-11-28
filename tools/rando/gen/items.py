@@ -6,8 +6,10 @@ blue soul, yellow soul, ability soul, special, weapon, armor, item), the owner's
 UPGRADES for Samus, Aria's strings for Soma; lane F's naming, lane-F-R1.md 4) and lane L's id. Whose it is (samus,
 soma or world) is lane L's W.owner(id).
 """
+import os
 from collections import namedtuple
 
+MUTATION = os.environ.get("AOF_RANDO_MUTATE", "")     # unit tests' mutations (tools/tests/test_rando.py)
 Item = namedtuple("Item", "kind name id")
 SOUL_KINDS = ("red soul", "blue soul", "yellow soul", "ability soul")
 SOMA_KINDS = SOUL_KINDS + ("special", "weapon", "armor", "item")
@@ -36,6 +38,11 @@ def aria_id(kind, index):
     return "aria.%x" % (ARIA_BASE[kind] + index)
 
 
+def vampire_id(pool_doc):
+    """Lane L's id of the vampire Metroid (pool.json "vampire_metroid"; Catalogue.vampire)."""
+    return "fusion." + pool_doc["vampire_metroid"]["name"]
+
+
 class Catalogue:
     """Every item the pool file names, by id and by (owner side, name)."""
 
@@ -54,6 +61,7 @@ class Catalogue:
         cr, f = pool_doc["chaos_ring"], pool_doc["filler"]
         self._add(Item(cr["kind"], cr["name"], aria_id(cr["kind"], cr["index"])), "soma")
         self._add(Item(f["kind"], f["name"], aria_id(f["kind"], f["index"])), "soma")
+        self._add(Item("metroid", pool_doc["vampire_metroid"]["name"], vampire_id(pool_doc)), "samus")
 
     def _add(self, it, side):
         old = self.by_id.get(it.id)
@@ -81,6 +89,24 @@ class Catalogue:
     def book(self, colour):
         return self.get("soma", self.doc["books"][colour])
 
+    @property
+    def vampire(self):
+        """The vampire Metroid (lane V, 2026-11-27): the Item, the world's metroid, never in the pool."""
+        return self.get("samus", self.doc["vampire_metroid"]["name"])
+
+    @property
+    def vampire_location(self):
+        """Where every seed with the vampire Metroid holds it (pool.json: Fuse's TopFloor - Boss Black Panther)."""
+        return self.doc["vampire_metroid"]["location"]
+
+    def fixed(self, settings):
+        """The placements made before the fill, {location: Item}: the vampire Metroid behind Graham when the seed has
+        it (settings.vampire)."""
+        from .settings import vampire
+        if MUTATION == "vampire_in_pool" or not vampire(settings):
+            return {}
+        return {self.vampire_location: self.vampire}
+
     def start_items(self, settings):
         """Everything owned from New: Randovania's Level 0 keycard and each hero's start items."""
         out = [self.get("samus", n) for n in WORLD_START]
@@ -96,6 +122,9 @@ def build_pool(cat, settings, chaos_draw):
     for n, count in doc["samus"]["tank"].items():
         pool += [cat.get("samus", n)] * count
     pool += [cat.metroid(k) for k in range(1, settings["metroids"] + 1)]
+    if MUTATION == "vampire_in_pool":     # a unit test's mutation: the vampire Metroid placed by the fill, anywhere
+        from .settings import vampire
+        pool += [cat.vampire] if vampire(settings) else []
     for kind in SOMA_KINDS:
         pool += [cat.get("soma", n) for _, n in doc["soma"].get(kind, [])]
     cr = doc["chaos_ring"]

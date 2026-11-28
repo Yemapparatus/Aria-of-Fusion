@@ -302,10 +302,13 @@ static u32 resume_pose(u32 saved)
 static void fusion_resume_swap(void)
 {
     u32 file = kernel_save_active_file();
+    extern volatile u8 fusion_nr_pending;       /* blocks.c (R2 batch 16, lane K) */
 
     SetLanguage(0);
     if (!kernel_save_live_valid(KERNEL_ENGINE_FUSION) || !fusion_load_live(file))
         kernel_reset_entry();
+    fusion_nr_pending = 1;                      /* the copy may hold the swap's kept-block markers: the next ordinary
+                                                 * room load tidies the never-reform lists (blocks.c) */
 #ifndef FUSION_MUT_MENU_LOADING_POSE
     gSamusData_pose = (u8)resume_pose(((const u8 *)sSaveDataEwramPointers[file])[SAVE_SAMUS_POSE]);
 #endif

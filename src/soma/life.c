@@ -323,13 +323,18 @@ static u32 gain(u32 hpAdd, u32 mpAdd)
 /* SpriteUtilRefillSamus(energy, missiles, powerBombs): an absorbed X. Yellow gives (10, 0, 0), green (0, 2, 0), red
  * (500, 100, 10), a Core-X (400, 50, 10) (mf x_parasite_util.c, core_x.c). For Soma: the energy is HP and the
  * missiles are MP; power bombs have no meaning for him. Samus's figures are not touched. */
+static void core_x_full(void);
 void soma_refill_samus(u32 energy, u32 missiles, u32 powerBombs)
 {
-    if (!SOMA_ON) {
+    if (!SOMA_ON)
         sa_RefillSamus_orig(energy, missiles, powerBombs);
-        return;
-    }
-    gain((energy & 0xFFFF) * SOMA_X_HP_NUM, (missiles & 0xFFFF) * SOMA_REFILL_MP_NUM / SOMA_REFILL_MP_DEN);
+    else
+        gain((energy & 0xFFFF) * SOMA_X_HP_NUM, (missiles & 0xFFFF) * SOMA_REFILL_MP_NUM / SOMA_REFILL_MP_DEN);
+#ifndef SOMA_MUT_CORE_X_HALF
+    if (((energy & 0xFFFF) == 400 && (missiles & 0xFFFF) == 50 && (powerBombs & 0xFFFF) == 10)
+        || ((energy & 0xFFFF) == 1000 && (missiles & 0xFFFF) == 1000 && (powerBombs & 0xFFFF) == 0))
+        core_x_full();
+#endif
 }
 
 /* R2 playtest, lane SW (the lead, 2026-11-24: "Recharge rooms and Aria save rooms should heal both Soma and Samus";
@@ -405,6 +410,33 @@ u32 soma_refill_power_bombs(void)
     if (!SOMA_ON)
         return sa_RefillPowerBombs_orig();
     return 0;
+}
+
+/* R2 batch 16, lane K (the lead, 2026-11-27: "Any heal, like a save or Orb in the castle or a recharge room or Core-X in
+ * the station should heal both characters back to full"; docs/design/m14-swap.md 11): absorbing a Core-X, by either hero,
+ * fills both: the hero in play to full (Samus's energy, missiles and power bombs, the low-health flag off; Soma's HP and
+ * MP to his record's maxima), after what the absorption itself gives, and the other hero (heal_other: Soma's record,
+ * or Samus's figures in gEquipment while he plays). A Core-X is told by its refill: every Core-X absorption calls
+ * SpriteUtilRefillSamus(400, 50, 10) (mf core_x.c, the abilities' Core-X; beam_core_x.c, the beams' and the SA-X's Ice
+ * Beam Core-X; MARS changes neither call: no MARS source names the routine), and no X parasite does (500/100/10,
+ * 0/2/0, 10/0/0: x_parasite_util.c); the SO-X's Core-X at the Omega is soma.c omega_frame's call of this routine with
+ * (1000, 1000, 0), its only caller with those (grep of src). Breakage SOMA_MUT_CORE_X_HALF (tools/emu_checks/
+ * heal_both.py): a Core-X gives only what it gave before. */
+static void core_x_full(void)
+{
+    if (SOMA_ON) {
+        gain(0xFFFF, 0xFFFF);                   /* capped at his record's maxima */
+    } else {
+        volatile u8 *e = sa_gEquipment;
+        e[0] = e[2];
+        e[1] = e[3];
+        e[4] = e[6];
+        e[5] = e[7];
+        e[8] = e[9];
+        e[0x0F] = 0;                            /* lowHealth, as the statue's fill (sm_life_statue) */
+    }
+    heal_other(HEAL_HP);
+    heal_other(HEAL_MP);
 }
 
 /* ---- The room's own damage (mf SamusHazardDamage, which runs inside SamusUpdate and so never ran for him) ----

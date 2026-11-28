@@ -3,19 +3,20 @@ fusion_mode_depart_frame, src/aria/mode.c). Emulator only (mGBA 0.10.5 with its 
 tracer, tools/sram_trace.py). Every check builds the goal image: the randomizer's composition as far as R2 has it
 (bare MARS base, both hero units, both pickup tables, --one-pool, --ship-depart, the new/continue screen with the hero
 question, New as SAMUS under her ship and New as SOMA at the castle's start) made from seed 1's SeedSpec (the
-generator's, at check time), whose goal asks for Graham and five Metroids. No --samus-mode: AOF_SAMUS_MODE is 0.
+generator's, at check time), whose goal asks for Graham and six Metroids (five scattered and, lane V 2026-11-27, the
+vampire one behind Graham). No --samus-mode: AOF_SAMUS_MODE is 0.
 
 goal-gomode    One session, New as SAMUS. Go mode is observed as MARS shows it: the SA-X boss (PSPRITE_SA_X_BOSS 0xC0)
                in the Operations Deck (Main Deck room 13, loaded through its door 27) only in go mode (MARS's spriteset
                of event 0x63; without go mode the room holds the missile hatch; measured, tools/spikes/goal-station/
                probe.py gomode).
-  A  at the start-up the two counts (gomode.c): go mode's 0xFF (Graham not defeated), the shown count 5 (the seed's).
-  G1 five Metroids held (MARS's PermanentUpgrades +3), Graham not defeated: no SA-X boss.
+  A  at the start-up the two counts (gomode.c): go mode's 0xFF (Graham not defeated), the shown count the seed's (6).
+  G1 every Metroid held (MARS's PermanentUpgrades +3), Graham not defeated: no SA-X boss.
   R  Graham's defeat written into the live block's world flags as lane GA's kernel_world_set writes it (bit 0, the
      block resealed), then a Fusion entry (a crossing's exit poked: Fusion hands over to its own docking hall's
-     arrival, as any crossing into Fusion does): the counts are now 5 and 5.
-  G3 four Metroids, Graham defeated: no SA-X boss.
-  G2 five Metroids, Graham defeated: the SA-X boss is there.
+     arrival, as any crossing into Fusion does): the counts are now 6 and 6.
+  G3 one Metroid short, Graham defeated: no SA-X boss.
+  G2 every Metroid, Graham defeated: the SA-X boss is there.
   Mutations: nograham (FUSION_MUT_GOAL_NO_GRAHAM: MARS's rule, the Metroids alone) fails G1; nometroids
   (FUSION_MUT_GOAL_NO_METROIDS: Graham alone) fails G3.
 
@@ -43,8 +44,8 @@ goal-flight    One session: New as SOMA, Mina's "Go to the station?" (the way ba
      front view (sub-stage 6 or later), and only then the hand-over to the landing's arrival (ship.landing_arrival),
      judged as a crossing; the world flags in the live block are 14 (bits 1 and 2: the destruct sequence, the flight;
      bit 3: the mimic, written at the flight's write of the live copy).
-  L  the landing's question (the ship after the Omega) offers Swap again: it opens, with Swap and Stay.
-  K  Stay at the landing's question: the save (the kernel's commit) keeps them: the committed flags are 14.
+  L  the landing's question (the ship after the Omega) offers Swap again: it opens, with Save and Swap (lane S).
+  K  Save at the landing's question: the save (the kernel's commit) keeps them: the committed flags are 14.
   Mutations: nostation (FUSION_MUT_FLIGHT_NO_STATION: the departure's cut, the station ended) fails F; noflown
   (FUSION_MUT_NO_FLOWN_FLAG) fails F and K.
 
@@ -266,8 +267,11 @@ def goal_gomode():
         return C.base_unavailable("mars")
     out = C.out_dir("goal-gomode")
     mut = _mutation("GOAL_GOMODE_MUTATE", GOMODE_MUTATIONS)
-    img, info = image("goal-gomode" + ("-mut-" + mut if mut else ""), {GOMODE_MUTATIONS[mut]: 1} if mut else None)
-    res, problems = {"mutation": mut or None, "defines": {k: info["defines"].get(k) for k in
+    spec = seedspec()
+    need = spec["goal"]["metroids"]["required"]   # lane V (2026-11-27): seed 1's 5 scattered and the vampire one, 6
+    img, info = image("goal-gomode" + ("-mut-" + mut if mut else ""), {GOMODE_MUTATIONS[mut]: 1} if mut else None,
+                      spec=spec)
+    res, problems = {"mutation": mut or None, "metroids": need, "defines": {k: info["defines"].get(k) for k in
                      ("AOF_GOAL_FUSION", "AOF_SAMUS_MODE", "AOF_WAY_BACK", "AOF_ONE_POOL")}}, []
 
     def want(cond, msg, *a):
@@ -283,8 +287,8 @@ def goal_gomode():
         H.new_game(p, 0, P, "New as SAMUS")
         t.run(120)
         a = res["A"] = {"required": t.read(REQUIRED, 8), "shown": t.read(SHOWN, 8), "world": world(t)}
-        want(a["required"] == 0xFF and a["shown"] == 5 and a["world"]["read"] == 0,
-             "A: the start-up's counts are not 0xFF and 5 with no world flag: %r", a)
+        want(a["required"] == 0xFF and a["shown"] == need and a["world"]["read"] == 0,
+             "A: the start-up's counts are not 0xFF and the seed's %d with no world flag: %r", need, a)
 
         def go(tag, n):
             t.write(INFANTS, 8, n)
@@ -295,19 +299,19 @@ def goal_gomode():
             return {"metroids": n, "room": room, "sprites": ["0x%02X" % i for i in ids], "sa_x": SA_X_BOSS in ids,
                     "required": t.read(REQUIRED, 8)}
 
-        g1 = res["G1"] = go("G1", 5)
+        g1 = res["G1"] = go("G1", need)
         want(g1["room"] == [0, OPS_DECK] and not g1["sa_x"],
-             "G1: five Metroids without Graham's defeat brought go mode (the SA-X boss in the Operations Deck): %r", g1)
+             "G1: every Metroid without Graham's defeat brought go mode (the SA-X boss in the Operations Deck): %r", g1)
         set_world(t, WORLD_GRAHAM)
         toks, ok = enter_by_exit(t, fusion_arrival("md-docking-hall"))
         r = res["R"] = {"tokens": ["0x%04X" % x for x in toks], "in_play": ok, "required": t.read(REQUIRED, 8),
                         "shown": t.read(SHOWN, 8), "world": world(t), "room": [t.read(AREA, 8), t.read(ROOM, 8)]}
-        want(ok and r["required"] == 5 and r["shown"] == 5 and r["world"]["read"] == WORLD_GRAHAM,
-             "R: after Graham's defeat a Fusion entry did not make go mode's count the seed's 5: %r", r)
-        g3 = res["G3"] = go("G3", 4)
+        want(ok and r["required"] == need and r["shown"] == need and r["world"]["read"] == WORLD_GRAHAM,
+             "R: after Graham's defeat a Fusion entry did not make go mode's count the seed's %d: %r", need, r)
+        g3 = res["G3"] = go("G3", need - 1)
         want(g3["room"] == [0, OPS_DECK] and not g3["sa_x"],
-             "G3: four of five Metroids with Graham defeated brought go mode: %r", g3)
-        g2 = res["G2"] = go("G2", 5)
+             "G3: one Metroid short with Graham defeated brought go mode: %r", g3)
+        g2 = res["G2"] = go("G2", need)
         want(g2["room"] == [0, OPS_DECK] and g2["sa_x"],
              "G2: every Metroid and Graham defeated did not bring go mode (no SA-X boss): %r", g2)
     finally:
@@ -516,23 +520,23 @@ def goal_flight():
              and fl["world_at_handover"]["read"] == ALL,
              "F: the flight did not hand over to the landing with world flags 14 in the live block: %r", fl)
         # ---------------- L: the ship after the Omega offers Swap again
-        rows, r = p.until(lambda r: t.read(SS.A_SWAP_STATE + 5, 8) == SS.L_UP, 200)
+        rows, r = p.until(lambda r: t.read(SS.A_SWAP_STATE + 5, 8) == SS.L_UP, 400)    # ship.c lowers him first
         p.run(12)
         t.shot(os.path.join(out, "L-question.png"))
-        p.press("LEFT", 2, 6)                            # onto Swap, then back onto Stay
-        on_swap = t.read(SS.A_SWAP_STATE + 6, 8)
-        p.press("RIGHT", 2, 6)
-        res["L"] = lq = {"asked": r is not None, "cursor_left": on_swap, "cursor_back": t.read(SS.A_SWAP_STATE + 6, 8)}
-        want(r is not None and on_swap == 0 and lq["cursor_back"] == SS.L_STAY,
+        p.press("RIGHT", 2, 6)                           # onto Swap, then back onto Save (lane S of batch 16: Save
+        on_swap = t.read(SS.A_SWAP_STATE + 6, 8)         # first, then Swap)
+        p.press("LEFT", 2, 6)
+        res["L"] = lq = {"asked": r is not None, "cursor_right": on_swap, "cursor_back": t.read(SS.A_SWAP_STATE + 6, 8)}
+        want(r is not None and on_swap == 1 and lq["cursor_back"] == SS.L_SAVE,
              "L: the landing's question after the Omega did not offer Swap: %r", lq)
-        # ---------------- K: Stay, the save
+        # ---------------- K: Save
         p.press("A", 4, 30)
         p.run(300)
         k = res["K"] = {"saves": SS.saves(t), "world": world(t)}
         # 2026-11-26 (lane X2, with the coordinating session's OK): the ship landed in 05-07 before the question, so
         # the save holds bit 4 as well (KERNEL_WORLD_LANDED): 14 | 16 = 30
         want(k["saves"] == 1 and k["world"]["committed"] == ALL | WORLD_LANDED,
-             "K: Stay at the landing did not commit world flags 30 (14 and the ship landed): %r", k)
+             "K: Save at the landing did not commit world flags 30 (14 and the ship landed): %r", k)
     finally:
         t.close()
     res["problems"] = problems + P + p.violations

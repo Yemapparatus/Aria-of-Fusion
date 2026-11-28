@@ -743,8 +743,9 @@ static void fg_message(const u8 *t, u32 n)
 }
 
 /* The upgrades MARS can give at a spot, by its id (enums.inc), in our words. 0: no box of ours (none, the security
- * levels, the ice trap, the Metroids: the station's own). The box names the item alone (lane D, 2026-11-22: no
- * "Samus: " prefix, the lead: "Every item and pickup is pretty explicitly Samus or Soma's"). */
+ * levels, the ice trap, the Metroids: the station's own). The box named the item alone (lane D, 2026-11-22: no
+ * "Samus: " prefix, the lead: "Every item and pickup is pretty explicitly Samus or Soma's"); since batch 16 MARS's own
+ * message stands instead (fg_samus_box), and these names are the check's breakage's (SOMA_MUT_FG_NAME_BOX). */
 static const char *const FG_NAMES[29] = {
     0, 0, "Missiles", "Morph Ball", "Charge Beam", 0, "Bombs", "Hi-Jump", "Speed Booster", 0, "Super Missiles",
     "Varia Suit", 0, "Ice Missiles", "Wide Beam", "Power Bombs", "Space Jump", "Plasma Beam", "Gravity Suit", 0,
@@ -759,6 +760,28 @@ static void fg_samus_box(u32 up)
     u32 m, k;
     if (!s)
         return;
+#ifndef SOMA_MUT_FG_NAME_BOX
+    /* Batch 16, lane C (the lead, 2026-11-27: "Samus item descriptions shouid match vanilla when Soma picks them
+     * up"; the Reading: the message vanilla Fusion shows for that item, in either world; m14-foreign-items.md 13):
+     * MARS's own message stands, as for Samus. MARS's English table points the upgrades' and the tanks' messages at
+     * vanilla Fusion's own texts, their bytes unchanged in the image (VERIFIED, tools/spikes/c16-compass/
+     * msg_tables.py: MARS's entries 1-22 and 50-52 are vanilla's 0-21 and 39-41). So nothing of ours is drawn: only
+     * the state of a box of ours still up is put back, as below, so that MARS's box keeps its own colour.
+     * SOMA_MUT_FG_NAME_BOX is the check's breakage (the name alone and a blank line, as before). */
+    if ((PK.page & 0x80) && TX[126] < 16)
+        ((volatile u16 *)0x05000200)[16 * TX[126] + 15] = TX[127];
+    TX[126] = 0xFFFF;
+    PK.page = 0;
+    HT.small = 0;
+    PK.pending = 0;                                  /* no text of ours waits for this box */
+    FG.whose = 0;
+    FG.lastUp = (u8)up;
+    FG.samusItems++;
+    (void)d;
+    (void)m;
+    (void)k;
+    return;
+#endif
     k = 0;
     while (*s && k < TXT_MAX)
         d[k++] = (u8)*s++;
@@ -1060,6 +1083,7 @@ struct Cn {                 /* at 0x03006500 (lane P's round-2 reserve, unused u
 };
 #define CN (*(volatile struct Cn *)0x03006500)
 static void cn_room(u32 k, u32 idx, const u8 *m);
+static u32 cn_whole(u32 k);
 extern const u8 soma_pk_pic[];                       /* P6, generated: by minor-location index, the picture */
 extern const u8 soma_pk_canisters[];                 /* P6, generated: four 0x80-byte pictures */
 extern const u8 soma_pk_aria_icons0[], soma_pk_aria_icons1[], soma_pk_aria_icons2[];   /* Aria's icon sheets */
@@ -1071,33 +1095,200 @@ static void copy32(volatile u32 *d, const u32 *s, u32 n)
         *d++ = *s++;
 }
 
-static void draw_slot(u32 k)
+/* Slot k's picture: its two 0x40-byte halves (top, bottom) as the tiles 0x50 + 4k .. + 3 take them. */
+static const u8 *pic_half(u32 k, u32 half)
 {
     u32 code = PX.pic[k], q;
-    volatile u32 *d = (volatile u32 *)(TANK_VRAM + 0x80 * k);
     const u8 *s;
-
-    if (code >= PIC_CANISTER) {
-        copy32(d, (const u32 *)(soma_pk_canisters + 0x80 * (code - PIC_CANISTER)), 32);
-        return;
-    }
+    if (code >= PIC_CANISTER)
+        return soma_pk_canisters + 0x80 * (code - PIC_CANISTER) + 0x40 * half;
     q = code - 1;
     s = (q >> 6) == 0 ? soma_pk_aria_icons0 : (q >> 6) == 1 ? soma_pk_aria_icons1 : soma_pk_aria_icons2;
     q &= 63;
-    s += 4 + ((q >> 3) << 10) + ((q & 7) << 6);      /* cvaos sub_0801232C: after the sheet's 4-byte header */
-    copy32(d, (const u32 *)s, 16);                   /* top left, top right */
-    copy32(d + 16, (const u32 *)(s + 0x200), 16);    /* bottom left, bottom right */
+    return s + 4 + ((q >> 3) << 10) + ((q & 7) << 6) + 0x200 * half;   /* cvaos sub_0801232C: after the sheet's
+                                                      * 4-byte header; the bottom two tiles a sheet row (0x200) on */
 }
 
-static void put_row(u32 both)
+/* Lane G, batch 16 (docs/design/m14-foreign-items.md 15; the lead, 2026-11-27: "The yellow keycard in Zazabi
+ * speedway appeared red", "The Metroid in Crumble City top had wrong colors"). Our pictures and MARS's alternate items
+ * (TankPalettes 1: the security levels, the Infant Metroid, the Speed Booster, the Super and Diffusion Missiles, the
+ * Plasma Beam; MARS's LoadTankGfx and RevealTank switch their block to metatile 0x53 + k) share the room's spare BG row
+ * PX.row, which MARS's tileset palette loads with its AltTankPal. P6 wrote Aria's row 6 over the whole row at the
+ * room's load and every animation step, so a MARS item of that palette in the same room (Zazabi Speedway's Level 3
+ * keycard beside a canister, Crumble City's Infant Metroid beside the Rune Ring) was drawn in Aria's colours. Now,
+ * while a MARS item of that row is in the room (hidden or not: its colours are there when it is revealed), the row
+ * keeps MARS's colours (its tileset's, from the ROM) at every index that item's graphics use (its four frames,
+ * @TankTiles) and ours take the rest: each colour of our
+ * pictures keeps its own index of row 6 where MARS's item leaves it, else (the colours with the most pixels first)
+ * MARS's index of the same colour, else the lowest index neither uses, else the nearest colour the row then holds; the
+ * pictures' pixels are mapped to match (draw_slot). With no such item the row
+ * is Aria's row 6, as before. Nothing is kept: the plan is made again at each step from the room (RoomTanks, the BG1
+ * blocks, the pictures). SOMA_MUT_PK_ROW_OVER: row 6 over the whole row, as before. */
+#define TILESETS      0x083BF888u                    /* mf sTilesetEntries: 0x14 bytes, +4 the palette (rows 2-15) */
+#define ROOM_TILESET  (*(volatile u8 *)0x030000A4)   /* mf gCurrentRoomEntry.tilesetNumber */
+#define TANK_TILES    (*(const u8 *const *)0x08069AF8)   /* MARS UpdateTankAnimation's pool: @TankTiles (0x200 an item) */
+#define TANK_SPRITES  36                             /* MARS UpgradeSprite_END; past it MARS draws Empty (0) */
+#define REVEAL_BL     0x0806AEC4u                    /* MARS tank-majors.s: .org 0806AEC4h, bl RevealTank */
+
+/* 1 when MARS draws item graphic spr in the tileset's spare row: MARS's own byte of it in its TankPalettes, read where
+ * MARS's RevealTank loads it (the first literal of the function that points into the ROM at 36 bytes of 0 and 1; one
+ * of ours, a longjump, may come before it: tools/spikes/station-pictures/tank_palettes.py). 0 if not found. */
+static u32 tank_alt(u32 spr)
+{
+    const u16 *bl = (const u16 *)REVEAL_BL, *f;
+    const u8 *tp;
+    u32 off, i, j, lit;
+    if ((bl[0] & 0xF800) != 0xF000 || (bl[1] & 0xF800) != 0xF800 || spr >= TANK_SPRITES)
+        return 0;
+    off = (u32)(bl[0] & 0x7FF) << 12 | (u32)(bl[1] & 0x7FF) << 1;
+    if (off & 0x400000)
+        off |= 0xFF800000u;
+    f = (const u16 *)(REVEAL_BL + 4 + off);
+    for (i = 0; i < 32; i++) {
+        if ((f[i] & 0xF800) != 0x4800)               /* ldr rd, [pc, #imm] */
+            continue;
+        lit = *(const u32 *)((((u32)(f + i) + 4) & ~3u) + ((f[i] & 0xFFu) << 2));
+        if (lit >> 25 != 0x08 >> 1)                  /* the ROM, 0x08000000-0x09FFFFFF */
+            continue;
+        tp = (const u8 *)lit;
+        for (j = 0; j < TANK_SPRITES && tp[j] <= 1; j++)
+            ;
+        if (j == TANK_SPRITES)
+            return tp[spr];
+    }
+    return 0;
+}
+
+static u32 used_of(const u8 *p, u32 n)               /* the colour indices 4bpp pixels use, a bit each, 0 left out */
+{
+    u32 m = 0, i;
+    for (i = 0; i < n; i++)
+        m |= 1u << (p[i] & 15) | 1u << (p[i] >> 4);
+    return m & ~1u;
+}
+
+static u32 rgb_d2(u32 a, u32 b)                       /* squared distance of two BGR555 colours */
+{
+    int r = (int)(a & 31) - (int)(b & 31), g = (int)(a >> 5 & 31) - (int)(b >> 5 & 31),
+        bl = (int)(a >> 10 & 31) - (int)(b >> 10 & 31);
+    return (u32)(r * r + g * g + bl * bl);
+}
+
+/* The row's plan: lut[i] the index our colour i (Aria's row 6) is drawn with, fin[j] the row's colour j. 0: no MARS
+ * item of the row in the room (lut the identity, fin Aria's row 6). */
+static u32 row_plan(u8 *lut, u16 *fin)
+{
+    const volatile u16 *bg1 = (const volatile u16 *)LAYERS[2];
+    u32 owned = 0, need = 0, taken, pending, k, i, j, spr, best, d, bd;
+    u16 cnt[16];
+    const u8 *m;
+    const u16 *rom;
+    for (i = 0; i < 16; i++) {
+        lut[i] = (u8)i;
+        fin[i] = soma_pk_aria_row6[i];
+    }
+#ifdef SOMA_MUT_PK_ROW_OVER                     /* the station-pictures check's breakage: row 6 over it, as before */
+    return 0;
+#endif
+    if (PX.row < 3)                                  /* rows 0-2 are sCommonTilesPal's, not the tileset's */
+        return 0;
+    for (k = 0; k < 3; k++) {
+        u32 idx = ROOM_TANKS[4 * k + 2];
+        if ((PX.slots >> k & 1) || idx == 0xFF)
+            continue;
+        spr = ROOM_TANKS[4 * k + 3];
+        m = MINORS + 16 * idx;
+        if (!tank_alt(spr) || !bg1[m[4] * (LAYERS[3] & 0xFFFF) + m[3]])
+            continue;                                /* MARS's item of the other row, or taken (its block 0); a
+                                                      * hidden one counts, so that its colours are there when revealed */
+        owned |= used_of(TANK_TILES + 0x200 * spr, 0x200);
+    }
+    if (!owned)
+        return 0;
+    rom = *(const u16 *const *)(TILESETS + 0x14 * ROOM_TILESET + 4) + 16 * (PX.row - 2);
+    for (i = 0; i < 16; i++)
+        cnt[i] = 0;
+    for (k = 0; k < 3; k++)                          /* our pictures' pixels by colour */
+        if (PX.slots >> k & 1)
+            for (j = 0; j < 2; j++) {
+                const u8 *p = pic_half(k, j);
+                for (i = 0; i < 0x40; i++) {
+                    cnt[p[i] & 15]++;
+                    cnt[p[i] >> 4]++;
+                }
+            }
+    for (i = 1; i < 16; i++)
+        if (cnt[i])
+            need |= 1u << i;
+    for (j = 0; j < 16; j++)
+        fin[j] = rom[j];
+    taken = owned | 1u | (need & ~owned);           /* our colours whose own index MARS's item leaves keep it */
+    for (i = 1; i < 16; i++)
+        if (need >> i & 1 && !(owned >> i & 1))
+            fin[i] = soma_pk_aria_row6[i];
+    pending = need & owned;                          /* the others, the most pixels first: MARS's same colour, */
+    while (pending) {                                /* else the lowest free index, else the nearest (below) */
+        for (i = 1, best = 0, bd = 0; i < 16; i++)
+            if (pending >> i & 1 && cnt[i] > bd)
+                bd = cnt[i], best = i;
+        pending &= ~(1u << best);
+        for (j = 1; j < 16 && !(owned >> j & 1 && (fin[j] & 0x7FFF) == (soma_pk_aria_row6[best] & 0x7FFF)); j++)
+            ;
+        if (j == 16)
+            for (j = 1; j < 16 && (taken >> j & 1); j++)
+                ;
+        if (j < 16) {
+            lut[best] = (u8)j;
+            if (!(owned >> j & 1)) {
+                taken |= 1u << j;
+                fin[j] = soma_pk_aria_row6[best];
+            }
+        } else
+            lut[best] = 0xFF;
+    }
+    for (i = 1; i < 16; i++) {
+        if (lut[i] != 0xFF)
+            continue;
+        for (j = 1, best = 1, bd = 0xFFFFFFFFu; j < 16; j++) {
+            d = rgb_d2(soma_pk_aria_row6[i], fin[j]);
+            if (d < bd)
+                bd = d, best = j;
+        }
+        lut[i] = (u8)best;
+    }
+    return 1;
+}
+
+static void draw_slot(u32 k, const u8 *lut, u32 mapped)
+{
+    volatile u32 *d = (volatile u32 *)(TANK_VRAM + 0x80 * k);
+    const u8 *s;
+    u32 h, i, b;
+
+    for (h = 0; h < 2; h++) {                        /* top left, top right; bottom left, bottom right */
+        s = pic_half(k, h);
+        if (!mapped) {
+            copy32(d + 16 * h, (const u32 *)s, 16);
+            continue;
+        }
+        for (i = 0; i < 0x40; i += 4) {
+            u32 w = 0;
+            for (b = 0; b < 4; b++)
+                w |= (u32)(lut[s[i + b] & 15] | lut[s[i + b] >> 4] << 4) << (8 * b);
+            d[16 * h + i / 4] = w;
+        }
+    }
+}
+
+static void put_row(u32 both, const u16 *fin)
 {
     u32 i, row = PX.row;
 
     for (i = 1; i < 16; i++) {
         if (both || SUBMODE1 == 2)
-            PALRAM[16 * row + i] = soma_pk_aria_row6[i];
+            PALRAM[16 * row + i] = fin[i];
         if (both || SUBMODE1 != 2)
-            BG_PAL2[16 * row + i] = soma_pk_aria_row6[i];
+            BG_PAL2[16 * row + i] = fin[i];
     }
     PX.palWrites++;
 }
@@ -1164,7 +1355,6 @@ void soma_pk_room_pictures(void)
             bg1[off] = (u16)(ALT_META + k);
             PX.switched++;
         }
-        draw_slot(k);
 #if AOF_ONE_POOL && defined(SOMA_MUT_PK_HER_TOUCH)   /* foreign-canister-break's breakage: hers by touch, as before */
         if (her)
             continue;
@@ -1177,7 +1367,13 @@ void soma_pk_room_pictures(void)
             cn_room(k, idx, m);                      /* round 4: the canister drawn whole (P12) */
     }
     if (PX.slots) {
-        put_row(1);
+        u8 lut[16];
+        u16 fin[16];
+        u32 mapped = row_plan(lut, fin);             /* lane G: the row shared with MARS's items of it */
+        for (k = 0; k < 3; k++)
+            if (PX.slots >> k & 1)
+                draw_slot(k, lut, mapped);
+        put_row(1, fin);
         PX.rooms++;
     }
 #if AOF_ONE_POOL && defined(SOMA_MUT_PK_HER_TOUCH)
@@ -1190,10 +1386,14 @@ void soma_pk_room_pictures(void)
  * slot is his (drawn here, MARS's copy skipped), 0 for MARS's own. */
 u32 soma_pk_anim(u32 k)
 {
+    u8 lut[16];
+    u16 fin[16];
+    u32 mapped;
     if (k > 2 || !(PX.slots & (1u << k)))
         return 0;
-    if ((PX.broken & (1u << k)) || (CN.on && CN.slot < 8 && CN.k == k)) {   /* P7: a broken canister shows nothing
-                                                      * until the room's load; P12: one drawn whole as sprites */
+    if ((PX.broken & (1u << k)) || (CN.on && CN.slot < 8 && cn_whole(k))) {   /* P7: a broken canister shows
+                                                      * nothing until the room's load; P12: one drawn whole as sprites
+                                                      * (lane G, batch 16: every canister of the room is) */
         volatile u32 *d = (volatile u32 *)(TANK_VRAM + 0x80 * k);
         u32 i;
         for (i = 0; i < 32; i++)
@@ -1201,8 +1401,9 @@ u32 soma_pk_anim(u32 k)
         PX.draws++;
         return 1;
     }
-    draw_slot(k);
-    put_row(0);
+    mapped = row_plan(lut, fin);
+    draw_slot(k, lut, mapped);
+    put_row(0, fin);
     PX.draws++;
     return 1;
 }
@@ -1671,11 +1872,52 @@ static const u8 SET_LOADS[][2] = {
     {0xC3, 0xC4},           /* PSPRITE_OMEGA_METROID: the gunship's end (and the Ice Beam ability, shorter) */
     {0x4D, 0xC9},           /* PSPRITE_ICE_BEAM_ABILITY: the SA-X's cutscene (as long as itself) */
 };
+/* Lane G, batch 16 (docs/design/m14-foreign-items.md 15; the lead, 2026-11-27: "a bad canister graphic in ...
+ * Arachnus arena"): a loader's slots count while the loader or the sprite it loads lives (a primary sprite of either
+ * id in mf gSpriteData), not for good: once Arachnus is beaten its arena's Morph Ball sprite (0x3F) is gone from the
+ * room's first frame (measured, tools/spikes/station-pictures/arachnus.py) and the arena's seven other slots are free,
+ * where the static count left its canister none at all (P6's BG picture, the lead's bad graphic). Before and during
+ * the fight the loads still count (the Charge Core Arena's statue lives until it turns into its Core-X: its canister
+ * stays out of slots 0-4 as before). SOMA_MUT_PK_LOADERS_STATIC: counted for good, as lane PC built it. */
+static u32 loader_live(u32 a, u32 b)
+{
+    u32 i, id;
+    volatile u8 *s;
+#ifdef SOMA_MUT_PK_LOADERS_STATIC
+    return 1;
+#endif
+    for (i = 0; i < 24; i++) {
+        s = SPRITES + 0x38 * i;
+        if (!(s[0] & 1) || (s[0x2A] & 0x80))         /* not there, or a secondary sprite (mf SP_SECONDARY_SPRITE) */
+            continue;
+        id = s[0x1D];
+        if (id == a || id == b)
+            return 1;
+    }
+    return 0;
+}
+
+static u32 loader_slots(void)                       /* the slots a live loader of the room's set takes or will take */
+{
+    u32 i, j, s, n, used = 0;
+#ifdef SOMA_MUT_PK_LOADERS
+    return 0;
+#endif
+    for (i = 0; i < 15; i++)
+        for (j = 0; j < sizeof SET_LOADS / sizeof SET_LOADS[0]; j++)
+            if (SET_LOADS[j][0] == SET_IDS[i] && loader_live(SET_LOADS[j][0], SET_LOADS[j][1])) {
+                n = (sa_f_sSpritesGraphicsLength[SET_LOADS[j][1] - 0x10] + 0x7FF) >> 11;
+                for (s = 0; s < n && s < 8; s++)
+                    used |= 1u << s;
+            }
+    return used;
+}
+
 static u32 set_free_slots(void)
 {
     u32 i, s, used = 0;
     for (i = 0; i < 15; i++) {
-        u32 id = SET_IDS[i], first = SET_SLOTS[i] & 7, n, j;
+        u32 id = SET_IDS[i], first = SET_SLOTS[i] & 7, n;
         if (id == DEBUG_ID || id < 0x10)
             continue;
 #ifdef SOMA_MUT_PK_SLOT7                /* the soma-canister-slots check's breakage: the slot it starts in only, as before */
@@ -1685,15 +1927,8 @@ static u32 set_free_slots(void)
 #endif
         for (s = first; s < first + n && s < 8; s++)
             used |= 1u << s;
-#ifndef SOMA_MUT_PK_LOADERS
-        for (j = 0; j < sizeof SET_LOADS / sizeof SET_LOADS[0]; j++)
-            if (SET_LOADS[j][0] == id) {
-                n = (sa_f_sSpritesGraphicsLength[SET_LOADS[j][1] - 0x10] + 0x7FF) >> 11;
-                for (s = 0; s < n && s < 8; s++)
-                    used |= 1u << s;
-            }
-#endif
     }
+    used |= loader_slots();
     return ~used & 0xFF;
 }
 
@@ -2278,13 +2513,97 @@ static void cn_tile(u32 dst, const u8 *src, const volatile u8 *map)
         *d++ = (u16)(map[src[b] & 15] | map[src[b] >> 4] << 4 | map[src[b + 1] & 15] << 8 | map[src[b + 1] >> 4] << 12);
 }
 
-/* The slot, the colour maps (once), the tiles (now and then), the colours (each frame). 0: nothing to draw. */
-static u32 cn_prep(void)
+/* Lane G, batch 16 (docs/design/m14-foreign-items.md 15; the lead, 2026-11-27: "There was a bad canister graphic in
+ * the following rooms: Arachnus arena, Under lava in Sector 1, above lava in Sector 3 bottom right corner"). Struct Cn
+ * drew one canister a room, the first of its tank slots; every other canister of the room (Lava Lake's Siren beside
+ * its Cockatrice, Sova Processing's Man-Eater beside its Biphron) kept P6's BG picture, the canister halved in the
+ * icons' colours. Now every canister of the room stands whole, as the lead decided on 2026-11-19 ("Keep it whole"), in
+ * the one graphics slot: the body's tiles are shared; the soul's tiles are there twice, the second set on the next
+ * four free indices of the slot's row (cn_smap_b), so that two kinds show at once in their own colours (the first
+ * standing canister's kind on the first set, another kind on the second). A third kind at once (three canisters of
+ * three kinds, or several kinds turning) shows the first set's colours until its turn. While a break draws in the
+ * canister's slot (a room with one free slot) the others stand aside, as for a box. Struct Cn keeps the room's first
+ * canister (k, its block, its kinds) and the shared slot; the others are read from the room (RoomTanks, MARS's minor
+ * table, the station's table) each frame. SOMA_MUT_PK_ONE_CANISTER: the first only, as before. */
+static u32 cn_kinds_k(u32 k)                         /* the kinds of room slot k's canister, 0 none */
 {
-    static const u8 ID[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
-    u32 f, s, i, b, used, n, base;
-    const u16 *rb, *rs;
-    if (CN.slot == 0xFF) {
+    u32 idx = ROOM_TANKS[4 * k + 2], kinds;
+    if (idx >= soma_pk_count || soma_pk_pic[idx] < PIC_CANISTER)
+        return 0;
+    kinds = cb_kinds(soma_pk_things + 2 * soma_pk_minor[2 * idx], soma_pk_minor[2 * idx + 1]);
+#ifndef SOMA_MUT_PK_SWING_HALF
+    if (!kinds && soma_pk_pic[idx] < PIC_CANISTER + 4)
+        kinds = 1u << KIND_VAR[soma_pk_pic[idx] - PIC_CANISTER];
+#endif
+    return kinds;
+}
+
+static u32 cn_kind_at(u32 kinds, u32 t)              /* the kind shown at frame t: each in turn, 64 frames each */
+{
+    u32 n = 0, v, i;
+    for (v = 0; v < 4; v++)
+        n += kinds >> v & 1;
+    if (!n)
+        return 0;
+    for (i = (t >> 6) % n, v = 0; v < 4; v++)
+        if (kinds >> v & 1) {
+            if (!i)
+                return v;
+            i--;
+        }
+    return 0;
+}
+
+static u32 cn_whole(u32 k)                           /* room slot k's canister is one Cn draws whole (with a slot) */
+{
+#ifdef SOMA_MUT_PK_ONE_CANISTER
+    if (k != CN.k)
+        return 0;
+#endif
+    return HT.cans >> k & 1;
+}
+
+/* Room slot k's canister stands this frame (drawn whole, not broken nor breaking, its spot revealed and not taken):
+ * 1 and its block. */
+static u32 cn_stands(u32 k, u32 *bx, u32 *by)
+{
+    const volatile u16 *bg1 = (const volatile u16 *)LAYERS[2];
+    const u8 *m;
+    u32 idx;
+    if (!cn_whole(k) || (PX.broken >> k & 1) || (CB.on && !CB.prep && CB.slot == k))
+        return 0;
+    idx = ROOM_TANKS[4 * k + 2];
+    if (idx >= soma_pk_count)
+        return 0;
+    m = MINORS + 16 * idx;
+    if (bg1[m[4] * (LAYERS[3] & 0xFFFF) + m[3]] != ALT_META + k)
+        return 0;
+    *bx = m[3], *by = m[4];
+    return 1;
+}
+
+static void cn_smap_b(u8 *mb)                        /* the soul's second set: the next free indices of the row */
+{
+    u32 i, n = 1, taken = CN.body | 1u;
+    for (i = 0; i < 16; i++)
+        if (CN.smap[i])
+            taken |= 1u << CN.smap[i];
+    for (i = 0; i < 16; i++) {
+        mb[i] = 0;
+        if (!CN.smap[i])
+            continue;
+        while (n < 16 && (taken >> n & 1))
+            n++;
+        mb[i] = (u8)(n < 16 ? n++ : CN.smap[i]);
+    }
+}
+
+/* The slot and the colour maps (lane G: from cn_prep, so that a hidden canister has its slot from the room's first
+ * frame on, and again while it has none, below). */
+static void cn_choose(void)
+{
+    u32 f, s, i, b, used, n, k;
+    {
         f = set_free_slots();
         for (s = 0; s < 8 && !(f >> s & 1); s++)
             ;
@@ -2304,7 +2623,7 @@ static u32 cn_prep(void)
 #endif
         if (s == 8) {
             CN.slot = 0xFE;                          /* every slot the set's: P6's picture stays */
-            return 0;
+            return;
         }
         CN.slot = (u8)s;
         used = 0;
@@ -2327,17 +2646,31 @@ static u32 cn_prep(void)
                 CN.smap[i] = (u8)(n < 16 ? n++ : 0);
             }
         CN.copies = 0;
-        {                                            /* the BG picture blank from now (soma_pk_anim keeps it so) */
-            volatile u32 *d = (volatile u32 *)(TANK_VRAM + 0x80 * CN.k);
-            for (i = 0; i < 32; i++)
-                d[i] = 0;
-        }
+        for (k = 0; k < 3; k++)                      /* the BG pictures blank from now (soma_pk_anim keeps them so) */
+            if (cn_whole(k)) {
+                volatile u32 *d = (volatile u32 *)(TANK_VRAM + 0x80 * k);
+                for (i = 0; i < 32; i++)
+                    d[i] = 0;
+            }
     }
+}
+
+/* The tiles (now and then) and the colours (each frame) of the slot chosen; kb the second set's kind (0xFF none).
+ * 0: no slot. */
+static u32 cn_prep(u32 kb)
+{
+    static const u8 ID[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+    u32 i, base;
+    u8 mb[16];
+    const u16 *rb, *rs;
+    if (CN.slot == 0xFF)
+        cn_choose();
     if (CN.slot >= 8)
         return 0;
+    cn_smap_b(mb);
     base = 0x200 + 0x40 * CN.slot;
-    if (!(CN.t & 15) || !CN.copies) {                /* body: upper column 0, lower column 1; soul: columns 2-3 */
-        cn_tile(base, cn_cell(8, 9), ID);
+    if (!(CN.t & 15) || !CN.copies) {                /* body: upper column 0, lower column 1; soul: columns 2-3; the */
+        cn_tile(base, cn_cell(8, 9), ID);            /* soul's second set: columns 4-5 (lane G) */
         cn_tile(base + 32, cn_cell(9, 9), ID);
         cn_tile(base + 1, cn_cell(10, 9), ID);
         cn_tile(base + 33, cn_cell(11, 9), ID);
@@ -2345,6 +2678,10 @@ static u32 cn_prep(void)
         cn_tile(base + 3, cn_cell(5, 10), CN.smap);
         cn_tile(base + 34, cn_cell(6, 9), CN.smap);
         cn_tile(base + 35, cn_cell(6, 10), CN.smap);
+        cn_tile(base + 4, cn_cell(5, 9), mb);
+        cn_tile(base + 5, cn_cell(5, 10), mb);
+        cn_tile(base + 36, cn_cell(6, 9), mb);
+        cn_tile(base + 37, cn_cell(6, 10), mb);
         CN.copies++;
     }
     rb = aria_row(2);                                /* Aria's row 8 */
@@ -2355,7 +2692,25 @@ static u32 cn_prep(void)
         if (CN.smap[i])
             OBJ_PAL[16 * (8 + CN.slot) + CN.smap[i]] = rs[i];
     }
+    if (kb < 4) {
+        rs = aria_row(kb);
+        for (i = 1; i < 16; i++)
+            if (mb[i])
+                OBJ_PAL[16 * (8 + CN.slot) + mb[i]] = rs[i];
+    }
     return 1;
+}
+
+/* Lane G: a break drawing in the canister's slot this frame (its cells take the free slots' tiles and rows). */
+static u32 cn_break_over(void)
+{
+    if (!CB.on || CN.slot >= 8)
+        return 0;
+    if (SLOT_A == CN.slot || SLOT_B == CN.slot) {
+        CN.copies = 0;                               /* (its tiles put again when the break is over) */
+        return 1;
+    }
+    return 0;
 }
 
 /* Round 6's playtest batch (m8-soma-pickups.md 47; the lead, 2026-11-21: "Elfin Robe label has the wrong color"):
@@ -2398,36 +2753,67 @@ static u32 cn_put(u32 slot, s32 x, s32 y, u32 shape, u32 size, u32 tile, u32 hf,
     return slot + 1;
 }
 
+/* Lane G: the slot from the room's first frame (a hidden canister too); with none, tried again every 16 frames (a
+ * boss's loads count only while it lives: set_free_slots); one in a slot a live loader now needs is given up, the BG
+ * picture back (soma_pk_anim) until it is free again. */
+static void cn_slot_watch(void)
+{
+    if (CN.slot == 0xFF)
+        cn_choose();
+    else if (!(CN.t & 15)) {
+        if (CN.slot == 0xFE) {
+            CN.slot = 0xFF;
+            cn_choose();
+        } else if (CN.slot < 8 && (loader_slots() >> CN.slot & 1))
+            CN.slot = 0xFE;
+    }
+}
+
+static u32 cn_one(u32 slot, u32 prio, s32 x, s32 y, u32 soul)   /* one canister's five entries, its foot's block at x, y */
+{
+    u32 base = 0x200 + 0x40 * CN.slot;
+    s32 dx = (CN.t & 2) ? 2 : -2;                    /* Aria's: 2 px left, then 2 px right mirrored, two frames each */
+    y = y + 16 - 32;
+    slot = cn_put(slot, x + dx, y + 1, 0, 1, base + soul, dx > 0, prio);   /* the soul, 16 x 16, in front */
+    slot = cn_put(slot, x + 8, y, 2, 0, base, 0, prio);              /* the body's right half, 8 x 16 twice */
+    slot = cn_put(slot, x + 8, y + 16, 2, 0, base + 1, 0, prio);
+    slot = cn_put(slot, x, y, 2, 0, base, 1, prio);                  /* its left half, flipped */
+    slot = cn_put(slot, x, y + 16, 2, 0, base + 1, 1, prio);
+    return slot;
+}
+
 static u32 cn_draw(u32 slot, u32 prio, s32 cx, s32 cy)
 {
-    u32 base, s0 = slot, v;
-    s32 x, y, dx;
-    volatile u16 *bg1;
+    u32 s0 = slot, k, bx, by, stand = 0, cur[3], ka = 0xFF, kb = 0xFF;
     if (!CN.on)
         return slot;
     CN.t++;
-    if (!(CN.t & 63)) {                              /* the soul's kind: the next the canister holds */
-        for (v = (CN.cur + 1) & 3; !(CN.kinds >> v & 1); v = (v + 1) & 3)
-            ;
-        CN.cur = (u8)v;
+    CN.cur = (u8)cn_kind_at(CN.kinds, CN.t);         /* the soul's kind: each the canister holds in turn */
+    cn_slot_watch();
+    for (k = 0; k < 3; k++) {
+        cur[k] = 0xFF;
+        if (!cn_stands(k, &bx, &by))
+            continue;
+        stand |= 1u << k;
+        cur[k] = k == CN.k ? CN.cur : cn_kind_at(cn_kinds_k(k), CN.t);
+        if (ka == 0xFF)
+            ka = cur[k];
+        else if (cur[k] != ka && kb == 0xFF)
+            kb = cur[k];
     }
-    bg1 = (volatile u16 *)LAYERS[2];
-    if ((PX.broken >> CN.k & 1) || (CB.on && !CB.prep && CB.slot == CN.k)    /* broken, or breaking this frame */
-        || bg1[CN.by * (LAYERS[3] & 0xFFFF) + CN.bx] != ALT_META + CN.k || cn_box_over() || !cn_prep()) {
+    if (ka != 0xFF)
+        CN.cur = (u8)ka;                             /* the first set: the first standing canister's kind */
+    if (!stand || cn_box_over() || cn_break_over() || !cn_prep(kb)) {
         CN.entries = 0;
         CN.held = 0;
         return slot;
     }
     CN.held = 1;
-    base = 0x200 + 0x40 * CN.slot;
-    x = CN.bx * 16 - cx;
-    y = (CN.by + 1) * 16 - 32 - cy;
-    dx = (CN.t & 2) ? 2 : -2;                        /* Aria's: 2 px left, then 2 px right mirrored, two frames each */
-    slot = cn_put(slot, x + dx, y + 1, 0, 1, base + 2, dx > 0, prio);   /* the soul, 16 x 16, in front */
-    slot = cn_put(slot, x + 8, y, 2, 0, base, 0, prio);              /* the body's right half, 8 x 16 twice */
-    slot = cn_put(slot, x + 8, y + 16, 2, 0, base + 1, 0, prio);
-    slot = cn_put(slot, x, y, 2, 0, base, 1, prio);                  /* its left half, flipped */
-    slot = cn_put(slot, x, y + 16, 2, 0, base + 1, 1, prio);
+    for (k = 0; k < 3; k++)
+        if (stand >> k & 1) {
+            cn_stands(k, &bx, &by);
+            slot = cn_one(slot, prio, (s32)(bx * 16) - cx, (s32)(by * 16) - cy, cur[k] == ka || cur[k] != kb ? 2 : 4);
+        }
     CN.entries = (u8)(slot - s0);
     if (CN.entries)
         CN.draws++;

@@ -7,7 +7,8 @@ Settings are JSON. Every key has a default (DEFAULTS); a settings file gives onl
                numbered tubes, the six main elevators) with pairing "cross-first" (provisional, a question for the
                lead); without "seed" the crossing shuffle's seed comes from the seed. Or {"mode": "links", "links":
                [{"exit": ..., "arrival": ...}, ...]}: a fixed link table (crossings/README.md form).
-  metroids     how many Infant Metroids are in the pool; go mode needs every one (the lead: "find every Metroid")
+  metroids     how many Infant Metroids are scattered (in the pool); go mode needs every one (the lead: "find every
+               Metroid") and the vampire Metroid behind Graham (vampire(), below): 5 chosen, 6 needed in all
   swap         where a swap is allowed: "anywhere" (the lead's default since 2026-11-22: the pause menu's Swap, anywhere
                but from the mimic's defeat to the Omega's, in a boss fight or a scene; docs/design/m15-swap-anywhere.md),
                "save_rooms" (only in a save room; the ship counts) or "never". SeedSpec writes it as lane S's byte
@@ -54,7 +55,23 @@ CROSSING_KEYS = ("version", "preset", "groups", "pairing", "keep_vanilla", "seed
 LOGIC_KEYS = ("resources", "energy", "fusion_damage", "ammo", "aria_pairs", "ship_to_castle", "castle_to_ship")
 CODE_PREFIX = "AOF1-"
 MAX_SEED = 2 ** 63 - 1
-MAX_METROIDS = 20
+MAX_METROIDS = 20                 # scattered ones (Randovania's Infant Metroid 1-20); the vampire one comes on top
+# Lane V, 2026-11-27 (the lead: "Always replace the vanilla Black Panther canister behind Graham with an 'Evil vampire
+# baby metroid' So if the player chooses 5 metroids to win, 5 will be scattered as usual, but they will need 5 + the 1
+# vampire metroid behind Graham to win"). Whether a seed with 0 Metroids chosen has it: the lead's answer (2026-11-27,
+# relayed by the coordinating session), "Yes, still needed": with 0 chosen the vampire Metroid alone is needed. This is
+# the one place that decides it.
+VAMPIRE_WITH_NONE = os.environ.get("AOF_RANDO_MUTATE") != "vampire_not_alone"   # the mutation: none with 0 chosen
+
+
+def vampire(s):
+    """Whether the seed has the vampire Metroid behind Graham (items.Catalogue.vampire, its fixed location)."""
+    return s["metroids"] > 0 or VAMPIRE_WITH_NONE
+
+
+def metroids_needed(s):
+    """The Infant Metroids go mode needs in all: the scattered ones and the vampire one (5 chosen: 6)."""
+    return s["metroids"] + (1 if vampire(s) else 0)
 
 
 class SettingsError(ValueError):

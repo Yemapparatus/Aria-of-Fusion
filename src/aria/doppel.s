@@ -64,6 +64,10 @@ aria_dg_hud_hook:
     bl      .Ldg_call_r3
     ldr     r3, =aria_compass_hud       @ the playtest batch after R2, lane CP (compass.c): the compass beside the
     bl      .Ldg_call_r3                @ HUD, either hero; nothing while the seed's table is off
+.ifdef AOF_ONE_POOL
+    ldr     r3, =aria_fmsg_frame        @ batch 16, lane C (fmsg.c): a Samus item's two-line box, its hold; before the
+    bl      .Ldg_call_r3                @ L+R swap below, which refuses while the box holds the hero
+.endif
 .if AOF_SAVE_LAYER && AOF_HERO_UNITS
     ldr     r3, =aria_lr_frame          @ R2 playtest, lane SW (menu_swap.c): L and R held ask for a swap
     bl      .Ldg_call_r3

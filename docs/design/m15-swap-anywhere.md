@@ -132,6 +132,7 @@ dialogue. Read in mf's `pause_screen.c` and the disassembly of EasySleepMenuSubr
 | A boss fight | gEwramData+0x42C bit 1 (set by every boss but Chaos for its fight: `freeze.c`'s reading); Chaos's room 11-20 (**Reading**: the bit is not set for him) | the room's hatches locked and not yet unlocking: gLockedHatches (0x03004E3B) != 0 with gDoorUnlockTimer (0x03000046) >= 0 (mf room_effect.c, room.c: a boss's or an ambush's lock; **Reading**: an ambush counts as a fight) |
 | A scene | +0x42C bit 0 (a scene holds the hero); Aria's own START is refused in scenes (INFERRED) | Fusion's pause is refused in scenes (`ProcessPauseButtonPress`: gDisablePauseFlag, gPreventMovementTimer, the pads' poses; read) |
 | A room transition | the menu does not open (it runs only in play) | the pause does not open (sub-mode 2 only) |
+| An elevator ride (batch 16, lane K; `m14-swap.md` 11.2) | no elevators | gSamusData.pose SPOSE_USING_ELEVATOR (0x17), from the press on the platform to the stop, for either hero; Fusion's own pause allows the ride, so the menus refuse it |
 | Rule "save rooms" | no save statue in the room (an entity whose update is Object1CUpdate) | no save pad (0x1F) or gunship (0x1A) among the room's primary sprites |
 | Rule "never" | the entry absent | the entry absent |
 
@@ -145,6 +146,8 @@ lock is clear (`tools/spikes/swap-anywhere/hatch_probe.py`: gLockedHatches 0 for
   - a Fusion boss's arena while its event is not set (`boss_room`: 67 nodes of 12 arenas; the bosses are the events a
     hero's table overrides, `capabilities.json` "events"; the SA-X's room is left out: a hub, locked only at the fight,
     which the window covers). The castle's bosses are their rooms' trigger nodes, reached only by winning, so nothing more.
+  - (batch 16, lane K) the middle of an elevator ride: the nodes of an area whose every node is an Elevator edge's end
+    (`ride`: the Main Elevator Shaft's two nodes); a ride's two platforms take a swap (`m14-swap.md` 11.2).
   Scenes and room transitions are moments, not places: nothing to refuse in the graph.
 - Settings default "anywhere" (SWAP_RULE 2); "save_rooms" (1) and "never" (0) stay. The fill and the self-test sweep with
   the seed's own rule (unchanged mechanism, lane G's `_swap`).

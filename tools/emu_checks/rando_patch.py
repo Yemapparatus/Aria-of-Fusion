@@ -34,6 +34,7 @@ from unittest import mock
 from . import _common as C
 from . import heroes_play as H
 from .adventure_play import Session
+from .compass import close_fmsg
 
 import build_combined  # noqa: E402
 import mars_seed  # noqa: E402
@@ -427,6 +428,7 @@ def rando_candles():
             r["taken"] = _take(t, flag)
             r["foreign_record_takes"] = [before, t.read(FOREIGN, 8)]
             t.shot(os.path.join(out, "%s-taken.png" % lid.split(".")[-1]))
+            r["boxes_closed"] = close_fmsg(t)    # batch 16: her item's two-line box stops the world until A
             if not r["taken"]:
                 P.append("%s (%s): moved onto Soma, the flag-%d pickup was not taken: %r" % (lid, loc["label"], flag,
                                                                                             r))

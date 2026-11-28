@@ -24,7 +24,8 @@ VERSION = 1
 GRAHAM = 0x01
 FIELDS = {"station_goal": {"version": 0x00, "flags": 0x01, "count": 0x02, "required": 0x03}}
 DEFINES = {"AOF_SEED_GOAL_TABLE_VERSION": VERSION, "AOF_SEED_GOAL_GRAHAM": GRAHAM}
-METROIDS_MAX = 20                       # SeedSpec's own bound (goal.metroids, 0-20)
+METROIDS_MAX = 21                       # SeedSpec's own bound (goal.metroids, 0-21: up to 20 scattered and, lane V
+#                                         2026-11-27, the vampire Metroid behind Graham)
 
 
 def condition(spec):

@@ -30,11 +30,12 @@ ship-landing  The image of the soma-boss checks (the playtest mode's options wit
               ending begins: soma_boss.omega, with its own judgments):
   F  the flight: the ending's ship-leaving shots and the hand-over to the landing's arrival (layout.json
      ship.landing_arrival, "commit"), judged as a crossing; the directory's save count still 0.
-  L  in the castle the question opens (Aria's swap state +5 = 2) within 200 frames of the lit room, the cursor on
-     Stay, the hero held (RIGHT for 20 frames moves him at most 1 px); no save yet.
-  S  Swap (LEFT, A): the darkening and the re-entry through the landing's arrival again (its entry id), judged as a
+  L  in the castle the question opens (Aria's swap state +5 = 2) within 400 frames of the lit room (the ship comes down
+     and its beam lowers him first: ship.c), the cursor on Save (Save, Swap since lane S of batch 16), the hero held
+     (LEFT for 20 frames moves him at most 1 px); no save yet.
+  S  Swap (RIGHT, A): the darkening and the re-entry through the landing's arrival again (its entry id), judged as a
      crossing; Samus stands there (the visitor hook's magic) and the question opens again; no save yet.
-  K  Stay (A): the save (save count 1), its block naming Samus as the hero; the question closed and the hold lifted
+  K  Save (A): the save (save count 1), its block naming Samus as the hero; the question closed and the hold lifted
      (RIGHT moves her at least 10 px).
   X  her death in the castle: the restore brings her back to the landing (its room, 05-07 since R2 lane GA;
      Samus, the save count 1), in
@@ -65,7 +66,7 @@ EVENT = 0x03000B87
 GUNSHIP = 0x1A
 K_SHIP = 2
 A_SWAP_STATE = 0x0203F2E8              # src/aria/swap.c aria_swap_state: +5 the landing's phase, +6 its cursor
-L_UP, L_STAY = 2, 1
+L_UP, L_SAVE = 2, 0                    # the landing's question (swap.c, lane S of batch 16): Save first, then Swap
 SOMA_SWITCH = 0x03006000
 
 MUTATIONS = {"window": "FUSION_MUT_SHIP_WINDOW", "nodepart": "FUSION_MUT_NO_DEPART",
@@ -289,21 +290,21 @@ def ship_landing():
         want(r is not None and fl.get("entry") == "0x%04X" % landing and not fl["saves"],
              "F: the ending did not hand over to the landing's arrival with nothing saved: %r", fl)
         # ---------------- L: the question
-        rows, r = p.until(lambda r: t.read(A_SWAP_STATE + 5, 8) == L_UP, 200)
+        rows, r = p.until(lambda r: t.read(A_SWAP_STATE + 5, 8) == L_UP, 400)
         t.run(12)
         t.shot(os.path.join(out, "L-question.png"))
         x0 = W.a_x(t)
-        t.keys("RIGHT")
+        t.keys("LEFT")                                  # (LEFT: the cursor stays on Save, the first)
         p.run(20)
         t.keys("none")
         lq = res["L"] = {"open_after": len(rows) if r else None, "cursor": t.read(A_SWAP_STATE + 6, 8),
                          "moved": W.a_x(t) - x0, "room": list(W.a_room(t)), "samus": t.read(HOOK, 32) == VISITOR_MAGIC,
                          "saves": saves(t)}
-        want(r is not None and lq["cursor"] == L_STAY and abs(lq["moved"]) <= 1 and lq["room"] == land_room
+        want(r is not None and lq["cursor"] == L_SAVE and abs(lq["moved"]) <= 1 and lq["room"] == land_room
              and not lq["samus"] and not lq["saves"],
-             "L: the landing's question did not open on Stay with Soma held there: %r", lq)
+             "L: the landing's question did not open on Save with Soma held there: %r", lq)
         # ---------------- S: Swap
-        p.press("LEFT", 2, 6)
+        p.press("RIGHT", 2, 6)                          # onto Swap (Save, Swap: lane S of batch 16)
         p.keys("A")
         rows = p.run(2)
         p.keys("none")
@@ -313,7 +314,7 @@ def ship_landing():
         more, r = p.until(lambda r: r["lit"] and r["engine"] == "aria" and r["a_gs"] == 4, 400)
         rows += more
         sw = res["S"] = AP.judge_window(rows, "aria", "aria", "S the landing's swap", P)
-        rows, r2 = p.until(lambda r: t.read(A_SWAP_STATE + 5, 8) == L_UP, 200)
+        rows, r2 = p.until(lambda r: t.read(A_SWAP_STATE + 5, 8) == L_UP, 400)
         sw.update({"token": tok, "samus": t.read(HOOK, 32) == VISITOR_MAGIC, "asked_again": r2 is not None,
                    "room": list(W.a_room(t)), "saves": saves(t)})
         t.run(12)

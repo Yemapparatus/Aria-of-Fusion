@@ -23,12 +23,20 @@ sox-steal (MARS, about 25 s)   soma-sax-monster's start (make samus-mode's optio
            0x2A a frame to 0x4000); OAM entries with OBJ tiles 0x380-0x3FF and rows 14 or 15 seen; on no frame of the
            steal (nor of the core's rest before it) does an entry name those tiles with another row, or those rows with
            other tiles (nothing else holds them then: the grant's condition, m14-sox.md 6).
+  voice    (lane M, batch 16, m14-sox.md 15.2, 15.8; the lead: "Replace that with like a grunt or some negative sound",
+           then "can you make it so the full groan plays at the end of the soul steal? It kinda stutters currently")
+           no song starts on the mirror's path (struct Mir +0xEC, +0xF0) while the souls arrive (no 0xBC, no voice);
+           on the frame the steal ends (after the 13th arrival) exactly one start, his hurt voice, Aria's song 411 (the
+           voice Aria plays a frame after an enemy's hit on him, measured in vanilla Aria, m4-sound.md 4); from then
+           group 5 plays the mirror's header copy holding 411's track on every frame until it stops by itself, with
+           no other start in between (it plays whole, never restarted).
   flee     Then pose 0x38 (Fusion's flee); the core gone within 300 frames, MARS's story flag 8 (SaxDefeated) set.
   lock     His record's status byte +8 (EWRAM 0x0203E9A8) has bit 1; his live red, blue and yellow souls (combat.c Cmb +5,
            struct Guard +1, struct Water +0) are 0 while his record keeps 3, 3, 2; UP+B for 40 frames throws nothing.
   canary   0x02019FC0-0x02019FFF unchanged.
 Mutations (SOX_MUTATE): steal (SOX_MUT_NO_STEAL: Fusion's flee at once) fails stun and souls; lock (SOX_MUT_NO_LOCK:
-no bit, no lock) fails lock.
+no bit, no lock) fails lock; stealsong (SOX_MUT_STEAL_SONG_OLD: the soul-gained 0xBC, as before batch 16) and
+voiceeach (SOX_MUT_STEAL_VOICE_EACH: the groan at each arrival, as first built) fail voice.
 
 sox-reach (MARS, about 25 s)   The lead's answer 4 (2026-11-22): "Soma should be able to reach it just fine via the
   platforms in the middle of the room". The same start; the core rests at Fusion's own place, the room's Core-X target
@@ -56,15 +64,27 @@ sox-omega (MARS, about 30 s)   soma-boss-omega's start (New as SOMA with the Bro
   doll     no SSPRITE_SA_X_ICE_BEAM (secondary 0) ever exists; it throws at least two dolls (struct Mir +0x54), a slot of
            struct Mir +0x100 holds reds.c's K_DOLL on more than 10 frames, with entries from OBJ 0x240, row 9, drawn.
   swipe    the Omega swipes it (its pose 0x47 or 0x48: the Omega sets 0x47, mf OmegaMetroidSwipingSaX).
+  turn     (lane M, batch 16, m14-sox.md 15.8; the lead: "Can you make it so Soma can change the direction he's facing
+           from crouched right to crouched left - during the SO-X cutscene when he's immobilized") 20 and 70 frames
+           after the SO-X's coming, while the Omega's hold keeps him (Fusion's pose lock 0x80), the direction he does
+           not face is held 4 frames: he faces it (gSamusData.direction), both ways; his x and y unchanged, still
+           kneeling (pose 0x3F) and held; his body's two OAM entries (tiles 0 and 8, row 0) mirrored to match. The scene's steps
+           (drawn, doll, swipe, return, vulnerable, souls, doll) then pass as before.
   tiles    on no frame from its coming to its souls' end does an entry name OBJ 0x200-0x27F with another row than 8 or 9,
            or rows 8, 9 with other tiles (nothing else holds them then: the grant's condition).
-  return   struct Sox: mode 2, 13 souls made and arrived (none by the timeout), entries drawn from OBJ 0x200-0x27F.
+  return   struct Sox: mode 2, 13 souls made and arrived (none by the timeout), entries drawn from OBJ 0x200-0x27F;
+           (batch 16) each arrival here still starts the soul-gained song 0xBC: 13 songs, all 0xBC.
+  doll     (lane M, batch 16, m14-sox.md 15.3; the lead: "Have the SO-X Core-X give the player Lightning Doll if they
+           don't have it already") his record owns no Lightning Doll before the SO-X comes (red soul byte 45: both
+           groups' nibbles, player block +0xC0 and +0xDC, made 0); after the return the first group's nibble is 1, the
+           second 0, struct Sox +0x2B counts one given.
   vulnerable  the event 0x6B, the pose lock cleared, the Omega's immune-to-projectiles bit gone within 300 frames, and
            no Fusion X (0x4D) left.
   souls    his record's bit clear, his live souls 3, 3, 2 again, and UP+B throws.
 Mutations: omega (SOX_MUT_OMEGA_OLD: Fusion's SA-X and its X for him) fails drawn, doll and return; return
 (SOX_MUT_NO_RETURN: the souls fly but the bit stays) fails souls; heal (SOX_MUT_NO_HEAL: no heal of Fusion's energy
-as the X gives it) fails vulnerable.
+as the X gives it) fails vulnerable; nodoll (SOX_MUT_NO_DOLL) fails the Lightning Doll step; noturn
+(SOMA_MUT_OMEGA_NO_TURN: his facing held, as before) fails turn.
 
 sox-omega-samus (MARS, about 30 s)   The same Omega with New as SAMUS (her energy held at 1 to 999 as the yardstick of
   soma-boss-omega): Fusion's own SA-X (0xC9) through the AI table entry, its picture (gSaXData.screenFlag 2), its Ice
@@ -84,7 +104,9 @@ sox-monster-head (MARS, about 30 s; the lead's note, m14-sox.md 12.2)   The mons
 sox-omega-souls (MARS, about 40 s; the lead's note, m14-sox.md 12.3)   The Omega vulnerable after the SO-X: his swing,
   the Skeleton's bone, Lightning Doll and Buer's wheels each take health from it. Mutation omegasouls
   (SOMA_MUT_OMEGA_SOULS_OLD: the Omega's own weakness, the beam's, alone) fails it on the red souls (the swing and Buer
-  hurt it before too).
+  hurt it before too). (Lane M, batch 16) his record owns two Lightning Dolls before the SO-X comes: after the return
+  still two, none given (struct Sox +0x2B 0). Mutation dollalways (SOX_MUT_DOLL_ALWAYS: given whatever he owns) fails
+  it.
 
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
@@ -114,7 +136,41 @@ STEAL_POSE, WAIT_POSE, FLEE_POSE = 0x39, 0x37, 0x38
 SKELETON, PANTHER, SKULA = 3, 3, 2
 MUT = {"steal": "SOX_MUT_NO_STEAL", "lock": "SOX_MUT_NO_LOCK",
        "castle": "ARIA_MUT_SOX_NO_LOCK", "omega": "SOX_MUT_OMEGA_OLD", "return": "SOX_MUT_NO_RETURN",
-       "heal": "SOX_MUT_NO_HEAL"}
+       "heal": "SOX_MUT_NO_HEAL",
+       # lane M, batch 16 (m14-sox.md 15)
+       "stealsong": "SOX_MUT_STEAL_SONG_OLD", "nodoll": "SOX_MUT_NO_DOLL", "dollalways": "SOX_MUT_DOLL_ALWAYS",
+       "voiceeach": "SOX_MUT_STEAL_VOICE_EACH", "noturn": "SOMA_MUT_OMEGA_NO_TURN"}
+# lane M, batch 16: the songs the mirror's sound path started (mirror.c struct Mir +0xEC sounds, +0xF0 the last four)
+SONG_STEAL, SONG_ARRIVE = 411, 0xBC     # his hurt voice (m4-sound.md 4), the soul-gained song (m14-sox.md 2)
+R_DOLL = (REC + 0x10 + 0xC0 + 22, REC + 0x10 + 0xDC + 22)   # Lightning Doll (red byte 45): nibble 44, low, both groups
+SOX_DOLLS = 0x02019E00 + 0x2B           # struct Sox +0x2B: Lightning Dolls the return gave
+
+
+def song_starts(t, prev):
+    """The mirror's song count and the ids started since `prev` (up to the four it keeps)."""
+    m = bytes(t.mem(0x02019C00 + 0xEC, 12))
+    n = m[0] | m[1] << 8
+    ids = [m[4 + 2 * k] | m[5 + 2 * k] << 8 for k in range(4)]
+    return n, [ids[j & 3] for j in range(max(prev + 1, n - 3), n + 1)]
+
+
+def song_tracks(t, sid):
+    """Aria's song `sid` in the image: its track pointers, and whether group 5 now plays the mirror's copy of them."""
+    hdr = t.read(S.addr("aria", S.A_SONGS) + 8 * sid, 32)
+    n = t.read(hdr, 8)
+    tracks = bytes(t.mem(hdr + 8, 4 * n))
+    g = S.group5(t)
+    return {"tracks": n, "playing": g["playing"], "copy": g["header"] == S.SND_COPY,
+            "same": bytes(t.mem(S.SND_COPY + 8, 4 * n)) == tracks}
+
+
+def dolls(t):
+    return [t.read(R_DOLL[0], 8) & 0xF, t.read(R_DOLL[1], 8) & 0xF, t.read(SOX_DOLLS, 8)]
+
+
+def set_dolls(t, n):
+    for a, v in zip(R_DOLL, (n, 0)):
+        t.write(a, 8, (t.read(a, 8) & 0xF0) | v)
 OAM_HW = 0x07000000
 F_FRAME8 = 0x03000BE5                   # gFrameCounter8Bit
 
@@ -274,6 +330,7 @@ def sox_steal(check="sox-steal"):
         # stun and souls
         start = steal_x = None
         xs, skips, wrong, seen, rule_bad, n_souls = set(), [], [], 0, [], 0
+        nsong, steal_songs, voice_play = song_starts(t, 0)[0], [], None
         t.write(B.F_X, 16, 880)                 # the middle left platform (sox-reach's last hop)
         t.write(B.F_Y, 16, 1151)
         t.write(0x03006010, 32, 0)
@@ -303,6 +360,10 @@ def sox_steal(check="sox-steal"):
                         rule_bad.append(s)
                 if i - start in (24, 48, 72):
                     t.shot(os.path.join(out, "steal-%03d.png" % (i - start)))
+                nsong, new = song_starts(t, nsong)
+                steal_songs += new
+                if new and voice_play is None:
+                    voice_play = song_tracks(t, SONG_STEAL)
             if start is not None and pose != STEAL_POSE:
                 break
             if start is None and i > 400:
@@ -323,13 +384,29 @@ def sox_steal(check="sox-steal"):
         want(n_souls > 60 and not rule_bad, "souls: a soul's speed or turn step left Aria's rule: %r", rule_bad[:4])
         want(seen >= 2 and not wrong, "souls: the souls' entries in OBJ 0x380-0x3FF (rows 14, 15) not seen, or those "
              "tiles or rows named otherwise: seen %d, %r", seen, wrong[:6])
-        # flee
+        nsong, at_end = song_starts(t, nsong)       # (the frame the steal ended: its pose left 0x39)
+        end_play = song_tracks(t, SONG_STEAL)
+        plays, other, stopped = 0, [], None
+        # flee (and the groan to its end)
         gone = None
         for i in range(300):
             t.run(1)
-            if not B.find(t, S.ICE_CORE):
+            nsong, new = song_starts(t, nsong)
+            other += new
+            if stopped is None:
+                st = song_tracks(t, SONG_STEAL)
+                if st["playing"] and st["copy"] and st["same"]:
+                    plays += 1
+                else:
+                    stopped = {"after": i, "state": st}
+            if not B.find(t, S.ICE_CORE) and stopped is not None:
                 gone = i
                 break
+        res["voice"] = {"during": steal_songs, "at_end": at_end, "arrived_by_then": sx["arrived"], "end_play": end_play,
+                        "played_frames": plays, "stopped": stopped, "other_starts": other}
+        want(not steal_songs and at_end == [SONG_STEAL] and sx["arrived"] == 13 and end_play["playing"]
+             and end_play["copy"] and end_play["same"] and stopped is not None and plays >= 8 and not other,
+             "voice: not silent arrivals and one whole groan (411) at the steal's end: %r", res["voice"])
         res["flee"] = {"gone_after": gone, "story": t.read(STORY, 16)}
         want(gone is not None and res["flee"]["story"] & 0x100, "flee: the core did not flee and go (MARS's flag 8): %r",
              res["flee"])
@@ -460,6 +537,19 @@ def to_omega(t, p, P, want, res, samus=False):
     return res["held"]
 
 
+def body_flips(t):
+    """His body's OAM entries (soma_gfx.c sa_hero_draw: two 64 x 32 entries, tiles 0 and 8, row 0): whether each is
+    mirrored (attr1 bit 12)."""
+    raw = bytes(t.mem(OAM_HW, 1024))
+    out = []
+    for k in range(128):
+        a0, a1, a2 = struct.unpack_from("<HHH", raw, 8 * k)
+        if ((a0 & 0x300) != 0x200 and a0 >> 14 == 1 and a1 >> 14 == 3 and a2 >> 12 == 0
+                and (a2 & 0x3FF) in (0, 8)):
+            out.append(bool(a1 & 0x1000))
+    return out
+
+
 def secondaries(t, sid):
     return [s for s in B.sprites(t) if s["sec"] and s["id"] == sid]
 
@@ -488,13 +578,30 @@ def sox_omega(check="sox-omega"):
     try:
         if not to_omega(t, p, P, want, res):
             return finish(check, out, res, problems)
+        set_dolls(t, 0)                         # (batch 16) he owns no Lightning Doll as the SO-X comes
+        res["dolls_before"] = dolls(t)
+        nsong, ret_songs = song_starts(t, 0)[0], []
         first = body_frames = body_drawn = screen_bad = beams = 0
         poses, wrong, doll_seen, doll_oam, red_ok, ret_seen, ret_wrong = set(), [], 0, 0, None, 0, []
         swiped = back = None
         fc_runs = fc_steps = 0                  # frame time while it lives: Fusion's 8-bit counter against ours
+        turns, turn_key, turn_left = [], None, 0
         for i in range(2400):
+            if first and i - first in (20, 70) and turn_key is None:
+                d0 = t.read(B.F_DIR, 16) & 0x30
+                turn_key, turn_left = ("LEFT" if d0 & 0x10 else "RIGHT"), 4
+                turns.append({"at": i - first, "key": turn_key, "dir0": d0, "x0": t.read(B.F_X, 16),
+                              "y0": t.read(B.F_Y, 16), "lock0": t.read(POSE_LOCK, 8)})
+            t.keys(turn_key or "none")
             fc = t.read(F_FRAME8, 8)
             t.run(1)
+            if turn_key:
+                turn_left -= 1
+                if not turn_left:
+                    turns[-1].update(dir1=t.read(B.F_DIR, 16) & 0x30, x1=t.read(B.F_X, 16), y1=t.read(B.F_Y, 16),
+                                     pose=t.read(B.F_POSE, 8), lock1=t.read(POSE_LOCK, 8), flips=body_flips(t))
+                    turn_key = None
+                    t.keys("none")
             s = B.find(t, SAX_OMEGA)
             act = t.read(MH_ACT, 8)
             if s:
@@ -507,6 +614,9 @@ def sox_omega(check="sox-omega"):
                     swiped = i
                     t.shot(os.path.join(out, "swiped.png"))
             beams += len(secondaries(t, 0))
+            nsong, new = song_starts(t, nsong)
+            if act == 3 or (act == 0 and back is not None):
+                ret_songs += new
             if i % 2 == 0 and (s or act):
                 ents = oam_entries(t)
                 wrong += owned_wrongly(ents, (0x200, 0x280), (8, 9))
@@ -546,10 +656,22 @@ def sox_omega(check="sox-omega"):
              "doll: Lightning Doll was not thrown (reds.c K_DOLL, entries from 0x240, row 9), or the SA-X's Ice Beam "
              "was: %r", res["sox"])
         want(swiped is not None, "swipe: the Omega never swiped the SO-X (pose 0x47): %r", res["sox"])
+        res["turns"] = turns
+        want(len(turns) == 2 and {r["key"] for r in turns} == {"LEFT", "RIGHT"}
+             and all(r.get("dir1") == (0x20 if r["key"] == "LEFT" else 0x10) and r["dir0"] != r["dir1"]
+                     and (r["x0"], r["y0"]) == (r["x1"], r["y1"]) and r["pose"] == 0x3F and r["lock0"] & 0x80
+                     and r["lock1"] & 0x80 and r["flips"] and set(r["flips"]) == {r["key"] == "LEFT"} for r in turns),
+             "turn: held by the Omega he did not turn both ways in place, kneeling: %r", turns)
         want(not wrong, "tiles: OBJ 0x200-0x27F or rows 8-9 named otherwise while the SO-X lived: %r", wrong[:6])
-        res["return"] = dict(sx, oam_seen=ret_seen, first=back)
+        res["return"] = dict(sx, oam_seen=ret_seen, first=back, songs=ret_songs)
         want(sx["mode"] == 2 and sx["made"] == 13 and sx["arrived"] == 13 and sx["timeouts"] == 0 and ret_seen >= 2,
              "return: 13 souls did not fly from the SO-X back into him: %r", res["return"])
+        want(len(ret_songs) == 13 and all(v == SONG_ARRIVE for v in ret_songs),
+             "return: the return's arrivals did not each start the soul-gained song 0xBC: %r", ret_songs)
+        res["dolls_after"] = dolls(t)
+        want(res["dolls_before"][:2] == [0, 0] and res["dolls_after"] == [1, 0, 1],
+             "doll: the SO-X's return did not give him one Lightning Doll he lacked: before %r, after %r",
+             res["dolls_before"], res["dolls_after"])
         # the Omega vulnerable, him freed and healed, his souls his again
         vuln = None
         for i in range(300):
@@ -571,6 +693,11 @@ def sox_omega(check="sox-omega"):
         want(a["energy"][0] == a["energy"][1], "vulnerable: Fusion's energy was not filled, as the X fills it: %r",
              a["energy"])
         t.run(30)
+        # lane K, batch 16 (m14-swap.md 11.1): the SO-X's X counted as a Core-X fills both heroes; recorded, not judged
+        # here (heal-both judges the rule): his HP and MP with their maxima, Samus's figures in gEquipment
+        a["full_both"] = {"soma": [t.read(x, 16) for x in (B.SOMA_HP, B.SOMA_MP, 0x03006128, 0x0300612A)],
+                          "samus": [t.read(0x03001310 + o, 16) for o in (0, 2, 4, 6)]
+                          + [t.read(0x03001318, 8), t.read(0x03001319, 8)]}
         a["throw"] = throw_test(t)
         want(not a["rec_bit"] & 2 and a["live"] == [SKELETON, PANTHER, SKULA] and a["throw"] >= 1,
              "souls: his souls are not his again (the record's bit, his live souls, a throw): %r", a)
@@ -1007,10 +1134,14 @@ OMEGA_ATTACKS = [
 ]
 
 
-def to_vulnerable(t, p, P, want, res):
-    """sox-omega's start, the SO-X's coming, swipe, burst and return (not judged here), then the Omega vulnerable."""
+def to_vulnerable(t, p, P, want, res, doll=None):
+    """sox-omega's start, the SO-X's coming, swipe, burst and return (not judged here), then the Omega vulnerable.
+    doll (batch 16): the Lightning Dolls his record owns (first group) as the SO-X comes."""
     if not to_omega(t, p, P, want, res):
         return None
+    if doll is not None:
+        set_dolls(t, doll)
+        res["dolls_before"] = dolls(t)
     first = 0
     for i in range(2400):
         t.run(1)
@@ -1042,7 +1173,7 @@ def sox_omega_souls(check="sox-omega-souls"):
         return C.base_unavailable("mars")
     out = C.out_dir(check)
     mut = os.environ.get("SOX_MUTATE", "")
-    img = image(check, mut if mut == "omegasouls" else "")
+    img = image(check, mut if mut in ("omegasouls", "dollalways") else "")
     res, problems = {"mutation": mut or None}, []
 
     def want(cond, msg, *a):
@@ -1053,9 +1184,13 @@ def sox_omega_souls(check="sox-omega-souls"):
     P = []
     p = AP.Play(t, P)
     try:
-        om = to_vulnerable(t, p, P, want, res)
+        om = to_vulnerable(t, p, P, want, res, doll=2)
         if om is None:
             return finish(check, out, res, problems)
+        res["dolls_after"] = dolls(t)
+        want(res["dolls_before"][:2] == [2, 0] and res["dolls_after"] == [2, 0, 0],
+             "doll: the SO-X's return gave a Lightning Doll to him who owned two: before %r, after %r",
+             res["dolls_before"], res["dolls_after"])
         t.run(40)
         floor_y = t.read(B.F_Y, 16)
         res["attacks"] = {}

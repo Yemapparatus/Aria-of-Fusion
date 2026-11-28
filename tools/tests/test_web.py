@@ -87,6 +87,18 @@ class Schema(unittest.TestCase):
                              WL.resolve_settings({"preset": p})["groups"])
         self.assertEqual(self.fields["metroids"]["max"], S.MAX_METROIDS)
 
+    def test_metroids_in_all(self):
+        """Lane V (2026-11-27): the form says how many Metroids are needed in all, the vampire Metroid behind Graham
+        included: the field's total is the generator's (settings.metroids_needed) for every value, and the page shows
+        it (app.js reads the field's total)."""
+        f = self.fields["metroids"]
+        t = f["total"]
+        for n in range(f["min"], f["max"] + 1):
+            self.assertEqual(t["add_at_zero"] if n == 0 else n + t["add"], S.metroids_needed(S.resolve({"metroids": n})))
+        self.assertIn("{n}", t["text"])
+        self.assertIn("vampire Metroid", f["help"])
+        self.assertIn("f.total.text", read("web", "app.js"))
+
     def test_starting_heroes_hidden(self):
         """The lead (2026-11-23): the game keeps its choice of hero at New; the page offers no setting for it and keeps
         the generator's default (both heroes). The page skips hidden fields."""

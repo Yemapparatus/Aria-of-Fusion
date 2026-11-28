@@ -8,6 +8,8 @@ SO-X ending"), planned in `m14-randomizer.md` 8. Its base is round 5's Soma in t
 lead's answers to the seven questions (section 10). Checks `sox-steal`, `sox-reach`, `sox-lock-castle`, `sox-omega`,
 `sox-omega-samus` (section 7). Spikes: `tools/spikes/sox/chaos.py`, `mimic_end.py`,
 `omega.py`, `cells.py`; their outputs are in `build/sox/`.
+Batch 16 (2026-11-27, lane M): the Mimic's freeze measured against the SA-X's, the steal's sound, Lightning Doll from
+the SO-X's Core-X (section 15; check `mimic-freeze`; spike `tools/spikes/mimic16/freeze.py`).
 
 Claims are tagged VERIFIED (measured or read here, how said), INFERRED or ASSUMED. Addresses are vanilla (Fusion USA,
 Aria USA) unless marked.
@@ -805,3 +807,180 @@ out, each tile restored from `sCommonSpritesGfx` when the effect ends or the roo
   particle's shown frame draws 0x16A, which the effect never wrote, so its picture is the same with or without the
   restore; the byte comparison of all 48 tiles is what tells them apart. (Its frame 0, tile 0x169, is never shown: a
   timer of 1 passes it, mf `ParticleUpdateAnimation`.)
+
+## 15. Batch 16: the lead's playtest notes of 2026-11-27 (lane M; m1 at 43eaa87)
+
+The lead, on release 344b (`00-lead-directives.md`, "playtest notes on release 344b"): "Mimic Soma stays frozen for
+too long when hit with freeze by the player. It's easy to stunlock him. Make his freeze really short like it is for the
+SA-X and prevent the cheese win"; "When the Mimic Core X steals Soma's souls, we hear the "good" sound effect of Soma
+gaining a soul. Replace that with like a grunt or some negative sound"; "Have the SO-X Core-X give the player
+Lightning Doll if they don't have it already, for consistency".
+
+### 15.1 The freeze: measured; its length already the SA-X's; the cheese is a question
+
+**Measured** (VERIFIED, `tools/spikes/mimic16/freeze.py`, outputs in `build/mimic16/`; the Soma mode's options on each
+base). The SA-X boss frozen by Samus (New as SAMUS, the Operations Deck, the SA-X shown; her kit Missiles, Super and
+Ice Missiles, every beam), 900 frames per way:
+
+| Samus's attack | Vanilla base | MARS base |
+|---|---|---|
+| one Ice Missile, none while frozen | timer 240, frozen 80 frames (6 of 6) | the same (6 of 6) |
+| an Ice Missile every 24 frames | renewed to 240 while frozen 34 times; never thawed | the same |
+| one uncharged beam (Ice among the beams), none while frozen | 240, 81 frames (8 of 8) | no freeze |
+| the uncharged beam, 2 frames in 8 | renewed 102 times; never thawed | no freeze |
+| the charged beam, every 80 frames | renewed 22 times; never thawed | no freeze |
+| health its freezing hits took | none, from any of them | none (the charged beam, which does not freeze it, took 30, 25, 15) |
+
+The mirror frozen by Soma (the MARS base, New as SOMA, a new Soma's figures, its health 350), 1,800 frames:
+
+| His attack | One freeze (no attack while it is frozen) | Attacking whenever near |
+|---|---|---|
+| Milican's Sword (`soma.c` swing_hit's petrify freeze) | 79 frames (12 of 12) | renewed 14 times, frozen from the first hit to its defeat (480 frames, 16 hits of 22 taken frozen); it began 1 attack |
+| Catoblepas (`combat.c` ON_FREEZE), R held | 79 frames (17 of 17), frozen again 1 frame after each thaw; it began 0 attacks in 1,800 frames | renewed 45 times, frozen 1,426 frames to its defeat; 0 attacks |
+| Cockatrice (`sc_stone_hits`), UP+B every 34 frames | 79 frames (11 of 11) | renewed 10 times, frozen 374 frames to its defeat; 1 attack |
+
+Samus never meets the mirror: with Samus the hero the sprite is Fusion's SA-X (`mirror.c` `soma_sax_boss`, read), so
+her freezes are the SA-X's above.
+
+**What it shows.**
+- **One freeze of the mirror already lasts the SA-X's.** Both start at 240 and thaw 3 a frame (`mirror.c` `ai_frame`,
+  as mf `SaXUpdateFreezeTimer`): 80 updates. The mirror counts 79 because his hit sets the timer in the frame whose AI
+  then thaws it; Samus's projectiles hit after the sprites' AI (INFERRED from the order; the 80 updates are the same).
+  So the length is not changed. Check `mimic-freeze` pins it against the SA-X measured in the same session.
+- **The stun-lock is the renewal.** Each of his three freezing attacks freezes and hurts it at once, and every hit
+  renews the timer to 240, so attacking whenever near holds it frozen from the first hit to its defeat.
+- **Vanilla gives no rule against it.** Fusion's SA-X is renewed while frozen and frozen again at once after a thaw:
+  it has no time when it cannot be frozen. What vanilla has instead is that its freezing hits take no health (Ice
+  Missiles on both bases, the Ice Beam on vanilla) and the hit that hurts it (MARS's charged beam) does not freeze it,
+  so Samus must alternate two attacks. Soma's three do both in one. The rule is the lead's to choose (15.4).
+
+**Check `mimic-freeze`** (MARS, about 25 s; VERIFIED): S, Samus: one Ice Missile at a time on the SA-X, 4 freezes, each
+from 240, each 80 frames. M, the mirror: Catoblepas (7 freezes) and Milican's Sword (8 freezes), each 79 frames (the
+SA-X's within its 1), never renewed (the bot does not attack it frozen), its place unchanged and no attack begun while
+frozen. Mutation `thaw` (SOMA_MUT_MIRROR_THAW_SLOW: 1 a frame, Fusion's other sprites' rate) fails M: 239 frames.
+
+### 15.2 The steal's sound: his hurt voice
+
+- **Before** (read: `sox.c` `engine_step`): each soul reaching the core played 0xBC, the song Aria plays when a soul
+  reaches its target (section 2), the soul-gained sound. The return at the Omega plays it too, where it is right.
+- **Chosen: Soma's hurt voice, Aria's song 411**, the voice Aria plays one frame after an enemy's hit on him (measured
+  in vanilla Aria, `m4-sound.md` 4; `sound.c` SONG_VOICE_HURT), the lead's own example ("a grunt").
+- **Built** (`sox.c`): in the steal (the engine's mode 1) each arrival plays 411 in place of 0xBC, through the same
+  path (`mirror_song`: Fusion's group 5, the header copy in `struct Mir` +0x1D0); the return keeps 0xBC. The 13
+  arrivals come about 8 frames apart and each restarts the voice, as each restarted 0xBC. No new RAM or group.
+- **Checks** (VERIFIED): `sox-steal` step `voice`: 13 songs started in the steal, every one 411; on an arrival frame
+  group 5 plays the copy holding 411's track. Mutation `stealsong` (SOX_MUT_STEAL_SONG_OLD) fails it (13 times 188,
+  0xBC). `sox-omega` step `return`: its 13 songs are 0xBC.
+- **Not done:** nobody listened to it.
+
+### 15.3 The SO-X's Core-X gives Lightning Doll
+
+- **What it gave before** (read: `mirror.c` pose 0x4B, `sox.c` `sox_return_step`; seen in `sox-omega`): his red, blue
+  and yellow souls back (the lock's bit cleared, the record committed), Fusion's energy full (42 of
+  `SpriteUtilHealSamusOfOneTank`), the event 0x6B (the Omega vulnerable) and the music faded; then `soma.c`
+  `omega_frame` gives back his HP and MP. No soul of its own. Nothing of Samus's: Fusion's X, whose absorption gives
+  her its upgrade (on MARS the Omega Suit, MARS's `EventUpgradeInfo` entry 18, read), never comes with Soma.
+- **Built** (`sox.c` `give_doll`): at the return's end, before the lock is lifted, if his record owns no Lightning Doll
+  (red soul byte 45: nibble 44 of both groups, player block +0xC0 and +0xDC), one is added as Aria's own pickup adds a
+  soul (the first group's nibble up by one; `pickups.c` `give`). `lock_set` then commits the record. Nothing is shown
+  (no box or banner). `struct Sox` +0x2B (a pad before) counts it. With Samus the hero nothing changes.
+- **Checks** (VERIFIED): `sox-omega` step `doll`: owning none as the SO-X comes, after the return one (counted 1);
+  mutation `nodoll` (SOX_MUT_NO_DOLL) fails it. `sox-omega-souls`: owning two, after the return still two, none given;
+  mutation `dollalways` (SOX_MUT_DOLL_ALWAYS) fails it (three).
+- **The logic is unchanged.** VERIFIED (`world.load_world()`, the finale's 76 edges in `after_ponr`): no edge from the
+  Omega on (the ship, the room before Julius, Julius, the Chaotic Realm, Chaos) names Lightning Doll (`aria.52d`), and
+  the goal edges give nothing. So the logic counts nothing this Core-X gives, and a Lightning Doll given there opens
+  nothing it walks.
+- **Lane K's heal** at the same moment lives in `mirror.c` pose 0x4B; this lane changed only `sox.c` there.
+
+### 15.4 Question for the lead: the rule against the stun-lock
+
+Vanilla has no time after a thaw when the SA-X cannot be frozen; its freezing attacks simply take no health. Two ways:
+
+- **A (recommended): a freeze, once begun, cannot be begun again or renewed for 200 frames** (the SA-X's 80 frozen,
+  then 120 frames, 2 s, free). His freezing attacks still hurt the mirror in that time, as his other attacks do. One
+  counter, one line in `numbers.h`. Catoblepas, Milican's Sword and Cockatrice then freeze it at most 80 frames in
+  every 200, and it can attack in between.
+- **B (vanilla's own model): his freezing attacks freeze the mirror and take no health from it**, as Samus's Ice
+  Missiles freeze the SA-X. This does not stop the stun-lock: Catoblepas renews the freeze while he swings another
+  weapon, as Samus can alternate her missiles and her charged beam. Milican's Sword would hurt it no more.
+
+RAM for A: one byte, `struct Mh` +0xF (IWRAM 0x03006C4F, its last padding byte, cleared by Fusion's start-up), to be
+granted.
+
+**Answered** (the lead, through the coordinating session): "A: 200-frame lockout"; `struct Mh` +0xF granted
+(R2-ram.md). Built in 15.6.
+
+### 15.5 Resources and images (as first built; 15.6 has the lockout's)
+
+- No new RAM, patch site, OBJ tile, palette row or track group: the steal's voice uses the mirror's song path, the
+  doll's count a pad byte of `struct Sox` (+0x2B), both inside lane SX's grants (`m3-heroes.md` 6 updated).
+- The Soma hero unit changed (`sox.c`; `mirror.c` only a test define), so every image with the hero units changed.
+  Built in this worktree (VERIFIED): `make samus-mode` 52bd4d86bf193237020ff65d6a51f0eac1568d99, `make demo`
+  d188c30f7469f9b640c215e3a8d5578d21d5bd0e, `make demo-mars` 9e732cf884376b8d081f5afada38e46388afdbca (batch 15's at
+  403fae6: f803642b, 7c6f724a, 0ab643ee, `m14-integration.md` 19.3). `make rando` was not run here.
+
+### 15.6 The lockout (the lead's answer A)
+
+- **The rule** (`numbers.h` MIMIC_FREEZE_LOCK 200): on the first frame of a freeze on the mirror, `mirror.c`
+  `ai_frame` sets `struct Mh` +0xF to 200 and counts it down every frame. While it runs, `mirror_freeze_ok` answers 0
+  for the mirror's slot, and his two freeze paths treat the hit as not freezing: `combat.c` `attack_box` (Catoblepas,
+  Cockatrice) and `soma.c` `swing_hit` (Milican's Sword), one marked block each. So no freeze begins or is renewed
+  for 200 frames from a freeze's start (the first can come 201 frames after), and the hit hurts the mirror unfrozen
+  as his other attacks do (a hit that would kill it now kills it: the "1 health, frozen" rule is a freeze's).
+  Fusion's SA-X (Samus the hero) is not touched: `struct Mh` +1 is 0 then.
+- **Check `mimic-freeze`, extended** (VERIFIED; the bot now attacks whenever near, frozen or not, the stun-lock's way;
+  it presses A when the mirror's own Catoblepas has petrified him):
+
+| | Freezes | Each lasted | Renewed | From a freeze's start to the next | Hits on it unfrozen in a lockout | Its attacks begun |
+|---|---|---|---|---|---|---|
+| Samus's Ice Missile on the SA-X (the yardstick) | 5 | 80 | 0 | (her bot waits for each thaw) | | |
+| Catoblepas, 1,000 frames | 4 | 79, 79, 79 | 0 | 217, 217, 211 | 11 | 2 |
+| Milican's Sword, 1,000 frames | 4 | 79 (4 times) | 0 | 224, 224, 224 | 15 | 6 |
+| the same, mutation `lock` (SOMA_MUT_MIRROR_NO_FREEZE_LOCK: as before) | 22 and 32 | never thawed | 21 and 31 | | 0 | 0 and 1 |
+
+  Mutation `lock` fails it; mutation `thaw` still fails it (15.7).
+- **Seen in the spike too** (`freeze.py mirror milican`, the old bot, VERIFIED): 4 freezes of 79 frames, never
+  renewed; the mirror began 10 attacks and lasted 966 frames, where before it began 1 and fell at 694.
+- **Resources:** `struct Mh` +0xF (granted); shared files `combat.c` and `soma.c`, one marked block each. No site,
+  tile, row or group.
+
+### 15.7 Checks run and images (the lockout's build)
+
+VERIFIED on this build: `make test-unit` 492 tests OK (one expected failure); the 26 sax, sox and mimic checks
+(`goal-mimic`, `mimic-freeze`, the 17 `soma-sax*`, the 8 `sox-*`) PASS, JOBS=4; mutations `lock` and `thaw` fail
+`mimic-freeze` as above (with the lockout, `thaw`'s 239-frame freezes outlast it and are renewed: never thawed).
+Images: `make samus-mode` 6001e6b9c118e7afe50aba3faf97df666cfba05d, `make demo`
+6dcc8107c47c9d29403c6e2c6687a4ca9744c1a4, `make demo-mars` 4d11cfb0b1ad9fc244543f6d17e7946d1588a68b (they replace
+15.5's). `make rando` and the full suite were not run here.
+
+### 15.8 Two notes on batch 16's endgame save: the whole groan; turning while held
+
+The lead, on the endgame save: "Soma's groan during the soul-steal is better, but can you make it so the full groan
+plays at the end of the soul steal? It kinda stutters currently"; "Can you make it so Soma can change the direction
+he's facing from crouched right to crouched left - during the SO-X cutscene when he's immobilized. in the Samus
+equivalent, she can look up and down, so this would be similar."
+
+- **The groan once, whole** (`sox.c`): the steal's 13 arrivals play nothing (they restarted 411 about 8 frames apart:
+  the stutter); when the steal ends (the engine done, just before the core's flee) `sox_core_x` plays 411 once on the
+  same path. The return at the Omega keeps 0xBC at each arrival. `sox-steal` step `voice` (VERIFIED): no start while
+  the souls arrive; one start, 411, on the frame the steal ends (13 arrived); group 5 plays its copy for 14 frames
+  until it stops by itself, with no other start. Mutation `voiceeach` (SOX_MUT_STEAL_VOICE_EACH, the 15.2 build)
+  fails it: 13 starts of 411 during the arrivals.
+- **Turning while held** (`soma.c` `omega_frame`, lane B's hold): while the Omega's hold keeps him (Fusion's pose lock
+  0x80: from the swipe until the SO-X's return clears it, and in the fight's later holds), LEFT or RIGHT alone sets his
+  facing (gSamusData.direction) that way. Nothing else of the hold changes: the same pose 0x3F, no speed, no step; his
+  crouch is drawn mirrored by `soma_gfx.c` from the facing. The SO-X's scene does not read his facing (its souls fly to
+  his place). `sox-omega` step `turn` (VERIFIED): 20 and 70 frames after the SO-X comes, LEFT then RIGHT held 4 frames:
+  direction 0x10 to 0x20 and back, x 1122 and y 703 unchanged, pose 0x3F, the lock 0x80 kept, his two body entries
+  mirrored (both, then neither); every other step of `sox-omega` passes as before. Mutation `noturn`
+  (SOMA_MUT_OMEGA_NO_TURN) fails it.
+- **Resources:** none new. Shared file `soma.c`: `omega_frame` takes the held keys too (one marked block).
+- **Run on this build** (VERIFIED): see 15.9.
+
+### 15.9 Checks run and images (15.8's build)
+
+On the integration branch's 3e4309e plus this change, VERIFIED: `make test-unit` 503 tests OK (one expected failure);
+the 26 sax, sox and mimic checks PASS, JOBS=4; mutations `voiceeach` and `noturn` fail their steps alone. Images:
+`make samus-mode` c51c4567f5fe3aee6a43a9b47d6647b2495c710f, `make demo` f56435a83e30fc63cbf295c9c8f8397193508c30,
+`make demo-mars` 571013e72858851bf1848bd32e8066b2e4b1e277. `make rando` and the full suite were not run here.

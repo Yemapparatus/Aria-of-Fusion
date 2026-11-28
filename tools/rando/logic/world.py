@@ -47,6 +47,8 @@ DEFAULTS = {
                                  # since 2026-11-22; swap_ok's windows refused), "never"
     "graham_souls": VANILLA_GRAHAM_SOULS,
     "metroids": 5,               # Infant Metroids 1..N to find before go mode (Randovania's default: 5)
+    "vampire_metroid": "fusion.Vampire Metroid",   # lane V, 2026-11-27: one more, the world's, that go mode needs too
+                                 # (the generator places it behind Graham, outside the fill); None: no such Metroid
     "ship_to_castle": True,      # the ship's dialogue: return to the castle (the lead, 2026-11-21)
     "castle_to_ship": True,      # Mina's or Arikado's "Return to the station?" (the playtest modes); Reading
     "resources": {},             # overrides of the games' settings: tricks, misc, flags ({"fusion.trick.WallJump": 2})
@@ -384,7 +386,13 @@ class World:
         mimic, SA-X or SO-X); the destruct sequence (Flight Controls) is the point of no return; then the Omega, the
         ship, the flight to the room before Julius (sealed until then), Julius, the Chaotic Realm, Chaos."""
         n = self.settings["metroids"]
-        self.templates["goal.metroids"] = X.all_of(*[X.res("fusion.Infant Metroid %d" % i) for i in range(1, n + 1)])
+        need = [X.res("fusion.Infant Metroid %d" % i) for i in range(1, n + 1)]
+        vm = self.settings["vampire_metroid"]
+        if vm:        # lane V (the lead, 2026-11-27): the vampire Metroid behind Graham counts with the scattered ones
+            self.items.setdefault(vm, {"name": vm.split(".", 1)[1], "owner": "world", "max": 1})
+            if MUTATION != "vampire_uncounted":     # the mutation: go mode on the scattered ones alone, as before
+                need.append(X.res(vm))
+        self.templates["goal.metroids"] = X.all_of(*need)
         self.templates["fusion.tpl.All Infants Collected"] = {"t": "goal.metroids"}
         self.templates["goal.graham"] = X.res("aria.event.grahm_beat")
         self.templates["goal.go_mode"] = X.all_of({"t": "goal.graham"}, {"t": "goal.metroids"})
@@ -627,10 +635,26 @@ class World:
             event; the game refuses the swap while the arena's hatches are locked). The bosses are the events a hero's
             table overrides (capabilities.json "events", soma@fusion). The castle's bosses are their rooms' trigger
             nodes, reached only by the fight, so a castle boss's room asks nothing more here.
+          - during an elevator ride (R2 batch 16, lane K; the lead, 2026-11-27: "I swapped characters mid elevator ride
+            and got stuck, so forbid that"; the game refuses the swap while Samus's pose is SPOSE_USING_ELEVATOR): a
+            ride is one Elevator dock edge, so its two ends (the platforms) take a swap, but the nodes passed only in
+            the middle of a ride do not: those of an area whose every node is an Elevator edge's end (ride: the Main
+            Elevator Shaft's two nodes, rooms 34 and 43, between the Main Elevator and the Sector Hub).
         Scenes and room transitions are moments, not places: the logic has nothing to refuse for them.
-        Mutations: window_swap (the first refusal left out), boss_swap (the second)."""
+        Mutations: window_swap (the first refusal left out), boss_swap (the second), ride_swap (the third)."""
         self.no_swap = set() if MUTATION == "window_swap" else \
             {n for n in (SAX, CONTROLS, "goal:escape") if n in self.nodes}
+        self.ride = set()
+        if MUTATION != "ride_swap":
+            ends = {e["to"] for e in self.edges if e.get("dock_type") == "Elevator"}
+            areas = {}
+            for n in self.nodes:
+                if n.startswith("fusion:") and n.count("/") == 2:
+                    areas.setdefault(n.rsplit("/", 1)[0], []).append(n)
+            for ns in areas.values():
+                if all(n in ends for n in ns):
+                    self.ride.update(ns)
+        self.no_swap |= self.ride
         self.boss_room = {}
         if MUTATION == "boss_swap":
             return

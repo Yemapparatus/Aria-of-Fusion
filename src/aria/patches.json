@@ -342,6 +342,19 @@
         "sha1": "dde62433a9450eae004e09914dfb09c8e7af3d82"
       },
       "why": "Lane X2, batch 15 (the lead, 2026-11-26: Hammer in 05-07 \"with his normal endgame shop option\"; granted by the coordinating session, R2-ram.md). The shop's setup (sub_08067310) chooses its stock from the event flags at gEwramData+0x37E; the hook (hammer.s) re-does 0x080673C8-0x080673CF and in 05-07 chooses pool 2, the endgame stock (0x08526C40), resuming at 0x080673F0; in every other room it resumes at the vanilla tests (0x080673D0). r3 is written by the displaced instructions, so it is free at the entry. The guard covers the whole choice, 0x080673C8-0x080673F1, and both resume points."
+    },
+    {
+      "name": "orb-heal-both",
+      "at": "0x080D6DE4",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "aria_orb_heal_hook",
+      "define": "AOF_HERO_UNITS",
+      "guard": {
+        "len": 8,
+        "sha1": "b9c51c910ce37c30e4b2e03e693d722f04748a5c"
+      },
+      "why": "R2 batch 16, lane K (the lead, 2026-11-27: \"Any heal, like a save or Orb in the castle ... should heal both characters back to full\"; docs/design/m14-swap.md 11.1; granted by the coordinating session 2026-11-27, R2-ram.md). The boss orb's touch in its main update sub_080D6B0C (Create_BossOrb's entity): 0x080D6DE4-0x080D6DEB, bl sub_080213BC (HP and MP to their maxima) / movs r5, #0 / movs r0, #0x40. The hook (swap_hooks.s aria_orb_heal_hook) calls aria_orb_heal (crossing.c): that restore, then Samus in play to full as a statue fills her (her power bombs too), then the other hero's record; it re-does the two moves and resumes at 0x080D6DEC. r3 is dead at the site (the vanilla call clobbers it). The guard covers the displaced 8 bytes. Only in images with the hero units."
     }
   ]
 }

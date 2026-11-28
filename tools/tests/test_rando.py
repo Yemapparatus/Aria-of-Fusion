@@ -23,6 +23,15 @@ Each property has a mutation that fails it (AOF_RANDO_MUTATE=NAME; the doc's sec
   weights_off          no early weights in the fill                 -> TestWeights.test_earlier
   copies_any           any restorative left out, a last copy too    -> test_drop_items_in_the_pool
   compass_drops        the compass counts the souls at drops too    -> TestCompass.test_counted_locations
+  beatable_only        a link table kept when beatable with every item, nothing asked of the locations (before batch
+                       16)                                          -> TestReach.test_every_location_reached
+  fuse_names           the spoiler names places by Fuse's and Randovania's labels, crossings by end id (before batch
+                       16)                                          -> TestSpoilerNames.test_areas_and_locations,
+                                                                       test_crossings_in_words
+  vampire_in_pool      the vampire Metroid placed by the fill       -> TestVampire.test_behind_graham_in_every_seed
+  vampire_uncounted    go mode on the scattered Metroids alone      -> TestVampire.test_go_mode_needs_it_and_it_is_behind_graham
+  vampire_not_alone    with 0 chosen no Metroid at all (the answer  -> TestVampire.test_none_chosen
+                       the lead did not give, 2026-11-27)
 """
 import ast
 import collections
@@ -318,6 +327,175 @@ class TestCrossings(unittest.TestCase):
         self.assertGreater(n, 60)
 
 
+# The link table of the lead's seed of release 344b (AOF1-zKqLNrEwtDQwNjI3NzO0NDE1NNapVkpOLC7JSY0vSMxJLSlJVbJSKq7MLcjIz
+# 6tUqtVRMjYxSVKKBQA, the lead's playtest of 2026-11-27): its 45 crossings, each pair two coupled one-way links. It shut
+# the Chapel, the Dance Hall, the Underground Cemetery and the Forbidden Area's 10-00 side in a ring with the hallways
+# 00-28, 07-38 and 03-23, whose only way in was the Forbidden Area entered at 10-01 (closed until its button is pressed
+# from inside): 27 locations and 18 enemy drops unreached from both starts with every item
+# (docs/design/m14-randomizer.md 11).
+LEAD_344B = (("fusion/s4-s6-tube-s4", "aria/bound-00-27-left"), ("fusion/s5-s6-tube-s6", "aria/nbr-09-24-right"),
+             ("fusion/s3-s5-tube-s5", "aria/nbr-01-13-right"), ("fusion/s1-s3-tube-s3", "aria/nbr-04-15-right"),
+             ("fusion/s2-s4-tube-s2", "aria/bound-10-07-left"), ("fusion/s1-s2-tube-s1", "aria/nbr-00-29-right"),
+             ("fusion/s1-s2-tube-s2", "aria/bound-01-13-right"), ("fusion/s3-s5-tube-s3", "aria/bound-09-24-right"),
+             ("fusion/s2-s4-tube-s4", "aria/nbr-06-34-left"), ("fusion/s1-west-tube", "aria/nbr-00-27-left"),
+             ("fusion/s5-s6-tube-s5", "aria/bound-00-29-right"), ("fusion/s4-s6-tube-s6", "aria/nbr-00-30-left"),
+             ("aria/nbr-09-24-left", "fusion/md-s5-elev-s5"), ("fusion/md-s2-elev-md", "aria/nbr-00-07-right"),
+             ("fusion/md-s3-elev-md", "aria/nbr-10-07-left"), ("fusion/md-s6-elev-md", "aria/bound-00-07-right"),
+             ("aria/nbr-00-30-right", "fusion/md-s6-elev-s6"), ("aria/bound-00-30-left", "fusion/md-s5-elev-md"),
+             ("fusion/md-s2-elev-s2", "aria/bound-09-24-left"), ("aria/bound-06-34-left", "fusion/md-s1-elev-md"),
+             ("fusion/md-s4-elev-md", "aria/bound-02-13-left"), ("aria/nbr-02-13-left", "fusion/md-s4-elev-s4"),
+             ("fusion/md-s1-elev-s1", "aria/bound-04-15-right"), ("aria/bound-00-30-right", "fusion/md-s3-elev-s3"),
+             ("aria/bound-06-34-right", "aria/nbr-07-38-right"), ("aria/bound-10-07-right", "aria/nbr-03-23-right"),
+             ("aria/bound-00-04-right", "aria/nbr-00-28-right"), ("aria/bound-00-27-right", "aria/nbr-06-34-right"),
+             ("aria/bound-02-13-right", "aria/nbr-00-27-right"), ("aria/bound-00-34-right", "aria/nbr-02-13-right"),
+             ("aria/bound-00-32-right", "aria/nbr-00-34-right"), ("aria/bound-00-28-right", "aria/nbr-10-07-right"),
+             ("aria/bound-07-38-right", "aria/nbr-00-32-right"), ("aria/bound-03-23-right", "aria/cem-07-13-left"),
+             ("aria/nbr-00-04-left", "aria/bound-04-15-left"), ("aria/nbr-00-07-left", "aria/bound-00-28-left"),
+             ("aria/bound-00-34-left", "aria/nbr-00-29-left"), ("aria/bound-01-13-left", "aria/nbr-00-28-left"),
+             ("aria/bound-07-38-left", "aria/nbr-03-23-left"), ("aria/nbr-00-32-left", "aria/bound-00-04-left"),
+             ("aria/nbr-00-04-right", "aria/nbr-07-38-left"), ("aria/cem-07-10-right", "aria/bound-00-29-left"),
+             ("aria/bound-00-32-left", "aria/nbr-04-15-left"), ("aria/nbr-01-13-left", "aria/bound-03-23-left"),
+             ("aria/nbr-00-34-left", "aria/bound-00-07-left"))
+
+
+def _lead_links():
+    return [{"exit": x, "arrival": y} for a, b in LEAD_344B for x, y in ((a, b), (b, a))]
+
+
+def _every(W, cat, s, pool):
+    """Every item from New: the pool's, the drops' own, the start items."""
+    from rando.gen import fill as F
+    return [it.id for it in pool + F.drop_items(W) + cat.start_items(s)]
+
+
+class TestReach(unittest.TestCase):
+    def test_every_location_reached(self):
+        """Lane R, batch 16 (the lead, 2026-11-27: "All areas should be reachable in every seed"; the Reading: enemy
+        drops count as locations): the generator refuses a link table that leaves any location unreachable from
+        either start with every item. The lead's 344b table is refused; over default and "all" seeds the table kept
+        reaches every location from both starts (the test's own sweep, holding every item); seeds 0 and 1 reach every
+        location from both starts with their own placements; with the default settings the world without crossings
+        reaches every location (so no location is excused)."""
+        from rando.gen import fill as F
+        with self.assertRaises(F.FillError) as cm:
+            core.generate({"crossings": {"mode": "links", "links": _lead_links()}}, 1, DATA)
+        self.assertIn("cut off", str(cm.exception))
+        cat = I.Catalogue(DATA.json("pool"))
+        for settings, seeds in (({}, range(40)), ({"crossings": {"version": 1, "preset": "all"}}, range(20))):
+            s = S.resolve(settings)
+            for seed in seeds:
+                pool, _ = I.build_pool(cat, s, core._stream(seed, s, DATA, "chaos ring").random())
+                goal = F.roll_goal_souls(cat, core._stream(seed, s, DATA, "graham"), s)
+                links, _, W, base = core.link_table(s, seed, DATA, goal, cat, pool)
+                self.assertEqual(base, {"samus": [], "soma": []}, seed)
+                # the placements made before the fill (lane V: the vampire Metroid behind Graham, never in the pool,
+                # which go mode needs) stand where they are, as in the generator's own sweep (Filler.run)
+                fixed = {lid: it.id for lid, it in cat.fixed(s).items()}
+                for h in s["starts"]:
+                    r = sweep(W, fixed, start_hero=h, starting=_every(W, cat, s, pool), swap=s["swap"])
+                    self.assertTrue(r.beatable, (settings, seed, h))
+                    self.assertEqual(sorted(set(W.locations) - r.locations_reached), [], (settings, seed, h))
+        for seed in (0, 1):
+            r = gen({}, seed)
+            placement = {l["id"]: l["item"]["id"] for l in r.spec["locations"]}
+            for h in ("samus", "soma"):
+                res = sweep(r.world, placement, start_hero=h, starting=[i["id"] for i in r.spec["starts"][h]["items"]],
+                            swap=r.spec["settings"]["swap"])
+                self.assertEqual(sorted(set(r.world.locations) - res.locations_reached), [], (seed, h))
+                self.assertEqual(r.report[h]["unreached"], [], (seed, h))
+
+    def test_settings_that_excuse_locations(self):
+        """With swaps never and Soma alone, the world without crossings already leaves some station locations to
+        Samus (her own abilities; VERIFIED 2026-11-27: ten); the rule asks every link table for the rest, and the
+        seed's report and spoiler name the ten."""
+        r = gen(SOMA_ALONE, 0)
+        gone = r.report["soma"]["unreached"]
+        self.assertTrue(gone and all(l.startswith("fusion.") for l in gone), gone)
+        self.assertIn("Not reachable from Soma's start", r.spoiler)
+
+
+def _readable(spoiler):
+    """The spoiler without its last section (the link table by end id, kept for tools)."""
+    from rando.gen import spoiler as SP
+    return spoiler.split(SP.LINK_IDS)[0]
+
+
+class TestSpoilerNames(unittest.TestCase):
+    """Lane R, batch 16 (the lead, 2026-11-27: "Change the spoiler log to have more comprehensible area names"):
+    areas by the games' own names, locations as "area - place", crossing ends by area, room and side; the ids kept
+    for tools (each location line ends with its id; the last section is the link table by end id)."""
+    FUSE = re.compile(r"\b(InnerCorridor|TopFloor|Cemetary|DanceHall|FloatingGardens|ClockTower|EasternReservoir|"
+                      r"InnerQuarters|Chaotic -|Forbidden -)|(?<!Underground )Reservoir -|(?<!The )Arena -")
+
+    def test_areas_and_locations(self):
+        from rando.gen import names, spoiler as SP
+        r = gen({}, 1)
+        text = _readable(r.spoiler)
+        self.assertIsNone(self.FUSE.search(text), self.FUSE.search(text))
+        self.assertEqual(len(names.CASTLE), 13)
+        fuse = {n["area"] for k, n in r.world.nodes.items() if k.startswith("aria:") and n.get("area")}
+        self.assertLessEqual(fuse, set(names.FUSE))
+        got = SP.location_items(r.spoiler)
+        self.assertEqual(got, {l["id"]: l["item"]["name"] for l in r.spec["locations"]})
+        N = names.Names(r.world)
+        areas = set(names.CASTLE) | set(names.STATION)
+        cem = set()
+        for lid in r.world.locations:
+            a = N.area_of(lid)
+            self.assertTrue(a and set(a.split(", ")) <= areas, (lid, a))
+            if a == "Underground Cemetery":
+                cem.add(lid)
+            self.assertNotIn("  ", N.location(lid), lid)           # location_items splits at two spaces
+            if not lid.startswith("aria.drop."):
+                self.assertTrue(N.location(lid).startswith(a + " - ") or N.location(lid).startswith(a + " ("), lid)
+                self.assertIn("    " + N.location(lid), text)
+        self.assertTrue({"aria.loc.item_51", "aria.loc.item_5b", "aria.loc.item_5c", "aria.loc.item_5d"} <= cem)
+        self.assertTrue(any(l.startswith("aria.drop.") for l in cem))       # the Cemetery's own enemies
+
+    def test_crossings_in_words(self):
+        """Every crossing end of lane X's table in words, each one distinct and in an area of the games' own names;
+        the seed's crossings by area, both ways, none by its id; the ids at the end."""
+        from rando.gen import crossing_ends as CE, names
+        xw = CE.world(DATA.json("crossing_ends"))
+        N = names.Names(gen({}, 1).world, xw)
+        areas = set(names.CASTLE) | set(names.STATION)
+        said = {}
+        for k in xw.table:
+            n = CE.wl().end_name(xw, k)
+            d = N.end(n)
+            self.assertIn(d.split(", ")[0], areas, (n, d))
+            self.assertNotIn(n, d)
+            said.setdefault(d, []).append(n)
+        self.assertEqual([v for v in said.values() if len(v) > 1], [])
+        self.assertEqual(N.end("aria/bound-01-13-right"), "Chapel, hallway 01-13, right door")
+        self.assertEqual(N.end("fusion/s3-s5-tube-s3"), "Sector 3 (PYR), the tube to Sector 5 (ARC)")
+        self.assertEqual(N.end("aria/nbr-01-13-left"), "Chapel, room 01-00, right door (into hallway 01-13)")
+        r = gen({}, 1)
+        text = _readable(r.spoiler)
+        self.assertNotIn("aria/", text)
+        self.assertNotIn("fusion/", text)
+        for ln in r.spec["links"]["links"]:
+            self.assertIn("    %s  ->  %s" % (N.end(ln["exit"]), N.end(ln["arrival"])), text)
+            self.assertIn("  %s  ->  %s" % (ln["exit"], ln["arrival"]), r.spoiler.split(text)[1])
+
+    def test_names_against_the_logic(self):
+        """The Cemetery as an area of its own matches the logic: every enemy place in sector 7 lies at a Fuse node of
+        the Cemetery exactly when its room is one of the thirteen of m15-compass.md 2.3 (VERIFIED, the vanilla ROM's
+        door lists); each castle pickup's Fuse area is a castle area."""
+        from rando.gen import names
+        drops = DATA.json("logic:drops")["drops"]
+        cem_rooms = {13, 16, 22, 34, 35, 36, 37, 41, 51, 52, 53, 54, 55}
+        n = 0
+        for d in drops.values():
+            for p in d["places"]:
+                sector, room = (int(x) for x in p["room"].split("-"))
+                fuse = p["node"].split(":", 1)[1].split("/")[0]
+                self.assertEqual(names.castle_area(fuse), "Underground Cemetery" if sector == 7 and room in cem_rooms
+                                 else names.CASTLE[sector], p)
+                n += 1
+        self.assertGreater(n, 200)
+
+
 class TestOutput(unittest.TestCase):
     def test_deterministic(self):
         """The same (settings, seed, data) gives the same SeedSpec and spoiler, whatever Python's hash seed; another
@@ -404,6 +582,7 @@ class TestOutput(unittest.TestCase):
         want = collections.Counter(it.id for it in pool)
         want.update(it.id for it in F.drop_items(r.world))          # 2026-11-23: Aria's drop items join the pool
         want.update(cat.get("soma", s["soul"]).id for s in r.spec["goal"]["graham"]["souls"].values())
+        want.update([cat.vampire.id])                               # lane V: placed before the fill, not a pool item
         want.subtract(collections.Counter(i["id"] for i in r.spec["left_out"]))
         extra = got - want
         self.assertEqual(want - got, collections.Counter())
@@ -519,6 +698,72 @@ class TestCompass(unittest.TestCase):
         self.assertEqual(off.spec["locations"], on.spec["locations"])
         with self.assertRaises(S.SettingsError):
             S.resolve({"compass": 1})
+
+
+class TestVampire(unittest.TestCase):
+    """The vampire Metroid (lane V, 2026-11-27; docs/design/m14-vampire-metroid.md). The lead: "Always replace the
+    vanilla Black Panther canister behind Graham with an 'Evil vampire baby metroid' So if the player chooses 5 metroids
+    to win, 5 will be scattered as usual, but they will need 5 + the 1 vampire metroid behind Graham to win"."""
+    WHERE = "aria.loc.item_66"                    # Fuse's TopFloor - Boss Black Panther (room 09-00)
+    VAMPIRE = "fusion.Vampire Metroid"
+
+    def test_behind_graham_in_every_seed(self):
+        """The location holds the vampire Metroid, outside the fill (no needed copy of the fill's there); go mode's
+        count is the scattered ones and it (5 chosen: 6); Black Panther is placed elsewhere; the spoiler names it in
+        the goal and at its location. Mutation vampire_in_pool (the fill places it, anywhere) fails it."""
+        cat = I.Catalogue(DATA.json("pool"))
+        self.assertEqual((cat.vampire.id, cat.vampire_location), (self.VAMPIRE, self.WHERE))
+        for settings, seed in (({}, 1), (SOMA_ALONE, 0), ({}, 2)):
+            with self.subTest(seed=seed, settings=settings):
+                r = gen(settings, seed)
+                locs = {l["id"]: l for l in r.spec["locations"]}
+                self.assertEqual(locs[self.WHERE]["label"], "TopFloor - Boss Black Panther")
+                self.assertEqual(locs[self.WHERE]["item"], {"hero": "world", "kind": "metroid",
+                                                            "name": "Vampire Metroid", "id": self.VAMPIRE,
+                                                            "mars": "INFANT_METROID"})
+                self.assertFalse(locs[self.WHERE]["foreign"])
+                self.assertEqual([i for i, l in locs.items() if l["item"]["id"] == self.VAMPIRE], [self.WHERE])
+                self.assertEqual(r.spec["goal"]["metroids"], {"count": 6, "required": 6, "vampire": self.WHERE})
+                self.assertNotIn(self.WHERE, r.needed_locs)
+                self.assertTrue([i for i, l in locs.items() if l["item"]["name"] == "Black Panther"])
+                # in lane R's plain names (batch 16's integration): the goal's line and the location's, which
+                # location_items reads like every other
+                self.assertIn("The vampire Metroid: Top Floor - Boss Black Panther (behind Graham), one of the 6",
+                              r.spoiler)
+                self.assertIn("5 Metroids scattered, 6 needed", r.spoiler)
+                self.assertRegex(r.spoiler, r"\n    Top Floor - Boss Black Panther +Vampire Metroid \(the world's "
+                                            r"metroid\) +\[aria\.loc\.item_66\]\n")
+                from rando.gen import spoiler as SP
+                self.assertEqual(SP.location_items(r.spoiler)[self.WHERE], "Vampire Metroid")
+
+    def test_go_mode_needs_it_and_it_is_behind_graham(self):
+        """In the seed's own world (the generator's settings): with every other item go mode is not reached without
+        the vampire Metroid, and is with it at its location; its location is reached only once Graham is beaten (with
+        one of his rolled souls missing it is not). Mutation vampire_uncounted (the world's goal on the scattered
+        ones alone) fails it."""
+        r = gen({}, 1)
+        W = r.world
+        rest = [i for i in W.items if i not in (self.VAMPIRE, "fusion.Nothing")]
+        rest += ["fusion.EnergyTank", "fusion.MissileTank", "fusion.PowerBombTank"] * 19
+        for hero in ("samus", "soma"):
+            with self.subTest(start=hero):
+                self.assertFalse(sweep(W, {}, start_hero=hero, starting=rest).beatable)
+                self.assertTrue(sweep(W, {self.WHERE: self.VAMPIRE}, start_hero=hero, starting=rest).beatable)
+                soul = r.spec["goal"]["graham"]["souls"]["blue"]["soul"]
+                no_soul = [i for i in rest if i != I.Catalogue(DATA.json("pool")).get("soma", soul).id]
+                res = sweep(W, {self.WHERE: self.VAMPIRE}, start_hero=hero, starting=no_soul)
+                self.assertNotIn("aria.event.grahm_beat", res.events)
+                self.assertNotIn(self.WHERE, res.locations_reached)
+
+    def test_none_chosen(self):
+        """The case of 0 Metroids chosen (settings.VAMPIRE_WITH_NONE, the one place): the lead's answer (2026-11-27,
+        relayed), "Yes, still needed": with 0 chosen the vampire Metroid alone is needed. Mutation vampire_not_alone
+        (the other answer: none needed) fails it."""
+        self.assertEqual([S.metroids_needed(S.resolve({"metroids": n})) for n in (0, 1, 5, 20)], [1, 2, 6, 21])
+        r = gen({"metroids": 0}, 1)
+        self.assertEqual(r.spec["goal"]["metroids"], {"count": 1, "required": 1, "vampire": self.WHERE})
+        self.assertEqual([l["id"] for l in r.spec["locations"] if l["item"]["kind"] == "metroid"], [self.WHERE])
+        self.assertIn("0 Metroids scattered, 1 needed", r.spoiler)
 
 
 if __name__ == "__main__":

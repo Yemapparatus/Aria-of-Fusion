@@ -277,3 +277,158 @@ a blank line starts the next box. The limits:
 
 `python3 tools/hammer_text.py check` shows the boxes, or says which line breaks which limit. Any build makes the same
 check and refuses a text that does not fit.
+
+## 9. The ship full size, its tractor beam, and Hammer's hold (lane S of batch 16, 2026-11-27)
+
+The lead (`00-lead-directives.md`, 2026-11-27, playtest notes on release 344b): "Can you make the ship full size and park
+it up higher so that it matches the docking bay? Also can you have the tractor beam underneath function for the
+save/swap function just as it did in the docking bay?", "Make sure there's an option to save progress at the Hammer
+Ship", "The bottom of the ship graphic also looks a bit messed up, almost like a bad reflection", and "As for Hammer,
+his dialogue needs to immobilize the player during. I was able to pause during dialogue and it really messed up the
+screen". Sections 1-3 describe lane X2's half-size ship; this section supersedes them where they differ.
+
+### 9.1 Fusion's own drawing, measured (`tools/spikes/ship-full/dock_probe.py`)
+
+- **In the docking bay** (Main Deck room 0, the Samus playtest mode's image, New as Samus): the gunship is Fusion's two
+  frames as `tools/ship_gfx.py` composes them, its origin at screen (128, 144), where Samus's feet stand; 18 OAM
+  entries, the cockpit's 4 first, then the beam's, then the body's 14, all OBJ priority 2 (VERIFIED, OAM read).
+- **The bad reflection.** Fusion animates the body's colours 11-15 (OBJ row 9): `GunshipUpdatePalette` (mf gunship.c;
+  its literal at 0x08020258 is 0x082F474E, `sGunshipFlashingPal` 0x082F4738 + 11 colours) copies them from one of the
+  flashing palette's 7 rows every 8 frames, rows 0, 1, ... 6, 5, ... 1, 0 (96 frames a cycle). VERIFIED in the bay:
+  palette RAM row 9's colours 11-15 took exactly those rows, 8 frames apart. The sprite palette's own colours 11-15 are
+  all 0x1084, a dark grey (VERIFIED, read from the ROM, the same on the MARS bases), and those five colour the
+  underside's panels and lights: lane X2's ship used them, so its underside was a flat dark shape under the hull (the
+  lead's "bad reflection"), made worse by the half-size sampling of the struts and the arc (INFERRED from the
+  pictures). The composition itself is right: VERIFIED, our full-size composition from the ROM, coloured with the
+  bay's palette RAM, equals the bay's screenshot on 10,576 of its 10,792 opaque pixels; the 216 others are where Samus
+  stands in front of it.
+- **The beam** (VERIFIED, OAM read during her release): up to six segments under the hatch, each Fusion's bar (32 x 8,
+  the bar 3 px tall at rows 3-5; frames 1 and 2 narrow it to 30 and 28 px in two 16 x 8 halves), sliding down a pixel
+  a frame from 52 px above her feet; she is lowered a pixel a frame (59 frames).
+
+### 9.2 What is built (`src/aria/ship.c`, `swap.c`)
+
+- **The picture.** Fusion's own two frames at full size (192 x 104), drawn as Fusion draws them: each part's tiles
+  copied as Fusion's 2D blocks into Aria's OBJ slots 8, 9 and 10 (169 tiles, and the bar's three widths composed into
+  12 more: 181 of the 192), the parts in Fusion's order (OAM 98-101 the cockpit, 102-113 the beam's bars, 114-127 the
+  body; the body's right half is its left half mirrored, as in Fusion). Its palette is Fusion's, rows 12 (Fusion's 8)
+  and 13 (Fusion's 9), with Fusion's flashing of colours 11-15 (the same steps, from the image's own Fusion half).
+  Copying takes under a frame (X2's per-pixel composition took about four). OBJ priority 2, the room's sprites' own:
+  the room's foreground (BG1, priority 1) stands in front of it.
+- **Parked high.** Its origin (Fusion's point under the hatch) at screen (160, 104): its top at the screen's top, the
+  dome's top 18 px behind the room's lintel and the right wing's tip behind the pillar (both BG1), its legs clear of
+  the ramp, of Hammer and of the lift's column (the lift passes in front of its left wing). The hero lands at x 160 as
+  before; the beam reaches him from the hatch, 92 px above the floor (52 in the bay). 16 of its 18 parts are on the
+  screen; the right wing's two outermost lie at x 240-255. (VERIFIED by looking: `build/ship-full/look-*`.)
+- **The landing.** The ship comes down from above the screen (72 frames), then its beam lowers the hero a pixel a frame
+  from the hull (17 px above the origin: the hull's lowest pixel over the hatch) to the floor; the hero shows from the
+  top down as the beam's front passes him (WIN0, OBJ off below the front in the beam's 32 px column), as before. A
+  swap's re-entry at the ship (the landing's arrival again, the ship standing) is lowered the same way.
+- **The tractor beam, as in the docking bay.** Standing under the hatch (within 10 px of x 160, on the floor) for 36
+  frames, having come in from outside (`GunshipIdle`; the beam comes down to him meanwhile), the beam takes the hero:
+  held and locked for 30 frames (`GunshipLockingSamus`), then taken up a pixel a frame (the hero and the beam vanish
+  from the floor up: the window's top rises to the hull). In the ship both heroes are refilled (`aria_ship_refill`)
+  and asked. Save is the kernel's commit at the ship (`aria_landing_commit`); Swap is the swap (`aria_landing_swap`);
+  Cancel (or B) does nothing. After Save and Cancel the beam lowers him again, and he must step out from under the
+  hatch before it takes him again (`GunshipSamusReleased`). Walking through under the hatch takes nobody. No flight
+  (the lead's Reading of 2026-11-26).
+- **The question is the docking bay's** (`src/fusion/swap.c`, the ship's prompt without its flight): "Save, or swap
+  characters?" over Save, Swap and Cancel at the beam; "Save the game?" when the seed's rule offers no swap
+  (`swap_offered`, as the station's `SWAP_OFFERED`). The cursor starts on Save; LEFT and RIGHT move it without
+  wrapping; B is Cancel where Cancel is an answer. **Reading:** the landing's own question (its arrival, the first time
+  and after a swap) asks the same with Save and Swap only: it is the checkpoint the lead asked for on 2026-11-21, and
+  Save is what Stay was (the same commit), now named plainly ("Make sure there's an option to save progress").
+- **Holds.** Every hold of the ship's and of the landing's question is a scene's (gEwramData+0x42C bit 0 and
+  SetPlayerInput) and keeps the pause shut while it lasts (gEwramData+0xA074 bit 1 cleared; set again when the hold
+  ends), as `Object20Update` does for a talking scene (cvaos code_08050A3C.s: `sub_0800C5A8(0)` while bit 0 is set,
+  `sub_0800C5A8(1)` otherwise).
+
+### 9.3 Hammer's lines and the pause (`tools/spikes/ship-full/hammer_pause.py`, `question_pause.py`)
+
+- **Vanilla, measured** (00-00 in a fresh game, Hammer met): his talk holds the hero (LEFT moves nobody), and START
+  during his lines skips to his shop (`Object20Update` sets the dialogue's state to its skip), never to the pause.
+  The pause is kept shut by `Object20Update` (above). VERIFIED for Soma; the same in 05-07 for both heroes, with START
+  pressed 1, 6 and 20 frames after UP, after the last page, in his shop and as it closes, and with B starting the talk;
+  SELECT and L+R during his lines do nothing either.
+- **Not reproduced as reported.** No timing of START during his lines opened the pause or moved the hero, for either
+  hero, with or without the goal (the randomizer's kind), on m1 43eaa87 (VERIFIED, every case above). Only UP and START
+  on the same frame opened the pause, and then his talk did not begin (the screen was whole after it). The lead's exact
+  steps are asked for.
+- **The mechanism that damages the screen** (cvaos main.c): START toggles gEwramData+0xA074 bit 0, the world's stop,
+  whenever bit 1 allows the pause, and the pause then opens only if nothing holds the hero. So START while one of our
+  boxes holds the hero, with bit 1 left set, stops the world without a pause and leaves it stopped. Measured with this
+  lane's breakage `ARIA_MUT_SHIP_PAUSE` in an image without Hammer (whose `Object20Update` otherwise clears bit 1
+  every frame while anything holds): START at the landing's question set bit 0 with the question still up, and the
+  beam never took him afterwards. Our boxes now clear bit 1 while they hold, as Aria's scenes do.
+- **Checks** (`tools/emu_checks/hammer_hold.py`): `hammer-hold-00` (vanilla's Hammer, the yardstick) and
+  `hammer-hold-HERO` (05-07: his lines hold and keep the pause shut; in an image without Hammer, START at the landing's
+  and the beam's question neither opens the pause nor stops the world, and the pause opens again once the beam has let
+  him go). Breakages: `unheld` (`ARIA_MUT_HAMMER_UNHELD`: whatever holds the hero outside our questions is let go every
+  frame) reproduces the lead's two symptoms: Soma walked from x 78 to 55 during his lines and START opened the pause;
+  `pause` (`ARIA_MUT_SHIP_PAUSE`).
+
+### 9.4 Resources (granted by the coordinating session, 2026-11-27; R2-ram.md)
+
+| What | Use | Measured free |
+|---|---|---|
+| OBJ slot 10 (tiles 0x300-0x30F and the rows below), with slots 8-9 as before | marked in use in Aria's slot table only while the ship is drawn in 05-07 | `room_probe.py`, after the landing, walking and attacking: with lane X2's ship slots 10-14 free with Soma, 10-11 with Samus; with the full ship (10 held) 11-13 free with Soma, 11 with Samus |
+| Shadow OAM entries 98-127 (in place of 124-127) | in 05-07 while the ship is drawn | Aria's highest entry below 98: 79 with Samus, 70 with Soma (770 frames walking, jumping and attacking with B, DOWN+B, UP+B); no entry of Aria's in 98-127 |
+
+No RAM (the ship's 16 bytes; +4 bit 0x20 is "this code holds the hero"), patch site, palette row or seed-region range.
+
+The grant's condition, X2's allocator steps (section 4) again with the full ship (`spikes/x2-neighbour-ends/ship_stress.py`,
+now sampling OAM on every frame from the hero in play onwards; VERIFIED, 2026-11-27):
+
+| Hero | Steps | Aria's highest entry | Ship's 192 tiles | Other entries on its tiles | Slots taken |
+|---|---|---|---|---|---|
+| Soma | standing; the Imp (R); Death's Sickle (B, twice); Legion (UP+B) and 75 frames on; the Giant Bat | 85 (the bat) | unchanged | none | the Imp 14, the Sickle 13, as with X2's ship |
+| Samus | standing; a charge shot twice; three missiles | 87 (charge shots) | unchanged | none | her own 12-14 |
+
+No entry of Aria's reached 98-127 on any frame; the ship stayed drawn (16 entries) through every step.
+
+### 9.5 Checks and runs (2026-11-27, this branch)
+
+`tools/emu_checks/ship_garden.py` is rewritten for the full ship and its beam (its header lists the steps);
+`ship_swap.py` `ship-landing` and `goal_station.py` `goal-flight` follow the question's new order (Save first, then
+Swap: Swap is RIGHT, A) and wait up to 400 frames for it (the beam lowers the hero first).
+
+| Check | Result | Breakages run, each failing at its own step |
+|---|---|---|
+| `ship-garden-land-HERO` | PASS both; P: 2,784 of 2,784 pixels of the ship's middle are Fusion's drawing | `nodraw` (L, P), `nolower` (L: hidden), `noflash` (G, P: 331 pixels differ; both heroes), `halftiles` (G, P: 801 differ) |
+| `ship-garden-save-HERO` | PASS both | `nocommit` (K1, K2), `nobit` (X, C), `notouch` (K2) |
+| `ship-garden-refill-HERO` | PASS both | `norefill` (R), `notouch` (R) |
+| `ship-garden-swap-HERO` | PASS both | `forget`, `nobit`, `notouch` (S) |
+| `hammer-hold-00`, `hammer-hold-HERO` | PASS | `unheld` (H, both heroes), `pause` (Q, both heroes) |
+| `ship-landing`, `goal-flight`, `hammer-garden-HERO`, `hammer-pool`, `hammer-text-HERO`, `hammer-text-00`, `goal-seal-mars-demo`, `goal-julius-mars-demo`, `goal-finale-statue-mars-demo` | PASS | |
+
+Pictures for the lead: `build/ship-full/look-soma/` and `look-samus/` (`tools/spikes/ship-full/ship_look.py`: coming
+down, lowering, standing, the beam taking him, its question, lowered again).
+
+### 9.6 The lead's second report: Julius's door's barrier lifted Hammer's hold (2026-11-27)
+
+The lead, on batch 16's own build (seed 1's endgame save, `00-lead-directives.md` 1f5558e): "Soma can still move and do
+inputs during Hammer's custom dialogue. This still totally messes up on screen graphics if you pause and unpause during
+this."
+
+- **Reproduced on the lead's path** (`tools/spikes/ship-full/lead_path.py`: seed 1's release image 6e805b9a, the
+  landing's save made by lane I3's `finale.py flight`, Continue in 05-07, Soma): during his boxes LEFT walked him from
+  x 78 to 53, RIGHT and B moved and attacked, and START opened the pause (VERIFIED).
+- **The cause.** In a seed's 05-07 after Graham, Julius's door is open (event flag 0x210, gEwramData+0x37E bit 0), and
+  Aria's barrier at that door (object 0x06, `Object06Update`, vanilla's) sits in its state 2: once its own 48 frames
+  have passed it clears gEwramData+0x42C bits 0 and 8 on every frame, waiting for a flag the goal never sets. VERIFIED
+  by the tracer's store watch on 0x0200042C during his talk: vanilla 0x0804EFBC (`Object06Update`, called from
+  0x0804ED52) wrote it on every frame, right after his talk had set bit 0 (0x08065F04) and his box 0x21 (0x08067958).
+  His talk sets bit 0 only once, and `Object20Update` holds only while it stays set, so his hold lasted one frame and
+  the pause was open (bit 1 of +0xA074 set again by `Object20Update`). The checks' images had the door shut (the
+  barrier in its state 0), so they never saw it.
+- **The fix** (`ship.c`): while his box is up in play (gEwramData+0x42C bit 5, set with bit 0 when his box opens and
+  cleared with it when it closes; nothing else in 05-07 sets it), the hold is put back every frame as `Object20Update`
+  would keep it: bit 0, SetPlayerInput(1, 0), and the pause shut (+0xA074 bit 1); it ends when his box closes. The
+  barrier is left as it is (vanilla's, and lane GA's door). On the lead's path, rebuilt with the fix (`make rando
+  SEED=1`), the hero no longer moved under any input and START took him to his shop as vanilla's START does (VERIFIED,
+  the same save).
+- **Check** `hammer-hold-door-HERO` (`hammer_hold.py`): the ship-garden image with the door's flag set before the
+  landing's Save; his talk right after it (inputs on both boxes, START on the second, START again in his shop), again
+  after his shop (START on his first box), and after a soft reset and Continue from that save. PASS for both heroes.
+  Breakage `notalkhold` (`ARIA_MUT_SHIP_NO_TALK_HOLD`): FAILS for both heroes on all three talks, the lead's symptoms
+  exactly (Soma walked 46 px, Samus walked and jumped, the pause opened).
