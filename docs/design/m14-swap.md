@@ -705,9 +705,16 @@ SHA-1 a92e4f97897e6d0b97bc04aafdda4d628fb790c8 at m1 43eaa87).
   2 with eight entries; a swap in the Mini-Fridge; back in 5/45 the block is 0x0054 again. That store also loaded a
   partial entry {45, 8, 0xFF} (the rounding to 4 bytes): an entry with y 0xFF makes its room's load write air far past
   the clipdata (INFERRED from BlockRemoveNeverReformBlocks: index = y x width + x).
-- **The fix**, for every never-reform block (one list holds them all): the cleanup fills everything after the kept
-  entries with 0xFF and sets the count to them; the keeping sets the count to the list's own length; the count and the
-  list agree at every store. A save made before the fix keeps whatever it lost (INFERRED).
+- **The fix**, for every never-reform block (one list holds them all): the cleanup fills the entries a marker's run
+  vacated with 0xFF (past them the list already ended in 0xFF: the keeping writes its end after its run), so nothing
+  but 0xFF follows the kept entries, and sets the count to them; the keeping sets the count to the list's own length;
+  the count and the list agree at every store. A save made before the fix keeps whatever it lost (INFERRED).
+- **Its cost** (corrected the same day, lane I's measure): the first version filled every area's list to its full
+  length at every ordinary room load (about 4 KB of byte loads), which pushed a room load past a VBlank: 16 checks a
+  frame late (Fusion's frame counter first ticking at 20 instead of 19 from a cold boot, rides a frame longer, soul MP
+  ticks late). Now a room load with no marker walks each list only to its end, as batch 14's cleanup did, and the
+  fill touches only the vacated entries. VERIFIED (`samus-native-fusion`, `soma-native`, `soma-reds5`,
+  `hero-sound-native` PASS again).
 - **Check** `blocks-stay` (`tools/emu_checks/blocks_stay.py`): B1 the block shot with a missile, the Mini-Fridge, back:
   air; B2 the same with a swap in the Mini-Fridge and one back in the tower; B3 the lead's case: a swap with 5/45's
   crumble row broken (a marker and six entries), a door (the list empty again), 5/0's missile block and the tower's
@@ -740,8 +747,9 @@ swap is offered again; every ride ends where it should, with the same hero.
 `x-elevators-samus-mars-demo`, `-soma-mars-demo`, `soma-elevator-mars-demo`, `fusion-elevator-mars` (rides and
 elevator arrivals), `soma-cost-mars-demo`. `make test-unit`: 493 tests OK (1 expected failure). The full suite was not
 run (lane I's). After the orb (the same day): `heal-both` PASS (HB1-HB6), `sox-omega` PASS, `make guards` all ok
-(`orb-heal-both` among them), `make test-unit` 493 OK (1 expected failure). Images with the orb: `make demo`
-06aa2bc4a375baa60aef1214f1f7dff70b7bfc63, `make demo-mars` da7227d6c4ef36e46549bef1d3a6d5b50b0da725.
+(`orb-heal-both` among them), `make test-unit` 493 OK (1 expected failure). Images with the orb and the cost fix of
+11.3: `make demo` a7686bcfb2bb7617af14461a2a7681d61541c13e, `make demo-mars` b5db4442ea7fd267fdcc966ee8d63d8eb1ef8cff
+(`blocks-stay`, `swap-ride`, `heal-both` PASS on them; `blocks-stay`'s breakage still FAILS).
 
 ### 11.5 Resources
 
