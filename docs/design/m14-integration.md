@@ -1541,3 +1541,27 @@ c48e36e8f1aa5f23db17c8e9af3185b2e3c63d39. Rebuild: `make rando SEED=1`, the imag
 rebuilt: nothing the page runs changed (`tools/gomode_save.py` and the spike are neither in the generator nor the
 bundle, and `web_pack.py` packs `tools/rando/` and the modules its patch path imports, not these; read), so its source
 archive stays 09205a3's.
+
+### 20.7 Two saves for the vampire Metroid (the lead: "a save that allows me to check and pickup the vampire metroid")
+
+Made on the same image (seed 1, release a6df, 6e805b9a) by `tools/gomode_save.py IMAGE --rando SEEDSPEC --vampire
+before|after` (VERIFIED, run). The Top Floor's only save statue is in 09-22 (x 120; `tools/spikes/i3-endgame/
+statues.py`, every room of sector 9 loaded). One session each from a blank chip: New as Soma, the endgame save's full
+save, level and gear, the charged swing, Graham's three souls for the seed equipped (`castle_goal.soul_byte`: 41, 13,
+14, Giant Skeleton, Shadow Knight and Headhunter, as its books ask), the live foreign record's Infant Metroid count 5
+(the scattered ones, as castle takes leave it); for **after** also Graham's defeat as `--rando` sets it; Aria's room
+request to the statue, UP (our dialogue), Save. Then Session V (`check_vampire`) on each:
+- **A, before Graham** (`.sav` SHA-1 4edd5b531c3785cc7bc6e954692efc8def8bfcb6): Continue into 09-22, boss flags 0000,
+  souls 41, 13, 14, 5 Metroids. Aria's room request into 09-04 (the walk 09-22, 09-12, 09-11, 09-01 is read from the
+  door records, not walked); his scene; his first form fights with the seed's souls equipped; shortened (its HP 1, Soma
+  walked to it and swung; his second form's parts in their lethal states, as `vampire-metroid` does); his true
+  ending's scene to event 58; boss flag bit 0 and the world flag GRAHAM set by the game (goal.c's comparison).
+- **B, after Graham** (`.sav` SHA-1 78e56fcf63a7a660f531ba240ae0d427a455dedc): Continue into 09-22, boss flags 0001,
+  event 58, world flag GRAHAM committed, souls and 5 Metroids as A.
+- Then both: from 09-04 LEFT with a jump every 40 frames through its left door (above the top of its stairs) into
+  09-00; the item of ours with flag 10 walked to and taken (129 frames); Aria's box with text id 0x7F3E ("Vampire
+  Metroid", `build/gomode-save/vampire-after-box.png` looked at); the foreign record's count 5 to 6.
+
+The zip: `build/playtest/aria-of-fusion-vampire-seed1-6e805b9a.zip` (the `.gba`, both `.sav` files named
+`...-A-before-graham.sav` and `...-B-after-graham.sav`, and a `README.txt`: copy the one wanted to the `.gba`'s name;
+the route), 9,403,607 bytes, SHA-1 ab72f64e988c6b3a2956967f9cd9453cd2321478.

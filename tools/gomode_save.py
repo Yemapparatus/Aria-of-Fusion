@@ -3,7 +3,7 @@
 provide me a save file that's set to Go-mode so I can test the final sequence?").
 
     python3 tools/gomode_save.py [IMAGE] [--seed SEED] [--out SAV] [--level N] [--equip best|new|W,A,X] [--seed-only]
-                                 [--souls R,B,Y] [--demo] [--rando SEEDSPEC] [--no-check]
+                                 [--souls R,B,Y] [--demo] [--rando SEEDSPEC [--vampire before|after]] [--no-check]
     python3 tools/gomode_save.py --probe [IMAGE]      # the Main Deck rooms next to the Operations Deck: their save pads
 
 IMAGE defaults to build/samus-mode/aria-of-fusion-samus-mode.gba (make samus-mode), or with --demo to
@@ -19,11 +19,15 @@ back into 00-04 and out of its left door, the crossing onto Sector 1's elevator 
 back as the start had them after the walk (the route switches them off). Go mode is the seed's own (the MARS demo
 seed's required Metroid count is 0: m12-sax-soma.md 15.1). The seed (SEED) still gives its things and the charged swing.
 --rando SEEDSPEC (lane I3, batch 16, 2026-11-27; docs/design/m14-integration.md 20.6): IMAGE is a randomizer seed's
-image (`make rando SEED=n`, the same bytes as the page's) and SEEDSPEC that seed's seedspec.json. The playtest image has no
-goal (no Graham requirement, no seal, and Aria's barrier keeps Julius's door while Graham stands), so the finale the
+image (`make rando SEED=n`, the same bytes as the page's) and SEEDSPEC that seed's seedspec.json. The playtest image has
+no goal (no Graham requirement, no seal, and Aria's barrier keeps Julius's door while Graham stands), so the finale the
 seeds have is played on a seed's image: make_rando gives the same full save, then Graham's defeat (Aria's boss flag
 bit 0 and event 58, the kernel's world flag GRAHAM), crosses by one of the seed's links onto the station, holds the
 seed's required Infant Metroids (the scattered ones and the vampire one), and saves in room 44. Session C is the same.
+--vampire before|after (with --rando; the lead: "a save that allows me to check and pickup the vampire metroid"):
+make_vampire's save at the Top Floor's statue (09-22) instead, the seed's Graham souls equipped and its scattered
+Metroids held, Graham standing (before) or beaten (after); Session V (check_vampire) Continues there, fights Graham
+(before), walks into 09-00 and takes the vampire Metroid.
 --souls R,B,Y: his red, blue and yellow souls equipped, as Aria's equipped bytes (player block +0x0D-0x0F: red and
 yellow the list index + 1, blue its own index, 0 none; e.g. 46,3,7 Valkyrie, Black Panther, Succubus), each owned
 first; without it they stay New's. Session C then also confirms them in his record and his live state (combat.c Cmb +5,
@@ -678,6 +682,252 @@ def make_rando(img, spec_path, sav, level=30, equip="best", souls=None):
     return r
 
 
+# ---- --vampire before|after (lane I3, batch 16; the lead: "a save that allows me to check and pickup the vampire
+# metroid"; docs/design/m14-integration.md 20.7)
+
+TOP_SAVE = (9, 22)                      # the Top Floor's one save room (tools/spikes/i3-endgame/statues.py: its statue
+TOP_STATUE_X = 120                      # at x 120; no other room of sector 9 has one)
+GRAHAM_ROOM, VAMPIRE_ROOM = (9, 4), (9, 0)
+VAMPIRE_FLAG = 10                       # 09-00's canister (vampire_metroid.py FLAG)
+VAMPIRE_BOX = 0x7F00 + 32 + 30          # its box's text id, "Vampire Metroid" (vampire_metroid.py T)
+FR_METROIDS = 0x0C                      # src/kernel/include/foreign.h: infant Metroids taken in the castle
+FR_FORMAT = 1
+
+
+def set_foreign_metroids(t, n):
+    """The live foreign record's infant Metroid count (taken in the castle, not yet in the station's count) set to n,
+    the record marked written and valid, the block resealed: as pickups.c leaves it after n takes in the castle."""
+    import savelayout
+    import zlib
+    S = savelayout.load(one_pool=True)
+    chip = bytearray(t.sram())
+    d = S.parse_directory(bytes(chip))[0]
+    a = S.shared_row(d["active"] if d else 0, True)
+    if S.unpack_shared(bytes(chip[a:a + S.sb_used])) is None:
+        raise SystemExit("gomode_save: no valid live block for the foreign record")
+    o = a + S.sb_foreign[0]
+    chip[o] = FR_FORMAT
+    chip[o + FR_METROIDS] = n
+    chip[a + S.sb_state + 2] |= savelayout.FOREIGN_FLAG_VALID
+    chip[a:a + 4] = struct.pack("<I", zlib.crc32(bytes(chip[a + 4:a + S.sb_used])) & 0xFFFFFFFF)
+    t.sram_load(bytes(chip))
+
+
+def foreign_metroids(t):
+    import savelayout
+    from emu_checks import foreign_items as FI
+    S = savelayout.load(one_pool=True)
+    v, fr = FI.foreign(S, t.sram())
+    return fr[FR_METROIDS] if v and fr else 0
+
+
+def graham_souls(spec):
+    from rando.patch import castle_goal
+    return [castle_goal.soul_byte(spec, c) for c in ("red", "blue", "yellow")]
+
+
+def saves_count(t):
+    import savelayout
+    d = savelayout.load(one_pool=True).parse_directory(t.sram())[0]
+    return d and d["saves"][0]
+
+
+def in_room(t, room, maxf=240):
+    for _ in range(maxf):
+        t.run(1)
+        if t.read(C.A_GS, 8) == 4 and t.read(0x02000064, 8) == 1 and tuple(W.a_room(t)) == tuple(room):
+            return True
+    return False
+
+
+def make_vampire(img, spec_path, sav, after, level=30, equip="best"):
+    """--rando SEEDSPEC --vampire before|after: Soma at the Top Floor's save statue (09-22), saved there by the statue,
+    with the same full save, level and gear as the endgame save, Graham's three souls for the seed equipped (the
+    equipped bytes the seed's books name: castle_goal.soul_byte), the charged swing, and the seed's scattered Infant
+    Metroids held (its required count less the vampire one, in the live foreign record as castle takes leave them).
+    before: Graham standing. after: Graham's defeat as make_rando sets it (boss flag bit 0, event 58, world flag
+    GRAHAM)."""
+    from emu_checks import goal_castle as GC
+    from emu_checks import goal_station as GS
+    from emu_checks import swap_statue as SST
+    spec = json.load(open(spec_path))
+    souls = graham_souls(spec)
+    scattered = spec["goal"]["metroids"]["required"] - (1 if spec["goal"]["metroids"].get("vampire") else 0)
+    P, r = [], {"image": img, "image_sha1": hashlib.sha1(open(img, "rb").read()).hexdigest(), "seedspec": spec_path,
+                "seed_code": spec["seed_code"], "vampire": "after" if after else "before", "scattered": scattered}
+    arom = SP.aria_rom()
+    os.makedirs(os.path.dirname(sav), exist_ok=True)
+    t = T.Tracer(img, os.path.join(ROOT, OUT, "tmp-make"), timeout=170)
+    p = AP.Play(t, P)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        H.new_game(p, 1, P, "New as SOMA")
+        in_room(t, (0, 0), 400)
+        t.run(30)
+        soma_figures(t, r, arom, level, equip, True, ",".join(str(b) for b in souls))
+        t.write(DG_ST8, 8, t.read(DG_ST8, 8) | 1)          # the charged swing
+        if after:
+            t.write(GC.BOSS, 16, t.read(GC.BOSS, 16) | 1)
+            t.write(GC.EVENTS + 4, 32, t.read(GC.EVENTS + 4, 32) | (1 << (58 - 32)))
+            GS.set_world(t, GS.WORLD_GRAHAM)
+        set_foreign_metroids(t, scattered)
+        aria_room_request(t, TOP_SAVE[0], TOP_SAVE[1], TOP_STATUE_X, 100)
+        r["at_statue"] = in_room(t, TOP_SAVE)
+        t.run(60)
+        r["x"] = W.a_x(t)
+        hp = ARIA_PLAYER + PB_MAXHP
+        t.write(ARIA_PLAYER + PB_HP, 16, t.read(hp, 16))
+        t.write(ARIA_PLAYER + PB_MP, 16, t.read(ARIA_PLAYER + PB_MAXMP, 16))
+        n0 = saves_count(t)
+        r["dialogue"] = SST.open_dialogue(p)
+        SST.save_here(p)
+        r["saves"] = [n0, saves_count(t)]
+        r["saved"] = bool(r["saves"][1]) and r["saves"][1] != n0
+        r["flags"] = {"boss": "%04X" % t.read(GC.BOSS, 16), "event58": (t.read(GC.EVENTS + 4, 32) >> 26) & 1,
+                      "world": GS.world(t), "foreign_metroids": foreign_metroids(t),
+                      "equipped": [t.read(ARIA_PLAYER + PB_SOULS + k, 8) for k in range(3)], "seed_souls": souls}
+        r["record"] = owned(t, ARIA_PLAYER)
+        r["charged_swing"] = t.read(DG_ST8, 8) & 1
+        r["problems_play"] = P + p.violations
+        chip = t.sram()
+    finally:
+        t.close()
+    if not r.get("saved"):
+        raise SystemExit("gomode_save: the statue's save did not change the chip: %r" % r)
+    with open(sav, "wb") as f:
+        f.write(chip)
+    r["sav"] = sav
+    r["sav_sha1"] = hashlib.sha1(chip).hexdigest()
+    return r
+
+
+def check_vampire(img, sav, r):
+    """Session V: Continue from SAV into 09-22 (Soma, the seed's three souls equipped, the scattered Metroids held,
+    Graham as saved). before: Aria's room request into 09-04 (the walk 09-22, 09-12, 09-11, 09-01 not made), RIGHT, A
+    through his scene; his fight comes with the seed's souls equipped; shortened (his first form's HP 1, Soma walks to
+    him and swings; his second form's parts in their lethal states, as vampire_metroid.graham_then_09_00); A until
+    event 58 (the true ending's scene). Then (both) from 09-04: LEFT with a jump every 40 frames, 09-04's left door
+    above the top of its stairs, into 09-00; Aria's area banner waited out; the item of ours with flag 10 (the vampire
+    Metroid), walked to; its box (text id 0x7F3E, "Vampire Metroid") and the foreign record's count, scattered + 1."""
+    from emu_checks import drops as D
+    from emu_checks import goal_castle as GC
+    from emu_checks import goal_station as GS
+    from emu_checks import playtest_seed as PS
+    from emu_checks import samus_late as SL
+    P, c = [], {}
+    t = T.Tracer(img, os.path.join(ROOT, OUT, "tmp-check"), timeout=170)
+    p = AP.Play(t, P)
+    after = r["vampire"] == "after"
+    try:
+        t.sram_load(open(sav, "rb").read())
+        t.cmd("reset")
+        AP.wait_screen(p)
+        AP.choose(p, "A")
+        c["continue"] = AP.launch(p, "aria", "Continue", P)
+        in_room(t, TOP_SAVE, 300)
+        t.run(30)
+        c["room"] = list(W.a_room(t))
+        c["flags"] = {"boss": "%04X" % t.read(GC.BOSS, 16), "event58": (t.read(GC.EVENTS + 4, 32) >> 26) & 1,
+                      "world": GS.world(t), "foreign_metroids": foreign_metroids(t),
+                      "equipped": [t.read(ARIA_PLAYER + PB_SOULS + k, 8) for k in range(3)]}
+        t.shot(os.path.join(ROOT, OUT, "vampire-%s-0922.png" % r["vampire"]))
+        aria_room_request(t, GRAHAM_ROOM[0], GRAHAM_ROOM[1], 40, 120)
+        in_room(t, GRAHAM_ROOM)
+        t.run(30)
+        if not after:
+            L = C.layout.load()
+            f1, hand, core = (L.to_combined("aria", a) for a in (GC.FORM1, GC.FORM2_HAND, GC.FORM2_CORE))
+            t.keys("RIGHT")
+            t.run(60)
+            GC.tap(t, "A", 700, 1)
+            g = c["graham"] = {"form1_seen": None, "equipped_at_fight": None, "form2": None, "done": None}
+            for i in range(3000):
+                GC.keep_hp(t, 1) if i % 20 == 0 else None
+                k = "A" if i % 8 < 2 else "none"
+                for e in SL.slots(t, lambda a: t.read(a + 0x36, 8) == SL.GRAHAM and t.read(a + 0x80, 32)):
+                    a = SL.P0 + e * SL.SLOT
+                    h = t.read(a + 0x80, 32) & ~1
+                    if h == f1 and SL.hp(t, a) > 0 and t.read(a + 0x0A, 8) != 5:
+                        if g["form1_seen"] is None:
+                            g["form1_seen"] = i
+                            g["equipped_at_fight"] = [t.read(ARIA_PLAYER + PB_SOULS + j, 8) for j in range(3)]
+                        if SL.hp(t, a) > 1:
+                            t.write(a + 0x34, 16, 1)
+                        hx, gx = AP.AC.sx(t.read(SL.P0 + 0x42, 16)), AP.AC.sx(t.read(a + 0x42, 16))
+                        k = ("RIGHT" if gx > hx else "LEFT") if abs(gx - hx) > 28 else ("B" if i % 8 < 2 else "none")
+                    if h == hand and g["form2"] is None:
+                        g["form2"] = i
+                    if g["form2"] is not None and h == hand and t.read(a + 0x0A, 8) == 2:
+                        for o, b, v in ((0x34, 16, 0), (0x0A, 8, 0xF0), (0x0B, 8, 0), (0x0C, 8, 0)):
+                            t.write(a + o, b, v)
+                    if g["form2"] is not None and h == core and i > g["form2"] + 200 and t.read(a + 0x0A, 8) != 0xE0:
+                        for o, b, v in ((0x34, 16, 0), (0x0A, 8, 0xE0), (0x0B, 8, 0), (0x0C, 8, 0)):
+                            t.write(a + o, b, v)
+                        t.write(a + 0x3E, 8, t.read(a + 0x3E, 8) | 2)
+                        g["done"] = g["done"] if g["done"] is not None else i
+                t.keys(k)
+                t.run(1)
+                if g["done"] is not None and i > g["done"] + 60:
+                    break
+            for k2 in range(2400):                  # his true ending's scene, A until event 58
+                GC.keep_hp(t, 1) if k2 % 20 == 0 else None
+                t.keys("A" if k2 % 8 < 2 else "none")
+                t.run(1)
+                if (t.read(GC.EVENTS + 4, 32) >> 26) & 1:
+                    break
+            t.keys("none")
+            g["boss"] = "%04X" % t.read(GC.BOSS, 16)
+            g["event58"] = (t.read(GC.EVENTS + 4, 32) >> 26) & 1
+            g["world"] = GS.world(t)
+            GC.tap(t, "none", 120, 1)
+        # into 09-00: LEFT, a jump every 40 frames (09-04's left door is above the top of its stairs)
+        for i in range(600):
+            t.keys("LEFT+A" if i % 40 < 12 else "LEFT")
+            t.run(1)
+            if tuple(W.a_room(t)) == VAMPIRE_ROOM and t.read(0x02000064, 8) == 1:
+                break
+        t.keys("none")
+        t.run(220)                                  # Aria's area banner ("Top Floor") holds the room's entities
+        c["in_0900"] = tuple(W.a_room(t)) == VAMPIRE_ROOM
+        mine = [e for e in range(D.POOL[0], D.POOL[1] + 1) if t.read(D.P0 + e * D.SLOT, 32)
+                and t.read(D.P0 + e * D.SLOT + 0x30, 8) == VAMPIRE_FLAG and not t.read(D.P0 + e * D.SLOT + 0x59, 8) & 8]
+        c["vampire_slots"] = mine
+        n0 = foreign_metroids(t)
+        taken = None
+        if mine:
+            a = D.P0 + mine[0] * D.SLOT
+            for i in range(600):                    # walk to it (a jump when he stands still) until it is taken
+                if not t.read(a, 32) or t.read(a + 0x59, 8) & 8:
+                    taken = i
+                    break
+                hx, vx = AP.AC.sx(t.read(D.P0 + 0x42, 16)), AP.AC.sx(t.read(a + 0x42, 16))
+                t.keys(("RIGHT" if vx > hx else "LEFT") + ("+A" if i % 30 < 10 and abs(vx - hx) < 20 else ""))
+                t.run(1)
+            t.keys("none")
+        for _ in range(60):
+            if not t.read(PS.BOX_DRAW, 8) and t.read(PS.BOX_ID, 16) >= 0x7F00:
+                break
+            t.run(1)
+        t.run(6)
+        t.shot(os.path.join(ROOT, OUT, "vampire-%s-box.png" % r["vampire"]))
+        c["take"] = {"taken_after": taken, "box": "0x%04X" % t.read(PS.BOX_ID, 16),
+                     "metroids": [n0, foreign_metroids(t)]}
+        c["problems_play"] = P + p.violations
+    finally:
+        t.close()
+    sc = r["scattered"]
+    c["ok"] = (c["room"] == list(TOP_SAVE) and c["flags"]["equipped"] == r["flags"]["seed_souls"]
+               and c["flags"]["foreign_metroids"] == sc and bool(int(c["flags"]["boss"], 16) & 1) == after
+               and c["in_0900"] and c["take"]["taken_after"] is not None and c["take"]["box"] == "0x%04X" % VAMPIRE_BOX
+               and c["take"]["metroids"] == [sc, sc + 1])
+    if not after:
+        g = c["graham"]
+        c["ok"] = c["ok"] and g["form1_seen"] is not None and g["equipped_at_fight"] == r["flags"]["seed_souls"] \
+            and g["event58"] == 1 and int(g["boss"], 16) & 1 == 1
+    return c
+
+
 def check(img, sav, r):
     """Session C: Continue from SAV; the save room, Soma; then the Operations Deck and the SA-X's coming."""
     P, c = [], {}
@@ -806,8 +1056,12 @@ def main(argv):
     ap.add_argument("--demo", action="store_true", help="the MARS demo image (make demo-mars): the demo world's trip")
     ap.add_argument("--rando", default=None, metavar="SEEDSPEC",
                     help="IMAGE is that seed's randomizer image (make rando): Graham beaten, every Metroid, go mode")
+    ap.add_argument("--vampire", choices=("before", "after"), default=None,
+                    help="with --rando: Soma at the Top Floor's statue (09-22), Graham standing or beaten")
     ap.add_argument("--probe", action="store_true")
     a = ap.parse_args(argv)
+    if a.vampire and not a.rando:
+        raise SystemExit("gomode_save: --vampire needs --rando SEEDSPEC")
     if a.rando and not a.image:
         raise SystemExit("gomode_save: --rando needs the seed's IMAGE")
     img = os.path.abspath(a.image or os.path.join(ROOT, DEMO_IMAGE if a.demo else IMAGE))
@@ -819,12 +1073,14 @@ def main(argv):
         return 0
     sha = hashlib.sha1(open(img, "rb").read()).hexdigest()
     sav = os.path.abspath(a.out or os.path.join(ROOT, OUT, sha[:12] + ".sav"))
-    if a.rando:
+    if a.vampire:
+        r = make_vampire(img, os.path.abspath(a.rando), sav, a.vampire == "after", a.level, a.equip)
+    elif a.rando:
         r = make_rando(img, os.path.abspath(a.rando), sav, a.level, a.equip, a.souls)
     else:
         r = make(img, a.seed, sav, a.level, a.equip, not a.seed_only, a.souls, a.demo)
     if not a.no_check:
-        r["check"] = check(img, sav, r)
+        r["check"] = (check_vampire if a.vampire else check)(img, sav, r)
     with open(os.path.join(ROOT, OUT, "result.json"), "w") as f:
         json.dump(r, f, indent=1, default=str)
     ok = a.no_check or r["check"]["ok"]
