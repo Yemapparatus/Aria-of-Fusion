@@ -4641,3 +4641,18 @@ What this fixes (batch 16 is not merged; these go onto its integration branch fi
 - **Hammer's lines lock Soma (lane S).** Lane S could not reproduce this on its images; the lead sees it on the
   endgame save's path (the flight, the landing in 05-07, then Hammer as Soma). Soma must not move or act, and START
   must not pause, from the first box of Hammer's lines to the last. **Reading:** the same for Samus.
+
+## 2026-11-27: batch 16 merged
+
+Asked whether to merge batch 16 (lane I3, tested 114ed4e, record 71f1832: every location reachable in every seed and
+the spoiler in plain names; heals for both heroes; no swap during an elevator ride; never-reform blocks kept; the
+Mimic's groan, turning, freeze lockout and Lightning Doll; the station's pictures; the compass in the sky rooms; the
+castle's two-line item box with the world held; Samus's speed in the castle; the full-size ship with its tractor beam;
+Hammer's hold with Julius's door open; the vampire Metroid; 503 unit tests, 516 of 516 emulator checks, 408 guards,
+web-equal and web-firefox; release c519, the endgame save and the vampire saves on seed 1), the lead answered:
+
+> Merge now
+
+What this fixes: m1 has batch 16 (3c46725). Checked on m1 by the coordinating session: `make test-unit` 503 OK (one
+expected failure); samus-mode cd4eba08, demo f56435a8, demo-mars 571013e7, the same as lane I3's; `make rando SEED=1`
+gives AOF1-qM6LNtSprtVRSjY1tFSKBQA, image fd2e93f2, lane I3's (VERIFIED, run on m1).
