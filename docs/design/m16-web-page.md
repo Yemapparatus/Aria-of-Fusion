@@ -12,13 +12,13 @@ lanes and the worker interface are the coordinating session's R3 notes; section 
 |---|---|
 | `web/index.html`, `web/app.js`, `web/style.css` | The page. Plain HTML, CSS and JavaScript, no framework, no build step. Three steps (ROMs, settings, build), then "How to play" |
 | `web/about.html` | The licence and credits page (section 5) |
-| `web/site.js` | The site's own facts, filled in by the lead or the release (W4): the source's address, the release's name, the address of the release that made a given data version |
+| `web/site.js` | The site's own facts, filled in by the release (W4): the release's source archive, the release's name, the address of the release that made a given data version |
 | `web/dev/stub-worker.js` | The stand-in builder: answers every message with fixed data (a 32 MiB image of zeros); `index.html?worker=stub`. Not for a release |
 | `web/art` -> `../art`, `web/LICENSE.txt` -> `../LICENSE` | Symbolic links, so the lead's picture and the licence text have one copy. A release must copy what they point to (`cp -rL`; W4) |
 | `tools/rando/schema.py`, `python3 -m tools.rando schema` | The settings schema (section 3) |
 | `tools/web_serve.py`, `make web-serve` | The local preview (section 6) |
 | `web/heroes.html` | The two heroes: each hero's equivalents in the other world and what else is good to know (section 11) |
-| `tools/tests/test_web.py` | 13 unit tests (sections 8 and 11) |
+| `tools/tests/test_web.py` | 26 unit tests (sections 5, 8 and 11) |
 
 ## 2. The ROM checks
 
@@ -116,17 +116,20 @@ R3 interface: `init` -> `ready` (shown in the footer: generator and data version
 
 ## 5. The licence and credits page (`web/about.html`)
 
-GPL-3.0-or-later with the licence's full text (`LICENSE.txt`) and the source's address (`site.js` `source`, a
-placeholder the lead fills in); then the credits from `THIRD-PARTY.md` for what the page carries: **fusecv** (the
-relink list and the Aria logic, "full permission", not relicensed), **the MARS Team** (the base patch, the per-seed
-patcher and its data under GPL-3.0; its item and door graphics CC-BY-SA-4.0 with the change the castle's renderings
-make stated), **Randovania contributors** (the Fusion logic database, GPL-3.0), **Pyodide 0.27.8** (MPL-2.0, with
-CPython under the PSF licence), and the two packages lane W2's pack ships for MARS's patcher, **typing-extensions
-4.11.0** (PSF-2.0) and **frozendict 2.5.1** (LGPL-3.0-only, its source and licence text carried unchanged),
-**LagoLunatic** (DSVEdit's enemy names, MIT), the lead's title picture; and the sources learned from. Last, that the project is not affiliated with Nintendo, Konami or the MARS Team, that the page carries no part of
-either game, and that the ROMs are not sent anywhere. `test_credits_on_the_page` checks the names the lead asked for.
-`THIRD-PARTY.md` lists all three (VERIFIED, read at 6170fb3: Pyodide and typing-extensions in W2's row, frozendict
-in the row of MARS's patcher's packages, with the pack noted). Any package a later pack adds is credited here too.
+GPL-3.0-or-later with the licence's full text (`LICENSE.txt`), the public source repository's address
+(https://github.com/Yemapparatus/Aria-of-Fusion, the lead, 2026-11-28; every page's footer links it as "Source code",
+`test_source_code_link`) and, in a release, the release's own `source.zip` (`site.js` `source`); then the credits from
+`THIRD-PARTY.md` for what the page carries: **fusecv** (the relink list and the Aria logic, "full permission", not
+relicensed), **the MARS Team** (the base patch, the per-seed patcher and its data under GPL-3.0; its item and door
+graphics CC-BY-SA-4.0 with the change the castle's renderings make stated), **Randovania contributors** (the Fusion
+logic database, GPL-3.0), **Pyodide 0.27.8** (MPL-2.0, with CPython under the PSF licence), and the two packages lane
+W2's pack ships for MARS's patcher, **typing-extensions 4.11.0** (PSF-2.0) and **frozendict 2.5.1** (LGPL-3.0-only,
+its source and licence text carried unchanged), **LagoLunatic** (DSVEdit's enemy names, MIT), the lead's title
+picture; and the sources learned from. Last, that the project is not affiliated with Nintendo, Konami or the MARS
+Team, that the page carries no part of either game, and that the ROMs are not sent anywhere.
+`test_credits_on_the_page` checks the names the lead asked for. `THIRD-PARTY.md` lists all three (VERIFIED, read at
+6170fb3: Pyodide and typing-extensions in W2's row, frozendict in the row of MARS's patcher's packages, with the pack
+noted). Any package a later pack adds is credited here too.
 
 The title art: `art/title-source.webp` (the lead's picture), cropped by CSS above its own PRESS START
 (`art/title.json` `press_start_box` starts at y 134 of 160).

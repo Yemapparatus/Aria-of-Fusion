@@ -18,6 +18,7 @@ import unittest
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(TOOLS)
 WEB = os.path.join(ROOT, "web")
+PUBLIC_REPO = "https://github.com/Yemapparatus/Aria-of-Fusion"   # the public source repository (the lead, 2026-11-28)
 sys.path.insert(0, TOOLS)
 
 import world_links as WL  # noqa: E402
@@ -281,6 +282,17 @@ class CreditsSection(unittest.TestCase):
             self.assertIn("CC-BY-SA-4.0", sec, page)
             self.assertIn("Made with coding assistance from Claude Opus 5.5, and human tested.", sec, page)
             self.assertIn("Not affiliated with Nintendo, Konami or the MARS Team", sec, page)
+
+    def test_source_code_link(self):
+        """The lead (2026-11-28, "Yes, add the link"): every page's footer links the public source repository, and
+        about.html's licence section gives its address."""
+        for page in ("index.html", "heroes.html", "about.html"):
+            t = read("web", page)
+            foot = t[t.index("<footer>"):t.index("</footer>")]
+            self.assertIn('<a href="%s">Source code</a>' % PUBLIC_REPO, foot, page)
+        about = read("web", "about.html")
+        sec = about[about.index('id="licence-h"'):]
+        self.assertIn('href="%s"' % PUBLIC_REPO, sec[:sec.index("</section>")])
 
 
 class HeroesPage(unittest.TestCase):

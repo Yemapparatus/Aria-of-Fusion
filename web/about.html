@@ -21,7 +21,8 @@
       image) is free software: you can redistribute it and modify it under the terms of the GNU General Public License
       as published by the Free Software Foundation, version 3 or (at your option) any later version
       (GPL-3.0-or-later). It comes with no warranty. Read <a href="LICENSE.txt">the licence's full text</a>.</p>
-    <p>The source code: <span id="source-line">its public address will be given here.</span></p>
+    <p>The source code is public, with its whole history, at
+      <a href="https://github.com/Yemapparatus/Aria-of-Fusion">github.com/Yemapparatus/Aria-of-Fusion</a>.<span id="source-line"></span></p>
     <p>The page as a whole, with the work below that it carries, is distributed under GPL-3.0. Each piece keeps its own
       licence, as listed.</p>
   </section>
@@ -72,18 +73,19 @@
 </main>
 
 <footer>
-  <p><a href="index.html">Back to the randomizer</a></p>
+  <p><a href="index.html">Back to the randomizer</a> · <a href="https://github.com/Yemapparatus/Aria-of-Fusion">Source code</a></p>
 </footer>
 <script>
   (function () {
     var src = (window.AOF_SITE || {}).source;
     if (!src) return;
     var line = document.getElementById("source-line");
-    line.textContent = "";
     var a = document.createElement("a");
     a.href = src;
     a.textContent = src;
+    line.appendChild(document.createTextNode(" This release's exact source: "));
     line.appendChild(a);
+    line.appendChild(document.createTextNode("."));
   })();
 </script>
 </body>

@@ -4740,3 +4740,19 @@ What this fixes: m1 has bug desk batch 1 (faa1b6c). Checked on m1 by the bug des
 expected failure); samus-mode 01858431, demo 3144cfa8, demo-mars 86755b80, the same as the branch's; `make rando
 SEED=1` gives AOF1-ngeLNtSprtVRSkoyNlKKBQA, image 5d09faf0, release bb32's (VERIFIED, run on m1). Seed codes from
 release 765c do not build on bb32 (the data version changed with the hand-over code).
+
+## 2026-11-28: the source link on the web page
+
+The public repository was pushed (https://github.com/Yemapparatus/Aria-of-Fusion, `main`, 1,331 commits with the
+lead's GitHub no-reply address, every tree the same as m1's; GitHub reads the licence as GPL-3.0). Asked whether to
+link it from the randomizer's web page, the lead answered:
+
+> Yes, add the link
+
+What this fixes:
+
+- **Every page's footer links the public repository as "Source code"** (`index.html`, `heroes.html`, `about.html`),
+  and the licence section of `about.html` gives its address. A release still carries its own `source.zip`, which
+  `about.html` links as the release's exact source.
+- **Reading:** the link appears online with the next release the lead uploads; the public repository is updated from
+  m1 (`tools/public_repo.py build`, then `push`) only on the lead's go.
