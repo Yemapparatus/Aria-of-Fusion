@@ -4656,3 +4656,26 @@ web-equal and web-firefox; release c519, the endgame save and the vampire saves 
 What this fixes: m1 has batch 16 (3c46725). Checked on m1 by the coordinating session: `make test-unit` 503 OK (one
 expected failure); samus-mode cd4eba08, demo f56435a8, demo-mars 571013e7, the same as lane I3's; `make rando SEED=1`
 gives AOF1-qM6LNtSprtVRSjY1tFSKBQA, image fd2e93f2, lane I3's (VERIFIED, run on m1).
+
+## 2026-11-27: batch 17: the groan both ways, Hammer's music, the speed check's margin
+
+Asked whether to look at `samus-speed-mars-demo` passing at its budget (84 of 84) now or in the next batch, the lead
+answered:
+
+> Add it to the next batch along with:
+>
+> * I liked the stuttering grunt during the soul steal, just leave the full grunt at the end
+>
+> * The Garden Hammer works now, but my first time talking to him killed the garden music and didn't start the Hammer
+>   music, the second time talking to him did work though.
+
+What this fixes (batch 17, from m1 51f1e9f):
+
+- **The steal's groan both ways (lane M):** each soul's arrival plays Soma's hurt voice again, as before c0cd183
+  (the stutter the lead liked), and the full groan still plays once at the end, after the last arrival, whole.
+- **Hammer's music in 05-07 (lane H):** the first talk with Hammer stopped the Floating Garden's music and did not
+  start Hammer's; the second talk did. The first talk must behave as the second (and as vanilla Hammer's does in
+  00-00): his music starts, and the room's music comes back as vanilla's does after him.
+- **The speed check's margin (lane SP):** `samus-speed-mars-demo` passes with no margin. Find why the maximum reached
+  the budget and make the check sound: either her cost goes down, or the budget is shown to be the wrong yardstick and
+  is grounded again on a measurement; not raised to make it pass.
